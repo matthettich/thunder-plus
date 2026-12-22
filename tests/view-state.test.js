@@ -283,7 +283,7 @@ const SESSIONS = [
   ['undo keeps Arrange’s view, and goes to the change only when none of it is in sight', {tv:'song'}, [
     ['', 'song 0,0 top 0 t0 p0'],
     ['move(0, 60)', 'song 0,60 top 53 t0 p0'],
-    ['setSongPhrase(5, 60, 1); saveS(); flush(); draw()', 'song 0,60 top 53 t0 p0'],
+    ['setSongPhrase(5, 60, 1); saveSong(); flush(); draw()', 'song 0,60 top 53 t0 p0'],
     ['cs.song.y = 0; cs.song.top = 50; arrGrid.scrollTop = 1000; arrKeepOff = 1; draw(); arrKeepOff = 0', 'song 0,0 top 50 t0 p0'],
     ['undoStep(-1)', 'song 0,0 top 50 t0 p0'],
     ['cs.song.top = 0; arrGrid.scrollTop = 0; draw()', 'song 0,0 top 0 t0 p0'],

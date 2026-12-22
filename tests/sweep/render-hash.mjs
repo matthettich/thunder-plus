@@ -24,7 +24,7 @@ await run(`window.__hex = async b => [...new Uint8Array(await crypto.subtle.dige
     let s = 9; return [0, 1].map(() => { const d = new Float32Array(N); for (let i = 0; i < N; i++){ s = Math.imul(s, 1664525) + 1013904223 >>> 0; d[i] = i < N * 0.8 ? (s / 4294967296 - 0.5) * 0.7 : 0; } return d; }); };
   pickOut = async () => ({dl:true}); writeOut = async () => {}; ex.sr = 48000; ex.bits = 24; ex.norm = true; rsSet(4242);
   window.__reseed = () => { let s = 0x2545F491; Math.random = () => { let x = s += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; }; };
-  let y = 255; while (y && !S.song[y].some(v => v >= 0)) y--; S.renderFrom = y; window.__last = y; saveS(); return 1;`);
+  let y = 255; while (y && !S.song[y].some(v => v >= 0)) y--; S.renderFrom = y; window.__last = y; saveSong(); return 1;`);
 fs.mkdirSync(DIR, { recursive: true });
 const out = {}, at = `setView('tracker'); selA = null; cs.song.y = window.__last; cs.song.x = 0; cTrack = 0; cSect = S.song[window.__last][0]; cPhrase = firstPhrase(cSect);`;
 const JOBS = { song: `await renderOut(false)`, stems: `await renderOut(true)`, 'part phrase': `${at} go('phrase'); selA = null; await renderPart('wav')`, 'part song row': `${at} go('song'); selA = null; await renderPart('wav')`,

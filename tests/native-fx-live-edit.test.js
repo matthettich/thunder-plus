@@ -63,7 +63,7 @@ function rig({ caps = { nativeAudio: true, fxValues: true }, fxvReply = null, ve
   return { sb, NC, host, ck, sent, asked, toasts, emit, beat, get S() { return S; }, set S(v) { S = v; },
     msgs: (...t) => sent.concat(asked.filter(x => x.t === 'fx.values')).filter(x => t.includes(x.t)),   // (fx.values is an ask: its reply tells a refusal)
     songLoads: () => asked.filter(x => x.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; },
-    edit(fn) { fn(S); ver++; NC.edit(); } };   // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
+    edit(fn) { fn(S); ver++; NC.edit(); } };   // an edit as the page makes it: change S, then saveSong() = bump + NC.edit()
 }
 async function playingWith(S0, opts) {
   const r = rig(opts); r.S = Object.assign(mkS(), S0); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300);

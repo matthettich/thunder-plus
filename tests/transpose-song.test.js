@@ -1,6 +1,6 @@
 // TRANSPOSE ON THE SONG / ARRANGE (12 Nov, owner: "If in arrangement mode, it would be nice to select patterns and be able to use the transpose keys on every pattern
 // selected"). xposeScope() and transposeSel() are cut out of index.html and run in a vm over a small song: the selected blocks, the picked ones, else the block under the
-// cursor; each pattern once; the pattern itself changes (so other blocks playing it do too, and the toast says so); one saveS (= one undo step); the selection stays.
+// cursor; each pattern once; the pattern itself changes (so other blocks playing it do too, and the toast says so); one saveSong (= one undo step); the selection stays.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
@@ -15,9 +15,9 @@ function rig({ cells = [], chains = {}, phrases = {}, sel = null, picks = [], cu
   const log = { toast: [], saves: 0, draws: 0 };
   const c = { tv: 'song', S: { song, chains: Object.fromEntries(Object.entries(chains).map(([k, v]) => [k, v.map(r => r.slice())])), phrases: JSON.parse(JSON.stringify(phrases)) },
     cs: { song: { x: cursor[1], y: cursor[0] } }, selA: sel ? Object.assign({ v: 'song' }, sel) : null, sxPicks: picks, MT, NCOL, NOTE_COLS: [0, 1, 2, 3], isPolyT: poly, plen: p => (c.S.phrases[p] || []).length,
-    clamp: (v, a, b) => Math.max(a, Math.min(b, v)), hp: n => n.toString(16).toUpperCase().padStart(2, '0'), keyHint: s => s, onPset: () => false, mstView: () => false, busTrack: () => false, busSay: () => true,
+    clamp: (v, a, b) => Math.max(a, Math.min(b, v)), hp: n => n.toString(16).toUpperCase().padStart(2, '0'), keyHint: s => s, onPset: () => false, masterView: () => false, busTrack: () => false, busSay: () => true,
     songCells: () => { const r = { x0: Math.min(sel.x, cursor[1]), x1: Math.max(sel.x, cursor[1]), y0: Math.min(sel.y, cursor[0]), y1: Math.max(sel.y, cursor[0]) }, o = []; for (let y = r.y0; y <= r.y1; y++) for (let t = r.x0; t <= r.x1; t++) o.push([y, t]); return o; },
-    toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => { log.draws++; } };
+    toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => { log.draws++; } };
   vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.transposeSel = transposeSel;', c);
   return { c, log, notes: p => c.S.phrases[p].map(r => r.slice(0, 4)) };
 }
@@ -28,7 +28,7 @@ test('selected blocks: every pattern in them moves, a pattern in several selecte
   const r = rig({ cells: [[0, 0, 1], [1, 0, 1], [2, 0, 2], [0, 1, 3]], chains: { 1: chain(10), 2: chain(11), 3: chain(10) }, phrases: { 10: P([60], [64]), 11: P([48]) }, sel: { x: 0, y: 0 }, cursor: [2, 1], poly: () => false });
   r.c.transposeSel(1, true, true);
   assert.deepEqual(r.notes(10).map(x => x[0]), [61, 65], 'moved once (+1, not +2) though blocks 1 and 3 both play it');
-  assert.deepEqual(r.notes(11).map(x => x[0]), [49]); assert.equal(r.log.saves, 1, 'one saveS = one undo step'); assert.equal(r.log.toast.at(-1), 'Transposed 2 patterns +1');
+  assert.deepEqual(r.notes(11).map(x => x[0]), [49]); assert.equal(r.log.saves, 1, 'one saveSong = one undo step'); assert.equal(r.log.toast.at(-1), 'Transposed 2 patterns +1');
   assert.ok(r.c.selA, 'the selection stays');
 });
 test('a pattern that other blocks outside the selection play: it changes there too, and the message says how many', () => {

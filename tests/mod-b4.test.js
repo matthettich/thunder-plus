@@ -138,7 +138,7 @@ test('the cell description names the shape; the editor shows the LS value', () =
   const S = { lfs: [{ id: 3, n: 'Wobble', st: [1] }] }, c = page(S);
   assert.equal(c.run('lfsCmdText(2)'), 'shape Saw up'); assert.equal(c.run('lfsCmdText(0x13)'), 'shape “Wobble”'); assert.equal(c.run('lfsCmdText(0x50)'), 'shape missing (plays Sine)'); assert.match(c.run('lfsCmdText(8)'), /no change/);
   assert.match(src, /'LS' \+ k, v => `LFO \$\{k\} of this track: \$\{lfsCmdText\(v\)\}/); assert.match(src, /\['LFOs \(MOD\)', \['RLF', 'LD1'[^\]]*'LS8'\]\]/);
-  assert.match(src, /MST_FXC = \[[^\]]*'LD8', 'LS1'[^\]]*'LS8'\]/);
+  assert.match(src, /MASTER_FXC = \[[^\]]*'LD8', 'LS1'[^\]]*'LS8'\]/);
 });
 
 // ---- a real page (opt-in: TP_BROWSER_TESTS=1 PLAYWRIGHT=...) ----
@@ -155,7 +155,7 @@ test('browser: the shape editor shows each shape\'s LS value; Add after a delete
     assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 11/); assert.match(await app(P, `document.querySelector('.lfe .lfel').textContent`), /Wobble · 11/);
     await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
     assert.deepEqual(JSON.parse(await app(P, `JSON.stringify(S.lfs.map(q => q.id))`)), [1, 2]); assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 12/);
-    await app(P, `lfsDelete(2); saveS()`); await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
+    await app(P, `lfsDelete(2); saveSong()`); await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
     assert.deepEqual(JSON.parse(await app(P, `JSON.stringify(S.lfs.map(q => q.id))`)), [1, 3], 'id 2 is not given out again'); assert.equal(await app(P, `S.lfsNx`), 4);
     assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 13/);
     await app(P, `document.querySelector('.lfe [data-lf=done]').click()`);

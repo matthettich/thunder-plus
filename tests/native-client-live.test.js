@@ -50,7 +50,7 @@ function rig({ verdictFor = null, hold = false } = {}) {
   const r = { sb, NC, tc, host, ck, sent, asked, log, toasts, tp, emit, beat, releases, released: false,
     get S() { return S; }, set S(v) { S = v; }, bump() { ver++; }, set pdc(v) { pdc = v; },
     msgs: (...t) => sent.filter(m => t.includes(m.t)), songLoads: () => asked.filter(m => m.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; log.length = 0; },
-    // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
+    // an edit as the page makes it: change S, then saveSong() = bump + NC.edit()
     edit(fn) { fn(S); ver++; NC.edit(); },
     // build 816: the first edit of a quiet spell sends the song within 20 ms, so a test that looks at the SMALL messages alone makes the song's answer come later (as it did when the song waited 120 ms): the song.load is asked and counted, its verdict arrives on release()
     late() { const ask = tc.ask; tc.ask = (m, ms) => { if (m.t !== 'song.load') return ask(m, ms); asked.push(JSON.parse(JSON.stringify(m))); log.push('song.load?'); return new Promise(res => releases.push(() => res({ t: 'reply', rev: m.rev, ok: true, reasons: [], warn: [] }))); }; } };
@@ -83,15 +83,15 @@ test('every key the page can send is one the shell takes (MIX_KEYS), and send is
 });
 test('a fader drag: sixty edits in a second are about sixty mix.set (one per 16 ms, the last value wins), and ONE song.load after the quiet 250 ms', async () => {
   const r = await playing();
-  for (let i = 0; i < 20; i++) { r.S.mix[5].vol = 100 + i; r.NC.edit(); await r.ck.advance(5); }   // pointer moves every 5 ms: mfSet changes S and calls edit(), no saveS yet
+  for (let i = 0; i < 20; i++) { r.S.mix[5].vol = 100 + i; r.NC.edit(); await r.ck.advance(5); }   // pointer moves every 5 ms: mfSet changes S and calls edit(), no saveSong yet
   await r.ck.advance(16);
   const ms = r.msgs('mix.set'); assert.ok(ms.length >= 5 && ms.length <= 7, 'one per 16 ms, not one per move: ' + ms.length); assert.equal(ms[ms.length - 1].v, 119); assert.ok(ms.every(m => m.tr === 5));
-  assert.equal(r.songLoads().length, 0, 'no song.load during the drag (the song was not saved: mfSet does not saveS)');
-  r.bump(); r.NC.edit();   // pointer up: mixChanged -> saveS
+  assert.equal(r.songLoads().length, 0, 'no song.load during the drag (the song was not saved: mfSet does not saveSong)');
+  r.bump(); r.NC.edit();   // pointer up: mixChanged -> saveSong
   await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'one whole song after the drag');
   assert.ok(r.log.lastIndexOf('mix.set') < r.log.indexOf('song.load?'), 'the small messages go before the song');
 });
-test('with saveS on every move (the wheel, the keys) during PLAY: a throttle (build 762), a song.load every 120 ms at most, the last move sent', async () => {
+test('with saveSong on every move (the wheel, the keys) during PLAY: a throttle (build 762), a song.load every 120 ms at most, the last move sent', async () => {
   const r = await playing(false);
   for (let i = 0; i < 30; i++) { r.edit(S => { S.mix[1].pan = 60 + i; }); await r.ck.advance(10); }
   assert.ok(r.songLoads().length >= 1 && r.songLoads().length <= 3, 'one send per 120 ms, not one per move: ' + r.songLoads().length);
@@ -159,7 +159,7 @@ test('a chains slider while playing: one chain.edit {ops} (the last value per mo
   await r.ck.advance(16); const ce = r.msgs('chain.edit'); assert.ok(ce.length >= 1 && ce.length <= 3, 'a few, not ten: ' + ce.length);
   assert.deepEqual(ce[ce.length - 1].ops, [{ op: 'param', id: 'm1', name: 'cut', value: 0.9 }]);
   assert.equal(r.msgs('mix.set', 'fx.set', 'fx.plan').length, 0);
-  await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'param() does not saveS: the client makes the song stale itself');
+  await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'param() does not saveSong: the client makes the song stale itself');
 });
 test('two parameters in the same 16 ms are one chain.edit with two ops', async () => {
   const r = await playing(); r.NC.chainParam('m1', 'cut', 0.3); r.NC.chainParam('m1', 'res', 0.4); r.NC.chainParam('m1', 'cut', 0.35); await r.ck.advance(16);

@@ -23,7 +23,7 @@ test('resolveSamples re-runs when called mid-resolve', () => {
 });
 test('undo song branch resets undo.busy in finally', () => {
   assert.match(app, /undo\.busy = true; try \{ const n = normSong\(JSON\.parse\(undo\.cur\)\);/);
-  assert.match(app, /saveS\(\); \} finally \{ undo\.busy = false; \}/);
+  assert.match(app, /saveSong\(\); \} finally \{ undo\.busy = false; \}/);
 });
 test('file writes build the blob first and abort the writable on failure', () => {
   assert.match(line(app, /async function writeTo\(h\)\{[^\n]*/), /const b = projBlob\(\), w = await h\.createWritable\(\); try \{ await w\.write\(b\); await w\.close\(\); \} catch\(e\)\{ try \{ await w\.abort\(\); \} catch\(_\)\{\} throw e; \}/);

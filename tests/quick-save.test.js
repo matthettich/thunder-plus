@@ -38,7 +38,7 @@ function rig({ caps = { files: true, quickSave: true }, store = {}, quick = true
     begin: (mode, o) => o || {}, fallback() {}, stopped() {}, row() {}, note() {}, notesWant: () => true, metro: () => ({ on: false, lvl: 0.6 }), lowLat: () => true, clkIn: () => false, fileOpened: async () => true };
   const picks2 = { yes: 0 }; let askAnswer = 0; const asks = [];
   Object.assign(sb, { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    S: { name: 'Song 1' }, DESK: null, canFS: false, isAndroid: true, tpLog() {}, saveS() {}, draw() {}, msMeta() {}, dirtyShow() {}, flushS() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, projPrep: async () => {}, smpB64Mode: null,
+    S: { name: 'Song 1' }, DESK: null, canFS: false, isAndroid: true, tpLog() {}, saveSong() {}, draw() {}, msMeta() {}, dirtyShow() {}, flushSong() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, projPrep: async () => {}, smpB64Mode: null,
     toast: t => toasts.push(t), toastErr: t => errs.push(t), setDirty: v => { sb.__dirty = v; }, recentAdd: e => { sb.__recent = e; }, askText: async () => 'x', projText: () => '{"song":{"name":"' + sb.S.name + '"}}',
     askPick: async (m, list) => { asks.push({ m, list }); return askAnswer; }, natC: () => (NC.on ? NC : null),
     deliverProj: async () => { delivered.push('download'); return true }, ThunderDl: { saveStarting() {} }, window: sb });

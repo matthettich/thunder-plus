@@ -58,7 +58,7 @@ try {
   // ---------------- save -> load roundtrip ----------------
   try {
     await page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'));
-    const r = await inPage(`flushS(); await presetSmpFill(); const a = JSON.stringify(S), txt = projText(); await loadProjText(txt, 'rt.thunder'); const b = JSON.stringify(S); const txt2 = projText();
+    const r = await inPage(`flushSong(); await presetSmpFill(); const a = JSON.stringify(S), txt = projText(); await loadProjText(txt, 'rt.thunder'); const b = JSON.stringify(S); const txt2 = projText();
       const ka = JSON.parse(txt).kit, kb = JSON.parse(txt2).kit; return {same:a === b, len:[a.length, b.length], txtSame:JSON.stringify(JSON.parse(txt).song) === JSON.stringify(JSON.parse(txt2).song), kitSame:JSON.stringify(ka) === JSON.stringify(kb)};`);
     add('save -> load roundtrip (song)', r.same && r.txtSame, JSON.stringify(r));
     add('save -> load roundtrip (kit)', r.kitSame, 'kitToJSON equal after reload');
@@ -67,13 +67,13 @@ try {
   try {
     // (with a file picker that fails, saveProj says "Couldn't save there" and stops; deliver() is its download path, as on a phone)
     const dl = page.waitForEvent('download', { timeout: 120000 });
-    await inPage(`flushS(); await presetSmpFill(); window.showSaveFilePicker = undefined; await writeOut({dl:true}, projName(), projBlob()); return 1;`);
+    await inPage(`flushSong(); await presetSmpFill(); window.showSaveFilePicker = undefined; await writeOut({dl:true}, projName(), projBlob()); return 1;`);
     const d = await dl; const p = await d.path(); const txt = fs.readFileSync(p, 'utf8');
     const r = await inPage(`const a = JSON.stringify(S); await loadProjText(arg, 'dl.thunder'); return {same:a === JSON.stringify(S), name:S.name};`, txt);
     add('File ▾ Save (download) -> load', r.same, `${d.suggestedFilename()} ${txt.length} bytes, identical after load: ${r.same}`);
     // the same file through the Open project file input (projIn)
     const e0 = errors.length;
-    await inPage(`S.name = 'CHANGED'; saveS(); return 1;`);
+    await inPage(`S.name = 'CHANGED'; saveSong(); return 1;`);
     await page.setInputFiles('#projIn', p); await sleep(1500);
     const nm = await ev(page, 'S.name');
     add('File ▾ Open project (file input)', nm !== 'CHANGED' && errors.length === e0, 'song name after open: ' + nm);
@@ -98,7 +98,7 @@ try {
   // ---------------- presets ----------------
   try {
     await page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'));
-    await inPage(`const P = SP(); P.voices.push({name:'SWEEP PRESET', v:voiceToJSON(kit.voices[0])}); saveS(); return 1;`);
+    await inPage(`const P = SP(); P.voices.push({name:'SWEEP PRESET', v:voiceToJSON(kit.voices[0])}); saveSong(); return 1;`);
     const dl = page.waitForEvent('download', { timeout: 30000 }); await inPage('exportPresets(); return 1;'); const d = await dl; const p = await d.path();
     const n0 = await ev(page, 'SP().voices.length');
     await page.setInputFiles('#presetIn', p); await sleep(1500);
@@ -119,7 +119,7 @@ try {
   } catch (e) { add('kit save -> load', false, e.message.slice(0, 200)); }
   // ---------------- autosave restore (reload) ----------------
   try {
-    await inPage(`S.name = 'AUTOSAVE TEST'; S.bpm = 133; S.song[200][0] = S.song[0][0]; saveS(); flushS(); flushKit(); return 1;`);
+    await inPage(`S.name = 'AUTOSAVE TEST'; S.bpm = 133; S.song[200][0] = S.song[0][0]; saveSong(); flushSong(); flushKit(); return 1;`);
     const j0 = await ev(page, 'JSON.stringify(S)');
     await page.reload(); await page.waitForFunction(() => !!window.__seqTest, null, { timeout: 60000 }); await sleep(2000);
     const j1 = await ev(page, 'JSON.stringify(S)');
@@ -132,7 +132,7 @@ try {
   // ---------------- rendering ----------------
   await page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'));
   // shorten ELECTRO to its first 4 song rows so a render takes seconds, not minutes, on a slow machine
-  const songLen = await inPage(`for (let y = 4; y < 256; y++) S.song[y].fill(-1); S.renderFrom = 0; saveS(); const sq = makeSeq(S, 'song', {row:0, once:true}); while (sq.alive()) sq.step(); return sq.time - (sq.base || 0);`);
+  const songLen = await inPage(`for (let y = 4; y < 256; y++) S.song[y].fill(-1); S.renderFrom = 0; saveSong(); const sq = makeSeq(S, 'song', {row:0, once:true}); while (sq.alive()) sq.step(); return sq.time - (sq.base || 0);`);
   try {
     const dl = page.waitForEvent('download', { timeout: 600000 }); const e0 = errors.length;
     await inPage(`renderOut(false); return 1;`); const d = await dl; const w = wav(fs.readFileSync(await d.path()));
@@ -209,7 +209,7 @@ try {
     await ev(page, '(tStop(true), toggleLoop(), selA = null, 1)');
     add('LOOP SEL loops song rows 4-5', [...seen2].every(r => r === 4 || r === 5) && seen2.size >= 1, 'rows seen ' + [...seen2].join(','));
     // LPB change while playing: S.lpb changed, keeps playing
-    await ev(page, `(tStart('song', {row:0}), 1)`); await sleep(1500); await ev(page, `(S.lpb = 4, saveS(), 1)`); await sleep(1500);
+    await ev(page, `(tStart('song', {row:0}), 1)`); await sleep(1500); await ev(page, `(S.lpb = 4, saveSong(), 1)`); await sleep(1500);
     const l = await ev(page, `({on:tp.on})`); await ev(page, 'tStop(true)');
     add('LPB change while playing', l.on, 'still playing ' + l.on);
     // FOLLOW on: song cursor follows the playhead
@@ -221,7 +221,7 @@ try {
   // Arrange paging with FOLLOW off: a short song with blocks far down, a page that ends before them
   try {
     const r = await page.evaluate(async () => { const t = window.__seqTest;
-      t.ev(`followMode = 0; setView('tracker'); go('song'); for (let y = 0; y < 256; y++) if (y >= 64) S.song[y].fill(-1); S.bpm = 300; saveS(); cs.song.y = 0; cs.song.top = 0; selA = null; arrHandT = -1e9; arrActT = -1e9; draw();`);
+      t.ev(`followMode = 0; setView('tracker'); go('song'); for (let y = 0; y < 256; y++) if (y >= 64) S.song[y].fill(-1); S.bpm = 300; saveSong(); cs.song.y = 0; cs.song.top = 0; selA = null; arrHandT = -1e9; arrActT = -1e9; draw();`);
       const rows = t.state().rows; t.ev(`tStart('song', {row:Math.max(0, ${0})})`); const tops = []; const t0 = performance.now();
       while (performance.now() - t0 < 45000) { const s = t.state(); tops.push([s.row, s.top]); if (s.row != null && s.row > rows + 2) break; await new Promise(r => setTimeout(r, 200)); }
       const last = t.state(); t.ev('tStop(true)'); return {rows, last, tops:tops.filter((x, i) => i % 5 === 0).slice(0, 30)}; });

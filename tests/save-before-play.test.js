@@ -8,8 +8,8 @@ test('both autosave timers mark a save as pending and clear the mark when they w
   assert.equal(m && m.length, 2);
   assert.doesNotMatch(src, /sT = setTimeout\(\(\) => (storeWrite\(TK|songStore)/);
 });
-test('flushS clears the mark; tStart writes a pending change first, before the warm-up', () => {
-  assert.match(src, /function flushS\(\)\{ clearTimeout\(sT\); sPend = false; songStore\(\); \}/);
-  const i = src.indexOf('function tStart(mode, o){'), j = src.indexOf('if (sPend && !tp.on && !(o && o._warm)) try { flushS(); } catch(e){}', i), k = src.indexOf('rtInit()', i);
+test('flushSong clears the mark; tStart writes a pending change first, before the warm-up', () => {
+  assert.match(src, /function flushSong\(\)\{ clearTimeout\(sT\); sPend = false; songStore\(\); \}/);
+  const i = src.indexOf('function tStart(mode, o){'), j = src.indexOf('if (sPend && !tp.on && !(o && o._warm)) try { flushSong(); } catch(e){}', i), k = src.indexOf('rtInit()', i);
   assert.ok(i > 0 && j > i && k > j, 'the flush comes before the audio engine is started');
 });

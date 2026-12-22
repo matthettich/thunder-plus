@@ -61,7 +61,7 @@ globalThis.__e2e = {
     });
     const n0 = normSong(Sx); for (const k of Object.keys(S)) if (!(k in n0)) delete S[k]; Object.assign(S, n0);
     for (const [t, id, sh, rt, dp] of (spec.lfos || [])){ lfoAdd(id); const a = S.perf.lfo[t]; const L = a[a.length - 1]; L.sh = sh; L.rt = rt; L.dp = dp; }
-    saveS(); return {lfo:JSON.stringify(S.perf.lfo)};
+    saveSong(); return {lfo:JSON.stringify(S.perf.lfo)};
   },
   async render(tail){
     const sr = 48000, seq = makeSeq(S, 'song', {row:0, once:true}), evs = []; let guard = 0;
@@ -198,7 +198,7 @@ const NAMES = ['cCut', 'cRes', 'cDec', 'cAtk', 'cRel', 'oCut', 'oRes', 'oEnv', '
 const LIVE_JS = `
 globalThis.__live = {
   NAMES: ${JSON.stringify(NAMES)},
-  nodes(){ return [...bassLive].map(b => b.node).filter(n => n && n.parameters && n.parameters.get('oCut')); },
+  nodes(){ return [...liveNodes].map(b => b.node).filter(n => n && n.parameters && n.parameters.get('oCut')); },
   snap(){ return this.nodes().map(n => this.NAMES.map(k => n.parameters.get(k).value)); },
   async start(spec, core){
     try { resumeOn = false; } catch(e){}

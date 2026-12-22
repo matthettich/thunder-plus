@@ -25,7 +25,7 @@ test('stereo: an AudioBuffer is read as two channels, up to SMP_MAX seconds; ide
 });
 
 test('stereo: a sample saves and loads its right channel (b64r), and mono files still load', () => {
-  const env = new Function('btoa', 'atob', 'smpId', cut(src, /function smpToJSON\(S\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpToJSON')
+  const env = new Function('btoa', 'atob', 'smpId', cut(src, /function smpToJSON\(smp\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpToJSON')
     + cut(src, /function smpFromJSON\(j\)\{[\s\S]*?\nfunction smpUnB64\(b\)\{[\s\S]*?\n\}\n/, 'smpFromJSON') + '; return {smpToJSON, smpFromJSON};')(
     s => Buffer.from(s, 'binary').toString('base64'), b => Buffer.from(b, 'base64').toString('binary'), () => 'id1');
   const S = { sr: 44100, name: 'x', id: 'a', data: Float32Array.from([0, 0.5, -0.5]), data2: Float32Array.from([0.25, 0, -1]) };

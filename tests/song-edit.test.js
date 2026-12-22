@@ -49,7 +49,7 @@ const C = {
   'slotBlock: an empty slot under the open phrase': ["tv = 'phrase'; cPhrase = 1; cTrack = 1;" + at(1, 5), 'slotBlock()'],
   'placePending: its cell is free': ["pendPlace = {x:4, y:8, p:32};", 'placePending()'],
   'placePending: its cell was taken': ["pendPlace = {x:0, y:0, p:32};", 'placePending()'],
-  'saveS places a waiting phrase': ["pendPlace = {x:4, y:8, p:32};", 'saveS()'],
+  'saveSong places a waiting phrase': ["pendPlace = {x:4, y:8, p:32};", 'saveSong()'],
   'masterDrop: an empty row': ['', 'masterDrop(9)'],
   'masterDrop: a row with blocks': ['', 'masterDrop(3)'],
   'masterDrop: master filled': ['', 'masterDrop(0)'],

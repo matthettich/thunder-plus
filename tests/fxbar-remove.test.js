@@ -4,7 +4,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
 const H = require('./helpers');
 const src = H.read('index.html');
-test('source: the menu, the removal through fxSwap + fxChanged (one saveS = one undo step), the toast, long press, and the unchanged gestures', () => {
+test('source: the menu, the removal through fxSwap + fxChanged (one saveSong = one undo step), the toast, long press, and the unchanged gestures', () => {
   assert.match(src, /const rmFx = \(\) => \{[\s\S]*?fxSwap\(tt, k, AA, null\);[\s\S]*?fxChanged\(tt\);[\s\S]*?toast\(`Removed \$\{nmx\} from /);
   assert.match(src, /\{l:'Remove effect', f:rmFx\}/);
   assert.match(src, /col\.addEventListener\('contextmenu', e => \{ if \(e\._valMenu/);
@@ -27,7 +27,7 @@ for (const [name, o] of [['computer 1440x900', { width: 1440, height: 900, stora
     const B = await boot(o);
     const slots = () => app(B.page, `JSON.stringify(S.tfx[6].map(f => f && f.type).slice(0, 4))`).then(JSON.parse);
     try {
-      await app(B.page, `(() => { const A = S.tfx[6]; A[0] = freshTfx('retrig'); A[1] = freshTfx('comp'); A[2] = freshTfx('eq'); cTrack = 6; cs.song.x = 6; go('song'); saveS(); draw(); return 1; })()`); await B.page.waitForTimeout(700);
+      await app(B.page, `(() => { const A = S.tfx[6]; A[0] = freshTfx('retrig'); A[1] = freshTfx('comp'); A[2] = freshTfx('eq'); cTrack = 6; cs.song.x = 6; go('song'); saveSong(); draw(); return 1; })()`); await B.page.waitForTimeout(700);
       const card = B.page.locator('#dkFxBar .dkfc[data-k="1"] .fch, #dkFxBar .dkfc:nth-child(2) .fch').first();
       await card.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
       await card.click({ button: 'right', position: { x: 40, y: 8 }, timeout: 5000 }); await B.page.waitForTimeout(250);

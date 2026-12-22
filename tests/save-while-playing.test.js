@@ -28,7 +28,7 @@ test('a sample changed in length after the encode ahead is encoded afresh', asyn
 });
 test('saveProj: the shell is told first, guarded; prep and clean-up are in place', () => {
   const f = block('async function saveProj(as){', '// A project\'s text');
-  const i = f.indexOf('window.ThunderDl.saveStarting()'), j = f.indexOf('flushS()');
+  const i = f.indexOf('window.ThunderDl.saveStarting()'), j = f.indexOf('flushSong()');
   assert.ok(i > 0 && i < j, 'saveStarting before any work'); assert.match(f, /window\.ThunderDl && window\.ThunderDl\.saveStarting && window\.ThunderDl\.saveStarting\(\)/);
   assert.match(f, /try \{ window\.ThunderDl[^\n]*catch\(e\)\{ tpLog/); assert.match(f, /await projPrep\(\)/); assert.match(f, /finally \{ saving = false; smpB64Mode = null; \}/);
   assert.equal(src.split('\n').filter(l => l.includes('saveStarting')).length, 1, 'saveStarting is on one line of index.html: saveProj\'s guard');

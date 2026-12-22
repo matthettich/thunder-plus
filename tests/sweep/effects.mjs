@@ -99,7 +99,7 @@ if (want('track')){
   await runConfigs('track fx min/max', mm, 1, true);   // 1 s: grain, reverse and delay effects at full wet are silent for their first few hundred ms
   // 3) every factory preset
   const pr = await A.run(`const out = [];
-    S.tfx[0] = S.tfx[0] || freshChainFx();
+    S.tfx[0] = S.tfx[0] || freshFxSlots();
     for (const k of ${JSON.stringify(list)}){
       if (isPumpT(k)){ const L = PumpFX.presets(TFX[k].pump); S.mfx[0] = freshTfx(k);
         for (const p of L){ if (!PumpFX.applyPreset(NT, 0, p.index)){ out.push({id:'track fx ' + k + ' · preset ' + p.name + ' (applyPreset refused)', f:freshTfx(k), refused:true}); continue; } out.push({id:'track fx ' + k + ' · preset ' + p.index + ' ' + p.name, f:JSON.parse(JSON.stringify(S.mfx[0]))}); }
@@ -145,7 +145,7 @@ if (want('master')){
     const V1 = s => s.nan ? ['FAIL', s.nan + ' non-finite'] : s.pk > 1.0001 ? ['FAIL', 'peak ' + s.pk.toFixed(3) + ' over full scale'] : s.pk < 1e-4 ? ['FAIL', 'silent'] : ['PASS', 'pk ' + s.pk.toFixed(3) + ' rms ' + s.rms.toFixed(4)];
     const keep = {mfx:S.mfx, mstPump:S.mstPump, mst:S.mst, tfx0:S.tfx[0], lim:S.limiter};
     try {
-      S.tfx[0] = freshChainFx();
+      S.tfx[0] = freshFxSlots();
       { const [L] = await pass(evs, new Set([0]), N, sr, getB, false, false); out.push(['master: dry render (no master effects)', ...V1(st(L))]); }
       // a new song's master: …pump EQ → CALM → COMP → TONE → MASTER in slots 4–8, on
       S.mfx = mstPumpFresh(); S.mstPump = true; S.mst = freshMst();
@@ -153,11 +153,11 @@ if (want('master')){
       out.push(['master: mstOn() with the default chain', mstOn() ? 'PASS' : 'FAIL', '']);
       { const [L] = await pass(evs, new Set([0]), N, sr, getB, true, true); out.push(['master: default …pump chain + safety limiter', ...V1(st(L))]); }
       { const [L] = await pass(evs, new Set([0]), N, sr, getB, false, true); out.push(['master: default …pump chain, no safety limiter', ...V1(st(L)).map((x, j) => j === 0 && x === 'FAIL' && /over full/.test(V1(st(L))[1]) ? 'NOTE' : x)]); }
-      for (const k of MST_PUMP){ const one = freshChainFx(); one[3] = freshTfx(k); S.mfx = one;
+      for (const k of MST_PUMP){ const one = freshFxSlots(); one[3] = freshTfx(k); S.mfx = one;
         const [L] = await pass(evs, new Set([0]), N, sr, getB, false, true); out.push(['master: ' + k + ' alone', ...V1(st(L)).map((x, j) => j === 0 && x === 'FAIL' && /over full/.test(V1(st(L))[1]) ? 'NOTE' : x)]); }
       mstSetOn(false); out.push(['master: mstSetOn(false) switches the chain off', !mstOn() ? 'PASS' : 'FAIL', '']); mstSetOn(true);
       // an older song's mastering chain (S.mst): every stage on, the suppressor too
-      S.mfx = freshChainFx(); S.mstPump = false; S.mst = freshMst(); S.mst.on = true; S.mst.sup.on = true;
+      S.mfx = freshFxSlots(); S.mstPump = false; S.mst = freshMst(); S.mst.on = true; S.mst.sup.on = true;
       { const [L] = await pass(evs, new Set([0]), N, sr, getB, false, true); out.push(['master: older mastering chain (EQ, suppressor, comp, limiter)', ...V1(st(L))]); }
       for (const [stg, rng] of Object.entries(MST_RANGES)) for (const [key, [lo, hi]] of Object.entries(rng)) for (const v of [lo, hi]){
         S.mst = freshMst(); S.mst.on = true; S.mst.sup.on = true; S.mst[stg][key] = v; const [L] = await pass(evs, new Set([0]), Math.round(sr * 0.8), sr, getB, false, true); const s = st(L);

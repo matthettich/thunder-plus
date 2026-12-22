@@ -10,7 +10,7 @@ const src = H.read('index.html');
 const chainsCode = X.extract('index.html', ['CHAINS_TYPES', 'normalizeChainsImport', 'importChainsFile']);
 function mkImport() {
   const toasts = [];
-  const ctx = vm.createContext({ S: {}, CH: {}, view: 'synth', toast: m => toasts.push(m), chainsDropFrame() {}, showChains() {}, saveS() {}, chainsReload() {}, console });
+  const ctx = vm.createContext({ S: {}, CH: {}, view: 'synth', toast: m => toasts.push(m), chainsDropFrame() {}, showChains() {}, saveSong() {}, chainsReload() {}, console });
   vm.runInContext(chainsCode, ctx);
   return { ctx, toasts, load: d => vm.runInContext('importChainsFile', ctx)({ name: 'x.json', text: async () => JSON.stringify(d) }) };
 }
@@ -84,8 +84,8 @@ function mkKit() {
   const code = X.extract('index.html', ['preAt', 'preKey', 'prePick', 'layAt', 'forgetPresetPicks', 'setKit']);
   const nop = () => {};
   const ctx = vm.createContext({ engUserAt: new Map(), Map, undo: { past: [] }, WV: {}, cur: 0, dirty: [], cache: [], setTimeout: nop, markChange: nop, kitFlush: nop, kitUndoJSON: () => '', undoTrim: nop,
-    kitUndoBase: nop, resolveSamples: nop, sfPrepare: nop, bassPush: nop,
-    kitSlots: () => 16, nslots: () => 16, syncHeld: nop, growKit: nop, instFit: nop, NCON: () => false, buildPads: nop, refreshAll: nop, save: nop, slotsUI: nop, V: () => ({ engine: 'bass' }) });
+    kitUndoBase: nop, resolveSamples: nop, sfPrepare: nop, livePush: nop,
+    kitSlots: () => 16, nslots: () => 16, syncHeld: nop, growKit: nop, instFit: nop, NCON: () => false, buildPads: nop, refreshAll: nop, saveKit: nop, slotsUI: nop, V: () => ({ engine: 'bass' }) });
   vm.runInContext('let kit = {voices:[]}, NSLOT = 16;\n' + code, ctx);
   const run = s => vm.runInContext(s, ctx);
   const pick = () => run("prePick('bass', 4); layAt.set('0|1', {key:'f0:1'}); preAt.set('0|voice', {key:'k', name:'Old'}); engUserAt.set('1|vox', 'Mine')");

@@ -18,7 +18,7 @@ test('source: the song STOP ends a LEARN (not a quiet stop), and a new song forg
   assert.match(src, /function setSong\(s, msg\)\{[^\n]*PumpFX\.clearLast\(\)/);
 });
 test('source: a window opened again is handed the slot\'s last telemetry frame', () => {
-  assert.match(src, /const last = lastFr\.get\(\(t >= NT \? 'M' : t\) \+ '\/' \+ s\.key\); if \(last\) queueMicrotask\(\(\) => \{ if \(subs\.has\(s\)\)[^\n]*cb\(Object\.assign\(\{rings:\[\]\}, last\)\)/);
+  assert.match(src, /const last = lastFr\.get\(\(t >= MT \? 'M' : t\) \+ '\/' \+ s\.key\); if \(last\) queueMicrotask\(\(\) => \{ if \(subs\.has\(s\)\)[^\n]*cb\(Object\.assign\(\{rings:\[\]\}, last\)\)/);
   assert.match(src, /lastFr\.set\(lk, \{slot:fr\.slot, key:fr\.key, type:fr\.type, sr:fr\.sr, lat:fr\.lat, t:fr\.t\}\)/, 'no sound rings are kept');
 });
 test('source: the Mixer\'s AUTO MASTER label selects on a tap and opens on a second tap within 450 ms', () => {
@@ -74,13 +74,13 @@ test('in a real page: LEARN pressed during playback starts at once, and a start 
     await press();
     const l = await waitCount(P, learnBtn); assert.match(l.label, /^STOP 0:0[1-9]/, 'listening, and counting: ' + l.label);
     const starts = JSON.parse(await ev(`JSON.stringify(window.__ph.filter(p => p[0] === 3 && p[1] === 1))`)); assert.ok(starts.length >= 2, 'the start was sent again: ' + starts.length);
-    assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), true);
+    assert.equal(await ev(`PumpFX.learning(MT, ${MK})`), true);
   } finally { await B.close(); }
 });
 test('in a real page: after switching an old song to pump mastering, LEARN during playback listens (the 5 Dec bug)', opt, async () => {
   const { B, P, ev, learnBtn, press } = await rig();
   try {
-    await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normChainFx([]); saveS(); draw(); return 1; })()`);
+    await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normFxSlots([]); saveSong(); draw(); return 1; })()`);
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200);
     ev(`mstToPump()`); await P.waitForTimeout(400); await P.locator('button', { hasText: /^Switch$/ }).first().click(); await P.waitForTimeout(400);
     await press();
@@ -96,11 +96,11 @@ test('in a real page: the song\'s STOP finishes a LEARN, window open or closed',
     assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1], [3, 2]], 'the start, then the finish from STOP');
     await P.waitForTimeout(1200); assert.match((await learnBtn()).label, /LEARN$/, 'the button is back');
     // window closed: LEARN started from the API, then STOP
-    await ev(`PumpUI.closeAll()`); await ev(`window.__ph = []`); await ev(`PumpFX.hold(NT, ${MK}, 3, 1)`); await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(900);
-    assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), true); await ev(`tStop()`); await P.waitForTimeout(200);
-    assert.equal(await ev(`PumpFX.learning(NT, ${MK})`), false); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1], [3, 2]]);
+    await ev(`PumpUI.closeAll()`); await ev(`window.__ph = []`); await ev(`PumpFX.hold(MT, ${MK}, 3, 1)`); await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(900);
+    assert.equal(await ev(`PumpFX.learning(MT, ${MK})`), true); await ev(`tStop()`); await P.waitForTimeout(200);
+    assert.equal(await ev(`PumpFX.learning(MT, ${MK})`), false); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1], [3, 2]]);
     // a quiet stop (a restart, a song change) leaves a LEARN alone
-    await ev(`window.__ph = []`); await ev(`PumpFX.hold(NT, ${MK}, 3, 1)`); await ev(`tStop(true)`); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1]]);
+    await ev(`window.__ph = []`); await ev(`PumpFX.hold(MT, ${MK}, 3, 1)`); await ev(`tStop(true)`); assert.deepEqual(dedupe(JSON.parse(await ev(`JSON.stringify(window.__ph)`))), [[3, 1]]);
   } finally { await B.close(); }
 });
 test('in a real page: a window opened again draws at once even when no new telemetry arrives', opt, async () => {

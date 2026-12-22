@@ -10,7 +10,7 @@ function rig(tv) {
   const log = [], NT = 4;
   const S = { song: Array.from({ length: 256 }, () => new Array(NT + 1).fill(-1)), smute: new Array(256).fill(0), secs: [{ y: 1, n: 'B' }, { y: 5, n: 'C' }], rcol: { 2: 7 } };
   S.song[0][0] = 1; S.song[1][0] = 2; S.song[2][1] = 3;
-  const c = { S, NT, tv, cs: { song: { x: 0, y: 1 } }, loopArm: null, log, onPset: () => false, saveS: () => log.push('save'), draw() {}, toast: m => log.push(m), rS: n => 'r' + n, hx: n => n.toString(16), selA: null,
+  const c = { S, NT, tv, cs: { song: { x: 0, y: 1 } }, loopArm: null, log, onPset: () => false, saveSong: () => log.push('save'), draw() {}, toast: m => log.push(m), rS: n => 'r' + n, hx: n => n.toString(16), selA: null,
     edBlock: () => false, rowOp: o => log.push('rowOp ' + o + ' at ' + c.cs.phrase.y), rowsArr: () => new Array(32).fill(0), plen: () => 16, cPhrase: 0, cs2: 0 };
   c.cs.phrase = { x: 0, y: 3 }; c.cs.sect = { x: 0, y: 0 };
   vm.createContext(c); vm.runInContext(EDIT + code + '\nthis.insRowBelow = insRowBelow;', c); return c;
@@ -19,7 +19,7 @@ test('Song: an empty row goes in BELOW the cursor row, every track; the rows bel
   const c = rig('song'); c.insRowBelow();
   eqj(c.S.song[1], [2, -1, -1, -1, -1]); eqj(c.S.song[2], new Array(5).fill(-1)); assert.equal(c.S.song[3][1], 3);
   assert.equal(c.S.song.length, 256); assert.equal(c.cs.song.y, 1); eqj(c.S.secs, [{ y: 1, n: 'B' }, { y: 6, n: 'C' }]); eqj(c.S.rcol, { 3: 7 });
-  assert.equal(c.log[0], 'save', 'one saveS = one undo step');
+  assert.equal(c.log[0], 'save', 'one saveSong = one undo step');
 });
 test('Song: the last row with a block refuses, and writes nothing', () => {
   const c = rig('song'); c.S.song[255][2] = 9; c.insRowBelow();
