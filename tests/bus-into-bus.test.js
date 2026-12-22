@@ -229,7 +229,7 @@ test('stems: a muted middle bus does not pull in what only feeds it', () => {
   assert.deepEqual([...c.busClosure(new Set([13]))].map(t => t + 1), [14]);
 });
 test('stems: the render code uses the plan helpers (pass and renderOut)', () => {
-  assert.match(src, /keep = busClosure\(keep\);/); assert.match(src, /const inBus = busStemPlan\(keepT, BP, audible\);/);
+  assert.match(src, /keep = busClosure\(keep\);/); assert.match(src, /inBus = busStemPlan\(keepT, BP, audible\);/);
 });
 
 /* ---- latency ---- */

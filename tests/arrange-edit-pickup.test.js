@@ -10,7 +10,7 @@ test('wiring: EDIT and Enter pick up a block on the Song screen / Arrange; the u
   assert.match(src, /if \(tv === 'song' && !sectsOn && k !== 'tsp' && v < 0 && !\(sectPicked >= 0 && sectPicked === last\.sect && S\.chains\[sectPicked\]\)\)\{ lastTap = \{t:0, key:'', empty:false\}; return c\.x === MT \? masterDrop\(c\.y\) : newBlock\(c, -1\); \}/);
   assert.match(src, /function editDouble\(wasEmpty\)\{[\s\S]{0,120}newBlock\(c, wasEmpty \|\| getCell\('song', c\.x, c\.y\) < 0 \? -1 : getCell\('song', c\.x, c\.y\)\)/);
   assert.match(src, /function setSong\([^)]*\)\{[^\n]*try \{ sectPicked = -1; \} catch\(e\)\{\}/, 'opening a song clears the pick-up');
-  assert.match(src, /function setCell\(v, x, y, val\)\{\n  if \(v === 'song' && x < NT && val >= 0 && busNo\(x, val\)\) return false;/, 'notes never go into a bus');
+  assert.match(src, /function songSet\(y, t, v, o = \{\}\)\{\n  if \(v >= 0 && !o\.raw\)\{\n    if \(t < NT && busNo\(t, v\)\) return false;/, 'notes never go into a bus');
 });
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 test('in a real page (phone pad, Song screen): EDIT on a pattern, move to an empty cell, EDIT: the same pattern lands; EDIT twice on an empty cell is a new pattern', { skip: !process.env.TP_BROWSER_TESTS ? 'opt-in: TP_BROWSER_TESTS=1' : false }, async () => {

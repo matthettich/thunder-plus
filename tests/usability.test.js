@@ -2,7 +2,7 @@
 // of index.html and pump/ui/kit.js at run time, as in app-logic.test.js, so a change that undoes a fix fails here.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 
 function cut(rel, re, what) { const m = H.read(rel).match(re); assert.ok(m, `${rel}: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -95,10 +95,10 @@ test('panic (B18): Stop while playing stops; Stop again lets every note go and s
 
 /* ───────── K2 / K4: rows move inside the phrase; Delete on a selection clears it (the clipboard stays) ───────── */
 test('rows (K2, K4): Insert and Ctrl+Backspace move rows only inside the phrase\'s LEN and keep its 32 rows; with a selection they clear it', () => {
-  const blk = cut('index.html', /function rowOp\(op\)\{[\s\S]*?\n  saveS\(\); draw\(\);\n\}\n/, 'rowOp');
+  const blk = cut('index.html', /function rowOp\(op\)\{[\s\S]*?\n  songEdit\(\);\n\}\n/, 'rowOp');
   const mk = () => Array.from({ length: 32 }, (_, i) => 'r' + i);
   let A = mk(); const log = { clear: 0, copy: 0 };
-  const c = run('var tv = "phrase", selA = null;\n' + blk + '\nthis.rowOp = rowOp; this.set = (k, v) => { if (k === "selA") selA = v; };', {
+  const c = run('var tv = "phrase", selA = null;\n' + EDIT + blk + '\nthis.rowOp = rowOp; this.set = (k, v) => { if (k === "selA") selA = v; };', {
     onPset: () => false, cs: { phrase: { x: 0, y: 2 } }, rowsArr: () => A, plen: () => 16, cPhrase: 0, rowBlank: () => '-', down1() {}, saveS() {}, draw() {}, del() {},
     clearSel: () => log.clear++, copySel: () => log.copy++ });
   c.rowOp('insert');

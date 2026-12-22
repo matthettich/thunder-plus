@@ -123,8 +123,10 @@ test('phrase / pattern size: PHRASE <-> PATTERN and a new font refit (the held s
 test('song length: counted with the one-pass sequencer (the looping one never ends), and worked out after edits pause', () => {
   const src = H.read('index.html');
   const blk = cut('index.html', /function songRemain\(row\)\{[\s\S]*?\n\}\n/, 'songRemain');
-  assert.match(blk, /makeSeq\(S, 'song', \{row, once:true, sim:true\}\)/, 'once: stops at the block\'s last row, as a render does');
-  assert.match(blk, /r\.t \+ r\.line/, 'the end is the last row\'s start plus its line');
+  // (once: stops at the block's last row, as a render does; the end is the last row's start plus its line. The caps: tests/walk-song.test.js)
+  const asked = [], c = sandbox({ songVer: 1, S: {}, makeSeq: (S, mode, o) => { asked.push([mode, o.row, o.once, o.sim]); let i = 0; return { time: 0, alive: () => i < 3, step: () => ({ t: i++ * 2, line: 0.5, evs: [], pos: [] }) }; } });
+  vm.runInContext('const lenCache = new Map(); let lenVer = -1, lenS = null;\n' + require('./helpers/extract').extract('index.html', ['walkSong', 'lenWalk', 'lenFresh', 'songRemain']) + '\nthis.remain = songRemain;', c);
+  assert.equal(c.remain(7), 4.5); assert.deepEqual(asked, [['song', 7, true, true]]); assert.match(blk, /lenWalk\(row\)/);
   assert.match(src, /function lenSoon\(\)\{/); assert.match(src, /lenTot:null, lenPre:0/, 'PLAY works the total out afresh');
 });
 

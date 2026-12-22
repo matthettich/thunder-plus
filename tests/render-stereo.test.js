@@ -1,6 +1,6 @@
 // STEREO PADS IN RENDERS: a pad with a stereo sample keeps its right channel in every offline render (song, stems, part).
 // The data path (padRender, renderGetB, mkBuf) is cut out of index.html and run in a vm with stand-ins for the rest of the app;
-// source guards keep renderOut and renderPart on it. Live check: tests/sweep/render-stereo.mjs.
+// source guards keep renderPipe (renderOut and renderPart) on it. Live check: tests/sweep/render-stereo.mjs.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers');
@@ -42,9 +42,8 @@ test('renderGetB: stereo pads reversed keep both channels; mono pads stay mono',
   const r = g(0, true); assert.deepEqual([...r.ch[0]], [3, 2, 1]); assert.deepEqual([...r.ch[1]], [-3, -2, -1]);
   assert.equal(g(0, false), g(0, false), 'cached'); assert.equal(g(7, false), null);
 });
-test('source: renderOut and renderPart use padRender and renderGetB, never .data alone', () => {
-  for (const [a, b] of [['async function renderOut(', 'async function renderPart('], ['async function renderPart(', '\nfunction ']]) {
-    const f = cut(a, b); assert.ok(/padRender\(/.test(f) && /renderGetB\(/.test(f), a);
-    assert.ok(!/renderAsync\(v, sr, hold, false\)\)\.data/.test(f), a + ' hands the player only .data');
-  }
+test('source: renderOut and renderPart go through renderPipe, which uses padRender and renderGetB, never .data alone', () => {
+  const X = require('./helpers/extract'), f = X.extract('index.html', 'renderPipe'); assert.ok(/padRender\(/.test(f) && /renderGetB\(/.test(f));
+  for (const n of ['renderPipe', 'renderOut', 'renderPart']) { const g = X.extract('index.html', n); if (n !== 'renderPipe') assert.ok(/await renderPipe\(/.test(g) && !/padRender\(|makeSeq\(/.test(g), n);
+    assert.ok(!/renderAsync\(v, sr, hold, false\)\)\.data/.test(g), n + ' hands the player only .data'); }
 });

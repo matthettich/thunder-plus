@@ -138,7 +138,8 @@ test('index.html renderNative: Cancel goes to the engine and ends as renderOut\'
 });
 
 test('index.html: renderOut asks renderNative before the page renders its pads; the page\'s own path is unchanged after it', () => {
-  assert.match(PAGE, /if \(await renderNative\(stems, \{to, fname, sr, keepT, inBus, BP, notes\}\)\) return;[^\n]*\n\s*const nStem = stems \? keepT\.filter\(t => !inBus\(t\)\)\.length : 0; rprog\.n = 1\.15 \+ nStem; rprog\.step\(0, 'Rendering the pads…'\);/);
+  assert.match(PAGE, /if \(await renderNative\(stems, \{to, fname, sr, keepT, inBus, BP, notes\}\)\) return null;[^\n]*\n\s*nStem = stems \? keepT\.filter\(t => !inBus\(t\)\)\.length : 0; rprog\.n = 1\.15 \+ nStem; rprog\.step\(0, 'Rendering the pads…'\);/);
+  assert.match(PAGE, /const tracks = await o\.plan\(notes, alive, sr\); if \(!tracks\) return null;\n  const pads = new Map\(\)/, 'nothing given back: renderPipe stops before the pads (run in tests/walk-song.test.js)');
   assert.match(PAGE, /if \(!\(to && \(to\.path \|\| \(to\.dl && shellSaves\(\)\)\)\)\) return false;/);
 });
 

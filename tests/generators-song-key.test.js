@@ -4,7 +4,7 @@
 // Not pitched (no option, checked on the source): Ratchet, Probability fill, Euclidean fill, Drum pattern; Acid line has its own KEY select.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const code = [
@@ -28,7 +28,7 @@ function rig({ scale = 0, sroot = 0, notes = null, poly = false, cursorNote = nu
     genPanel: (title, msg, build, btns) => { buttons.length = 0; buttons.push(...btns); const fields = []; build({ field: (l, ctl) => fields.push([l, ctl]), slider: () => {} }); c.fields = fields; return () => {}; } };
   // selOf / el need no DOM: genKeyField is given a recording `field`, and selOf (a DOM <select>) is replaced by a recorder that keeps the options and the setter
   c.document = {}; vm.createContext(c);
-  vm.runInContext(code.replace(/const selOf = [^\n]*\n/, ''), c);
+  vm.runInContext(EDIT + code.replace(/const selOf = [^\n]*\n/, ''), c);
   vm.runInContext('var selOf = (opts, val, set) => ({opts, val, set});', c);
   const roll = () => { const ok = buttons.find(b => b[2] === 'ok'); ok[1](); };
   const notesOf = () => c.S.phrases[2].map(r => r.slice(0, 4)).flat().filter(n => n >= 0 && n < 120);
