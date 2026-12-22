@@ -29,7 +29,7 @@ void ChainsLive::ctlCheck() {
 #endif
 }
 
-static EngineOptions liveOpts() { EngineOptions o; o.transport.tempo = 120; o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = false; return o; }
+static EngineOptions liveOpts() { EngineOptions o; o.songTempo = true; /* F4: ThunderChains' songTempo: the Tempo event is the tempo, a Patch event never changes it */ o.transport.tempo = 120; o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = false; return o; }
 
 ChainsLive::ChainsLive(double sr, int track, const ChainsLiveConfig& cfg, Host* host) : node_(sr, track, liveOpts(), host), sr_(sr), cfg_(cfg) {
   cfg_.taps = std::max(0, std::min(cfg_.taps, kMaxTaps)); cfg_.feeds = std::max(0, std::min(cfg_.feeds, kMaxFeeds / 2));

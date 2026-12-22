@@ -136,7 +136,7 @@ ChainsPlan* ChainsHost::planImpl(Json chainPatch, const bool* chainOn, uint32_t 
             if (!k->patch) refused = true;
           }
         } else {
-          chains::EngineOptions o; o.transport.tempo = song.tempo; o.transport.lpb = song.lpb; o.transport.ticks = song.ticks; o.transport.playing = false;   // processorOptions.transport (index.html:21137)
+          chains::EngineOptions o; o.transport.tempo = song.tempo; o.transport.lpb = song.lpb; o.transport.ticks = song.ticks; o.transport.playing = false; o.songTempo = true;   // processorOptions.transport (index.html:21137); songTempo (F4): as the ThunderChains constructor, so no path can leave a patch's saved tempo in force (commit's applyTransport sets the song's after a load / swap anyway)
           std::unique_ptr<ChainsNode> n(new ChainsNode(sr_, t, o));
           n->engine().setTakeSink(this, &ChainsHost::takeSink);   // C4: where this node's Resample takes go when the control thread drains them (RESAMPLE TAKES)
           if (live_) n->engine().setInlineService(false);   // a spare pump instance is never built on the audio thread (R12): the control thread makes them (serviceSpares, C4: LiveHost::collect)

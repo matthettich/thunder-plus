@@ -112,6 +112,9 @@ enum class Quality { Full, Draft, Other };
 struct EngineOptions {
   int maxVoices = 8; bool hasSeed = false; double seed = 0; Transport transport; Quality quality = Quality::Full;
   bool hosted = false;
+  // SONG TEMPO (web build 862, bug F4; the JS engines' `songTempo` option): the host owns the tempo (a live pad, a pad render), so a patch's saved transport.tempo (its editor's tempo box,
+  // 120 unless set) is not taken when a patch is loaded or swapped in; the rest of the patch's transport is taken as before. Off (the default): the engine on its own, the patch's tempo is the tempo.
+  bool songTempo = false;
 };
 struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0; };
 
@@ -187,7 +190,7 @@ class WavesEngine {
   void render(int frames);
   void doCull();
   double sr_; bool valid_ = true; Host* host_; std::unique_ptr<Host> ownHost_;
-  Transport transport_; Quality quality_; bool telemetryOn_ = false; bool hosted_;
+  Transport transport_; Quality quality_; bool telemetryOn_ = false; bool hosted_; bool songTempo_;
   VoicePool voices_; std::unique_ptr<PatchImpl> p_;
   int onlyBus_ = 0; bool only_ = false; bool cullDirty_ = false;
   float busesL_[kBuses * kBlock]; float busesR_[kBuses * kBlock];

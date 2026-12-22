@@ -12,7 +12,7 @@ namespace waves {
 
 double waves_live_pitch(double tune, double rate) { return 36 + (tune == tune ? tune : 0) + 12 * js_log2(rate > 1e-6 ? rate : 1e-6) - 60; }
 
-static EngineOptions liveOpts(int maxVoices) { EngineOptions o; o.maxVoices = maxVoices; o.hosted = false; o.transport.tempo = 120; o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = false; return o; }
+static EngineOptions liveOpts(int maxVoices) { EngineOptions o; o.maxVoices = maxVoices; o.hosted = false; o.songTempo = true; /* F4: WavesLiveProc's songTempo: the Tempo event is the tempo, a patch (re)load or a Patch event never changes it */ o.transport.tempo = 120; o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = false; return o; }
 
 WavesLive::WavesLive(double sr, int maxVoices, Host* host) : eng_(sr, liveOpts(maxVoices), host), sr_(sr) {
   for (int& l : lane_) l = -1;
@@ -152,7 +152,7 @@ std::vector<float> waves_pre_render(Json doc, const WavesPreArgs& a, double* rat
   std::vector<float> out((size_t)N, 0.f);
   const uint32_t seed = renderSeed((double)js_to_int32(a.bus), a.tune + a.vtune);
   Host host; host.setRandom(Host::Rnd::Mulberry, seed);
-  EngineOptions o; o.maxVoices = 4; o.hasSeed = true; o.seed = seed; o.transport.tempo = (a.tempo == a.tempo && a.tempo != 0) ? a.tempo : 120;
+  EngineOptions o; o.maxVoices = 4; o.hasSeed = true; o.seed = seed; o.songTempo = true; /* F4: wavesPre's songTempo: the song's tempo, not the patch's saved one */ o.transport.tempo = (a.tempo == a.tempo && a.tempo != 0) ? a.tempo : 120;
   WavesEngine e(sr, o, &host); if (!e.valid() || !e.loadPatch(doc)) return {};
   const double base = 36 + a.tune + a.vtune + a.fine / 100 - 60, gateS = std::fmax(0.002, a.gate / 1000);
   const int bus = (int)std::fmin(8, std::fmax(1, (double)js_to_int32(a.bus)));
@@ -175,7 +175,7 @@ std::vector<float> waves_live_render(Json doc, const WavesLiveRenderArgs& a) {
   std::vector<float> out((size_t)N, 0.f); const double tune = a.tune == a.tune ? a.tune : 0;
   const uint32_t seed = renderSeed((double)js_to_int32(a.bus), tune);
   Host host; host.setRandom(Host::Rnd::Mulberry, seed);
-  EngineOptions o; o.maxVoices = 4; o.hasSeed = true; o.seed = seed; o.transport.tempo = (a.bpm == a.bpm && a.bpm != 0) ? a.bpm : 120;
+  EngineOptions o; o.maxVoices = 4; o.hasSeed = true; o.seed = seed; o.songTempo = true; /* F4: as waves_pre_render */ o.transport.tempo = (a.bpm == a.bpm && a.bpm != 0) ? a.bpm : 120;
   WavesEngine e(sr, o, &host); if (!e.valid() || !e.loadPatch(doc)) return std::vector<float>(1, 0.f);
   int64_t last = 0;
   const int bus = (int)std::fmin(8, std::fmax(1, (double)js_to_int32(a.bus)));

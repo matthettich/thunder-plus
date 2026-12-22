@@ -35,7 +35,7 @@ static PatchImpl* newPatch(double sr, Host* h) { PatchImpl* P = new PatchImpl(nu
 void chains_free_patch(PatchImpl* p) { delete p; }
 
 ChainsEngine::ChainsEngine(double sampleRate, const EngineOptions& o, Host* host)
-    : sr_(sampleRate), valid_(srOk(sampleRate)), host_(host), transport_(o.transport), quality_(o.quality), focus_(o.focus) {
+    : sr_(sampleRate), valid_(srOk(sampleRate)), host_(host), transport_(o.transport), quality_(o.quality), focus_(o.focus), songTempo_(o.songTempo) {
   if (!host_) { ownHost_.reset(new Host()); host_ = ownHost_.get(); }
   busesL_.reset(new float[(size_t)kChannels * kBlock]()); busesR_.reset(new float[(size_t)kChannels * kBlock]());
   for (double& b : bsw_) b = -1;
@@ -227,7 +227,7 @@ PatchImpl* ChainsEngine::swapPatch(PatchImpl* n) {
   p_.reset(n); curA_.store(n, std::memory_order_release);
   if (p_->hasT) {   // setTransport(doc.transport): Object.assign of the keys it has, then startN + 1 when it starts playing
     Transport t = transport_;
-    if (p_->tTempo) t.tempo = p_->tpart.tempo;
+    if (p_->tTempo && !songTempo_) t.tempo = p_->tpart.tempo;   // F4 (EngineOptions::songTempo): under a host the song's tempo stays
     if (p_->tLpb) t.lpb = p_->tpart.lpb;
     if (p_->tTicks) t.ticks = p_->tpart.ticks;
     if (p_->tPpq) t.ppq = p_->tpart.ppq;
