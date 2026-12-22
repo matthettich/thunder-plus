@@ -25130,7 +25130,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveS(); } finally { undo.busy = false; }
-  if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
+  if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = cs.song.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
     if (ch.length && !ch.some(y => y >= top && y < top + VR)){ cs.song.top = clamp(ch[0] - 2, 0, Math.max(0, 256 - VR)); arrKeepOff = 2; } } catch(_){}
@@ -27901,6 +27901,14 @@ function rtFx(t){
   else if (rt.mfx){ rt.mfx.port.postMessage(null); try { rt.mfx.disconnect(); } catch(e){} rt.mfx = null; rt.pl.setMfx(null); rtRoute(); }
 }
 function rtAllFx(){ for (let t = 0; t <= NT; t++) rtFx(t); }
+/* THE WHOLE SONG TO THE LIVE ENGINE AGAIN (audit D5, build 866), after S was replaced or renumbered under it: every track's and the master's effects and the mix always, and as the caller asks:
+   patch (every chains node forgets the patch it has, so it gets the song's whole), pump (…pump effects re-read first, each track on its own), route (the master's wiring and levels), master (mastering).
+   Only with an engine: the callers check rt. */
+function rtResync({patch, pump, route, master}){
+  if (patch) rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; });
+  if (pump) for (let t = 0; t <= NT; t++){ try { pumpSyncT(t); } catch(e){} }
+  rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
+}
 function fxChanged(t){ pumpSyncT(t); saveS(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
@@ -30644,7 +30652,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); } saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -31120,7 +31128,7 @@ function setTracks(mono, poly){
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
   if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
-    if (rt){ try { rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); for (let t = 0; t <= NT; t++){ try { pumpSyncT(t); } catch(e){} } rtAllFx(); rtRoute(); rt.pl.applyMix(); } catch(e){ tpLog('tracks: re-routing the sound', e); } }
+    if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
     try { CH.doc = S.chainPatch || null; chainsDropFrame(); } catch(e){}
     try { PumpFX._notifyAll('load'); } catch(e){} }
     if (ck.plan.h1 != null) S.hmono = ck.plan.h1; }
@@ -36935,7 +36943,7 @@ function perfSongIn(txt){
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){} if (!ok) chainsDropFrame(); }
   saveS();
-  if (rt){ rt.pl.buses.forEach(b => { if (b && b.chn) b.chn._sent = null; }); rtAllFx(); rtRoute(); rt.pl.applyMix(); mstSync(); }
+  if (rt) rtResync({patch:true, route:true, master:true});
   draw();
 }
 function perfReloadSet(){ flushS(); reloadPt = JSON.stringify(songOut(S)); toast('Reload point set. RELOAD returns the song to this state (the kit stays).', 3000); perfDraw(); }
@@ -36951,7 +36959,7 @@ function partLoad(k){
   S.insts = JSON.parse(JSON.stringify(p.insts));
   p.mix.forEach(([vol, pan], t) => { if (S.mix[t]){ S.mix[t].vol = clamp(int(vol, 224), 0, 255); S.mix[t].pan = clamp(int(pan, 128), 0, 255); } });
   for (const key in p.fx){ const [t, s] = key.split(':').map(Number), o = p.fx[key], A = t >= MT ? S.mfx : S.tfx[t], f = A && A[s]; if (!f || f.type !== o.type) continue; for (const q of TFX[f.type].ps) if (o[q.k] != null) f[q.k] = o[q.k]; }
-  saveS(); if (rt){ rtAllFx(); rt.pl.applyMix(); } draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
+  saveS(); if (rt) rtResync({}); draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
 }
 // A list of choices in a sheet: groups [[name, [{l, id, sub}]]], pick(id)
 function perfPick(title, groups, pick, openFirst){
