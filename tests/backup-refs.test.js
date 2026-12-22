@@ -7,7 +7,7 @@ const src = H.read('index.html');
 function cut(re, what) { const m = src.match(re); assert.ok(m, `index.html: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 
 const CODE = [
-  cut(/let smpB64Mode = null;[^\n]*\n/, 'smpB64Mode'), cut(/function smpToJSON\(S\)\{[\s\S]*?\n\}\n/, 'smpToJSON'), cut(/function smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpB64'),
+  cut(/let smpB64Mode = null;[^\n]*\n/, 'smpB64Mode'), cut(/function smpToJSON\(smp\)\{[\s\S]*?\n\}\n/, 'smpToJSON'), cut(/function smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpB64'),
   cut(/function layerToJSON\([^\n]*\n/, 'layerToJSON'), cut(/function voiceToJSON\([^\n]*\n/, 'voiceToJSON'), cut(/function kitToJSON\(noSmp\)\{[^\n]*\n[^\n]*\n/, 'kitToJSON'),
   cut(/const projObj = [^\n]*\n/, 'projObj'), cut(/const projText = [^\n]*\n/, 'projText'), cut(/function smpTidy\(\)\{[\s\S]*?\n\}\n/, 'smpTidy'),
   cut(/const BK_N = 10, BK_MS = 180000;[^\n]*\n/, 'BK_N'), cut(/async function backupNow\(force\)\{[\s\S]*?\n\}\n/, 'backupNow'),
@@ -21,7 +21,7 @@ function world({ failSet = false } = {}) {
     kit: { name: 'K', slots: 16, voices: [{ name: 'p', layers: [{ type: 'sine', sample: { id: 'live', sr: 48000, name: 'x', data: new Float32Array([0.5, -0.5, 0.25]) } }] }] },
     S: { name: 'Song', presets: { voices: [], layers: [] }, irs: [] }, SP: () => c.S.presets, songOut: s => ({ name: s.name }), fullPresets: () => ({ voices: [], layers: [] }), irsFull: () => [],
     sdbOk: true, smpStored: new Set(), smpHeld: new Map(), IRDATA: new Map(), smpId: () => 'newid', smbRecent: () => [], KEY: 'k', TK: 't', localStorage: { getItem: () => '' },
-    flushS() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, smpPut: async s => { c.smpStored.add(s.id); }, bkDirty: false, rendering: false, otherTabs: async () => false,
+    flushSong() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, smpPut: async s => { c.smpStored.add(s.id); }, bkDirty: false, rendering: false, otherTabs: async () => false,
     kvGet: async k => kv.get(k), kvDel: async k => { kv.delete(k); },
     smpDb: async () => ({ transaction: () => { const q = { }; const st = { getAllKeys: () => { setImmediate(() => { q.result = idbKeys.slice(); q.onsuccess(); }); return q; }, delete: k => smpDel.push(k) }; return { objectStore: () => st }; } }) });
   vm.runInContext(CODE.replace(/^async function kvSet[^\n]*\n/m, '') + '\nthis.kvSetReal = null;', c);

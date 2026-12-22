@@ -20,7 +20,7 @@ const code = [
 function rig(store = {}, { reports = true, report = null } = {}) {
   const calls = [], delivered = [];
   const ctx = vm.createContext({ Promise, JSON, String, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    S: { name: 'Song 1' }, tpLog() {}, saveS() {}, draw() {}, msMeta: () => calls.push('msMeta'), dirtyShow() {}, projBlob: () => 'blob',
+    S: { name: 'Song 1' }, tpLog() {}, saveSong() {}, draw() {}, msMeta: () => calls.push('msMeta'), dirtyShow() {}, projBlob: () => 'blob',
     window: reports ? { ThunderDl: { begin() {}, reportsResult: () => true } } : {}, projFile: null });
   ctx.deliver = async (name, blob) => { delivered.push(name); if (reports) setImmediate(() => ctx.window.__tpSaveDone && ctx.window.__tpSaveDone(report ? report(name) : name, 'saved', '')); };
   vm.runInContext(code + '\nthis.api = {projName, projLooseSet, deliverProj, adoptFileName, getLoose: () => projLoose};', ctx);

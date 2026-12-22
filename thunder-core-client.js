@@ -86,7 +86,7 @@
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
-    /** Called from saveS(): the whole song goes 250 ms after the last edit (never song.patch: the live host takes whole text only). */
+    /** Called from saveSong(): the whole song goes 250 ms after the last edit (never song.patch: the live host takes whole text only). */
     edit: function () {
       if (!NC.on) return;
       liveSoon();   // PC4: the small messages first (one task per 16 ms), then the whole song follows
@@ -877,7 +877,7 @@
   NC.padStats = function () { return { sent: P.sent.size, queued: P.q.length, bytes: P.bytes, vars: P.vars.size, committed: P.committed, idle: idle() }; };
 
   /* ---- PC4: live edits (N2-PAGE-CLIENT 4.4 step 1; CORE-BRIDGE 7: mix.set, fx.plan, fx.set, master.config, pdc.set, chain.edit).
-     While a native PLAY runs, saveS() -> NC.edit() sends ONE small message per thing that changed, so a fader moves the sound at once. The whole song still goes 250 ms after the last edit
+     While a native PLAY runs, saveSong() -> NC.edit() sends ONE small message per thing that changed, so a fader moves the sound at once. The whole song still goes 250 ms after the last edit
      (the song text must carry every change: the Seq reads S.mix, the shell classifies a chains change itself), so a small message is a shortcut and never the only copy.
      `L.sent` is the signature of what the core holds: the song as last ACCEPTED (its snapshot is taken in publish(), the moment the text is made) plus what the small messages have said since.
      A STALE `L.sent` IS A SILENT FADER (a change equal to the stale value is never sent), so it is dropped (null: no small message until the next accepted song) on engine up / down, on a new song
@@ -887,7 +887,7 @@
   var MIX_KEYS = ['vol', 'trim', 'pan', 'mute', 'solo'];   // the order of a track's signature row; the shell's MIX_KEYS also has 'out' (the master's); 'send' is refused: it rides in the song text
   var CHAIN_ROUTED = { trackIn: 1, chainOut: 1, scin: 1, scout: 1 };   // chain_edit answers E_ARG for these modules (their params move the bus plan): they go with the song
   // PC8: a Send / Receive module's `lab` rewrites the graph's cables: the live runner's Params diff drops it (it would recompile on the audio thread; MIRROR-684-NOTES 4), so it is STRUCTURAL: no chain.edit, the song (a swap) carries it.
-  // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveS publishes the song.)
+  // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveSong publishes the song.)
   function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
   var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
@@ -1007,7 +1007,7 @@
     if (L.ops.size) { var ops = []; L.ops.forEach(function (v) { ops.push(v); }); L.ops.clear(); send({ t: 'chain.edit', ops: ops }); }
   }
 
-  /** thunderChains.param (branch 13): a slider on a chains module. The page's own copy of the patch is already changed (and it does not saveS, the editor's autosave comes about a second later):
+  /** thunderChains.param (branch 13): a slider on a chains module. The page's own copy of the patch is already changed (and it does not saveSong, the editor's autosave comes about a second later):
    *  the whole song is made stale so it carries the value, and while a PLAY runs a plain number on a module the shell knows goes ahead as chain.edit. */
   NC.chainParam = function (id, name, value) {
     if (!NC.on) return;

@@ -4,6 +4,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const fn = src.match(/\nfunction phraseGrid\(dir\)\{[\s\S]*?\n\}\n/); assert.ok(fn, 'phraseGrid moved');
 function rig(o = {}) {
@@ -13,9 +14,9 @@ function rig(o = {}) {
   const chains = []; for (const [c, p] of [[5, 50], [6, 60], [8, 80], [9, 90]]) chains[c] = [[p]];
   const c = Object.assign({ tp: { on: true }, followMode: 2, cTrack: 1, cPhrase: 60, selA: null, pendPlace: null, cs: { song: { x: 1, y: 3, top: 0, pg: true }, phrase: { y: 9, pg: true } },
     S: { song, chains }, pvActive: () => false, pvHas: (y, t, p) => { const id = song[y] && song[y][t]; return id >= 0 && chains[id].some(r => r[0] === p); },
-    firstPhrase: id => chains[id][0][0], ntr: () => 8, arrSideMst: () => false, MT: 32, freePhrase: () => 200, plen: () => 32, songViewRows: () => 8, clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
+    firstPhrase: id => chains[id][0][0], ntr: () => 8, arrSideMaster: () => false, MT: 32, freePhrase: () => 200, plen: () => 32, songViewRows: () => 8, clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
     cSect: 0, toast: () => {}, draw: () => {}, followPhraseBlock: () => { c.cs.song.y = 7; c.fpb = (c.fpb || 0) + 1; }, NPH: 256 }, o);
-  vm.createContext(c); vm.runInContext(fn[0] + '\nthis.f = phraseGrid;', c); return c;
+  vm.createContext(arrView(c)); vm.runInContext(fn[0] + '\nthis.f = phraseGrid;', c); return c;
 }
 test('FOLLOW swapped the shown phrase (60, row 7 plays) but the cursor is on row 3: ◀▶ goes to the neighbour on row 3, not the playhead row', () => {
   const c = rig(); assert.equal(c.f('right'), true);

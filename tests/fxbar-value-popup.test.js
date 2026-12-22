@@ -21,7 +21,7 @@ test('in a real page (computer 1440x900): double-click a value, drag the bar, ty
   const B = await boot({ width: 1440, height: 900, storage: { 'thunderplus-deck-v1': DECK } });
   const P = B.page, val = () => app(P, `S.tfx[6][0] ? JSON.stringify(Object.values(S.tfx[6][0]).filter(x => typeof x === 'number')) : '[]'`).then(JSON.parse);
   try {
-    await app(P, `(() => { S.tfx[6][0] = freshTfx('cut'); cTrack = 6; cs.song.x = 6; go('song'); saveS(); draw(); return 1; })()`); await P.waitForTimeout(700);
+    await app(P, `(() => { S.tfx[6][0] = freshTfx('cut'); cTrack = 6; cs.song.x = 6; go('song'); saveSong(); draw(); return 1; })()`); await P.waitForTimeout(700);
     const v = P.locator('#dkFxBar .dkfc[data-k="0"] .fr span').first();
     const before = await val();
     await v.dblclick({ timeout: 5000 }); await P.waitForTimeout(200);

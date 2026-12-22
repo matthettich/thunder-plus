@@ -10,7 +10,7 @@ const adopt = cut(/function adoptFileName\(fname\)\{[^\n]*\n/, 'adoptFileName');
 const loaders = cut(/async function loadProjText\(text, name, where\)\{[\s\S]*?\n\}\nasync function loadProjFile\(f, h(?:, picked)?\)\{[\s\S]*?\n\}\n/, 'loadProjText / loadProjFile');
 
 function rig(cur = 'Song 1') {
-  const ev = { saveS: 0, setSong: [], dirty: [], toasts: [], titles: 0 };
+  const ev = { saveSong: 0, setSong: [], dirty: [], toasts: [], titles: 0 };
   const c = vm.createContext({ console, JSON, String, Promise, Error, Number, Math, setTimeout: () => 0, ev, startName: cur, BUILD: 610 });
   vm.runInContext(`
     let S = {name:startName}, projLoose = null, projDirty = false, projP = null, projH = null;
@@ -20,7 +20,7 @@ function rig(cur = 'Song 1') {
     const projSet = (p, h) => { projP = p || null; projH = h || null; projLoose = null; };
     const projLooseSet = f => { projLoose = f ? {f:String(f), s:S.name} : null; };   // build 765: the real one also keeps it in storage
     const setDirty = on => { projDirty = !!on; ev.dirty.push(!!on); };
-    const saveS = () => { ev.saveS = (ev.saveS || 0) + 1; projDirty = true; }, draw = () => {}, msMeta = () => {}, dirtyShow = () => {};
+    const saveSong = () => { ev.saveSong = (ev.saveSong || 0) + 1; projDirty = true; }, draw = () => {}, msMeta = () => {}, dirtyShow = () => {};
     const toast = m => ev.toasts.push(m), toastErr = m => ev.toasts.push(m), tpLog = () => {};
     ${helpers}${adopt}${loaders}
     this.api = {loadProjText, loadProjFile, adoptFileName, songNameDefault, fileSongName, get S(){ return S; }, get loose(){ return projLoose; }, get dirty(){ return projDirty; }, get path(){ return projP; }, get h(){ return projH; }};
@@ -33,7 +33,7 @@ test('a default-named song takes the file name on every load path that has a fil
   for (const [label, where] of [['file picker with a handle', { h: {}, file: true }], ['Open recent (handle)', { h: {}, file: true }], ['desktop open / Open with / Open recent (path)', { path: '/Users/m/Music/acid.thunder', file: true }],
     ['drop or Android picker, no handle', { file: true }]]) {
     const R = rig(); assert.equal(await R.api.loadProjText(proj('Song 1'), 'acid.thunder', where), true, label);
-    assert.equal(R.api.S.name, 'acid', label); assert.equal(R.api.dirty, false, label + ': no unsaved-changes mark'); assert.equal(R.ev.saveS, 0, label + ': nothing saved or marked as an edit');
+    assert.equal(R.api.S.name, 'acid', label); assert.equal(R.api.dirty, false, label + ': no unsaved-changes mark'); assert.equal(R.ev.saveSong, 0, label + ': nothing saved or marked as an edit');
   }
 });
 test('loadProjFile (picker, launchQueue, share target) with and without a handle', async () => {

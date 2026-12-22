@@ -4,7 +4,7 @@ import { openApp, table, live } from './lib.mjs';
 const only = (process.argv[2] || '').split(',').filter(Boolean), want = k => !only.length || only.includes(k);
 const rows = [], add = (n, ok, d) => { const r = [n, ok ? 'PASS' : 'FAIL', d || '']; rows.push(r); live(r); };
 // a first PLAY whose live worklets are not ready yet: the warm-up waits 400 ms for them
-const SLOW = `audio(); bassOK.delete(ctx); bassLoad.set(ctx, new Promise(r => setTimeout(() => r(true), 400)));`;
+const SLOW = `audio(); bassOK.delete(ctx); liveLoad.set(ctx, new Promise(r => setTimeout(() => r(true), 400)));`;
 // a loaded machine can crash the page: run a section again (up to 3 times) when the browser went away
 async function retry(f){ for (let i = 0; ; i++){ try { return await f(); } catch(e){ if (i >= 2 || !/closed|crash/i.test(e.message)) throw e; } } }
 async function fresh(opts, init){ const A = await openApp(opts); if (init) await A.run(init); return A; }

@@ -5,6 +5,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what); return m[0]; };
 const stepSrc = cut(/\nfunction padArrStep\(dir\)\{[\s\S]*?\n\}\n/, 'padArrStep');
@@ -12,10 +13,10 @@ function rig(tv, o = {}) {
   const song = []; for (let y = 0; y < 256; y++) song.push(Array(33).fill(-1));
   song[4][2] = 7; song[9][2] = 8;
   const log = [];
-  const c = Object.assign({ tv, NT: 31, MT: 32, navT: 0, performance: { now: () => 5 }, ntr: () => 8, S: { song }, selA: { v: 'x' }, apHost: 'phrase', apLastKey: 'k', apF: null, cTrack: 2, cFxT: 2, cSect: 0,
+  const c = Object.assign({ tv, NT: 32, MT: 32, navT: 0, performance: { now: () => 5 }, ntr: () => 8, S: { song }, selA: { v: 'x' }, apHost: 'phrase', apLastKey: 'k', apF: null, cTrack: 2, cFxT: 2, cSect: 0,
     PATSTEP_V: new Set(['mixer', 'fx', 'mod', 'inst']), cs: { song: { x: 2, y: 4, top: 0, pg: true }, mixer: { x: 2, y: 0 } }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), log,
-    songViewRows: () => 8, arrSideMst: () => false, draw: () => log.push('draw'), apArrOk: () => true, apTop: () => log.push('apTop'), apFollow: () => { log.push('follow:' + c.apHost); return true; } }, o);
-  vm.createContext(c); vm.runInContext(stepSrc, c); return c;
+    songViewRows: () => 8, arrSideMaster: () => false, draw: () => log.push('draw'), apArrOk: () => true, apTop: () => log.push('apTop'), apFollow: () => { log.push('follow:' + c.apHost); return true; } }, o);
+  vm.createContext(arrView(c)); vm.runInContext(stepSrc, c); return c;
 }
 test('one cell at a time, empty cells included, on every screen; the screen follows (apFollow as that screen); at the edge it stays', () => {
   for (const v of ['song', 'mixer', 'fx', 'mod', 'inst', 'sect', 'project']) {
@@ -30,7 +31,7 @@ test('one cell at a time, empty cells included, on every screen; the screen foll
 });
 test('Mixer / FX / MOD / INST start from their own track; Sect shows the cell’s sect; the view keeps the row in sight', () => {
   const m = rig('mixer', { cs: { song: { x: 0, y: 4, top: 0 }, mixer: { x: 6, y: 0 } } }); m.padArrStep('up'); assert.deepEqual([m.cs.song.x, m.cs.song.y], [6, 3]);
-  const f = rig('fx', { cFxT: 31 }); f.padArrStep('left'); assert.equal(f.cs.song.x, 7, 'from the master effects, ◀ is the last track');
+  const f = rig('fx', { cFxT: 32 }); f.padArrStep('left'); assert.equal(f.cs.song.x, 7, 'from the master effects, ◀ is the last track');
   const s = rig('sect'); s.padArrStep('down'); s.padArrStep('down'); s.padArrStep('down'); s.padArrStep('down'); s.padArrStep('down'); assert.equal(s.cSect, 8, 'row 9 holds sect 08');
   const v = rig('song', { cs: { song: { x: 2, y: 7, top: 0 }, mixer: { x: 0, y: 0 } } }); v.padArrStep('down'); assert.equal(v.cs.song.top, 1, 'scrolls one row to keep the cursor in view');
 });

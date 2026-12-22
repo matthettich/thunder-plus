@@ -4,11 +4,12 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const fn = src.match(/function arrCurToPlay\(P\)\{[\s\S]*?\n\}\n/); assert.ok(fn, 'arrCurToPlay moved');
 function rig(o = {}) {
   const c = Object.assign({ cs: { song: { x: 3, y: 45, top: 40, pg: true } }, MT: 32, arrRows: () => 20, clamp: (v, a, b) => Math.max(a, Math.min(b, v)) }, o);
-  vm.createContext(c); vm.runInContext(fn[0] + '\nthis.f = arrCurToPlay;', c); return c;
+  vm.createContext(arrView(c)); vm.runInContext(fn[0] + '\nthis.f = arrCurToPlay;', c); return c;
 }
 test('the cursor goes to the row playing on its own track; the column stays; the row is brought into view', () => {
   const c = rig(), P = []; P[3] = { row: 25 }; P[5] = { row: 9 };

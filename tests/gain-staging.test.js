@@ -123,7 +123,7 @@ test('sources: the per-track graph, PRE feeds, master OUT live and in renders, t
   assert.equal((src.match(/async function pass\([\s\S]*?\n\}\n/)[0].match(/connect\(oc\.destination\)/g) || []).length, 1, 'renders: only OUT goes to the output');
   assert.match(src, /function moApply\(\)\{ if \(rt && rt\.mo && ctx\) rt\.mo\.gain\.setTargetAtTime\(/, 'OUT glides, without rtRoute\'s rewire');
   assert.match(src, /node = k => k === 'm' \? rt\.mo :/, 'the bottom panel\'s master meter reads after OUT');
-  assert.match(src, /const stGet = \(\) => dkMst\(\) \? \(S\.mout == null \? 255 : S\.mout\) : S\.mix\[dkTrack\(\)\]\.vol;/, 'the bottom panel: the master strip is OUT, a track\'s is VOL');
+  assert.match(src, /const stGet = \(\) => dkMaster\(\) \? \(S\.mout == null \? 255 : S\.mout\) : S\.mix\[dkTrack\(\)\]\.vol;/, 'the bottom panel: the master strip is OUT, a track\'s is VOL');
   // the Mixer: TRIM is the first row, OUT the master row's third cell, the bars are VOL and OUT
   assert.match(src, /\{t:'TRM ', cls:'lb'/, 'the TRIM row'); assert.match(src, /if \(c\.y === 0\) m\.trim = clamp\(/, 'EDIT+arrows on the first row move TRIM');
   assert.match(src, /else if \(c\.y === 0\) S\.mix\[c\.x\]\.trim = v;/, 'typed hex on the first row is TRIM');
@@ -151,7 +151,7 @@ test('review fixes: a narrow master row, the fader drag keeps the row, master ce
   assert.doesNotMatch(row[0].replace(/title:[^}]*/g, ''), /dB\(/, 'the master row shows hex only');
   assert.match(src, /cs\.mixer\.x = t; if \(cs\.mixer\.y === 7\)\{ cs\.mixer\.y = 1; cs\.mixer\.mx = 0; \}/, 'a VOL bar drag no longer puts the cursor on TRIM');
   assert.equal((src.match(/\+ \(tv === 'mixer' && c\.y === 7 \? ':m' \+ \(c\.mx \|\| 0\) : ''\)/g) || []).length, 2, 'typed hex and double EDIT tell MASTER, MASTERING and OUT apart');
-  assert.match(src, /const onMstCell = \(\) => tv === 'mixer' && cs\.mixer\.y === 7;/, '/ Ctrl+/ Ctrl+D on any master cell are the master\'s');
+  assert.match(src, /const onMasterCell = \(\) => tv === 'mixer' && cs\.mixer\.y === 7;/, '/ Ctrl+/ Ctrl+D on any master cell are the master\'s');
   assert.match(src, /if \(oldFx\)\{ fxDrop\(oldFx\);/, 'a removed track effect lets go of its inputs'); assert.match(src, /if \(mfx && mfx !== n\) fxDrop\(mfx\);/, 'the master\'s too');
   assert.match(src, /rt = null; dkSt = null;/, 'Reset audio re-attaches the bottom panel\'s meter');
   assert.match(H.read('chains/index.html'), /pre:\{l:'Bus send', fixed:true,/, 'Bus send has no modulation jack');

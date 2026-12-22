@@ -50,7 +50,7 @@ for (const name of ['ELECTRO', 'BETA-TESTING-ELECTRO']) {
   if (name === 'BETA-TESTING-ELECTRO') {
     // an edit: put a note on the free pad's instrument into a phrase on the song, then take it away again
     const ed = await app(`const I = S.insts.findIndex(x => x.pad === ${free}); const pid = S.chains[S.song.flat().find(v => v >= 0)][0][0]; const r = S.phrases[pid][S.phrases[pid].length - 1]; const keep = r.slice();
-      if (I < 0) return {none: true}; r[0] = 48; r[5] = I; saveS(); renderPads(); const a = padEls[${free}].p.className; r.splice(0, r.length, ...keep); saveS(); renderPads(); const b = padEls[${free}].p.className; return {I, a, b};`);
+      if (I < 0) return {none: true}; r[0] = 48; r[5] = I; saveSong(); renderPads(); const a = padEls[${free}].p.className; r.splice(0, r.length, ...keep); saveSong(); renderPads(); const b = padEls[${free}].p.className; return {I, a, b};`);
     if (!ed.none) ok(/uOn/.test(ed.a) && !/uOn|uOff/.test(ed.b), `${name}: a note on the free pad's instrument outlines it at once, and deleting it takes the outline away`);
     else console.log('SKIP edit: no instrument on the free pad');
   }
