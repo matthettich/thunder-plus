@@ -40,7 +40,7 @@ static const struct { const char* file; unsigned long long len, hash; } kSongRou
   {"tests/golden/engines.json", 521175ull, 0x71af270f0056f6c6ull},
   {"tests/golden/master.json", 439ull, 0xd3b9beae66244515ull},
   {"tests/golden/pump-synth.json", 410ull, 0x2f3cb94eb7f8fb85ull},
-  {"tests/golden/render-walk.json", 8290ull, 0xc4d2d2a2a601e360ull},
+  {"tests/golden/render-walk.json", 8729ull, 0x06ec79550045ed2eull},
   {"tests/golden/seq-electro-cmds.json", 27146ull, 0xf66b0c7f57fc84e6ull},
   {"tests/golden/seq-electro-loop.json", 12225ull, 0x55afd5be54a63bb6ull},
   {"tests/golden/seq-electro-mid.json", 22816ull, 0x3697d4e32b98715cull},

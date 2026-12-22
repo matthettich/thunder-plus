@@ -472,6 +472,10 @@ void Seq::chaseChance(int row) {
 }
 
 Seq::Seq(const Song& song, const SeqVars& vars, SeqMode mode, const SeqOpts& opts) : Seq(SeqSession::create(mode, opts), song, vars) {}
+SeqOpts::SeqOpts() = default;
+SeqOpts::SeqOpts(const SeqOpts&) = default;
+SeqOpts& SeqOpts::operator=(const SeqOpts&) = default;
+SeqOpts::~SeqOpts() = default;
 Seq::Seq(std::shared_ptr<SeqSession> own, const Song& song, const SeqVars& vars) : Seq(*own, song, vars, false) { ownSess_ = std::move(own); ownSess_->commit(); }
 Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool successor) : S_(song), V_(vars), mode_(session.mode()), o_(session.opts()), sess_(&session), successor_(successor), mrand_(session.opts().randomSeed) {
   if (o_.seedRand && o_.hasSeed) { uint32_t b = (uint32_t)(((o_.seed ^ 0x5EED1E57u) * 2654435761u)); rbase_ = Mulberry32(b ? b : 1u); hasRbase_ = true; }   // JS: rbase = {s: (Math.imul((seed>>>0) ^ 0x5EED1E57, 2654435761)>>>0) || 1}
@@ -493,6 +497,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   PL_ = o_.live && !o_.sim;
   Tr* tr = tr_.get();
   wakeOk_ = mode_ == SeqMode::Song && (once_ || o_.live || o_.wake);   // o_.wake: the native live host's PLAY (it keeps live false): seq-core.js:394 wakes in the page's live play
+  fx0_ = o_.fx0;   // (CHASE of FXS / FXV: a successor made before the first step still has the values to send; takeOver says whether)
   if (successor_) return;   // a successor's run state comes from takeOver()
   if (mode_ == SeqMode::Song) {
     for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.row = hasLoop_ ? ci(o_.row, loopY0_, loopY1_) : o_.row;
@@ -509,6 +514,23 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
       if (dt >= -1e-9 && d < lenOf(pid)) { T.step = T.g = T.cnt = (int)d; T.r0 = -d * line; } else if (dt < 0) T.rel = T.r0 = -dt;
       settle(T, t); } }
   if (mode_ == SeqMode::Song && o_.row > 0) chaseChance(o_.row);
+  if (o_.fx0) fxIn(o_.fx0);
+}
+// makeSeq's api.fxIn / api.fxOut (CHASE of FXS / FXV, 22 Dec): see seq.h
+void Seq::fxIn(std::shared_ptr<const SeqFx0> f) {
+  fx0_.reset(); fx0Pending_ = false;
+  if (mode_ != SeqMode::Song || !(o_.row > 0) || !f) return;
+  for (int t = 0; t < kSeqTracks; t++) { Tr& T = tr_[t];
+    if (f->hasFxs[t]) { T.hasFxs = true; T.fxsS = f->fxsS[t]; T.fxsP = f->fxsP[t]; }
+    for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) T.fxvv[s][p] = f->fxvv[t][s][p]; }
+  fx0_ = std::move(f); fx0Pending_ = true;
+}
+bool Seq::fxOut(SeqFx0& f) const {
+  f.any = false;
+  for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr_[t];
+    f.hasFxs[t] = T.hasFxs; f.fxsS[t] = (uint8_t)(T.hasFxs ? T.fxsS : 0); f.fxsP[t] = (uint8_t)(T.hasFxs ? T.fxsP : 0); std::memcpy(f.fxvv[t], T.fxvv, sizeof T.fxvv);
+    if (T.hasFxs) f.any = true; else for (int s = 0; s < 16 && !f.any; s++) for (int p = 0; p < 16; p++) if (T.fxvv[s][p] >= 0) { f.any = true; break; } }
+  return f.any;
 }
 Seq::~Seq() = default;
 
@@ -517,6 +539,7 @@ Seq::~Seq() = default;
 bool Seq::takeOver(const Seq& old) {
   if (&old == this || old.sess_ != sess_ || old.ids_.size() > ids_.size()) return false;
   for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[t];
+  fx0Pending_ = old.fx0Pending_; fxGen_ = old.fxGen_;   // CHASE of FXS / FXV: an edit before the first step leaves the carried-over values still to send (fx0_ is the session's, the same)
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
   for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
@@ -879,6 +902,9 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         chaseChance(y); } } }
   const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7);
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
+  if (fx0Pending_) { fx0Pending_ = false;   // CHASE: what FXV left above the start row, ahead of this step's own events (makeSeq: fx0)
+    if (const SeqFx0* f = fx0_.get()) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) {
+      SeqEvent* e = push(c); e->type = SEV_FXP; e->t = t0; e->track = t; e->slot = s; e->pi = p; e->v = f->fxvv[t][s][p]; } }
   const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb is applied only at the end
   double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_; int ngrv[2] = {grv_[0], grv_[1]}; const int tks0 = tks_;
   // the song position in beats at this step
@@ -952,7 +978,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(TVL)) { sweep(T.tvlv, fx[TVL], t0, SEV_TVL, 0, 0); T.tvlv = fx[TVL]; }
       if (fx.H(TPN)) { sweep(T.tpnv, fx[TPN], t0, SEV_TPN, 0, 0); T.tpnv = fx[TPN]; }
       if (fx.H(STP)) { SeqEvent* e = push(c); e->type = SEV_STP; e->t = t0; e->track = t; e->flag = fx[STP] > 0; }
-      if (fx.H(FXS)) { T.hasFxs = true; T.fxsS = std::max(1, fx[FXS] >> 4) - 1; T.fxsP = std::max(1, fx[FXS] & 15) - 1; }
+      if (fx.H(FXS)) { fxGen_++; T.hasFxs = true; T.fxsS = std::max(1, fx[FXS] >> 4) - 1; T.fxsP = std::max(1, fx[FXS] & 15) - 1; }
       if (fx.H(SCA)) { T.hasScl = true; T.sclScale = std::min(14, fx[SCA] & 15); T.sclRoot = (fx[SCA] >> 4) % 12; }
       if (fx.H(SCG)) { hasGscl_ = true; gsclScale_ = std::min(14, fx[SCG] & 15); gsclRoot_ = (fx[SCG] >> 4) % 12; }
       if (fx.H(CUT)) T.cut = fx[CUT] >= 255 ? -1 : fx[CUT];
@@ -1016,7 +1042,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(GTO) && cOn) gto = std::min(fx[GTO], PROWS - 1);
       if (cOn) fxEvs(c, t, fx, at, line);
       if (cOn && !muted && (fx.H(RLF) || fx.H(LD1) || fx.H(LD2) || fx.H(LD3) || fx.H(LD4) || fx.H(LD5) || fx.H(LD6) || fx.H(LD7) || fx.H(LD8) || fx.H(LS1) || fx.H(LS2) || fx.H(LS3) || fx.H(LS4) || fx.H(LS5) || fx.H(LS6) || fx.H(LS7) || fx.H(LS8))) lfCmd(t, fx, at, t0);   // MOD build 2
-      if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; }
+      if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; fxGen_++; }
       // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes
       if (cOn && t < MT) {
         const int mi = fx.H(INS) ? ci(fx[INS], 0, NIs_ - 1) : r[IC] >= 0 ? r[IC] : T.inst;
@@ -1187,14 +1213,15 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
 }
 
 
-void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base) {
-  out.clear();
+void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base, SeqFx0* fx) {
+  out.clear(); if (fx) *fx = SeqFx0();
   if (row <= 0) return;
   SeqOpts o; if (base) { o.randomSeed = base->randomSeed; o.hasSeed = base->hasSeed; o.seed = base->seed; o.seedRand = base->seedRand; }
   o.row = 0; o.once = true; o.sim = true;
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;
   std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
+  uint32_t fxg = pre.fxGen();
   std::vector<SeqEvent> last; std::map<std::tuple<int, int, int>, size_t> at_;   // (type, track, p) -> index in `last`: Map.set keeps the key's first place and takes the newest value
   for (int guard = 0; pre.alive() && guard < 20000; guard++) {
     const int k = pre.step(evs.data(), (int)evs.size(), st.get());
@@ -1206,6 +1233,7 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
       const auto key = std::make_tuple((int)e.type, e.type == SEV_MVOL ? -1 : e.track, e.type == SEV_FXC || e.type == SEV_CHC ? e.p : 0);
       const auto f = at_.find(key);
       if (f == at_.end()) { at_[key] = last.size(); last.push_back(e); } else last[f->second] = e; }
+    if (fx && pre.fxGen() != fxg) { fxg = pre.fxGen(); pre.fxOut(*fx); }   // FXS / FXV: the state after the last step above the row (chaseEvs: pre.fxOut())
   }
   for (SeqEvent& e : last) e.t = at;   // (the page: Object.assign({}, e, {t: at}); nothing else of the event changes)
   out = std::move(last);

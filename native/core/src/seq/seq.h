@@ -20,6 +20,7 @@
 #define THUNDER_SEQ_SEQ_H
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -58,7 +59,16 @@ struct SeqVars {
 
 // ---- makeSeq's options `o` --------------------------------------------------------------------------------------------
 struct SeqAt { bool valid = false; int row = 0, cr = -1, phrase = -1, step = 0; };
+// CHASE of FXS / FXV (22 Dec; makeSeq's o.fx0 / fxIn / fxOut): what the FXS and FXV commands of the rows above a start row left, read from the silent run's sequencer (seq_chase_fx) and
+// handed to the Seq that starts at the row: each track's FXS selection and the last FXV value of each slot and setting (-1: none). Plain data; control thread.
+struct SeqFx0 {
+  bool any = false; bool hasFxs[kSeqTracks]; uint8_t fxsS[kSeqTracks], fxsP[kSeqTracks]; int16_t fxvv[kSeqTracks][16][16];
+  SeqFx0() { std::memset(hasFxs, 0, sizeof hasFxs); std::memset(fxsS, 0, sizeof fxsS); std::memset(fxsP, 0, sizeof fxsP); std::memset(fxvv, 0xff, sizeof fxvv); }
+};
 struct SeqOpts {
+  // Out of line (seq.cpp), so that fx0's reference count is only ever released by the core's own code. Inline, every file that holds a SeqOpts got its own copy of shared_ptr's release; the linker
+  // may keep a copy built WITH rtti for the -fno-rtti core too, and UBSan's vptr check then reports control blocks the core made ("invalid vptr", a false positive, in 28 tests at once).
+  SeqOpts(); SeqOpts(const SeqOpts&); SeqOpts& operator=(const SeqOpts&); ~SeqOpts();
   int row = 0;                               // song: the row PLAY starts on (below the top: CHASE)
   bool hasLoop = false; int loopY0 = 0, loopY1 = 0;   // loop {y0, y1}: song rows, chain rows (sect) or steps (phrase)
   bool once = false;                         // a render: stops at the end instead of wrapping
@@ -73,6 +83,7 @@ struct SeqOpts {
   bool hasAt = false; int atRef = 0; SeqAt at[kSeqTracks];   // o.at / o.atRef: each track where it was (a hand-over)
   double freeBt = 0;                         // MOD PHASE FREE (build 736): the free clock's beats at bt 0 (o.freeBt: the live host's persistent clock; 0 for every render and sim run; junk is 0)
   const SeqChop* chop = nullptr;             // the pads' loop lengths and slice points (chop.h); borrowed, must outlive every Seq built from these opts. null: no pad has chop data
+  std::shared_ptr<const SeqFx0> fx0;         // o.fx0: what FXS / FXV left above `row` (song mode, row > 0; else ignored). A session's Seqs share it; never freed on the audio thread (the Seqs and the session are not)
 };
 
 // N1 review B4: the most events one step() can write, so that no step drops one (a dropped OFF / STP hangs a live note). Worst case the
@@ -146,6 +157,12 @@ class Seq {
   // table, busT / hearT / NIs, the counters' generations. Song-derived tables stay the ones this Seq built from its own song. No allocation, no lock,
   // bounded (the tracks 24 KB, the sent arrays, the tables). false, nothing copied: `old` is of another session or knows more target ids than this one.
   bool takeOver(const Seq& old);
+  // CHASE of FXS / FXV (makeSeq's api.fxIn / api.fxOut). CONTROL THREAD, fxIn before the first step(): the tracks start with the FXS selections and the sweep starts of `f`, and the first
+  // step() sends each FXV value (SEV_FXP at the step's time, by track, slot, setting) ahead of its own events. Ignored unless a song started below the top. A session's Seqs take it
+  // from the opts instead (SeqOpts::fx0: a successor has the same). fxOut: this Seq's state now, false (and f.any false) when no track has any. fxGen: changes when an FXS or FXV ran.
+  void fxIn(std::shared_ptr<const SeqFx0> f);
+  bool fxOut(SeqFx0& f) const;
+  uint32_t fxGen() const { return fxGen_; }
   Seq(const Seq&) = delete;
   Seq& operator=(const Seq&) = delete;
 
@@ -351,6 +368,7 @@ class Seq {
   static StKey stKeyOf(const PInst& I, double bpm, double beatsI, int lpbS);   // ev.st of applyChop (n1/live-stretch: shared with stretchKeys)
   double instBeats(const PInst& I) const;   // index.html:23793 instBeats: lines > 0 ? lines / (S.lpb || 4) : (I.beats || 4)
   uint64_t dropped_ = 0; int maxEvs_ = 0, maxArp_ = 0;
+  std::shared_ptr<const SeqFx0> fx0_; bool fx0Pending_ = false; uint32_t fxGen_ = 0;   // CHASE of FXS / FXV: what the first step still has to send (fxIn); fxGen_: FXS / FXV commands run
 };
 
 // CHASE of the effect commands (index.html chaseEvs / CHASE_T, 31 Oct): playing the song from a row past the top, the commands of the rows before it still
@@ -358,7 +376,8 @@ class Seq {
 // mvol / tvl / tpn / eng event of each (type, track, p) is kept, in first-seen order of its key, and every one gets t = `at`. CONTROL THREAD (steps a Seq,
 // allocates; midi_spp_for's kind). out is replaced. The chance rolls of that run draw from the random stream of `base` (a render passes its own SeqOpts, so the
 // silent run and the render start from the same seed: the chase never draws from the render's Seq, and the page's chase draws from Math.random, a stream of its own too); null: SeqOpts' default.
-void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base = nullptr);
+// fx (22 Dec): when given, what FXS / FXV left above the row (the silent run's own state after its last step above the row; the step that reaches the row is not counted), for SeqOpts::fx0 / Seq::fxIn.
+void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base = nullptr, SeqFx0* fx = nullptr);
 
 }  // namespace thunder
 #endif

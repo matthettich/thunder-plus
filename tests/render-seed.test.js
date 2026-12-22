@@ -53,9 +53,9 @@ test('source guards: the dialog, the render and the live path', () => {
   assert.match(html, /renderPipe\(\{S, row:S\.renderFrom, seed, chase:true,/, 'Render song / stems seed the sequencer and the CHASE pre-run (run in tests/walk-song.test.js: what makeSeq is asked for)');
   assert.match(html, /rseed:live \? null : rsActive/, 'the waves worklet of a render gets the seed, a live one none');
   assert.match(html, /toast\('Rendered with seed ' \+ seed\)/);
-  // live play: makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt})) and chaseFx get no seed
+  // live play: makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt})) and the live chaseEvs get no seed
   assert.ok(!/makeSeq\(S, mode, Object\.assign\(\{\}, o, \{live:true, freeBt[^)]*seed/.test(html), 'live makeSeq is unseeded');
-  assert.match(html, /function chaseFx\(row, at\)\{ for \(const e of chaseEvs\(row, at\)\)/, 'live chase is unseeded');
+  assert.match(html, /chs = chaseEvs\(o\.row \| 0, 0, undefined, fx\);/, 'live chase is unseeded');
   const core = H.read('core/seq-core.js');
   assert.match(core, /const rbase = o && o\.seed != null/); assert.match(core, /seeded = fx\.SED \? \{s:fx\.SED \* 2654435761 >>> 0\} : rbase;/);
   const wv = H.read('waves/waves-worklet.js');

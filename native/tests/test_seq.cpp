@@ -54,7 +54,7 @@ static std::string withCommands(const std::string& text, int* count) {
   o += '}'; *count = n; return o;
 }
 
-struct Case { std::string id; std::string songText; SeqMode mode = SeqMode::Song; SeqOpts opt; int max = 0; SeqVars vars; bool full = false; };
+struct Case { std::string id; std::string songText; SeqMode mode = SeqMode::Song; SeqOpts opt; int max = 0; SeqVars vars; bool full = false; bool chaseFx = false; };
 struct Stats { int rows = 0, maxEvs = 0, maxArp = 0; size_t rollPlaces = 0, countRows = 0, ids = 0; };
 
 // Runs a case; false on a mismatch (already printed).
@@ -63,7 +63,10 @@ static bool runCase(const Case& C, const std::string& goldenPath, const std::str
   JsonDoc gd; JsonError je; if (!gd.parse(gtext, &je)) { CHECK(false, "%s: the golden is not JSON", C.id.c_str()); return false; }
   const Json G = gd.root(), RH = G.arr("rowHashes"); const int grows = (int)G.num("rows");
   Song song; if (!song.load(C.songText.data(), C.songText.size(), &je)) { CHECK(false, "%s: the song does not load: %s", C.id.c_str(), je.msg ? je.msg : "?"); return false; }
-  Seq sq(song, C.vars, C.mode, C.opt);
+  SeqOpts opt = C.opt;
+  // opt.chaseFx (seq-dump.mjs): the chase first (seq_chase_fx: the page's chaseEvs), and what FXS / FXV left above the row as the Seq's fx0
+  if (C.chaseFx) { auto fx = std::make_shared<SeqFx0>(); std::vector<SeqEvent> ch; seq_chase_fx(song, C.vars, opt.row, 0.0, ch, &opt, fx.get()); if (fx->any) opt.fx0 = fx; }
+  Seq sq(song, C.vars, C.mode, opt);
   const int CAP = 4096; std::vector<SeqEvent> evs((size_t)CAP); SeqStep step;
   std::vector<std::string> dump; { std::string dt; if (readFile(dumpPath, dt)) { std::istringstream is(dt); std::string l; while (std::getline(is, l)) dump.push_back(l); } }
   Sha256 all; int n = 0, firstBad = -1; std::string badMine;
@@ -112,6 +115,7 @@ int main(int argc, char** argv) {
     if (J.str("edit") == "cmds") { int n = 0; C.songText = withCommands(C.songText, &n); }
     const std::string_view m = J.str("mode", "song"); C.mode = m == "sect" ? SeqMode::Sect : m == "phrase" ? SeqMode::Phrase : SeqMode::Song;
     optsFromJson(J.get("opt"), C.opt); if (J.get("opt").missing()) { C.opt.once = true; C.opt.sim = true; }
+    C.chaseFx = J.get("opt").boolean("chaseFx");
     C.max = (int)J.num("max"); C.vars.load(J.get("vars")); C.full = J.boolean("full");
     Stats st; const bool ok = runCase(C, std::string(argv[3]) + "/seq-" + C.id + ".json", std::string(argv[3]) + "/seq-" + C.id + ".jsonl", &st);
     std::printf("%s %s: %d rows, at most %d events a step, %zu target ids\n", ok ? "ok  " : "FAIL", C.id.c_str(), st.rows, st.maxEvs, st.ids);

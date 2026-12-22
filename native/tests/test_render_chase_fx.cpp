@@ -4,6 +4,7 @@
 //   A. FLX 05 on row 0: the render from row 2 equals the one with FLX 05 on row 2 itself, and differs from one with no FLX at all (the effect is audible, the chase is not a no-op);
 //   B. FLX 05 on row 0, FLX 09 on row 1: from row 2 the later command wins (equals "FLX 09 on row 2"); from row 1 row 1's own command applies (equals "FLX 09 on row 1");
 //   C. a render from row 0 is unchanged (its own commands only);
+//   F. (22 Dec) FXS 12 + FXV 20 (the Flex slot's second setting) on row 0, FLX 05 on row 2: the render from row 2 equals the one with the FXS + FXV written on row 2's first step, and differs from one without them;
 //   E. the C API (thunder_render_create / read, effects on) equals the direct drive for a render from a middle row with a command above it.
 #include <cstdio>
 #include <string>
@@ -68,6 +69,15 @@ int main() {
     CHECK(maxDiff(a, b) == 0, "C: a render from row 0 is repeatable");
     const auto n0 = rend(songText(-1, 9, -1, 0), ps, N);
     CHECK(maxDiff(a, n0) > 1e-4, "C: from row 0 only its own commands play (FLX 05 at the start, not row 1's 09)"); }
+  // F: FXS (44) + FXV (45) above the start row
+  { auto with = [&](int row) { std::string t = songText(-1, -1, 5, 2); const std::string cmd = ",-1,-1,-1,-1,0,", fv = "44,18,45,32";
+      size_t at = 0; const size_t ph = t.find("\"phrases\":["); for (int i = 0; i <= row; i++) at = t.find("[[60" + cmd, i ? at + 1 : ph);   // the first step of phrase `row`
+      if (row < 0 || at == std::string::npos) return t;
+      const size_t c = at + 4 + cmd.size(), e = t.find(']', c);   // its six command cells
+      t.replace(c, e - c, row == 2 ? "30,5," + fv : fv + ",-1,-1"); return t; };
+    const auto chased = rend(with(0), ps, N), own = rend(with(2), ps, N), none = rend(with(-1), ps, N);
+    CHECK(maxDiff(chased, own) == 0, "F: FXS + FXV on row 0, render from row 2, equals FXS + FXV on row 2 itself (max diff %g)", maxDiff(chased, own));
+    CHECK(maxDiff(chased, none) > 1e-4, "F: and differs from a render without them (max diff %g)", maxDiff(chased, none)); }
   // E: the API (create -> read) matches the direct drive for a render from a middle row with a command above it
   { const std::string text = songText(5, -1, -1, 2); Cfg c; c.fx = true;
     thunder_render* r = makeApi(text, ps, c, true, N);

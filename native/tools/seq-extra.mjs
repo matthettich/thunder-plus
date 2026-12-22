@@ -187,6 +187,12 @@ const CASES = [
   mk('x-lfob4-restart-mid', j => { lfoB3(j, 4, 83); sprinkle(j, 84, LSN, 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
   mk('x-lfob4-together', j => { lfoB3(j, 8, 85); sprinkle(j, 86, ['RLF', ...LDN, ...LSN], 0.7); }, { ref: 'lfo', max: 1500 }),
   mk('x-lfob4-together-live', j => { instruments(j); lfoB2(j, 4, 87, 0.5); sprinkle(j, 88, [...LSN, 'RLF', 'NUD', 'DEL', 'GRV', ...LDN], 0.8); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
+  // FXS / FXV carry over to a start below the top (22 Dec): opt.chaseFx runs the chase first on both sides (the page's chaseEvs loop with fxOut / seq_chase_fx) and starts the sequencer with
+  // what it found; the JS is the repository root's core (the beta pin is older). The commands are the ones the change reads, with the chance commands that decide whether an FXV runs.
+  mk('x-fxv-mid', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-mid-seed', j => { sprinkle(j, 92, ['FXS', 'FXV', 'FXV', 'FXV', 'SWP', 'PRB', 'CND'], 0.9); }, { ref: 'root', opt: { row: 14, seed: 4242, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-mid-live', j => { sprinkle(j, 93, ['FXS', 'FXV', 'FXV', 'SWP', 'TVL', 'TPN'], 0.7); }, { ref: 'root', opt: { row: 5, once: false, live: true, chaseFx: true }, max: 2000 }),
+  mk('x-fxv-top', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
@@ -201,7 +207,7 @@ for (const C of CASES) {
   const songFile = path.join(out, C.id + '.thunder'); fs.writeFileSync(songFile, JSON.stringify(j));
   const cf = path.join(out, C.id + '.case.json');
   fs.writeFileSync(cf, JSON.stringify({ id: C.id, full: true, file: songFile, mode: C.mode || 'song', opt: C.opt || {}, max: C.max || 0, vars: { vtrk: false, NSLOT: 16, TFX: tfxOf(j), ...(C.vars || {}) } }));
-  const env = C.ref === 'lfo' ? { ...process.env, THUNDER_WEB_REF: path.resolve(here, '../tests/web-ref-lfo') } : process.env;
+  const env = C.ref === 'lfo' ? { ...process.env, THUNDER_WEB_REF: path.resolve(here, '../tests/web-ref-lfo') } : C.ref === 'root' ? { ...process.env, THUNDER_WEB_REF: 'root' } : process.env;
   const js = execFileSync(process.execPath, [path.join(here, 'seq-dump.mjs'), '--case', cf, out], { encoding: 'utf8', env }).trim();
   if (!exe) { console.log(js); continue; }
   const r = spawnSync(exe, ['--case', cf, out], { encoding: 'utf8' });
