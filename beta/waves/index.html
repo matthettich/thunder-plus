@@ -147,6 +147,7 @@ button{cursor:pointer}
 /* module families (Minimal: white panels, colored edges) */
 .fam-midi{--edge:#b8865a} .fam-gen{--edge:#139a9a} .fam-afx{--edge:#b24fb0} .fam-mod{--edge:#c99a00}
 .fam-aout{--edge:#3f6fb5} .fam-grp{--edge:#8a73c9} .fam-util{--edge:#e07a2e}
+.fam-unk{--edge:var(--muted)} .node.fam-unk{border-style:dashed}   /* a module this build does not know (build 861) */
 
 /* ---------- patch ---------- */
 .ws{position:relative; isolation:isolate; overflow:hidden; touch-action:none; cursor:default; min-width:0; min-height:0; background:var(--bench)}
@@ -1605,7 +1606,7 @@ const MODULE_USE = {
   snh:'Noise or an LFO into In, a clock into Trig, and Out into a filter’s Cutoff jack: the classic stepped “computer” filter.',
   quant:'After a Random or LFO going to an oscillator’s pitch, Scale minor pentatonic: random melodies that always stay in key.',
 };
-const modAbout = t => (typeof PAGE_ABOUT !== 'undefined' && PAGE_ABOUT[t]) || SHARED_ABOUT[t] || (MODULES[t] && MODULES[t].about) || '';
+const modAbout = t => !MODULES[t] ? UNK_ABOUT : (typeof PAGE_ABOUT !== 'undefined' && PAGE_ABOUT[t]) || SHARED_ABOUT[t] || (MODULES[t] && MODULES[t].about) || '';
 const modUse = t => (typeof PAGE_USE !== 'undefined' && PAGE_USE[t]) || MODULE_USE[t] || '';
 /* Worked examples shown in a module's ? help under the Try line, and on the Help page: [what it is, the formula, its name in the module's Examples menu], one formula per line (the formula in a monospace line of its own, selectable to copy).
    The Examples menu (EXPR_EXAMPLES, in the same order) must hold the same formulas: tests/modules-expr-help.test.js checks it. Every formula is compiled and run by that test in both engines at 44100 and 48000, so a line that stops working fails the tests. No quote marks in the texts (use ’ and −). */
@@ -1720,7 +1721,7 @@ window.addEventListener('wheel', e => { if (mhelpBtnOn && !(mhelpEl && mhelpEl.c
 }
 const SHOW_LO = -48, SHOW_HI = 3, showPos = d => Math.max(0, Math.min(1, (d - SHOW_LO) / (SHOW_HI - SHOW_LO)));
 function buildShow(n){
-  const kind = MODULES[n.m.type].display;
+  const kind = defOf(n.m.type).display;
   if (kind === 'scope') return buildScope(n);
   if (kind === 'expr') return buildExpr(n);
   if (kind === 'srlab') return buildSrLab(n);
@@ -1845,7 +1846,7 @@ setInterval(() => { if (napping()) return; const now = performance.now();
    telemetry (show()); a report is not trusted until EXPR_HOLD ms after an apply (or after the module is drawn), so the text that was just replaced never
    shows an error that belonged to the old one. */
 // A module's text: kept (cut to 200 characters) only on a module whose definition takes text; on any other module it is dropped. (Also run on a pasted copy and on every load.)
-function textFix(m){ if (!m || typeof m !== 'object' || !('text' in m)) return; const d = MODULES[m.type]; if (d && d.text === true && typeof m.text === 'string') m.text = m.text.slice(0, 200); else delete m.text; }
+function textFix(m){ if (!m || typeof m !== 'object' || !('text' in m)) return; const d = MODULES[m.type]; if (!d) return; if (d.text === true && typeof m.text === 'string') m.text = m.text.slice(0, 200); else delete m.text; }   // (a type this build does not know keeps its text as it is: build 861)
 const EXPR_MAX = 200, EXPR_DEFAULT = 'a * k1', EXPR_HOLD = 450;
 const EXPR_EXAMPLES = [   // [menu name, formula]: tones first, then effects; the same formulas, in the same order, as MODULE_EXAMPLES.expr (a test compares them)
   ['Sine 220 Hz', 'sin(2 * pi * 220 * t)'],
@@ -2085,6 +2086,58 @@ function drawDyn(n){
   g.fillStyle = C.audio; g.fillText(ot, hx + hw - ow - 4, hy + hh - 2);
   g.strokeStyle = F(.22); g.lineWidth = 1; g.strokeRect(hx + .5, hy + .5, hw - 1, hh - 1);
 }
+/* PATCH VERSION AND UNKNOWN MODULES (build 861; code-quality audit B4, bug F1). A patch can hold a module TYPE this build does not know: it was made by a newer version, or by the
+   other editor. The editor used to delete such a module with its cables (…chains) or to show nothing (…waves), and the stripped patch was saved into the song. Now it stays in the patch
+   exactly as it came, with its cables, and is drawn as an inert box (unkDef, buildNode): it can be moved, folded, copied and deleted, and its cables can be removed, but none can be added.
+   version 2 = saved by a build that keeps unknown modules. A higher number is kept as it is (the newer build still has to see its own number) and is said once (newerNotice).
+   Missing or 1: an older patch; what it needs is decided by its own flags (view.ui, st2, ti2), never by the number, so every step may run on every load. */
+const PATCH_VERSION = 2;
+const UNK_NOTE = 'Not in this version', UNK_ABOUT = 'This module is not in this version of the app. It is kept in the patch with its settings and cables, but does nothing here.';
+const UNK_CABLE = 'That module is not in this version: its cables can be removed (select one, then Delete, or double-click it), but not moved or added.';
+const NEWER_PATCH = 'This patch was made by a newer version of the app. Parts this version does not know are kept but do nothing here.';
+const UNK_DEF = Object.freeze({ params:{}, ui:{}, inputs:{}, outputs:{} });
+const defOf = t => MODULES[t] || UNK_DEF;   // for code that may meet a module this build does not know
+const modName = m => MODULES[m.type] ? m.label || MODULES[m.type].label : String(m.type);
+const unkAt = id => { const n = nodes.get(id); return !!(n && n.unk); };
+// The definition a placeholder is drawn from: its jacks are the ports its cables use, nothing else is known about it.
+const CABLE_SIG = { audio:'audio', mod:'cv', gate:'gate' };
+function unkDef(m){
+  const inputs = Object.create(null), outputs = Object.create(null);
+  for (const c of doc.cables){
+    if (c.to[0] === m.id && !(c.to[1] in inputs)) inputs[c.to[1]] = CABLE_SIG[cableKind(c)];
+    if (c.from[0] === m.id && !(c.from[1] in outputs)) outputs[c.from[1]] = CABLE_SIG[cableKind(c)];
+  }
+  return { label:String(m.type), params:{}, ui:{}, inputs, outputs, unk:JSON.stringify([inputs, outputs]) };
+}
+// Its cables changed: draw the placeholder again with the jacks it has now (rebuildNode comes back here through syncCableEls, with nothing left to do).
+function unkRefresh(){ for (const n of [...nodes.values()]) if (n.unk && nodes.get(n.m.id) === n && unkDef(n.m).unk !== n.unk) rebuildNode(n.m.id); }
+const cabExtra = c => { const { from, to, bend, pts, fb, ...x } = c; return JSON.parse(JSON.stringify(x)); };   // what a newer version may have put on a cable, for a copy of it (nothing on a cable of ours)
+let newerTold = '';
+function newerNotice(d){
+  if (!(+d.version > PATCH_VERSION)) return;
+  const k = d.version + '|' + ((d.meta && d.meta.created) || 0); if (k === newerTold) return; newerTold = k;   // once per patch, not at every undo
+  setTimeout(() => toast(NEWER_PATCH, 9000), 0);   // (after the “Loaded” of an import)
+}
+/* What both editors do to a patch as it is loaded, undone, redone or imported, in this order. known: the module types of the editor. Nothing is deleted because its type is unknown.
+   Each editor's normalize adds what only it has (…chains: Out → Chain Out, the old sidechain sources, a Track In's right side; …waves: voice) and ends with the feedback marks. */
+function patchMigrate(d, known){
+  d.modules = (d.modules || []).filter(m => m && typeof m === 'object'); d.cables = (d.cables || []).filter(c => c && c.from && c.to);   // (an empty entry stopped the load)
+  d.groups = d.groups || []; d.custom = d.custom || [];
+  for (const m of d.modules) if (!Array.isArray(m.pos)) m.pos = [0, 0];
+  for (const m of d.modules) textFix(m);   // TEXT: a module's formula is kept (cut to 200 characters) only on a module that takes one
+  for (const c of d.custom) if (c && c.graph && Array.isArray(c.graph.modules)) for (const m of c.graph.modules) textFix(m);
+  d.meta = d.meta || { name:'Untitled' }; d.view = d.view || { x:0, y:0, zoom:1 }; d.transport = d.transport || { tempo:120 };
+  // Cables into a slider's jack go to "p:name" (older patches used the bare name).
+  for (const c of d.cables){
+    const m = d.modules.find(x => x.id === c.to[0]), def = m && known.has(m.type) && MODULES[m.type];
+    if (def && !(c.to[1] in def.inputs) && (c.to[1] in def.params)) c.to = [c.to[0], 'p:' + c.to[1]];
+  }
+  // Patches made before the wider modules: spread them out so they don't overlap.
+  if (!d.view.ui){ for (const m of d.modules) m.pos = [Math.round(m.pos[0] * 1.32), m.pos[1]]; d.view.ui = 2; }
+  chainsStereoUp(d);   // STEREO: an older patch's right sides, once (st2)
+  if (!(+d.version >= PATCH_VERSION)) d.version = PATCH_VERSION;
+  return d;
+}
 /* STEREO (owner, 19 Oct): VCF, VCA, Sidechain comp, Blades, Meta and Phaser got In R / Out R. A patch made before
    (st2 not set) gets their right side patched once, wherever the left side is: a cable from X's Out to one of them
    gains X's Out R → its In R, and one from their Out to a module with an In R gains Out R → In R (when that In R is
@@ -2279,7 +2332,7 @@ window.addEventListener('wheel', e => {
 // A CABLE'S VALUE ON HOVER (M8): the pointer on a cable shows what it carries, from the level telemetry the jack meters already get (paintJacks): no new
 // message from the engine. Nothing is written to the page while no cable is hovered; while one is, the text is rewritten only when it changes.
 let hovCable = null, hovTxt = '', cabTip = null;
-const cabWho = (n, port, dir) => (n.m.label || MODULES[n.m.type].label) + ' ' + (typeof port === 'string' && port.startsWith('p:') ? plabel(n.m.type, port.slice(2)) : portName(n.m.type, port, dir));
+const cabWho = (n, port, dir) => modName(n.m) + ' ' + (typeof port === 'string' && port.startsWith('p:') ? plabel(n.m.type, port.slice(2)) : portName(n.m.type, port, dir));
 function cabReadText(c){
   const a = nodes.get(c.from[0]), b = nodes.get(c.to[0]); if (!a || !b) return '';
   const kind = cableKind(c), q = a.pms && a.pms['out:' + c.from[1]], p = c.to[1], key = typeof p === 'string' && p.startsWith('p:') ? p.slice(2) : null;
@@ -2413,6 +2466,7 @@ function addNote(wx, wy){
 // RENAME (M5): a module's own name (m.label, which a build without this already shows in the title bar); an empty name goes back to the module's own.
 async function renameModule(id){
   const n = nodes.get(id); if (!n || playBlocked()) return;
+  if (n.unk){ toast('This module is not in this version, so it can’t be renamed.'); return; }
   const def = MODULES[n.m.type], cur = n.m.label || def.label;
   const nm = await askDialog('Module name (empty restores “' + def.label + '”)', { input:cur, ok:'Rename', label:'Module name' });
   if (nm == null || !nodes.has(id)) return;
@@ -2650,15 +2704,16 @@ for (const [t, d] of Object.entries(MODULES)){
   d.type = t;
   if (d.fx){ d.scope = 'mono'; d.inputs = Object.assign({ in:'audio', inR:'audio' }, d.extraIn || {}); d.outputs = { out:'audio', outR:'audio' }; }
 }
-const plabel = (t, k) => (MODULES[t].ui[k] || {}).l || k;
-const fmtOf = (t, k) => (MODULES[t].ui[k] || {}).f || (v => (+v).toFixed(2));
-const choicesOf = (t, k) => (MODULES[t].ui[k] || {}).c || null;
+Object.setPrototypeOf(MODULES, null);   // a type is looked up here straight from a patch: one called “constructor” is unknown, not a function
+const plabel = (t, k) => (defOf(t).ui[k] || {}).l || k;
+const fmtOf = (t, k) => (defOf(t).ui[k] || {}).f || (v => (+v).toFixed(2));
+const choicesOf = (t, k) => (defOf(t).ui[k] || {}).c || null;
 
 /* Families give each module its edge color, as in Seeds. */
 const FAMILY = { hostIn:'midi', seq:'midi', string:'gen', vco:'gen', fm:'gen', additive:'gen', noise:'gen', plaits:'gen', elements:'gen',
   vcf:'util', vca:'util', mixer:'util', lfo:'mod', adsr:'mod', random:'mod', atten:'mod', out:'aout' };
 Object.assign(FAMILY, SHARED_FAMILY);
-const famOf = t => FAMILY[t] || (MODULES[t] && MODULES[t].fx ? 'afx' : 'gen');
+const famOf = t => !MODULES[t] ? 'unk' : FAMILY[t] || (MODULES[t].fx ? 'afx' : 'gen');
 /* Cable kinds: audio (teal), modulation (purple, dashed), gate (pink, dashed). */
 const KIND = { audio:'audio', cv:'mod', gate:'gate' };
 // The word the interface uses for each signal kind (13 Nov, audit U5): audio, control, gate. The data says cv and the css says mod; the user reads these.
@@ -2984,7 +3039,7 @@ class WavesBridge {
 /* ---------- starting patches ---------- */
 function blankDoc(){
   const now = Math.floor(Date.now() / 1000);
-  return { format:'waves.patch', version:1,
+  return { format:'waves.patch', version:PATCH_VERSION,
     meta:{ name:'Untitled', created:now, modified:now },
     voice:{ mode:'poly', maxVoices:8, steal:'oldest', glide:0 },
     transport:{ tempo:120, lpb:4, ticks:6, swing:0 },
@@ -3011,20 +3066,8 @@ function starterDoc(){
   return d;
 }
 function normalize(d){
-  d.modules = d.modules || []; d.cables = d.cables || []; d.groups = d.groups || []; d.custom = d.custom || [];
-  for (const m of d.modules) textFix(m);   // TEXT: a module's formula is kept (cut to 200 characters) only on a module that takes one
-  for (const c of d.custom) if (c && c.graph && Array.isArray(c.graph.modules)) for (const m of c.graph.modules) textFix(m);
-  d.meta = d.meta || { name:'Untitled' }; d.voice = d.voice || { maxVoices:8 };
-  d.view = d.view || { x:0, y:0, zoom:1 };
-  // Cables into a slider's jack go to "p:name" (older patches used the bare name).
-  for (const c of d.cables){
-    const m = d.modules.find(x => x.id === c.to[0]), def = m && MODULES[m.type];
-    if (def && !(c.to[1] in def.inputs) && (c.to[1] in def.params)) c.to = [c.to[0], 'p:' + c.to[1]];
-  }
-  d.transport = d.transport || { tempo:120 };
-  // Patches made before the wider modules: spread them out so they don't overlap.
-  if (!d.view.ui){ for (const m of d.modules) m.pos = [Math.round(m.pos[0] * 1.32), m.pos[1]]; d.view.ui = 2; }
-  chainsStereoUp(d);   // STEREO: an older patch's Blades/Meta/Phaser right sides, once (st2)
+  patchMigrate(d, new Set(Object.keys(MODULES)));   // (shared with chains)
+  d.voice = d.voice || { maxVoices:8 };
   fbFix(d.cables);   // FEEDBACK: marks true on every load, undo, redo and import (the engine is sent the whole patch after); a patch with no loop is left byte for byte as it was
   return d;
 }
@@ -3044,6 +3087,7 @@ const busPeaks = new Array(BUS_COUNT).fill(0);
 // beside "Out R" / "In R"; a mono port keeps plain "Out" / "In".
 function portName(type, port, dir){
   const d = MODULES[type], io = d && (dir === 'in' ? d.inputs : d.outputs), base = PORT_LABEL[port] || port;
+  if (!d && String(port).startsWith('p:')) return String(port).slice(2);   // (a placeholder's slider jack: the slider's own name)
   if (d && d.plabels && d.plabels[port]) return d.plabels[port];   // a module's own jack names (Mid / side)
   return io && (port + 'R') in io ? base + ' L' : base;
 }
@@ -3205,7 +3249,7 @@ function choice(n, key, options){
   n.ctl[key] = { show, range:{min: options[0][0], max: options[options.length - 1][0], step:1} };
   sel.addEventListener('keydown', e => e.stopPropagation());
   sel.addEventListener('change', () => { store.snapshot(); setParam(n, key, +sel.value, true); });   // D3 (13 Nov): a step only when the choice changes (it used to be taken at every press)
-  const fixed = (MODULES[n.m.type].ui[key] || {}).fixed;   // a setting, not a sound: nothing to modulate
+  const fixed = (defOf(n.m.type).ui[key] || {}).fixed;   // a setting, not a sound: nothing to modulate
   const r = h('label', {class:'row wide sl', 'data-jackhost':'', 'data-id': n.m.id, 'data-key': key},
     fixed ? h('span', {class:'jack small', style:'visibility:hidden', 'aria-hidden':'true'}) : makeJack(n, 'p:' + key, 'mod', 'in', true), h('span', {class:'lbl', text: label}), sel);
   n.ctl[key].row = r; n.ctl[key].sel = sel; n.ctl[key].opts = options;
@@ -3230,9 +3274,9 @@ const titleFit = (() => { const todo = new Set(); let raf = 0;
   return { watch: t => { if (ro) ro.observe(t); }, drop: t => { if (ro) ro.unobserve(t); todo.delete(t); } }; })();
 const dropTitle = n => { const t = n && n.head && n.head.querySelector('.t'); if (t) titleFit.drop(t); };   // a detached module's title stays observed (and keeps its whole DOM alive) until dropped
 function buildNode(m){
-  const def = MODULES[m.type]; if (!def) return null;
-  const n = { m, jacks:{}, ctl:{} };
-  const title = m.label || def.label;
+  const def = MODULES[m.type] || unkDef(m), n = { m, jacks:{}, ctl:{} };   // UNKNOWN MODULES: an inert box, its jacks taken from its cables
+  if (def.unk) n.unk = def.unk;
+  const title = modName(m);
   n.title = title;
   const fold = h('button', {class:'fold', 'aria-label':'Collapse ' + title, 'aria-expanded':'true', title:'Collapse (or double-click the title bar)'});
   fold.innerHTML = FOLD_SVG;
@@ -3269,7 +3313,8 @@ function buildNode(m){
     if (plan){ const at = kids.indexOf(rowEls.values().next().value); kids.splice(at, rowEls.size, ...secWrap(n, rowEls, plan)); } }
   if (m.type === 'out'){ n.meter = h('span'); kids.push(h('div', {class:'prog', title:'Level'}, n.meter)); }
   if (def.display){ const sh = buildShow(n); if (sh) { if (def.display === 'expr') kids.unshift(sh); else if (def.display === 'mixout') kids.unshift(sh); else kids.push(sh); } }   // (Expression: its formula field leads, above the sliders)
-  if (NOTES[m.type]){ n.note = h('div', {class:'status'}); kids.push(n.note); }
+  if (def.unk) kids.push(h('div', {class:'status', text:UNK_NOTE}));
+  else if (NOTES[m.type]){ n.note = h('div', {class:'status'}); kids.push(n.note); }
   const body = h('div', {class:'body'}, kids);
   buildSummary(n);   // COMPACT: the collapsed look
   n.stubEl = h('div', {class:'cstubs'});   // COMPACT: the modulation stubs
@@ -3343,9 +3388,11 @@ function foldLabel(n){
 const viewOf = m => !m.collapsed ? 'open' : m.view === 'mini' ? 'mini' : 'compact';
 function setView(n, v, quiet){
   const m = n.m, was = viewOf(m);
-  m.collapsed = v !== 'open';
-  if (v === 'mini') m.view = 'mini'; else delete m.view;
-  n.el.classList.toggle('collapsed', m.collapsed); n.el.classList.toggle('mini', v === 'mini');
+  if (!n.unk || was !== v){   // (drawing a placeholder writes nothing into it)
+    m.collapsed = v !== 'open';
+    if (v === 'mini') m.view = 'mini'; else delete m.view;
+  }
+  n.el.classList.toggle('collapsed', !!m.collapsed); n.el.classList.toggle('mini', v === 'mini');
   n.foldBtn.setAttribute('aria-expanded', String(!m.collapsed)); foldLabel(n);
   n.fitKey = null;
   if (m.collapsed){ if (n.lvl) n.lvl.shown = -1; n.mkKey = null; compactApply(n, cableUse(m.id).get(m.id)); }
@@ -3368,14 +3415,14 @@ function headTap(n, ev){
   else n.headTap = { t:now, x:ev.clientX, y:ev.clientY };
 }
 function buildSummary(n){
-  const m = n.m, def = MODULES[m.type];
+  const m = n.m, def = defOf(m.type);
   n.sumIt = summaryKeys(m).map(k => {
     if (k === '$text') return { k, ch:null, fmt:null, el: h('span', {class:'cs-i cs-x'}, h('span', {class:'cs-v'})), l:null, v:null, t:null, mod:false, text:true };   // Expression: its formula (no label)
     const ch = choicesOf(m.type, k), v = h('span', {class:'cs-v'}), l = h('span', {class:'cs-l', text: plabel(m.type, k) + ' '});
     return { k, ch, fmt: ch ? null : fmtOf(m.type, k), el: h('span', {class:'cs-i'}, l, v), l, v, t:null, mod:false };   // a select reads by itself ("Sine", "Track 5") unless its value is only a number ("4": then "Inputs 4")
   });
   n.sumM = h('span', {class:'cs-m'});
-  const kids = [h('span', {class:'cs-t'}, n.sumIt.map(i => i.el)), n.sumM];
+  const kids = [h('span', {class:'cs-t'}, n.unk ? UNK_NOTE : n.sumIt.map(i => i.el)), n.sumM];
   if (n.meter || def.display === 'scout' || def.display === 'mixout' || Object.values(def.outputs).some(k => KIND[k] === 'audio')){ n.lvl = { el: h('b'), shown:-1 }; kids.push(h('span', {class:'clvl', 'aria-hidden':'true'}, n.lvl.el)); }
   n.sum = h('div', {class:'csum'}, kids);
 }
@@ -3424,7 +3471,8 @@ function stubJack(n, k){
 }
 function compactApply(n, u){
   if (!n.m.collapsed || !n.sum) return;
-  const used = u ? u.used : new Set(), mods = (u ? u.mods : []).filter(k => n.jacks['in:p:' + k]);
+  const used = u ? u.used : new Set(), mods = n.unk ? [] : (u ? u.mods : []).filter(k => n.jacks['in:p:' + k]);
+  if (n.unk && u) for (const k of u.mods) used.add('in:p:' + k);   // (a placeholder has no sliders: such a jack is a port like the others)
   let free = 0, nin = 0, nout = 0;
   for (const key in n.portRows){
     const row = n.portRows[key], on = used.has(key);
@@ -3577,7 +3625,7 @@ function askRemove(id, title){
 // the same question for a selection of several (the menu's Delete on a finger or pen; one undo step)
 function askRemoveMany(ids){
   const list = ids.filter(id => nodes.has(id));
-  if (list.length < 2) return list.length ? askRemove(list[0], (nodes.get(list[0]).m.label || MODULES[nodes.get(list[0]).m.type].label)) : undefined;
+  if (list.length < 2) return list.length ? askRemove(list[0], modName(nodes.get(list[0]).m)) : undefined;
   askDialog('Remove ' + list.length + ' modules? Undo brings them back.', { ok:'Remove' }).then(yes => { const live = list.filter(id => nodes.has(id)); if (yes && live.length){ store.snapshot(); for (const id of live) removeModule(id); clearSel(); } });
 }
 // FREE SPOT (21 Dec, owner: "modules spawn on top of each other"): on a finger a new module lands in free space nearest the middle of the view
@@ -3703,7 +3751,8 @@ window.addEventListener('keydown', e => {
   store.snapshot(); disconnect(c); toast('Cable removed');
 });
 function cableKind(c){
-  const src = modById(c.from[0]); const k = src && MODULES[src.type] && MODULES[src.type].outputs[c.from[1]];
+  const src = modById(c.from[0]); let k = src && MODULES[src.type] && MODULES[src.type].outputs[c.from[1]];
+  if (src && !MODULES[src.type]){ const d = modById(c.to[0]); k = d && defOf(d.type).inputs[c.to[1]]; }   // (out of a placeholder: what the input it goes to takes)
   return KIND[k] || 'mod';
 }
 function cableGroup(kind){
@@ -3714,6 +3763,7 @@ function cableGroup(kind){
   return { g, line, ends, kind };
 }
 function syncCableEls(){
+  unkRefresh();
   for (const [c, el] of cableEls) if (!doc.cables.includes(c)){ el.g.remove(); if (el.gh) el.gh.remove(); cableEls.delete(c); if (hovCable === c) cabHover(null); }
   if (selCable && !cableEls.has(selCable)) selCable = null;   // its cable is gone (removed, or an undo built the patch again)
   relDirty = true;
@@ -3923,6 +3973,7 @@ function normFeedback(){ const ch = fbFix(doc.cables); for (const c of ch) fbSen
 let fbToldOnce = false;
 function fbToast(){ if (fbToldOnce) toast('Feedback cable.'); else { fbToldOnce = true; toast('Feedback cable: it arrives one block late (about 3 ms).', 4200); } }
 function connect(from, to, pts, snap){
+  if (unkAt(from[0]) || unkAt(to[0])){ toast(UNK_CABLE); return false; }
   const loop = from[0] === to[0] || reaches(to[0], from[0]);   // FEEDBACK: a cable that would close a loop is allowed, and marked
   // M3 SUMMING (14 Nov, audit M3): a second cable into an input ADDS to the first: the engines already sum every cable into an input (_gather), so nothing is
   // replaced any more. Only an exact copy of a cable is refused (the engine drops it anyway). To replace one, drag the old cable off first.
@@ -3972,7 +4023,7 @@ function showArmChip(){
     ws.append(c);
   }
   const d = drag, n = d && nodes.get(d.anchor.id);
-  c.querySelector('.cct').textContent = n ? 'Patching from ' + (n.m.label || n.title || MODULES[n.m.type].label) + ' · ' + jackLabel(n.m.type, d.anchor.dir, d.anchor.port) : 'Patching';
+  c.querySelector('.cct').textContent = n ? 'Patching from ' + modName(n.m) + ' · ' + jackLabel(n.m.type, d.anchor.dir, d.anchor.port) : 'Patching';
   c.hidden = false; document.body.classList.add('armed');
 }
 function hideArmChip(){ const c = document.getElementById('cablechip'); if (c) c.hidden = true; document.body.classList.remove('armed'); }
@@ -3981,6 +4032,7 @@ function openJackPicker(nodeEl, x, y){
   closePicker();
   const d = drag, n = d && nodes.get(nodeEl.dataset.id); if (!n || n.gcol) return;
   if (n.m.id === d.anchor.id){ toast('That is the module the cable starts from. Tap another module.'); return; }
+  if (n.unk){ toast(UNK_CABLE); return; }
   const want = d.anchor.dir === 'out' ? 'in' : 'out', rows = [], pickAt = performance.now();
   for (const key of Object.keys(n.jacks)){
     if (!key.startsWith(want + ':')) continue;
@@ -3990,7 +4042,7 @@ function openJackPicker(nodeEl, x, y){
     rows.push(b);
   }
   if (!rows.length){ toast('Nothing on that module to connect to.'); return; }
-  const el = h('div', {class:'jpick', role:'dialog', 'aria-label':'Connect to ' + (n.title || '')}, h('div', {class:'jph', text:'Connect to ' + (n.m.label || n.title || MODULES[n.m.type].label)}), ...rows);
+  const el = h('div', {class:'jpick', role:'dialog', 'aria-label':'Connect to ' + (n.title || '')}, h('div', {class:'jph', text:'Connect to ' + modName(n.m)}), ...rows);
   el.addEventListener('pointerdown', ev => ev.stopPropagation());
   document.body.append(el); jpickEl = el;
   const r = el.getBoundingClientRect();
@@ -4027,6 +4079,9 @@ function onJackDown(e, jack){
   if (playMode) return;   // PLAY: a jack is not a control; the press goes on to the background, which pans
   e.stopPropagation(); e.preventDefault();
   if (drag) return; // already drawing a cable: this click finishes it
+  { // UNKNOWN MODULES: a cable of a placeholder is not picked up (it could not be put back): the press selects it
+    const id = jack.dataset.id, port = jack.dataset.port, c = jack.dataset.dir === 'in' ? lastInto(id, port) : doc.cables.find(q => q.from[0] === id && q.from[1] === port);
+    if (unkAt(id) || (jack.dataset.dir === 'in' && c && unkAt(c.from[0]))){ if (c) selectCable(c); toast(UNK_CABLE, 4200); return; } }
   compactHold = true;
   let anchor = { id: jack.dataset.id, port: jack.dataset.port, dir: jack.dataset.dir, kind: jack.dataset.kind };
   let snapped = false;
@@ -4042,7 +4097,7 @@ function onJackDown(e, jack){
   window.addEventListener('pointerdown', gdown, true);
   if (e.pointerType !== 'touch'){ try { jack.setPointerCapture(e.pointerId); } catch(_){} }   // keeps the drag when the pointer leaves the frame (3 Nov)
   const want = anchor.dir === 'out' ? 'in' : 'out';
-  document.querySelectorAll('.jack[data-dir="' + want + '"]').forEach(j => { if (j.dataset.id !== anchor.id) j.classList.add('target'); });
+  document.querySelectorAll('.jack[data-dir="' + want + '"]').forEach(j => { if (j.dataset.id !== anchor.id && !unkAt(j.dataset.id)) j.classList.add('target'); });
   const mv = ev => {
     // RELEASED OUTSIDE (3 Nov): a mouse let go outside the editor sent no pointerup here, so the cable stayed and the
     // canvas kept panning at the edge: back with no button down, the drag is cancelled.
@@ -4505,9 +4560,9 @@ function captureCustom(name, ids){
   if (!picked.length) return null;
   const ox = Math.min(...picked.map(m => m.pos[0])), oy = Math.min(...picked.map(m => m.pos[1]));
   const map = new Map(picked.map((m, i) => [m.id, 'c' + i]));
-  const mods = picked.map(m => ({ id:map.get(m.id), type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) }));
+  const mods = picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { id:map.get(m.id), pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:map.get(m.id), type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) }));
   const cables = doc.cables.filter(c => inside.has(c.from[0]) && inside.has(c.to[0]))
-    .map(c => ({ from:[map.get(c.from[0]), c.from[1]], to:[map.get(c.to[0]), c.to[1]], bend:0, ...(c.fb === true ? { fb:true } : {}) }));
+    .map(c => ({ ...cabExtra(c), from:[map.get(c.from[0]), c.from[1]], to:[map.get(c.to[0]), c.to[1]], bend:0, ...(c.fb === true ? { fb:true } : {}) }));
   store.snapshot();
   const def = { id:newId('u'), name, color:'#8a73c9', graph:{ modules:mods, cables } };
   doc.custom.push(def); renderCustom(); store.touch();
@@ -4516,8 +4571,8 @@ function captureCustom(name, ids){
 function pasteGraph(graph, pos){
   const idmap = new Map(), ids = [];
   for (const cm of graph.modules){
-    if (!MODULES[cm.type]) continue;
-    const m = Object.assign(JSON.parse(JSON.stringify(cm)), { id:newId(), scope:cm.scope || MODULES[cm.type].scope, pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]], collapsed:!!cm.collapsed, params:Object.assign({}, cm.params) });
+    const unk = !MODULES[cm.type], m = unk ? Object.assign(JSON.parse(JSON.stringify(cm)), { id:newId(), pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]] })   // UNKNOWN MODULES: a copy as it is
+      : Object.assign(JSON.parse(JSON.stringify(cm)), { id:newId(), scope:cm.scope || MODULES[cm.type].scope, pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]], collapsed:!!cm.collapsed, params:Object.assign({}, cm.params) });
     textFix(m);   // TEXT: the copy keeps the formula (cut to 200; dropped from a module that takes none)
     idmap.set(cm.id, m.id); doc.modules.push(m);
     if (bridge) bridge.addModule(m.id, m.type, { params:m.params, pos:m.pos, text:m.text });
@@ -4528,7 +4583,7 @@ function pasteGraph(graph, pos){
   for (const cc of graph.cables){
     const from = [idmap.get(cc.from[0]), cc.from[1]], to = [idmap.get(cc.to[0]), cc.to[1]];
     if (!from[0] || !to[0]) continue;
-    const c = { from, to, bend:0 }; if (cc.pts) c.pts = cc.pts.map(p => [p[0] + pos[0], p[1] + pos[1]]); if (cc.fb === true) c.fb = true;   // FEEDBACK: the mark travels with the copy
+    const c = { ...cabExtra(cc), from, to, bend:0 }; if (cc.pts) c.pts = cc.pts.map(p => [p[0] + pos[0], p[1] + pos[1]]); if (cc.fb === true) c.fb = true;   // FEEDBACK: the mark travels with the copy
     doc.cables.push(c); pasted.push(c);
   }
   const fbChg = fbFix(doc.cables);   // FEEDBACK: marks that do not fit the pasted cables (a copy of a loop's other half, an old custom module) are put right before the engine hears them
@@ -4542,7 +4597,7 @@ function pasteGraph(graph, pos){
 function dupForDrag(group){
   const ids = new Set(group.map(g => g.m.id));
   const graph = { modules: doc.modules.filter(m => ids.has(m.id)).map(m => JSON.parse(JSON.stringify(m))),
-    cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(q => q.slice()), ...(c.fb === true ? { fb:true } : {}) })) };
+    cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ ...cabExtra(c), from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(q => q.slice()), ...(c.fb === true ? { fb:true } : {}) })) };
   const made = pasteGraph(graph, [0, 0]);
   clearSel(); made.forEach(id => setSel(id, true));
   return made.map(id => nodes.get(id)).filter(Boolean).map(g => [g, g.m.pos[0], g.m.pos[1]]);
@@ -4556,8 +4611,8 @@ function copySel(quiet){
   const ox = Math.min(...picked.map(m => m.pos[0])), oy = Math.min(...picked.map(m => m.pos[1]));
   const ids = new Set(picked.map(m => m.id));
   clip = { ox, oy, graph:{
-    modules: picked.map(m => ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) })),
-    cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(p => [p[0] - ox, p[1] - oy]), ...(c.fb === true ? { fb:true } : {}) })) } };
+    modules: picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) })),
+    cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ ...cabExtra(c), from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(p => [p[0] - ox, p[1] - oy]), ...(c.fb === true ? { fb:true } : {}) })) } };
   if (!quiet) toast(picked.length === 1 ? 'Copied 1 module.' : 'Copied ' + picked.length + ' modules.');
   return true;
 }
@@ -4652,14 +4707,14 @@ function ctxMenu(target, x, y, o = {}){
     const nm = await askDialog('Custom module name', { input:'My voice', ok:'Make it' }); if (!nm || !nm.trim()) return;
     const def = captureCustom(nm.trim(), sel); if (def) toast('“' + def.name + '” added under Custom');
   }]);
-  if (n === 1) items.push(['Rename module… (Enter)', () => renameModule(sel[0])]);
+  if (n === 1 && !unkAt(sel[0])) items.push(['Rename module… (Enter)', () => renameModule(sel[0])]);
   if (n === 1 && nodes.get(sel[0])) items.push(['About this module', () => { const q = nodes.get(sel[0]); if (q) mhelpShow(q.head, q.m.type, q.title, true); }]);   // (narrow and Mini modules have no ? button)
   if (n) items.push(['Group ' + (n === 1 ? 'module' : n + ' modules') + ' (' + MOD + '+G)', () => groupSel()], ['Zoom to ' + these + ' (Shift+F)', () => zoomToSel()]);
   if (n >= 2) items.push(['Align left edges', () => alignSel('left')], ['Align right edges', () => alignSel('right')], ['Align tops', () => alignSel('top')], ['Align bottoms', () => alignSel('bottom')]);
   if (n >= 3) items.push(['Space evenly across', () => alignSel('dist-h')], ['Space evenly down', () => alignSel('dist-v')]);
   if (n) items.push(['Copy (' + MOD + '+C)', () => copySel()], ['Duplicate (' + MOD + '+D)', () => { if (copySel(true)) pasteClip(); }]);
   if (clip) items.push(['Paste (' + MOD + '+V)', () => pasteClip()]);
-  if (n) items.push(['Delete ' + (n === 1 ? 'module' : n + ' modules'), () => { if (o.touch){ if (n === 1) askRemove(sel[0], (nodes.get(sel[0]).m.label || MODULES[nodes.get(sel[0]).m.type].label)); else askRemoveMany(sel); return; } store.snapshot(); for (const x of sel) removeModule(x); clearSel(); }]);   // a finger or pen asks first, with the question the close button asks
+  if (n) items.push(['Delete ' + (n === 1 ? 'module' : n + ' modules'), () => { if (o.touch){ if (n === 1) askRemove(sel[0], modName(nodes.get(sel[0]).m)); else askRemoveMany(sel); return; } store.snapshot(); for (const x of sel) removeModule(x); clearSel(); }]);   // a finger or pen asks first, with the question the close button asks
   items.push(['Select all (' + MOD + '+A)', () => { for (const k of nodes.keys()) setSel(k, true); }]);
   { // COLLAPSE ALL / EXPAND ALL (C4), each one undo step
     const all = [...nodes.values()], open = all.filter(x => !x.m.collapsed).length, shut = all.length - open, picked = sel.map(x => nodes.get(x)).filter(Boolean);
@@ -5154,7 +5209,7 @@ function paintMods(list){
     c.row.classList.add('modded');
     c.node = n; c.key = k; (n.live || (n.live = {}))[k] = v; if (n.m.collapsed) dirty.add(n);   // COMPACT: the summary shows the live value
     if (c.out){
-      const [, mn, mx] = MODULES[n.m.type].params[k];
+      const [, mn, mx] = defOf(n.m.type).params[k];
       if (!c.out.querySelector('input')) c.out.textContent = c.fmt(v);
       c.mark.hidden = false; c.mark.style.left = `calc(8px + (100% - 16px) * ${Math.max(0, Math.min(1, (v - mn) / (mx - mn)))})`;
     } else if (c.tag){
@@ -5165,7 +5220,7 @@ function paintMods(list){
   for (const c of doc.cables){
     const p = c.to && c.to[1]; if (typeof p !== 'string' || !p.startsWith('p:')) continue;
     const id = c.to[0], k = p.slice(2), n = nodes.get(id);
-    if (n && !now.has(id + '\u0000' + k)) paint(id, k, +n.m.params[k]);
+    if (n && !now.has(id + '\u0000' + k)) paint(id, k, +(n.m.params || {})[k]);
   }
   for (const [key, c] of modded) if (!now.has(key)){
     c.row.classList.remove('modded');
@@ -5335,9 +5390,9 @@ doc = normalize(PatchStore.open() || starterDoc());
 const viewWasNarrow = !!(doc.view && doc.view.nw);   // (T1: read before the first draw, which stamps the view)
 const firstRun = !PatchStore.open();
 store = new PatchStore(doc);
-store.onRestore = () => { normalize(doc); clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); };
+store.onRestore = () => { normalize(doc); clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); newerNotice(doc); };
 learn = new MidiLearn((id, name) => { const n = nodes.get(id); return n && n.ctl[name] ? n.ctl[name].range : null; });
-renderAll();
+renderAll(); newerNotice(doc);
 requestAnimationFrame(() => openView());   // T1: a small screen opens readable; a wide one fits a new patch (as before) and keeps a saved view
 
 function loop(){
@@ -5415,7 +5470,7 @@ midi = new WavesMidi({
   onCC: (cc, val) => {
     const r = learn.handle(cc, val);
     if (r.learned != null){
-      const n = nodes.get(r.ref.id), lbl = n ? (n.m.label || MODULES[n.m.type].label) + ' ' + plabel(n.m.type, r.ref.name) : r.ref.name;
+      const n = nodes.get(r.ref.id), lbl = n ? modName(n.m) + ' ' + plabel(n.m.type, r.ref.name) : r.ref.name;
       learnText.textContent = 'CC ' + r.learned + ' now controls ' + lbl + '. Click another slider to map it.';
       document.querySelectorAll('.armed').forEach(x => x.classList.remove('armed'));
       markMapped();
