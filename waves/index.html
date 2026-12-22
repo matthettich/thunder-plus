@@ -2984,12 +2984,12 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=54';
+    const url = opts.url || './waves-worklet.js?v=55';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
         numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2],
-        processorOptions:{ protocol:PROTOCOL, maxVoices:opts.maxVoices || 8, quality:opts.quality || 'full', transport:opts.transport, dspBytes, tfxBytes }
+        processorOptions:{ protocol:PROTOCOL, maxVoices:opts.maxVoices || 8, quality:opts.quality || 'full', transport:opts.transport, songTempo:opts.songTempo === true, dspBytes, tfxBytes }
       });
       node.connect(ctx.destination);
       return new WavesBridge(ctx, node);
@@ -4981,13 +4981,13 @@ const pnameEl = document.getElementById('pname');
       patchSettings(){
         const sel = document.getElementById('setmidiin');
         const midiDevices = sel ? Array.from(sel.options).map(o => ({ id:o.value, name:o.textContent })) : [];
-        return { quality: doc.quality || 'full', tempo:(doc.transport && doc.transport.tempo) || 120,
+        return { quality: doc.quality || 'full', tempo:hostTempo() || (doc.transport && doc.transport.tempo) || 120, tempoHost: !!hostTempo(),   // (tempoHost: the song's tempo, shown read-only)
           tips: settings.tips !== false, midi: sel ? sel.value : 'all', midiDevices,
           voices: (doc.voice && doc.voice.maxVoices) || 8, keys: !!keysBox.checked };   // U2 (13 Nov): the Settings menu is hidden when embedded, so the app's Patch tab shows Voices and On-screen keys too
       },
       setPatchSetting(k, v){
         if (k === 'quality'){ doc.quality = v; const q = document.getElementById('setquality'); if (q) q.value = v; if (bridge) bridge.setQuality(v); store.touch(); }
-        else if (k === 'tempo'){ const n = clamp(parseFloat(v) || 120, 20, 300); if (!doc.transport) doc.transport = {}; doc.transport.tempo = n; const t = document.getElementById('settempo'); if (t) t.value = n; if (bridge) bridge.setTransport({ tempo:n }); store.touch(); }
+        else if (k === 'tempo'){ if (hostTempo()) return; const n = clamp(parseFloat(v) || 120, 20, 300); if (!doc.transport) doc.transport = {}; doc.transport.tempo = n; const t = document.getElementById('settempo'); if (t) t.value = n; if (bridge) bridge.setTransport({ tempo:n }); store.touch(); }
         else if (k === 'tips'){ settings.tips = !!v; saveSettings(); const h = document.getElementById('hint'); if (h) h.hidden = !v; const b = document.getElementById('settips'); if (b) b.checked = !!v; }
         else if (k === 'midi'){ if (midi) midi.selected = v; const s = document.getElementById('setmidiin'); if (s) s.value = v; }
         else if (k === 'voices'){ const nv = clamp(Math.round(+v) || 8, 1, 16); vSel.value = String(nv); vSel.dispatchEvent(new Event('change')); }   // (U2: the same path as the Settings menu's Voices)
@@ -5417,9 +5417,15 @@ tSel.addEventListener('keydown', e => e.stopPropagation());
 qSel.addEventListener('change', () => { doc.quality = qSel.value; if (bridge) bridge.setQuality(qSel.value); store.touch(); });
 // OUTPUT DEVICE (10 Nov): inside Thunder Plus the engine plays through the output chosen in the app's Audio settings (host: thunderWaves.sink()).
 function followSink(){ try { if (!EMBED || !TW || !TW.sink || !bridge || !bridge.ctx || !bridge.ctx.setSinkId) return; const id = TW.sink() || ''; if (bridge.ctx.sinkId !== id) bridge.ctx.setSinkId(id).catch(() => {}); } catch (e) {} }
+// SONG TEMPO (F4): inside Thunder Plus the song's tempo is the tempo (host: thunderWaves.tempo(), the tempo playing now); the patch's own saved tempo is for waves on its own.
+// 0: not embedded, or a host without it. followTempo keeps this page's engine on it (a TEMPO edit, a TPO command, Link); the engine is started with songTempo, so a patch load never changes it.
+function hostTempo(){ try { const t = EMBED && TW && TW.tempo ? +TW.tempo() : 0; return t > 0 ? t : 0; } catch (e) { return 0; } }
+let sentTempo = 0;
+function followTempo(){ const t = hostTempo(); if (!t || !bridge || t === sentTempo) return; sentTempo = t; bridge.setTransport({ tempo:t }); }
+if (EMBED && TW && TW.tempo) setInterval(followTempo, 250);
 function wireBridge(b){
-  bridge = b;
-  followSink();
+  bridge = b; sentTempo = 0;
+  followSink(); followTempo();
   b.telemetry(true);
   b.on('meter', onMeter);
   b.on('shed', s => toast(s.recovered ? 'CPU is free: ' + s.voices + ' voices, ' + s.quality + ' quality' : s.step === 3 ? 'CPU is overloaded: notes were cut' : 'CPU is busy: ' + s.voices + ' voices' + (s.quality === 'draft' ? ', draft quality' : '')));
@@ -5428,7 +5434,8 @@ function wireBridge(b){
   if (doc.quality) b.setQuality(doc.quality);
 }
 function startEngine(maxVoices){
-  return WavesBridge.standalone({ maxVoices, quality: doc.quality || 'full', transport: doc.transport }).then(wireBridge)
+  const ht = hostTempo();
+  return WavesBridge.standalone({ maxVoices, quality: doc.quality || 'full', transport: ht ? Object.assign({}, doc.transport, { tempo:ht }) : doc.transport, songTempo: !!ht }).then(wireBridge)
     .catch(err => toast('The sound engine couldn’t start: ' + (err && err.message || err), 6000));
 }
 // LAZY ENGINE: a note starts it; notes that come while it starts wait here (offs too, so a key let go early is not left sounding).
@@ -5476,7 +5483,7 @@ midi = new WavesMidi({
       markMapped();
     } else if (r.applied){ const n = nodes.get(r.id); if (n) setParam(n, r.name, r.value); }
   },
-  onTransport: t => { if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(Math.min(999, Math.max(20, t.tempo)) * 10) / 10 }); },
+  onTransport: t => { if (hostTempo()) return; if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(Math.min(999, Math.max(20, t.tempo)) * 10) / 10 }); },
   onDevices: list => {
     midiSel.replaceChildren(h('option', {value:'all', text:'All connected MIDI inputs'}), ...list.map(i => h('option', {value: i.id, text: i.name})));
     midiSel.value = list.some(i => i.id === midi.selected) ? midi.selected : 'all';

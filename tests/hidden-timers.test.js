@@ -22,7 +22,7 @@ test('line tempo / prerender timer (100 ms): skipped when hidden and stopped, ru
   const stmt = timer(/setInterval\(\(\) => \{ try \{ if \([^\n]*voiceLines\)\)[^\n]*\}, 100\);/, 'the 100 ms lnTempo/prerender timer');
   for (const [name, hidden, on, runs] of states) {
     let ran = 0;
-    const { cb, ms } = load(stmt, { document: { hidden }, tp: { on }, kit: { voices: [1] }, voiceLines: () => true, lnT: { gen: 0 }, lnTempo() { ran++; }, prerender() {} });
+    const { cb, ms } = load(stmt, { document: { hidden }, tp: { on }, kit: { voices: [1] }, voiceLines: () => true, wvTempoV: () => false, lnT: { gen: 0 }, lnTempo() { ran++; }, prerender() {} });
     assert.equal(ms, 100); cb(); assert.equal(ran, runs ? 1 : 0, name);
   }
 });
