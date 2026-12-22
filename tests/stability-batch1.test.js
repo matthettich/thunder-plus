@@ -9,7 +9,7 @@ function cut(re, what) { const m = src.match(re); assert.ok(m, `index.html: coul
 
 /* ───────── F8: MUT copies the sample objects, not their sound through base64 ───────── */
 const VOICE_SRC = [
-  /function smpToJSON\(S\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, /function smpFromJSON\(j\)\{[\s\S]*?\nfunction smpUnB64\(b\)\{[\s\S]*?\n\}\n/,
+  /function smpToJSON\(smp\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, /function smpFromJSON\(j\)\{[\s\S]*?\nfunction smpUnB64\(b\)\{[\s\S]*?\n\}\n/,
   /function layerToJSON\(L, noSmp\)\{[^\n]*\n/, /function layerFromJSON\(j\)\{[^\n]*\n/, /function voiceToJSON\(v, noSmp\)\{[^\n]*\n/, /function voiceFromJSON\(j\)\{[^\n]*\n/,
   /function freshLayer\(o\)\{[\s\S]*?\n\}\n/, /function mkVoice\(name, layers, o\)\{[\s\S]*?\n\}\n/,
   /const varNoise = [^\n]*\n/, /const genN = [^\n]*\n/, /const genX = [^\n]*\n/, /function bkHash\(a, b, c\)\{[^\n]*\n/,

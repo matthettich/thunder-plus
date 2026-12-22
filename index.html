@@ -5502,8 +5502,8 @@ function newOsc(L, sr, A, B, R){
         if (k < Math.max(1, Math.floor(ratio))){ const sn = Math.sin(Math.PI * (q - k)); y = sn * sn * Math.pow(dec, k); }
         dc += (y - dc) * 0.0015; ph += inc; if (ph >= 1) ph -= 1; return (y - dc) * 1.6; }}; }
     case 'grains': {   // four overlapping grains read from the loaded sample around Position, at the note's pitch
-      const S = L.sample; if (!S || !S.data || !S.data.length) return {blk:nop, s:() => 0};
-      const d = S.data, len = d.length, k = S.sr / BASE, gl = Math.max(32, grainMs(B) / 1000 * sr), NG = 4;
+      const smp = L.sample; if (!smp || !smp.data || !smp.data.length) return {blk:nop, s:() => 0};
+      const d = smp.data, len = d.length, k = smp.sr / BASE, gl = Math.max(32, grainMs(B) / 1000 * sr), NG = 4;
       const gs = Array.from({length:NG}, (_, i) => ({pos:0, age:-i * gl / NG}));
       const span = Math.max(0, len - gl * 2), start = g => { g.pos = Math.max(0, Math.min(len - 2, A * span + (R() - 0.5) * 0.08 * len)); g.age = 0; };
       return {blk:nop, s(inc){ let y = 0;
@@ -5594,9 +5594,9 @@ function makeOsc(L, sr, pre, gate){
       const d = pre.data, k = pre.rate / sr, n = d.length; let pos = 0;
       return {blk:nop, s(){ const i = pos | 0; pos += k; if (i >= n - 1) return 0; const f = pos - k - i; return d[i] + (d[i+1] - d[i]) * f; }}; }
     case 'pwm': return pwmOsc(L, A, B);
-    case 'sample': { const S = L.sample; if (!S || !S.data || !S.data.length) return {blk:nop, s:() => 0};
-      if ((L.vint | 0) > 0) return vintOsc(L, S, A, B, sr);
-      const d = S.data, len = d.length, rev = B >= 0.5, k = S.sr / BASE; let pos = A * len;
+    case 'sample': { const smp = L.sample; if (!smp || !smp.data || !smp.data.length) return {blk:nop, s:() => 0};
+      if ((L.vint | 0) > 0) return vintOsc(L, smp, A, B, sr);
+      const d = smp.data, len = d.length, rev = B >= 0.5, k = smp.sr / BASE; let pos = A * len;
       // SAMPLE LOOP (5 Nov): loop between Loop start and Loop end (fractions of the sample, as it plays: reversed, the ends
       // swap), forward with a crossfade into the loop end from just before the loop start, or ping-pong. The loop goes on
       // for as long as the layer's envelope lasts (ADSR: while the note, or the pad's Gate, is held).
@@ -5628,16 +5628,16 @@ const VINT = [
   ['8-bit 22k', 22050, 8, 7000],
   ['8-bit 10k (lo-fi)', 10000, 8, 4000],
 ];
-function vintData(S, m){
-  const key = m + ':' + S.data.length; if (S._vint && S._vint.key === key) return S._vint.d;
-  const [, rate, bits] = VINT[m], src = S.data, k = S.sr / rate, n = Math.max(1, Math.floor(src.length / k)), d = new Float32Array(n), q = Math.pow(2, bits - 1);
+function vintData(smp, m){
+  const key = m + ':' + smp.data.length; if (smp._vint && smp._vint.key === key) return smp._vint.d;
+  const [, rate, bits] = VINT[m], src = smp.data, k = smp.sr / rate, n = Math.max(1, Math.floor(src.length / k)), d = new Float32Array(n), q = Math.pow(2, bits - 1);
   // the input filter (a two-pole low-pass under the new Nyquist), then sample-and-hold at the machine's rate, then quantise
-  const c = 1 - Math.exp(-2 * Math.PI * Math.min(rate * 0.45, S.sr * 0.45) / S.sr); let y1 = 0, y2 = 0, j = 0;
+  const c = 1 - Math.exp(-2 * Math.PI * Math.min(rate * 0.45, smp.sr * 0.45) / smp.sr); let y1 = 0, y2 = 0, j = 0;
   for (let i = 0; i < src.length && j < n; i++){ y1 += (src[i] - y1) * c; y2 += (y1 - y2) * c; if (i >= j * k){ d[j++] = Math.round(Math.max(-1, Math.min(1, y2)) * q) / q; } }
-  S._vint = {key, d}; return d;
+  smp._vint = {key, d}; return d;
 }
-function vintOsc(L, S, A, B, sr){
-  const m = Math.min(VINT.length - 1, L.vint | 0), [, rate, , flt] = VINT[m], d = vintData(S, m), len = d.length, rev = B >= 0.5, k = rate / BASE;
+function vintOsc(L, smp, A, B, sr){
+  const m = Math.min(VINT.length - 1, L.vint | 0), [, rate, , flt] = VINT[m], d = vintData(smp, m), len = d.length, rev = B >= 0.5, k = rate / BASE;
   // the output filter: Colour moves it (0 = darker, 1 = open)
   const fc = flt ? Math.min(sr * 0.45, flt * Math.pow(2, (L.vintF - 0.5) * 2)) : 0, g = fc ? 1 - Math.exp(-2 * Math.PI * fc / sr) : 1;
   let pos = A * len, y1 = 0, y2 = 0;
@@ -11256,7 +11256,7 @@ section('Vintage sampler', ['vint', 'vintF'], s => s.append(el('p', 'note', 'Pla
 const vintSec = secs.lastChild;
 // SAMPLE LOOP (5 Nov): its own rows; turning the loop on makes an AHD layer ADSR at full sustain, so it holds while played.
 // Position values show the time in the selected layer's sample.
-function smpPosF(v){ try { const L = Lc(), S = L && L.sample; if (S && S.data && S.sr) return (v * S.data.length / S.sr).toFixed(3) + ' s'; } catch(e){} return Math.round(v * 100) + '%'; }
+function smpPosF(v){ try { const L = Lc(), smp = L && L.sample; if (smp && smp.data && smp.sr) return (v * smp.data.length / smp.sr).toFixed(3) + ' s'; } catch(e){} return Math.round(v * 100) + '%'; }
 const lpSec = (() => { const s = el('div', 'sec'); s.append(el('h3', null, 'Sample'));
   { const b = el('button', 'sm', 'Edit sample…'); b.type = 'button'; b.title = 'Crop, cut, fade, normalize, reverse… this layer’s sample';
     b.addEventListener('click', () => rcdPanel(cur, {edit:{pad:cur, li:V().sel}})); s.append(b); }   // EDIT SAMPLE (5 Nov)
@@ -14256,7 +14256,7 @@ async function presetSmpFill(){
 // IndexedDB and the preset keeps a {ref}, as presets saved in the app do. Returns the pending stores.
 function presetsByRef(P){
   const byRef = typeof sdbOk !== 'undefined' && sdbOk && smpStored, puts = [];
-  const keep = L => { const S = L.sample; if (S && S.data){ if (!S.id) S.id = smpId(); smpHeld.set(S.id, S); if (byRef) puts.push(smpPut(S)); } };
+  const keep = L => { const smp = L.sample; if (smp && smp.data){ if (!smp.id) smp.id = smpId(); smpHeld.set(smp.id, smp); if (byRef) puts.push(smpPut(smp)); } };
   for (const p of P.voices){ if (!JSON.stringify(p.v).includes('"b64"')) continue; const v = voiceFromJSON(p.v); v.layers.forEach(keep); p.v = voiceToJSON(v, byRef ? 'ref' : false); }
   for (const p of P.layers){ if (!JSON.stringify(p.l).includes('"b64"')) continue; const l = layerFromJSON(p.l); keep(l); p.l = layerToJSON(l, byRef ? 'ref' : false); }
   for (const p of P.kits || []){ if (!JSON.stringify(p.kit).includes('"b64"')) continue; p.kit.voices = p.kit.voices.map(vj => { const v = voiceFromJSON(vj); v.layers.forEach(keep); return voiceToJSON(v, byRef ? 'ref' : false); }); }
@@ -16172,35 +16172,35 @@ const frzSample = v => fileSamples(v)[0] || null;
 const fileMsgs = v => fileSamples(v).map((f, i) => f && {d:f.data, sr:f.sr, slot:i}).filter(Boolean);   // for a node's processorOptions.files
 function frzPanel(){
   const host = $('xSecs'); if (!host) return;
-  const v = V(), S = fileSpecOf(v); if (!S) return;
+  const v = V(), spec = fileSpecOf(v); if (!spec) return;
   let box = $('frzBox');
   if (box && box.dataset.kind !== v.engine){ box.remove(); box = null; }
   if (!box){
-    box = el('div', 'sec'); box.id = 'frzBox'; box.dataset.kind = v.engine; box.append(el('h3', null, S.layers.length > 1 ? 'Your sounds' : 'Your sound'));
-    S.layers.forEach((li, slot) => {
+    box = el('div', 'sec'); box.id = 'frzBox'; box.dataset.kind = v.engine; box.append(el('h3', null, spec.layers.length > 1 ? 'Your sounds' : 'Your sound'));
+    spec.layers.forEach((li, slot) => {
       const info = el('p', 'note'); info.id = 'frzInfo' + slot;
-      const ld = el('button', 'sm', 'Load ' + (S.layers.length > 1 ? S.names[slot].toLowerCase() : 'sound') + '…'); ld.type = 'button';
+      const ld = el('button', 'sm', 'Load ' + (spec.layers.length > 1 ? spec.names[slot].toLowerCase() : 'sound') + '…'); ld.type = 'button';
       ld.addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'audio/*,.wav,.mp3,.ogg,.m4a,.flac';
         inp.addEventListener('change', async () => { const file = inp.files && inp.files[0]; if (!file) return;
           try {
             const ac = new OfflineAudioContext(1, 1, 48000), buf = await ac.decodeAudioData(await file.arrayBuffer());
-            const n = Math.min(buf.length, Math.round(buf.sampleRate * S.sec)), mono = new Float32Array(n);
+            const n = Math.min(buf.length, Math.round(buf.sampleRate * spec.sec)), mono = new Float32Array(n);
             for (let c = 0; c < buf.numberOfChannels; c++){ const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
             const w = V(), k = PsynCore.twin(w.engine) && PsynCore.isLive(w.engine) ? PsynCore.twin(w.engine) : w.engine;
             if (k === 'pfreeze') w.frzL = li; else { const o = Object.assign({}, w.fileL), a = (o[k] || []).slice(); a[slot] = li; o[k] = a; w.fileL = o; }
             const L = freshLayer({on:false, type:'sample'}); L.sample = {data:mono, sr:buf.sampleRate, name:file.name.replace(/\.[^.]+$/, '').slice(0, 40)}; w.layers[li] = L;
-            const sr = S.src[slot]; XEV()[sr[0]] = sr[1]; changed(cur); for (const r of xRows) r.refresh(); frzPanel();
+            const sr = spec.src[slot]; XEV()[sr[0]] = sr[1]; changed(cur); for (const r of xRows) r.refresh(); frzPanel();
             toast(k === 'pfreeze' ? 'Freeze: ' + file.name + (buf.length > n ? ' (first 20 s)' : '') + '. SOURCE is File; ROOT is the note it plays at.'
-              : U_TITLE(w) + ': ' + file.name + (buf.length > n ? ' (first ' + S.sec + ' s)' : '') + '. ' + (S.src.length > 1 ? 'SOURCE ' + (slot ? 'B' : 'A') : 'SOURCE') + ' is File' + (k === 'pzip' ? '; ROOT is the note it plays at.' : k === 'pbreak' ? '; FILE LENGTH is the bars it is cut in.' : '.'));
+              : U_TITLE(w) + ': ' + file.name + (buf.length > n ? ' (first ' + spec.sec + ' s)' : '') + '. ' + (spec.src.length > 1 ? 'SOURCE ' + (slot ? 'B' : 'A') : 'SOURCE') + ' is File' + (k === 'pzip' ? '; ROOT is the note it plays at.' : k === 'pbreak' ? '; FILE LENGTH is the bars it is cut in.' : '.'));
           } catch(e){ toastErr('Couldn’t read that file as audio', 5000); } });
         inp.click(); });
       const row = el('div', 'btnrow'); row.append(ld); box.append(row, info);
     });
     host.prepend(box);
   }
-  S.layers.forEach((li, slot) => { const sm = fileSamples(v)[slot], sr = S.src[slot], on = Math.round(XEV()[sr[0]] || 0) === sr[1], nm = S.layers.length > 1 ? S.names[slot] + ': ' : '';
+  spec.layers.forEach((li, slot) => { const sm = fileSamples(v)[slot], sr = spec.src[slot], on = Math.round(XEV()[sr[0]] || 0) === sr[1], nm = spec.layers.length > 1 ? spec.names[slot] + ': ' : '';
     $('frzInfo' + slot).textContent = sm ? nm + (sm.name || 'Sound') + ' · ' + (sm.data.length / sm.sr).toFixed(1) + ' s' + (on ? ' · playing (SOURCE File)' : ' · set SOURCE to File to play it')
-      : nm + 'No sound of your own yet: SOURCE plays the built-in ones. Load sound… takes any audio file (its first ' + S.sec + ' s).'; });
+      : nm + 'No sound of your own yet: SOURCE plays the built-in ones. Load sound… takes any audio file (its first ' + spec.sec + ' s).'; });
 }
 const U_TITLE = v => (XUI[v.engine] && XUI[v.engine].title || 'pump').replace(/^pump /i, '').replace(/ live$/i, '');
 /* BUILT-IN SEQUENCERS (owner, 6 Dec; build 788): ACID's and BREAK's own 16-step pattern, edited here and kept in the pad as its s01_… s16_… values
@@ -17192,9 +17192,9 @@ function randVoice(v){
 }
 
 /* ---------- serialisation ---------- */
-function smpToJSON(S){
-  if (!S.data) return {sr:S.sr, name:S.name || 'Sample', ref:S.id};   // still loading from IndexedDB: keep the reference
-  const o = {sr:S.sr, name:S.name || 'Sample', id:S.id, b64:smpB64(S.data)}; if (S.data2) o.b64r = smpB64(S.data2);   // STEREO SAMPLES: the right channel
+function smpToJSON(smp){
+  if (!smp.data) return {sr:smp.sr, name:smp.name || 'Sample', ref:smp.id};   // still loading from IndexedDB: keep the reference
+  const o = {sr:smp.sr, name:smp.name || 'Sample', id:smp.id, b64:smpB64(smp.data)}; if (smp.data2) o.b64r = smpB64(smp.data2);   // STEREO SAMPLES: the right channel
   return o;
 }
 let smpB64Mode = null;   // SAVE WHILE PLAYING (build 789): null (normal), a Map (encoded ahead by projPrep: smpB64 takes the text from it) or an array (projPrep's first pass: collects the arrays, returns '')
@@ -17224,8 +17224,8 @@ function smpId(){ return Date.now().toString(36) + Math.random().toString(36).sl
 function smpFromJSON(j){
   if (j && j.ref && !j.b64) return {sr:j.sr || 48000, name:j.name, id:j.ref, data:null};
   if (!j || !j.b64) return null;
-  const S = {sr:j.sr || 48000, name:j.name, id:j.id || smpId(), data:smpUnB64(j.b64)}; if (j.b64r) S.data2 = smpUnB64(j.b64r);
-  return S;
+  const smp = {sr:j.sr || 48000, name:j.name, id:j.id || smpId(), data:smpUnB64(j.b64)}; if (j.b64r) smp.data2 = smpUnB64(j.b64r);
+  return smp;
 }
 function smpUnB64(b){
   const s = atob(b), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
@@ -17302,13 +17302,13 @@ setInterval(() => {
 }, 60000);
 function idbOpen(name){ return new Promise((res, rej) => { try { const r = indexedDB.open(name, 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('smp')) r.result.createObjectStore('smp'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } }); }
 function smpDb(){ return sdbP || (sdbP = idbOpen(SDB)); }
-function smpPut(S){
-  if (!S.id) S.id = smpId();
-  if (smpStored.has(S.id) || !S.data) return Promise.resolve();
+function smpPut(smp){
+  if (!smp.id) smp.id = smpId();
+  if (smpStored.has(smp.id) || !smp.data) return Promise.resolve();
   const i16 = d => { const pcm = new Int16Array(d.length); for (let i = 0; i < d.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(d[i] * 32767))); return pcm.buffer; };
-  const rec = {sr:S.sr, name:S.name, pcm:i16(S.data)}; if (S.data2) rec.pcm2 = i16(S.data2);   // STEREO SAMPLES: the right channel
-  return smpDb().then(db => new Promise((res, rej) => { const tx = db.transaction('smp', 'readwrite'); tx.objectStore('smp').put(rec, S.id);
-    tx.oncomplete = () => { smpStored.add(S.id); res(); }; tx.onerror = tx.onabort = () => rej(tx.error); }));
+  const rec = {sr:smp.sr, name:smp.name, pcm:i16(smp.data)}; if (smp.data2) rec.pcm2 = i16(smp.data2);   // STEREO SAMPLES: the right channel
+  return smpDb().then(db => new Promise((res, rej) => { const tx = db.transaction('smp', 'readwrite'); tx.objectStore('smp').put(rec, smp.id);
+    tx.oncomplete = () => { smpStored.add(smp.id); res(); }; tx.onerror = tx.onabort = () => rej(tx.error); }));
 }
 function idbGet(name, id){ return idbOpen(name).then(db => new Promise(res => { const q = db.transaction('smp').objectStore('smp').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); })).catch(() => null); }
 async function smpGet(id){
@@ -17323,9 +17323,9 @@ async function resolveSamples(){
   try { do { smpAgain = false;
     let missing = 0, borrowed = false;
     for (let i = 0; i < kit.voices.length; i++) for (const L of kit.voices[i].layers){
-      const S = L.sample; if (!S || S.data || !S.id) continue;
-      const r = await smpGet(S.id);
-      if (r && r.pcm){ const f32 = b => { const p = new Int16Array(b), d = new Float32Array(p.length); for (let k = 0; k < p.length; k++) d[k] = p[k] / 32767; return d; }; S.data = f32(r.pcm); if (r.pcm2) S.data2 = f32(r.pcm2); S.sr = r.sr || S.sr; if (r.own) smpStored.add(S.id); else borrowed = true; dirty[i] = true; }
+      const smp = L.sample; if (!smp || smp.data || !smp.id) continue;
+      const r = await smpGet(smp.id);
+      if (r && r.pcm){ const f32 = b => { const p = new Int16Array(b), d = new Float32Array(p.length); for (let k = 0; k < p.length; k++) d[k] = p[k] / 32767; return d; }; smp.data = f32(r.pcm); if (r.pcm2) smp.data2 = f32(r.pcm2); smp.sr = r.sr || smp.sr; if (r.own) smpStored.add(smp.id); else borrowed = true; dirty[i] = true; }
       else missing++;
     }
     refreshAll();
@@ -18922,15 +18922,15 @@ const smbRecent = () => { let a = []; try { a = JSON.parse(localStorage.getItem(
   if (SMB_MEM && SMB_MEM.length && (!a.length || SMB_MEM[0].t >= a[0].t)) return SMB_MEM;   // (the memory copy is newer only when the last write failed)
   return a; };
 // A sample a pad just took: to the top of RECENT, and into the sample store now (so it's there even if the pad changes first)
-function smbAdd(S){
-  if (!S || !S.data) return;
-  if (!S.id) S.id = smpId();
-  const a = smbRecent().filter(r => r.id !== S.id).slice(0, SMB_MAX - 1);
-  a.unshift({id:S.id, name:S.name || 'Sample', secs:+(S.data.length / S.sr).toFixed(2), st:S.data2 ? 1 : 0, t:Date.now()});
+function smbAdd(smp){
+  if (!smp || !smp.data) return;
+  if (!smp.id) smp.id = smpId();
+  const a = smbRecent().filter(r => r.id !== smp.id).slice(0, SMB_MAX - 1);
+  a.unshift({id:smp.id, name:smp.name || 'Sample', secs:+(smp.data.length / smp.sr).toFixed(2), st:smp.data2 ? 1 : 0, t:Date.now()});
   let ok = false; for (const n of [SMB_MAX, 10, 3, 1]){ try { localStorage.setItem(SMB_K, JSON.stringify(a.slice(0, n))); ok = true; break; } catch(e){} }
   SMB_MEM = ok ? null : a; if (!ok) tpLog('RECENT could not be saved (storage full): kept for this session only');
-  smpHeld.set(S.id, S);   // (so a RECENT row loads from memory even if the store write below is slow or fails; the minute-by-minute prune lets it go once no pad names it)
-  try { smpPut(S).catch(e => { tpLog('could not store the sample for RECENT', e); toastErr('Sample too big to store: RECENT keeps it only until the app closes.', 7000); }); } catch(e){}
+  smpHeld.set(smp.id, smp);   // (so a RECENT row loads from memory even if the store write below is slow or fails; the minute-by-minute prune lets it go once no pad names it)
+  try { smpPut(smp).catch(e => { tpLog('could not store the sample for RECENT', e); toastErr('Sample too big to store: RECENT keeps it only until the app closes.', 7000); }); } catch(e){}
 }
 const smbDb = () => idbOpen('thunderplus-browser');   // (its store is called 'smp' too: idbOpen makes that one; here it holds the folder handle)
 async function smbKv(k, v){ try { const db = await smbDb(); return await new Promise(res => { const tx = db.transaction('smp', v === undefined ? 'readonly' : 'readwrite'), st = tx.objectStore('smp');

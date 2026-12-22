@@ -7,7 +7,7 @@ const src = H.read('index.html');
 function cut(re, what) { const m = src.match(re); assert.ok(m, `index.html: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 
 const CODE = [
-  cut(/let smpB64Mode = null;[^\n]*\n/, 'smpB64Mode'), cut(/function smpToJSON\(S\)\{[\s\S]*?\n\}\n/, 'smpToJSON'), cut(/function smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpB64'),
+  cut(/let smpB64Mode = null;[^\n]*\n/, 'smpB64Mode'), cut(/function smpToJSON\(smp\)\{[\s\S]*?\n\}\n/, 'smpToJSON'), cut(/function smpB64\(d\)\{[\s\S]*?\n\}\n/, 'smpB64'),
   cut(/function layerToJSON\([^\n]*\n/, 'layerToJSON'), cut(/function voiceToJSON\([^\n]*\n/, 'voiceToJSON'), cut(/function kitToJSON\(noSmp\)\{[^\n]*\n[^\n]*\n/, 'kitToJSON'),
   cut(/const projObj = [^\n]*\n/, 'projObj'), cut(/const projText = [^\n]*\n/, 'projText'), cut(/function smpTidy\(\)\{[\s\S]*?\n\}\n/, 'smpTidy'),
   cut(/const BK_N = 10, BK_MS = 180000;[^\n]*\n/, 'BK_N'), cut(/async function backupNow\(force\)\{[\s\S]*?\n\}\n/, 'backupNow'),

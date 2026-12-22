@@ -98,7 +98,7 @@ test('file sources: live nodes play the file from processorOptions.files, and a 
 
 test('file sources: a saved and loaded pad keeps its files (the samples on their layers, V.fileL)', () => {
   const src = H.read('index.html'), cut = (re, w) => { const m = src.match(re); assert.ok(m, 'index.html: ' + w); return m[0]; };
-  const code = [/function smpToJSON\(S\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, /function smpFromJSON\(j\)\{[\s\S]*?\nfunction smpUnB64\(b\)\{[\s\S]*?\n\}\n/,
+  const code = [/function smpToJSON\(smp\)\{[\s\S]*?\nfunction smpB64\(d\)\{[\s\S]*?\n\}\n/, /function smpFromJSON\(j\)\{[\s\S]*?\nfunction smpUnB64\(b\)\{[\s\S]*?\n\}\n/,
     /function layerToJSON\(L, noSmp\)\{[^\n]*\n/, /function layerFromJSON\(j\)\{[^\n]*\n/, /function voiceToJSON\(v, noSmp\)\{[^\n]*\n/, /function voiceFromJSON\(j\)\{[^\n]*\n/,
     /function freshLayer\(o\)\{[\s\S]*?\n\}\n/, /function mkVoice\(name, layers, o\)\{[\s\S]*?\n\}\n/].map((re, i) => cut(re, 'voice block ' + i)).join('\n');
   const c = vm.createContext({ Math, Object, Array, Number, JSON, Float32Array, Int16Array, Uint8Array, String, Map, Set, Error, let: 0,
