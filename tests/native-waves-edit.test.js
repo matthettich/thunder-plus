@@ -2,9 +2,8 @@
 // index.html's wvLiveMod calls it through ncWavesEdit (structural ops carry the patch after the edit). Without the cap, nothing is sent. Fake thunderCore as native-client-m5b.test.js.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
-const CLIENT = H.read('thunder-core-client.js'), src = H.read('index.html');
-const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'not found: ' + what); return m[0]; };
+const H = require('./helpers'), X = require('./helpers/extract');
+const CLIENT = H.read('thunder-core-client.js');
 
 function clock() {
   let now = 1000, id = 0; const T = new Map();
@@ -62,8 +61,10 @@ test('an err where:waves.edit is that edit only (not fatal, not a playback error
   r.NC.stop(); await adv(r, 100);
 });
 test('index.html: wvLiveMod ends with ncWavesEdit(m, d); the hook is on a native run only, structural ops and a lab param carry doc, nothing throws out', () => {
-  assert.match(src, /if \(rt && rt\.pl && rt\.pl\.wlEd\) rt\.pl\.wlEd\(m\);\n  ncWavesEdit\(m, d\);\n\}/);
-  const fn = cut(/function ncWavesEdit\(m, d\)\{[\s\S]*?\n  C\.wavesEdit\([^\n]*\n/, 'ncWavesEdit');
+  const seen = [], doc = { modules: [], cables: [] }, W = { doc: {}, live: doc }; W.liveOf = W.doc;
+  const page = X.run('index.html', 'wvLiveMod', { WV: W, wvLiveDoc: () => doc, rt: { pl: { wlEd: m => seen.push(['page', m.op]) } }, ncWavesEdit: (m, d) => seen.push(['native', m.op, d.modules.length]) });
+  page.wvLiveMod({ op: 'add', id: 'a', type: 'vca' }); assert.deepEqual(J(seen), [['page', 'add'], ['native', 'add', 1]], 'the page nodes first, then the native engine, with the patch after the edit');
+  const fn = X.extract('index.html', 'ncWavesEdit');
   const run = (tpnc, C, m, d) => { const sb = { tp: { nc: tpnc }, NCON: () => !!C, NC: () => C, tpLog() {} }; vm.createContext(sb); vm.runInContext(fn + ';this.f = ncWavesEdit;', sb); sb.f(m, d); };
   const got = []; const C = { wavesEdit: (m, d) => got.push([m.op, d]) };
   const D = { d: 1 };

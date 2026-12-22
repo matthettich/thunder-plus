@@ -3,7 +3,7 @@
 // the way the host does (own track's audio on its Track In, sends one block late).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const B = 128;
 function node(track){
   const ctx = H.freezeClock(H.workletScope()); H.load(ctx, 'chains/chains-worklet.js');
@@ -59,12 +59,11 @@ test('cross-track: Source Send 1 on a Sidechain In cabled to SC ducks too', () =
   assert.ok(rms(tail(r.out, 120)) < plain * .5, 'ducked: ' + rms(tail(r.out, 120)));
 });
 
-/* The editor's marking: xcCables() cut out of chains/index.html and run in a vm. */
-const vm = require('vm'), src = H.read('chains/index.html');
+/* The editor's marking: xcCables() taken out of chains/index.html and run in a vm. */
+const vm = require('vm');
 function xc(patch){
-  const m = src.match(/function xcCables\(\)\{[\s\S]*?\n\}\n(?=function xcTip)/); assert.ok(m, 'chains/index.html: xcCables not found');
   const c = vm.createContext({ Set, Map, Array });
-  vm.runInContext('const fbOk = c => !!(c && Array.isArray(c.from) && Array.isArray(c.to));' + m[0], c); c.doc = patch;
+  vm.runInContext(X.extract('chains/index.html', ['SR_LAB', 'srKeyOf', 'fbOk', 'xcCables']), c); c.doc = patch;
   return vm.runInContext('doc = this.doc; xcCables()', Object.assign(c, { doc: patch, this: c }));
 }
 test('cross-track editor mark: the cable from the bus into track 15\'s SC input is marked, the bus and the chain around it are not', () => {
