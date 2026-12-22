@@ -25212,7 +25212,7 @@ const isOffCmdPhrase = p => { if (!p || isEmptyPhrase(p)) return false; let off 
     let fl = -1; for (let k = FX0; k + 1 < RW; k += 2) if (r[k] >= 0 && FLEX_C.has(FXC[r[k]])) fl = k;
     for (let k = FX0; k + 1 < RW; k += 2) if (r[k] >= 0){ if (FLEX_C.has(FXC[r[k]]) && k !== fl) continue; const q = fxOnOff(r[k], r[k + 1]); if (q > 0) return false; if (q < 0) off++; } }
   return off > 0; };
-const sectMstOff = v => { const c = S.chains[v]; if (!c) return false; const P = c.filter(r => r[0] >= 0).map(r => S.phrases[r[0]]); return P.length > 0 && P.some(isOffCmdPhrase) && P.every(p => isEmptyPhrase(p) || isOffCmdPhrase(p)); };
+const sectMasterOff = v => { const c = S.chains[v]; if (!c) return false; const P = c.filter(r => r[0] >= 0).map(r => S.phrases[r[0]]); return P.length > 0 && P.some(isOffCmdPhrase) && P.every(p => isEmptyPhrase(p) || isOffCmdPhrase(p)); };
 const sectOffOnly = v => { const c = S.chains[v]; if (!c) return false; const P = c.filter(r => r[0] >= 0).map(r => S.phrases[r[0]]); return P.length > 0 && P.some(isOffPhrase) && P.every(p => isEmptyPhrase(p) || isOffPhrase(p)); };
 const plen = id => id >= 0 && S.plen ? clamp(S.plen[id] || S.dlen || 16, 1, PROWS) : (S.dlen || 16);
 const plpbOf = (Sx, id) => (id >= 0 && Sx.plpb && Sx.plpb[id]) || Sx.lpb || 4;
@@ -31301,7 +31301,7 @@ const PK = ['note', 'note', 'note', 'note', 'vol', 'inst', 'fxc', 'fxv', 'fxc', 
 // The phrase shows its chord columns (N2–N4) when it is open from one of the polyphonic tracks 9–16.
 const polyView = () => isPolyT(cTrack);
 // Master phrases (the MST column's) are commands only: just the three FX columns.
-const mstView = () => cTrack === MT;
+const masterView = () => cTrack === MT;
 /* BUS FX ONLY (owner, 22 Oct): a bus (a track others play through) takes FX commands only. Its phrase shows just the FX
    columns, as the master's does, unless notes from before it became a bus are still there: they show, so Delete can
    clear them, and keep playing until PLAY starts again (makeSeq takes which tracks are buses when it starts). Typing a
@@ -31321,7 +31321,7 @@ function busNoteNo(){ busRefNotes++; busRefQ(); return true; }   // a phrase cel
 function busRefFlush(){ const ids = busRef ? [...busRef] : [], nn = busRefNotes; busRef = null; busRefNotes = 0; if (!ids.length && !nn) return;
   const nm = ids.map(i => hp(songShown(i))).join(', ');
   toast(ids.length ? (ids.length === 1 ? `Pattern ${nm} has notes` : `Patterns ${nm} have notes`) + ' · a bus track takes commands only' : 'A bus track takes commands, not notes · nothing pasted', 4500); }
-const pCols = () => mstView() || busFxView() ? [6, 7, 8, 9, 10, 11] : polyView() ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : [0, 4, 5, 6, 7, 8, 9, 10, 11];
+const pCols = () => masterView() || busFxView() ? [6, 7, 8, 9, 10, 11] : polyView() ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : [0, 4, 5, 6, 7, 8, 9, 10, 11];
 const kindAt = (v, x) => v === 'song' ? 'sect' : v === 'sect' ? (x ? 'tsp' : 'phrase') : PK[x];
 function getCell(v, x, y){
   if (v === 'song') return S.song[y][x];
@@ -31331,9 +31331,9 @@ function getCell(v, x, y){
 /* MASTER COLUMN, OWN BLOCKS (owner, 3 Nov: a VOL 00 typed on a bus muted the whole song: its block was also in the MST
    column, where VOL is the master level, and on three other tracks). Two guards:
    - a block placed in the master column that tracks use (or on a track when the master column uses it) gets a unique copy
-     there (mstUniq), so the master and the tracks never share a phrase from now on;
-   - typing into a phrase the master column shares with tracks (an older song) says so once (mstShareWarn). */
-const mstShared = new Set();   // phrases already warned about this session
+     there (masterUniq), so the master and the tracks never share a phrase from now on;
+   - typing into a phrase the master column shares with tracks (an older song) says so once (masterShareWarn). */
+const masterShared = new Set();   // phrases already warned about this session
 // UNIQUE PER TRACK (owner, 3 Nov: "make a unique pattern if copying from one track to another, I'll probably mess that up
 // all the time… Maybe we make it a setting"): with SX.uniq on (the default) a block also gets its own copy when another
 // TRACK already uses it. The same block down its own track (repeats) stays shared. 10 Nov: and only the first time (below).
@@ -31350,8 +31350,8 @@ function blockMixed(cid, x, y, vac){
   if (!here && uq && vac && vac.some(q => q[1] === x && q[2] === cid)) here = true;
   return other && !here;
 }
-const blockOnMst = cid => S.song.some(r => r && r[MT] === cid);
-function mstUniq(src){   // newBlock's copy (a new sect and new phrases), without moving the cursor or saying anything
+const blockOnMaster = cid => S.song.some(r => r && r[MT] === cid);
+function masterUniq(src){   // newBlock's copy (a new sect and new phrases), without moving the cursor or saying anything
   let cid = freeSectNear(src); if (cid < 0) cid = freeSect(); if (cid < 0) return -1;
   S.chains[cid] = clone(S.chains[src] || freshSect());
   const map = new Map(); let first = true;
@@ -31372,9 +31372,9 @@ function phraseKinds(p){   // where phrase p plays: on the master column, on tra
 }
 // (owner, 3 Nov: "If the same phrase is used on multiple tracks, can we throw up a similar error?") also when it plays on
 // another track: an edit here changes it there. The same phrase down one track (repeats) is normal and says nothing.
-function mstShareWarn(p){
-  if (mstShared.has(p)) return; const k = phraseKinds(p), others = [...k.trk].filter(t => t !== cTrack).sort((a, b) => a - b);
-  if (!(k.mst && k.trk.size) && !(cTrack !== MT && others.length)) return; mstShared.add(p);
+function masterShareWarn(p){
+  if (masterShared.has(p)) return; const k = phraseKinds(p), others = [...k.trk].filter(t => t !== cTrack).sort((a, b) => a - b);
+  if (!(k.mst && k.trk.size) && !(cTrack !== MT && others.length)) return; masterShared.add(p);
   const ts = [...k.trk].sort((a, b) => a - b).map(t => d2(t + 1)).join(', ');
   if (!k.mst){ const os = others.map(t => d2(t + 1)).join(', ');
     setTimeout(() => toastBrief('share', `Phrase ${hp(p)} also plays on track${others.length > 1 ? 's' : ''} ${os}: edits here change those too. UNIQ on this block gives this track its own copy.`), 60); return; }
@@ -31384,16 +31384,16 @@ function mstShareWarn(p){
 }
 /* THE SONG'S EDIT API (build 865, code-quality plan D1). Every edit of the song goes through these two, so the rules live here and not in each caller.
    songSet(y, t, v, o) writes block v (-1: empty) into song row y, track t (MT: the master column). It does not save or draw: songEdit does. Its rules: no notes into a bus (busNo: returns false, nothing written);
-   a block new to this track, or shared between the master and the tracks, comes in as its own copy (blockMixed, mstUniq); a cell that empties loses its mute. Returns the block written, which may be the copy.
+   a block new to this track, or shared between the master and the tracks, comes in as its own copy (blockMixed, masterUniq); a cell that empties loses its mute. Returns the block written, which may be the copy.
      o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
      o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
      o.raw   no bus or unique check: the caller has made sure (rows moving within one track), or see sxApply */
 function songSet(y, t, v, o = {}){
   if (v >= 0 && !o.raw){
     if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
-    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = mstUniq(v); if (nc >= 0){ const was = v; v = nc;
+    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
       setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
-        : `Block ${hp(songShown(was))} is also used ${blockOnMst(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMst(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
+        : `Block ${hp(songShown(was))} is also used ${blockOnMaster(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMaster(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
   S.song[y][t] = v;
   if (typeof o.mute === 'boolean') setBlockMute(y, t, o.mute); else if (v < 0 && o.mute !== 'keep') setBlockMute(y, t, false);
   return v;
@@ -31416,7 +31416,7 @@ function setCell(v, x, y, val, o){
   return songEdit(() => {
     if (v === 'song'){ if (songSet(y, x, val, o) === false) return false; }
     else if (v === 'sect') sectRowEdit(cSect, y)[x] = val;
-    else { if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase(); S.phrases[cPhrase][y][x] = val; if (val >= 0) mstShareWarn(cPhrase); }
+    else { if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase(); S.phrases[cPhrase][y][x] = val; if (val >= 0) masterShareWarn(cPhrase); }
   }, {draw:false});
 }
 // REPITCH's effect on this instrument, from the real sample length and the length it must fill (shown in the SYNC and BEATS rows' notes)
@@ -32456,7 +32456,7 @@ function chordDrop(y){
   const p = S.phrases[cPhrase], r = p && p[y]; if (!r) return 0;
   lastChord.cols.forEach((c, i) => { r[c] = lastChord.notes[i]; });
   if (r[IC] < 0){ r[IC] = defInst(); if (!instPicked) last.inst = cInst = r[IC]; }
-  mstShareWarn(cPhrase); saveSong(); if (pnoeOn) aud(r);
+  masterShareWarn(cPhrase); saveSong(); if (pnoeOn) aud(r);
   toast(`${lastChord.notes.length} notes dropped: ${chordNames(lastChord.cols.map((c, i) => [c, lastChord.notes[i]]))}`); draw();
   return lastChord.notes.length;
 }
@@ -32540,7 +32540,7 @@ function bump(d, big){
       // NI instruments (00–3F): the big step jumps 8 at a time (00–07 the drum pads, 08–0F the synths, and on).
       // A big step that would run past either end does nothing (owner, 8 Nov: a slip onto ▼ while editing sent low numbers to 00).
       case 'inst': { if (big && (v + d * 8 < 0 || v + d * 8 > NI - 1)) return; const nv = clamp(v + d * (big ? 8 : 1), 0, NI - 1); if (nv === v) toast(`Instruments go 00–${hx(NI - 1)} (${NI}, in hex: 0F is 15, 10 is 16). Each plays the slot set on INST › PAD.`); v = nv; break; }
-      case 'fxc': if (mstView()){ const L = FXLIST_MST.slice(1), n = L.length, i = Math.max(0, L.indexOf(v)); v = L[((i + d * (big ? 4 : 1)) % n + n) % n]; }
+      case 'fxc': if (masterView()){ const L = FXLIST_MASTER.slice(1), n = L.length, i = Math.max(0, L.indexOf(v)); v = L[((i + d * (big ? 4 : 1)) % n + n) % n]; }
         else v = ((v + d * (big ? 4 : 1)) % FXC.length + FXC.length) % FXC.length; break;
     }
     setCell(tv, c.x, c.y, v); after(k, tv, c.x, c.y, v); return;
@@ -32603,10 +32603,10 @@ const fxcByGroup = names => [...new Set(names.map(fxcGroup))].flatMap(g => names
 const FXLIST_ALL = [-1, ...fxcByGroup([...FXC_GROUPS.flatMap(([, l]) => l), ...FXC.filter(n => fxcGroup(n) === 'More').sort()])
   .map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 // Master phrases offer only the commands that mean something on the master bus: its level and effects first, then timing.
-const MST_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 'TPO', 'TIC', 'GGR', 'HOP', 'DEL', 'CHA', 'TCH', 'NTH', 'CND', 'REP', 'RND', 'RNL', 'SED', 'PRB', 'FXS', 'FXV', 'SCG', 'LPB', 'PDL', 'STP', 'XFD', 'MAC', 'PRT', 'LK1', 'LK2', 'LK3', 'LK4', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LS1', 'LS2', 'LS3', 'LS4', 'LS5', 'LS6', 'LS7', 'LS8'];
-const FXLIST_MST = [-1, ...fxcByGroup(MST_FXC).map(n => FXC.indexOf(n)).filter(i => i >= 0)];
+const MASTER_FXC = ['END', 'JMP', 'VOL', 'FXO', 'FLX', 'FLY', 'FLZ', 'GAT', 'RTG', 'TPO', 'TIC', 'GGR', 'HOP', 'DEL', 'CHA', 'TCH', 'NTH', 'CND', 'REP', 'RND', 'RNL', 'SED', 'PRB', 'FXS', 'FXV', 'SCG', 'LPB', 'PDL', 'STP', 'XFD', 'MAC', 'PRT', 'LK1', 'LK2', 'LK3', 'LK4', 'RLF', 'LD1', 'LD2', 'LD3', 'LD4', 'LD5', 'LD6', 'LD7', 'LD8', 'LS1', 'LS2', 'LS3', 'LS4', 'LS5', 'LS6', 'LS7', 'LS8'];
+const FXLIST_MASTER = [-1, ...fxcByGroup(MASTER_FXC).map(n => FXC.indexOf(n)).filter(i => i >= 0)];
 let FXLIST = FXLIST_ALL;
-const fxListNow = () => (FXLIST = mstView() ? FXLIST_MST : FXLIST_ALL);
+const fxListNow = () => (FXLIST = masterView() ? FXLIST_MASTER : FXLIST_ALL);
 const fxp = {open:false, x:0, y:0, i:0, now:-1, slot:-1, list:null};   // list: the command rows now (FXC indexes, -1 = clear): FAVORITES first, then FXLIST, so a starred command shows twice
 // The picker's items now: the phrase commands, or (from an FX slot) the effects.
 const fxpN = () => fxp.ip ? fxp.ip.list.length : fxp.tpre ? fxp.tpre.list.length : fxp.pre ? fxp.pre.list.length : fxp.slot >= 0 ? fxp.types.length : (fxp.list || FXLIST).length;
@@ -32780,7 +32780,7 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
     // EDIT TOO (owner, 7 Nov: the pad's EDIT opening the picker at once lost the quick grab-and-drop of an effect on the phone):
     // the pad's EDIT does the same, one tap picks up or drops, two open the list. With nothing current, it opens at once.
     if (tv === 'phrase' && k === 'fxc'){
-      const okHere = last.fxc >= 0 && FXC[last.fxc] && (!mstView() || MST_FXC.includes(FXC[last.fxc]));
+      const okHere = last.fxc >= 0 && FXC[last.fxc] && (!masterView() || MASTER_FXC.includes(FXC[last.fxc]));
       if (v >= 0){ pickUp(c.x, c.y, true); return; }
       if (okHere){ lastTap.empty = true; insertAt(c.x, c.y, k); clipCellQuiet(c.x, c.y); return; }
       lastTap = {t:0, key:'', empty:false}; return fxpOpen(c.x, c.y);
@@ -33038,8 +33038,8 @@ function dupPattern(){
 // chains isn't copied: its patch is one for the whole song.
 // tAt: the track to copy (the Song / Arrange right-click menu's block), else the screen's own track.
 function dupTrack(notes, tAt){
-  const mst = tAt != null ? tAt === MT : tv === 'mixer' ? onMstCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
-  if (mst) return toast('The master can’t be duplicated.');
+  const isMaster = tAt != null ? tAt === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
+  if (isMaster) return toast('The master can’t be duplicated.');
   let t = tAt != null ? tAt : dkTrack(), PF = polyFrom(), poly = t >= PF, end = poly ? ntr() : PF;
   const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
   let to = free(), grew = false;
@@ -33200,7 +33200,7 @@ function del(){
     if (tv === 'phrase' && k === 'note'){ const r = S.phrases[cPhrase] && S.phrases[cPhrase][c.y]; if (r && r.slice(0, NCOL).every(n => n < 0)) r[IC] = -1; }
     return draw();
   }
-  if (tv === 'mixer'){ if (c.y === 5) return fxDelLast(onMstCell() ? NT : c.x); if (c.y === 4){ setChainOn(c.x, false); return draw(); } if (c.y === 7 && c.mx === 1) return toast('Auto master: EDIT opens it · EDIT+◀ turns it off, EDIT+▶ on'); if (c.y === 7 && c.mx === 2){ S.mout = 255; moApply(); } else if (c.y === 7){ S.master = 255; rtRoute(); } else { const m = S.mix[c.x], f = freshMix(); if (mixFv()) m.vol = TRK_UNITY; else if (c.y === 0) m.trim = f.trim; else if (c.y === 1) m.pan = f.pan; else if (c.y === 2) m.mute = false; else if (c.y === 3) m.solo = false; } mixChanged(); return draw(); }
+  if (tv === 'mixer'){ if (c.y === 5) return fxDelLast(onMasterCell() ? NT : c.x); if (c.y === 4){ setChainOn(c.x, false); return draw(); } if (c.y === 7 && c.mx === 1) return toast('Auto master: EDIT opens it · EDIT+◀ turns it off, EDIT+▶ on'); if (c.y === 7 && c.mx === 2){ S.mout = 255; moApply(); } else if (c.y === 7){ S.master = 255; rtRoute(); } else { const m = S.mix[c.x], f = freshMix(); if (mixFv()) m.vol = TRK_UNITY; else if (c.y === 0) m.trim = f.trim; else if (c.y === 1) m.pan = f.pan; else if (c.y === 2) m.mute = false; else if (c.y === 3) m.solo = false; } mixChanged(); return draw(); }
   const r = rowsOf(tv)[c.y]; if (r && r.get && r.d != null){ r.set(r.d); if (r.after) r.after(); saveSong(); draw(); }
 }
 // Whole rows: clear a row, insert a blank one (rows below move down), or remove one (rows below move up).
@@ -33367,16 +33367,16 @@ function clearSoloMute(pre){
 }
 function muteKey(trackOnly){
   if (trackOnly !== true && tv === 'song' && sxPicks.length) return sxMuteCells(sxPicks.map(p => [p.y, p.t]));   // picked cells
-  const mst = tv === 'song' ? cs.song.x === MT : tv === 'mixer' ? onMstCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
-  if (mst) return toast('The master can’t be muted.');
+  const isMaster = tv === 'song' ? cs.song.x === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
+  if (isMaster) return toast('The master can’t be muted.');
   const t = dkTrack(), m = S.mix[t]; if (!m) return;
   setMute(m, !m.mute); mixChanged(); draw();
   toast(`${m.mute ? 'Muted' : 'Unmuted'} track ${d2(t + 1)} · / or \\ again ${m.mute ? 'unmutes' : 'mutes'} it`);
 }
 function soloKey(all){
   if (all){ if (!S.mix.some(m => m.solo)) return toast('Nothing is soloed.'); S.mix.forEach(m => m.solo = false); mixChanged(); draw(); return toast('Solo cleared: every track plays'); }
-  const mst = tv === 'song' ? cs.song.x === MT : tv === 'mixer' ? onMstCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
-  if (mst) return toast('The master can’t be soloed.');
+  const isMaster = tv === 'song' ? cs.song.x === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= NT : cTrack === MT;
+  if (isMaster) return toast('The master can’t be soloed.');
   const t = dkTrack(), m = S.mix[t]; if (!m) return;
   setSolo(m, !m.solo); mixChanged(); draw();
   const n = S.mix.filter(q => q.solo).length;
@@ -33471,7 +33471,7 @@ function patParts(){
 }
 function xposeScope(){
   if (tv === 'phrase' && !onPset()){
-    if (mstView()){ toast('The master phrase has no notes to transpose.'); return null; }
+    if (masterView()){ toast('The master phrase has no notes to transpose.'); return null; }
     const onBus = busTrack(cTrack); if (onBus && !(selA && selA.v === 'phrase' && selA.pat)){ busSay(); return null; }   // (owner: transposing a selection) a bus track takes no notes; a Pattern selection with the cursor on a bus still moves the other tracks
     if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
     const own = polyView() ? NOTE_COLS : [0];
@@ -33697,12 +33697,12 @@ function paste(){
 // The phrase's LEN / LPB line sits above row 0 (y = -2): ▲ from row 0 reaches it, ▼ goes back.
 const onPset = () => tv === 'phrase' && cs.phrase.y === -2;
 // Mixer: the cursor is on the MASTERING cell (master row, second cell).
-const onMstCell = () => tv === 'mixer' && cs.mixer.y === 7;   // any of MASTER, MASTERING, OUT (27 Oct: it was MASTERING only, so / on MASTER muted the last track)
+const onMasterCell = () => tv === 'mixer' && cs.mixer.y === 7;   // any of MASTER, MASTERING, OUT (27 Oct: it was MASTERING only, so / on MASTER muted the last track)
 function move(dx, dy){
   const c = cs[tv], d = dims(tv), pg0 = !!c.pg, x0 = c.x, y0 = c.y;
   if (tv === 'song' || tv === 'phrase') c.pg = false;   // EDIT WHILE FOLLOWING: a move shows the cursor again
   if (tv === 'fx') return moveFx(dx, dy, d.h);
-  if (tv === 'phrase' && c.y === -2){ if (dy > 0){ c.y = 0; c.x = mstView() || busFxView() ? FX0 : 0; } else c.x = clamp(c.x + dx, 0, 1); return draw(); }
+  if (tv === 'phrase' && c.y === -2){ if (dy > 0){ c.y = 0; c.x = masterView() || busFxView() ? FX0 : 0; } else c.x = clamp(c.x + dx, 0, 1); return draw(); }
   // WRAP (owner, 23 Oct): past the top of a phrase (Pattern view too) the cursor goes round to its last row, past the
   // bottom to its first; a longer jump (PgUp/PgDn) stops at the end first. draw() scrolls the rows to follow. ▲ used to
   // go up to the LEN / LPB line, which the phone doesn't show, so the cursor vanished there: tap LEN or LPB to reach it.
@@ -34042,7 +34042,7 @@ function phraseGrid(dir){
   // One cell at a time, empty cells included (as in Pattern view): an empty cell opens a fresh phrase that goes on the
   // song once it has a note. At the grid's edge it stays put.
   let x = x0, y = y0;
-  if (dir === 'left' || dir === 'right'){ const n = ntr(), last = arrSideMst() ? n : n - 1;   // u = n is the master column
+  if (dir === 'left' || dir === 'right'){ const n = ntr(), last = arrSideMaster() ? n : n - 1;   // u = n is the master column
     const u = (x0 === MT ? n : x0) + (dir === 'right' ? 1 : -1); if (u < 0 || u > last) return true; x = u === n ? MT : u; }
   else { y = y0 + (dir === 'down' ? 1 : -1); if (y < 0 || y > 255) return true; }
   const cid = S.song[y] ? S.song[y][x] : -1;
@@ -34083,17 +34083,17 @@ function shiftAltArrow(dir){
 // shown; Arrange's side panel has none), ▲▼ to the nearest filled block in this column. With no block that way it steps one
 // cell into the empty one; at the grid's edge it stays. Like songJump (the old ALT+◀▶) it leaves the selection alone.
 function songGridDir(dir){
-  const c = cs.song, n = ntr(), mst = apF !== 'arr' || arrSideMst(), has = (y, t) => !!S.song[y] && S.song[y][t] >= 0;
+  const c = cs.song, n = ntr(), hasMaster = apF !== 'arr' || arrSideMaster(), has = (y, t) => !!S.song[y] && S.song[y][t] >= 0;
   let x = c.x, y = c.y, hit = false;
   if (dir === 'left' || dir === 'right'){
-    const d = dir === 'right' ? 1 : -1, last = mst ? n : n - 1;
+    const d = dir === 'right' ? 1 : -1, last = hasMaster ? n : n - 1;
     for (let u = (c.x === MT ? n : c.x) + d; u >= 0 && u <= last; u += d){ const t = u === n ? MT : u; if (has(c.y, t)){ x = t; hit = true; break; } }
   } else {
     const d = dir === 'down' ? 1 : -1;
     for (let v = c.y + d; v >= 0 && v < 256; v += d) if (has(v, c.x)){ y = v; hit = true; break; }
   }
   if (!hit){   // no block that way: one cell, into the empty one (it stays put at the grid's edge)
-    if (dir === 'left' || dir === 'right'){ const u = (c.x === MT ? n : c.x) + (dir === 'right' ? 1 : -1), last = mst ? n : n - 1;
+    if (dir === 'left' || dir === 'right'){ const u = (c.x === MT ? n : c.x) + (dir === 'right' ? 1 : -1), last = hasMaster ? n : n - 1;
       if (u < 0 || u > last) return; x = u === n ? MT : u; }
     else { y = c.y + (dir === 'down' ? 1 : -1); if (y < 0 || y > 255) return; } }
   c.x = x; c.y = y; draw();
@@ -34118,10 +34118,10 @@ function otherPatStep(dir){
 // where it is shown), from this screen's track on Mixer / FX / MOD / INST; at the edge it stays. Then the screen follows the cell, as it follows
 // Arrange (apFollow: Phrase its pattern, FX / MOD / Mixer the track, INST the block's instrument), and Sect shows the cell's sect.
 function padArrStep(dir){
-  const c = cs.song, n = ntr(), mst = apF !== 'arr' || arrSideMst();
+  const c = cs.song, n = ntr(), hasMaster = apF !== 'arr' || arrSideMaster();
   if (PATSTEP_V.has(tv)){ const x = tv === 'mixer' ? (cs.mixer.y === 7 ? MT : cs.mixer.x) : tv === 'inst' ? cTrack : (cFxT >= NT ? MT : cFxT); if (x === MT || (x >= 0 && x < n)) c.x = x; }
   navT = performance.now(); arrV.pg = false;
-  if (dir === 'left' || dir === 'right'){ const u = (c.x === MT ? n : c.x) + (dir === 'right' ? 1 : -1), last = mst ? n : n - 1;
+  if (dir === 'left' || dir === 'right'){ const u = (c.x === MT ? n : c.x) + (dir === 'right' ? 1 : -1), last = hasMaster ? n : n - 1;
     if (u >= 0 && u <= last) c.x = u === n ? MT : u; }
   else { const y = c.y + (dir === 'down' ? 1 : -1); if (y >= 0 && y <= 255) c.y = y; }
   selA = null;
@@ -34471,23 +34471,23 @@ function genMenuOpen(fromKeys){
   m.style.top = Math.max(4, top) + 'px'; m.style.pointerEvents = 'none'; setTimeout(() => { if (m.isConnected) m.style.pointerEvents = ''; }, 400);
 }
 function genItems(full){
-  const ph = tv === 'phrase', mst = ph && mstView();
+  const ph = tv === 'phrase', isMaster = ph && masterView();
   const dr = tv === 'song' || tv === 'sect' || ph;
-  return ph && !mst || full || tv === 'song' ? [{a:'drum', l:'Drum pattern… (a beat across tracks)', k:'', f:drumPattern, off:!dr || mst}, {a:'acid', l:'Acid line… (a random bass line)', k:keyHint('alt+B'), f:acidLine, off:!ph || mst},
-    {a:'mut', l:'Mutate… (a variation of this phrase)', k:'', f:mutatePhrase, off:!ph || mst}, {a:'mark', l:'Markov melody… (learned from the song)', k:'', f:markovGen, off:!ph || mst},
-    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || mst}, ...(ph && !mst && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || mst}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
-    {a:'poly', l:'Polymeter… (cycles that drift)', k:'', f:polyGen, off:!ph || mst}, {a:'rat', l:'Ratchet… (rolls on the hits)', k:'', f:ratchetGen, off:!ph || mst},
-    {a:'fill', l:'Probability fill… (ghost notes)', k:'', f:probFill, off:!ph || mst}, {a:'euc', l:'Euclidean fill…', k:'', f:euclidFill, off:!ph || mst}] : [];
+  return ph && !isMaster || full || tv === 'song' ? [{a:'drum', l:'Drum pattern… (a beat across tracks)', k:'', f:drumPattern, off:!dr || isMaster}, {a:'acid', l:'Acid line… (a random bass line)', k:keyHint('alt+B'), f:acidLine, off:!ph || isMaster},
+    {a:'mut', l:'Mutate… (a variation of this phrase)', k:'', f:mutatePhrase, off:!ph || isMaster}, {a:'mark', l:'Markov melody… (learned from the song)', k:'', f:markovGen, off:!ph || isMaster},
+    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || isMaster}, ...(ph && !isMaster && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || isMaster}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
+    {a:'poly', l:'Polymeter… (cycles that drift)', k:'', f:polyGen, off:!ph || isMaster}, {a:'rat', l:'Ratchet… (rolls on the hits)', k:'', f:ratchetGen, off:!ph || isMaster},
+    {a:'fill', l:'Probability fill… (ghost notes)', k:'', f:probFill, off:!ph || isMaster}, {a:'euc', l:'Euclidean fill…', k:'', f:euclidFill, off:!ph || isMaster}] : [];
 }
 function toolItems(full){
-  const ph = tv === 'phrase', phSel = !!(selA && selA.v === 'phrase'), sg = tv === 'song', mst = ph && mstView();
+  const ph = tv === 'phrase', phSel = !!(selA && selA.v === 'phrase'), sg = tv === 'song', isMaster = ph && masterView();
   const what = selA && selA.v === tv ? 'the selection' : sg ? 'this song row' : 'this phrase';
   const L = [
-    ...(ph || sg || full ? [{a:'xpu', l:'Transpose up a semitone', k:keyHint('alt+.'), f:() => transposeSel(1), off:!(ph || sg) || mst}, {a:'xpd', l:'Transpose down a semitone', k:keyHint('alt+,'), f:() => transposeSel(-1), off:!(ph || sg) || mst},
-      {a:'xpou', l:'Transpose up an octave', k:keyHint('shift+alt+.'), f:() => transposeSel(12), off:!(ph || sg) || mst}, {a:'xpod', l:'Transpose down an octave', k:keyHint('shift+alt+,'), f:() => transposeSel(-12), off:!(ph || sg) || mst}] : []),   // TRACKER KEYS: the selection, else the phrase / the block
+    ...(ph || sg || full ? [{a:'xpu', l:'Transpose up a semitone', k:keyHint('alt+.'), f:() => transposeSel(1), off:!(ph || sg) || isMaster}, {a:'xpd', l:'Transpose down a semitone', k:keyHint('alt+,'), f:() => transposeSel(-1), off:!(ph || sg) || isMaster},
+      {a:'xpou', l:'Transpose up an octave', k:keyHint('shift+alt+.'), f:() => transposeSel(12), off:!(ph || sg) || isMaster}, {a:'xpod', l:'Transpose down an octave', k:keyHint('shift+alt+,'), f:() => transposeSel(-12), off:!(ph || sg) || isMaster}] : []),   // TRACKER KEYS: the selection, else the phrase / the block
     ...(ph || full ? [
       {a:'interp', l:'Interpolate (ramp the selection)', k:keyHint('mod+I'), f:interpSel, off:!phSel},   // SELECTION TOOLS
-      ...(mst ? [] : [{a:'volsel', l:'Volume… (scale, fade, set)', k:'', f:volSel, off:!ph}, {a:'instsel', l:'Instrument… (set, swap)', k:'', f:instSel, off:!ph}]),
+      ...(isMaster ? [] : [{a:'volsel', l:'Volume… (scale, fade, set)', k:'', f:volSel, off:!ph}, {a:'instsel', l:'Instrument… (set, swap)', k:'', f:instSel, off:!ph}]),
       {a:'shrink', l:'Shrink (every other row)', k:keyHint('mod+shift+,'), f:() => stretchSel(false), off:!ph}, {a:'expand', l:'Expand (spread out)', k:keyHint('mod+shift+.'), f:() => stretchSel(true), off:!ph}] : []),
     null,
     ...(ph || sg || full ? [{a:'rpad', l:'Render ' + what + ' to a slot…', k:'', f:() => renderPart('pad'), off:!(ph || sg)},   // RENDER PART
@@ -34569,7 +34569,7 @@ function euclid(k, n, r){
 }
 let eucLast = '5 16 0';
 async function euclidFill(){
-  if (view !== 'tracker' || tv !== 'phrase' || mstView()) return toast('Open a phrase first: Euclidean fill writes notes into it');
+  if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Euclidean fill writes notes into it');
   if (busTrack(cTrack)) return busSay();   // BUS FX ONLY
   const a = await askText({title:'Euclidean fill', body:'HITS STEPS ROTATE INSTRUMENT, e.g. 5 16, 3 8 2, or 5 16 0 0A for instrument 0A. It fills the note column under the cursor across the selected rows, or from the cursor down. It uses the note already there, or the last one. Without an instrument, it uses the row\u2019s own, or the last one used.'}, eucLast, 12, 'Fill');
   if (a == null) return;
@@ -34622,7 +34622,7 @@ const isNoteV = v => v >= 0 && v < 120;
    Each press mutates what is there now (press again for more); ORIGINAL puts back the phrase as it was when the panel opened. */
 const mutSet = {amt:30, lanes:{pitch:true, hits:true, time:false, vol:true}, key:true};
 function mutatePhrase(){
-  if (view !== 'tracker' || tv !== 'phrase' || mstView()) return toast('Open a phrase first: Mutate makes a variation of it');
+  if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Mutate makes a variation of it');
   if (busTrack(cTrack)) return busSay();
   const P = S.phrases[cPhrase]; if (!P || isEmptyPhrase(P)) return toast('Empty phrase: nothing to vary yet (try Acid line or Drum pattern)');
   let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
@@ -34710,7 +34710,7 @@ function drumPattern(){
       if (isBusT(t) || t === MT) continue;
       // SHARED (stability pass): a block or phrase that also plays elsewhere gets a unique copy here first (UNIQUE), so the beat
       // only lands on this row; REWRITE changes it everywhere, as before
-      if (drumSet.uniq && blockShared(t, y)){ const nc = mstUniq(S.song[y][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } songSet(y, t, nc); wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
+      if (drumSet.uniq && blockShared(t, y)){ const nc = masterUniq(S.song[y][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } songSet(y, t, nc); wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
       let cid = S.song[y] ? S.song[y][t] : -1, p = cid >= 0 ? firstPhrase(cid) : -1;
       if (p < 0){ p = freePhrase(); if (p < 0){ toast('No free phrases left'); break; } S.phrases[p] = freshPhrase(); if (S.plen) S.plen[p] = L0; setSongPhrase(t, y, p); }
       if (!S.phrases[p]) S.phrases[p] = freshPhrase();
@@ -34742,7 +34742,7 @@ function drumPattern(){
    Chords, Polymeter and Markov melody, in genPanel like Mutate. They write into the open phrase (the selection's rows, else
    the whole phrase); each roll is one undo step. Shared bits first. ===== */
 function genScope(what){
-  if (view !== 'tracker' || tv !== 'phrase' || mstView()){ toast('Open a phrase first: ' + what + ' writes into it'); return null; }
+  if (view !== 'tracker' || tv !== 'phrase' || masterView()){ toast('Open a phrase first: ' + what + ' writes into it'); return null; }
   if (busTrack(cTrack)){ busSay(); return null; }
   let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph = cPhrase, lpb = plpbOf(S, cPhrase), spr = Math.max(1, Math.round(lpb / 4));
@@ -35185,7 +35185,7 @@ function songKey(skipPh){
 }
 function acidLine(){
   if (tv === 'song' && view === 'tracker' && genToPhrase()) return;   // (12 Nov, owner) Alt+B on the Song / Arrange opens the block's phrase first, as GEN does
-  if (view !== 'tracker' || tv !== 'phrase' || mstView()) return toast('Open a phrase first: Acid line writes a bass line into it');
+  if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Acid line writes a bass line into it');
   if (busTrack(cTrack)) return busSay();
   // FIX (sweep, 4 Nov): an empty phrase is only put in the song when GENERATE writes into it, not when the panel opens
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph0 = cPhrase;
@@ -35620,7 +35620,7 @@ function draw(){
   } else if (pv){ ({title, sub, pset, prLit} = pvLines(c, L, cc, rsel, playRows));   // PATTERN VIEW
   } else if (tv === 'phrase'){
     title = 'PHRASE ' + hp(cPhrase); sub = cTrack === MT ? 'MASTER' : trkLab(cTrack) + ' ·' + trkKind(cTrack);
-    const poly = polyView(), mst = mstView(); if ((mst || busFxView()) && c.y >= 0 && c.x < FX0) c.x = FX0; else if (!poly && c.x >= 1 && c.x < NCOL) c.x = 0;
+    const poly = polyView(), isMaster = masterView(); if ((isMaster || busFxView()) && c.y >= 0 && c.x < FX0) c.x = FX0; else if (!poly && c.x >= 1 && c.x < NCOL) c.x = 0;
     const p = S.phrases[cPhrase], pr = playRows(q => q.phrase === cPhrase ? q.step : null), len = plen(cPhrase), lpb = S.plpb[cPhrase] || 0, el2 = lpb || S.lpb; prLit = pr;
     pset = [{t:'LEN ', cls:'lb'}, {t:d2(len), cls:cc(0, -2, 'v'), x:0, y:-2}, {t:' LPB ', cls:'lb'}, {t:lpb ? d2(lpb) : '--', cls:cc(1, -2, lpb ? 'v' : 'e'), x:1, y:-2},
       {t:' 1/' + (el2 * 4) + (el2 % 3 === 0 ? ' trip' : '') + (lpb ? '' : ' song'), cls:'lb pstail'}];
@@ -35637,7 +35637,7 @@ function draw(){
     }
     const nbW = pl => pl ? (nbWide ? NCOL * 4 - 1 : NCOL) : 3;   // the cell's width, before its trailing space
     const nbHead = (has, t, pl) => (has ? d2(t + 1) : '  ').padEnd(nbW(pl) + 1);
-    if (mst) L.push(['   ', {t:'FX1   ', cls:'th'}, ' ', {t:'FX2   ', cls:'th'}, ' ', {t:'FX3', cls:'th'}]); else
+    if (isMaster) L.push(['   ', {t:'FX1   ', cls:'th'}, ' ', {t:'FX2   ', cls:'th'}, ' ', {t:'FX3', cls:'th'}]); else
     L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(poly ? [{t:'N1  N2  N3  N4 ', cls:'th'}] : [{t:'N  ', cls:'th'}]), ' ',
       ...(nbOn ? [{t:nbHead(nbHasR, cTrack + 1, nbPR), cls:'nb nbr'}] : []), {t:'V ', cls:'th'}, ' ', {t:'I ', cls:'th'}, ' ', {t:'FX1   ', cls:'th'}, ' ', {t:'FX2   ', cls:'th'}, ' ', {t:'FX3', cls:'th'}]);
     const VR = Math.max(4, songRows()); if (c.top == null) c.top = 0;
@@ -35655,7 +35655,7 @@ function draw(){
       const ln = [{t:rS(y), cls:'rn' + (y % 4 ? '' : ' rn4') + rsel(y), r:y}, ' '];
       if (!(y % 4)) ln.b4 = true;   // every 4th line is shaded, so a bar of 4/4 reads at a glance
       const yl = Math.min(len, c.top + VR) - 1;
-      if (mst){   // master phrase: the three command columns only
+      if (isMaster){   // master phrase: the three command columns only
         for (let k = FX0; k < RW; k += 2) ln.push(k > FX0 ? ' ' : '', {t:r[k] < 0 ? '---' : (FXC[r[k]] || '???'), cls:cc(k, y, r[k] < 0 ? 'e' : 'cf'), x:k, y}, ' ', {t:h2(r[k + 1]), cls:cc(k + 1, y, r[k + 1] < 0 ? 'e' : 'v'), x:k + 1, y});
         L.push(ln); continue; }
       if (nbOn) ln.push(nbCell(nbL, y, 'nbl'), ' ');
@@ -35805,13 +35805,13 @@ function draw(){
   if (tv === 'song' && inMode !== 'keys' && !patNavOn) hintTxt = songHintOld(hintTxt);   // PATTERN NAV off: the old ALT keys
   if (inMode !== 'keys' && !patNavOn && HINT_OLD[tv]) hintTxt = HINT_OLD[tv];
   if (asongOn()) hintTxt += inMode === 'keys' ? ' · double-click opens · Alt-click mutes' : ' · tap twice opens · hold mutes';
-  const mstP = tv === 'phrase' && mstView();
-  if (mstP) hintTxt = inMode === 'keys' ? 'Master phrase: commands only · letters pick a command (V F G R T…) · type hex for its value · Del cell · Ctrl+Shift+↑↓ lines · Ctrl+C/V' : HINT.phraseM;
+  const masterP = tv === 'phrase' && masterView();
+  if (masterP) hintTxt = inMode === 'keys' ? 'Master phrase: commands only · letters pick a command (V F G R T…) · type hex for its value · Del cell · Ctrl+Shift+↑↓ lines · Ctrl+C/V' : HINT.phraseM;
   if (tv === 'fx' && cs.fx.y > FXSLOTS) hintTxt = 'Slot ' + (cFxS + 1) + ' controls · ▲▼ pick one · ' + (inMode === 'keys' ? '← or Esc back to the slots' : '◀ back to the slots');
   if (tv === 'phrase' && pvActive()) hintTxt = pvHint();   // PATTERN VIEW
   if (tv === 'phrase' && busTrack(cTrack)) hintTxt = 'BUS: FX commands only · ' + (hasNotes(S.phrases[cPhrase]) ? 'old notes are silent (Del clears) · ' : '')
     + (inMode === 'keys' ? 'letters pick a command · Shift+Space plays it with its tracks' : 'EDIT on FX picks a command · SHIFT+PLAY plays it with its tracks');   // BUS FX ONLY
-  { const h = $('tHint'), txt = (tv === 'phrase' && !mstP ? 'NOW ' + curS() + (inMode === 'keys' ? ' · oct ' + kOct + ' · step ' + kStep : '') + ' · ' : '') + hintTxt;
+  { const h = $('tHint'), txt = (tv === 'phrase' && !masterP ? 'NOW ' + curS() + (inMode === 'keys' ? ' · oct ' + kOct + ' · step ' + kStep : '') + ' · ' : '') + hintTxt;
     hintFit(h, txt); }
   // The fit check comes after the title, info and hint lines have this screen's text (19 Oct): before, it measured with
   // the previous screen's lines, so entering the Mixer left it a few px too big and the first cursor move shrank it.
@@ -36065,7 +36065,7 @@ const PHSK = 'thunderplus-phstage-v1', PHS = ['dance', 'drum', 'keys', 'hide'];
 const phStageDef = () => smallScr() ? 'hide' : 'keys';
 let phStage = (() => { try { const v = localStorage.getItem(PHSK); return PHS.includes(v) ? v : phStageDef(); } catch(e){ return phStageDef(); } })();
 function setPhStage(v){ phStage = PHS.includes(v) ? v : 'keys'; try { localStorage.setItem(PHSK, phStage); } catch(e){} stageLayout(); }
-const stageKind0 = () => stage === 'dogs' ? 'dogs' : tv === 'song' && SX.peek && asongOn() ? 'peek' /* SONG EXTRAS */ : tv === 'phrase' && mstView() ? 'chain' : tv === 'phrase' ? ({dance:'dogs', drum:'drum', keys:'piano', hide:''})[phStage] : ({song:'dogs', project:'dogs', mod:'dogs', sect:'preview', phrase:'piano', inst:'wave', mixer:'spec', fx:'chain'})[tv] || 'dogs';
+const stageKind0 = () => stage === 'dogs' ? 'dogs' : tv === 'song' && SX.peek && asongOn() ? 'peek' /* SONG EXTRAS */ : tv === 'phrase' && masterView() ? 'chain' : tv === 'phrase' ? ({dance:'dogs', drum:'drum', keys:'piano', hide:''})[phStage] : ({song:'dogs', project:'dogs', mod:'dogs', sect:'preview', phrase:'piano', inst:'wave', mixer:'spec', fx:'chain'})[tv] || 'dogs';
 const stageKind = () => { const k = stageKind0(); return animOn || (k !== 'dogs' && k !== 'drum') ? k : tv === 'phrase' ? 'piano' : ''; };   // ANIMATIONS OFF: no dogs (the Phrase screen's piano takes their place)
 let stgKindNow = '', stgSig = '', stgReq = '';   // stgReq: what the last layout was asked for
 // It sits in the space to the right of the grid's text, the grid's height, when that space is big enough.
@@ -36097,7 +36097,7 @@ function stageRoom(){
 let stgRoomPh = 2;   // 2 the dogs fit, 1 only the keys, 0 nothing
 function stageLayout(){
   const box = $('tStage'); stgReq = stageWant();
-  const phOn = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !mstView() && !spActive();
+  const phOn = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !masterView() && !spActive();
   const R = stgReq || phOn ? stageRoom() : null;
   if (phOn) stgRoomPh = !(R.right > 0 && R.h >= 150) ? 0 : R.w >= 150 ? 2 : R.w >= 90 ? 1 : 0;
   phStageSwitch();
@@ -36258,7 +36258,7 @@ try { new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); 
 // SCREEN); not on the master's phrase (its stage is the effects chain) or in SIMPLE PHRASE.
 function phStageSwitch(){
   const sw = $('tStagePs'); if (!sw) return;
-  const show = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !mstView() && !spActive() && innerWidth >= 600 && stgRoomPh > 0;
+  const show = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !masterView() && !spActive() && innerWidth >= 600 && stgRoomPh > 0;
   sw.hidden = !show; if (!show) return;
   const dogs = stgRoomPh >= 2, now = !dogs && (phStage === 'dance' || phStage === 'drum') ? 'keys' : phStage;   // no room: the keys stand in
   sw.querySelectorAll('button').forEach(b => { const k = b.dataset.k, on = k === now; b.hidden = !dogs && (k === 'dance' || k === 'drum');
@@ -36913,8 +36913,8 @@ function focusT(){
   if (tv === 'fx' || tv === 'mod') return cFxT >= NT ? MT : tr(cFxT);
   return tr(cTrack);
 }
-const dkMst = () => focusT() === MT;
-// The track the panel follows (focusT); on the master, the last track for callers that need one (they check dkMst first).
+const dkMaster = () => focusT() === MT;
+// The track the panel follows (focusT); on the master, the last track for callers that need one (they check dkMaster first).
 const dkTrack = () => { const t = focusT(); return t === MT ? ntr() - 1 : t; };
 // The instrument the panel shows: on Song, the one the block under the cursor plays; on Mixer and FX, the first
 // one the track's blocks play; in a phrase (and anywhere else) the current instrument.
@@ -36946,9 +36946,9 @@ function deckLayout(){
   $('tDeck').style.setProperty('--dkh', deckH() + 'px');
   $('tDeck').style.setProperty('--dkws', deck.ws + 'px'); $('tDeck').style.setProperty('--dkwf', deck.wf + 'px');
   // BUS (owner, 22 Oct): on a bus track the instrument part steps aside, so its chains controls get the room.
-  const mst = dkMst(), bus = !mst && isBusT(dkTrack()); $('tDeck').classList.toggle('mst', mst); $('tDeck').classList.toggle('bus', bus);
+  const isMaster = dkMaster(), bus = !isMaster && isBusT(dkTrack()); $('tDeck').classList.toggle('mst', isMaster); $('tDeck').classList.toggle('bus', bus);
   $('tDeck').classList.toggle('fxbar', !!deck.fxbar); $('tDeck').classList.toggle('narrow', $('tDeck').clientWidth < 1180);   // FX BAR   // FOCUS TRACK: the master has no instrument or chains of its own
-  for (const [k, l] of DK_SECS){ const sct = dkSec(k), col = DK_FOLD.has(k) && !deck[k]; sct.hidden = (k === 'inst' && (bus || mst)) || (k === 'chn' && mst) || (k === 'perf' && !deck.perfOn); sct.classList.toggle('col', col); sct.classList.toggle('first', k === 'scope');
+  for (const [k, l] of DK_SECS){ const sct = dkSec(k), col = DK_FOLD.has(k) && !deck[k]; sct.hidden = (k === 'inst' && (bus || isMaster)) || (k === 'chn' && isMaster) || (k === 'perf' && !deck.perfOn); sct.classList.toggle('col', col); sct.classList.toggle('first', k === 'scope');
     const t = sct.querySelector('.dkt'); if (t && DK_FOLD.has(k)){ t.setAttribute('aria-expanded', String(!col)); t.title = col ? 'Open ' + l : 'Fold ' + l + ' to a narrow strip'; } }
   $('dkBody').hidden = false; if ($('dkBare')) $('dkBare').hidden = true; $('dkOffs').hidden = true;
   // ✕ (and SOLO) at the end of TRACK's header. Only moved when out of place: this runs on every redraw, and moving a
@@ -37106,10 +37106,10 @@ const stVol = $('stVol'), stPan = $('stPan');
 // The fader: drag up and down (0–255, 224 is the default), arrows step it, double-click resets. GAIN STAGING (27 Oct): a
 // track's is its VOL (after chains and its FX; TRIM is the Mixer's first row), the master's is OUT (after the limiter;
 // MASTER, the drive into it, stays on the Mixer's master row and the Project screen).
-const stGet = () => dkMst() ? (S.mout == null ? 255 : S.mout) : S.mix[dkTrack()].vol;
-const stSet = v => { v = clamp(Math.round(v), 0, 255); if (dkMst()){ S.mout = v; moApply(); saveSong(); } else { S.mix[dkTrack()].vol = v; mixChanged(); } deckStrip(); };
+const stGet = () => dkMaster() ? (S.mout == null ? 255 : S.mout) : S.mix[dkTrack()].vol;
+const stSet = v => { v = clamp(Math.round(v), 0, 255); if (dkMaster()){ S.mout = v; moApply(); saveSong(); } else { S.mix[dkTrack()].vol = v; mixChanged(); } deckStrip(); };
 const stPos = v => { const h = stVol.clientHeight - 16; return 8 + v / 255 * h; };
-const stReset = () => stSet(dkMst() ? 255 : TRK_UNITY);
+const stReset = () => stSet(dkMaster() ? 255 : TRK_UNITY);
 stVol.addEventListener('pointerdown', e => { if (e.button || ctxPress(e)) return; e.preventDefault();   // left button only (3 Nov)
   if (resetClick(e)){ stReset(); return; }   // ONE RULE (3 Nov): Alt / ⌘-click resets
   try { stVol.setPointerCapture(e.pointerId); } catch(_){} stVol.focus();
@@ -37123,12 +37123,12 @@ stVol.addEventListener('pointerdown', e => { if (e.button || ctxPress(e)) return
   stVol.addEventListener('pointermove', mv); stVol.addEventListener('pointerup', up); stVol.addEventListener('pointercancel', up); });
 stVol.addEventListener('keydown', e => { const d = {ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1, PageUp:16, PageDown:-16}[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); stSet(stGet() + d * (e.shiftKey ? 1 : (e.ctrlKey || e.metaKey) ? 16 : 4)); });   // Shift fine, Ctrl/⌘ big (3 Nov; Shift was big)
 stVol.dataset.wheel = ''; stVol._wheel = (d, e) => stSet(stGet() + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4));   // WHEEL FOCUS (3 Nov)
-stVol.addEventListener('contextmenu', e => valMenu(e, dkMst() ? 'Master OUT' : 'Track ' + d2(dkTrack() + 1) + ' VOL', {reset:stReset, type:() => dkMst() ? moType() : mfType(dkTrack())}));
-stPan.addEventListener('input', () => { if (dkMst()) return; const t = dkTrack(); S.mix[t].pan = +stPan.value; mixChanged(); deckStrip(); });
+stVol.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master OUT' : 'Track ' + d2(dkTrack() + 1) + ' VOL', {reset:stReset, type:() => dkMaster() ? moType() : mfType(dkTrack())}));
+stPan.addEventListener('input', () => { if (dkMaster()) return; const t = dkTrack(); S.mix[t].pan = +stPan.value; mixChanged(); deckStrip(); });
 /* TYPED ENTRY (15 Nov, owner): a double-click on the strip's VOL or PAN types the value; Reset is Alt / ⌘-click and the right-click menu */
-const stVolType = () => dkMst() ? moType() : mfType(dkTrack());
-const panReset = () => { if (dkMst()) return; S.mix[dkTrack()].pan = 128; mixChanged(); deckStrip(); };
-async function panType(){ if (dkMst()) return; const t = dkTrack(), p0 = S.mix[t].pan;
+const stVolType = () => dkMaster() ? moType() : mfType(dkTrack());
+const panReset = () => { if (dkMaster()) return; S.mix[dkTrack()].pan = 128; mixChanged(); deckStrip(); };
+async function panType(){ if (dkMaster()) return; const t = dkTrack(), p0 = S.mix[t].pan;
   const a = await askText({title:'Track ' + d2(t + 1) + ' · PAN', body:'Now ' + $('stPanV').textContent + ' (' + hx(p0) + '). Type L50 or R30 (per cent), C for centre, or 00–FF (80 is centre).'}, '', 6, 'Set'); if (a == null) return;
   const x = a.trim(), m = /^([lr])\s*(\d{1,3})$/i.exec(x); let v = null;
   if (/^c(entre|enter)?$/i.test(x)) v = 128; else if (m){ const n = clamp(+m[2], 0, 100); v = m[1].toLowerCase() === 'l' ? Math.round(128 - n / 100 * 128) : Math.round(128 + n / 100 * 127); } else if (/^[0-9a-f]{1,2}$/i.test(x)) v = parseInt(x, 16);
@@ -37136,29 +37136,29 @@ async function panType(){ if (dkMst()) return; const t = dkTrack(), p0 = S.mix[t
   S.mix[t].pan = clamp(v, 0, 255); mixChanged(); deckStrip(); }
 stVol.addEventListener('dblclick', stVolType);
 stPan.addEventListener('dblclick', panType);
-stPan.addEventListener('contextmenu', e => valMenu(e, dkMst() ? 'Master' : 'Track ' + d2(dkTrack() + 1) + ' PAN', {reset:dkMst() ? null : panReset, type:dkMst() ? null : panType}));
-$('stMute').addEventListener('click', () => { if (dkMst()) return; const m = S.mix[dkTrack()]; setMute(m, !m.mute); mixChanged(); draw(); });
-$('stSolo').addEventListener('click', () => { if (dkMst()) return; const m = S.mix[dkTrack()]; setSolo(m, !m.solo); mixChanged(); draw(); });
+stPan.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master' : 'Track ' + d2(dkTrack() + 1) + ' PAN', {reset:dkMaster() ? null : panReset, type:dkMaster() ? null : panType}));
+$('stMute').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setMute(m, !m.mute); mixChanged(); draw(); });
+$('stSolo').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setSolo(m, !m.solo); mixChanged(); draw(); });
 function deckStrip(){
   try { perfDraw(); } catch(e){}   // PERFORM part
   const anySolo = S.mix.some(m => m.solo); $('dkSolo').hidden = !anySolo || !deckShown();
   if (!deckShown() || !deck.strip) return;
-  const mst = dkMst(), t = dkTrack(), m = mst ? {vol:S.mout == null ? 255 : S.mout, pan:128} : S.mix[t], poly = !mst && t >= polyFrom();
-  setText($('dkStripT'), mst ? 'MASTER OUT' : `${trkLab(t)}${trkKind(t)}`);
-  $('dkStripB').classList.toggle('gm', !mst && !poly); $('dkStripB').classList.toggle('gp', poly); $('dkStripB').classList.toggle('gx', mst);
-  stPan.disabled = mst; $('stMute').hidden = $('stSolo').hidden = mst;   // FOCUS TRACK: the master's strip is its level only
+  const isMaster = dkMaster(), t = dkTrack(), m = isMaster ? {vol:S.mout == null ? 255 : S.mout, pan:128} : S.mix[t], poly = !isMaster && t >= polyFrom();
+  setText($('dkStripT'), isMaster ? 'MASTER OUT' : `${trkLab(t)}${trkKind(t)}`);
+  $('dkStripB').classList.toggle('gm', !isMaster && !poly); $('dkStripB').classList.toggle('gp', poly); $('dkStripB').classList.toggle('gx', isMaster);
+  stPan.disabled = isMaster; $('stMute').hidden = $('stSolo').hidden = isMaster;   // FOCUS TRACK: the master's strip is its level only
   const fy = stPos(m.vol); stVol.querySelector('.stcap').style.bottom = fy + 'px'; stVol.querySelector('.stfill').style.height = Math.max(0, fy - 8) + 'px';
-  const gain = mst ? curve(m.vol) : trackGain(m.vol);
-  stVol.querySelector('.st0').style.bottom = stPos(mst ? 255 : TRK_UNITY) + 'px'; stVol.setAttribute('aria-valuenow', m.vol); stVol.setAttribute('aria-valuetext', dB(gain));
+  const gain = isMaster ? curve(m.vol) : trackGain(m.vol);
+  stVol.querySelector('.st0').style.bottom = stPos(isMaster ? 255 : TRK_UNITY) + 'px'; stVol.setAttribute('aria-valuenow', m.vol); stVol.setAttribute('aria-valuetext', dB(gain));
   // FIX (sweep, 4 Nov): only while the pan is being dragged. It kept focus after a drag, so a track change, Undo or the
   // Mixer left it showing the old pan, and the next drag or wheel step started from that (the pan jumped).
   if (!stPan.matches(':active')) stPan.value = m.pan;
   setText($('stVolV'), dB(gain).replace(/^(\d)/, '+$1'));
-  setText($('stPanV'), mst ? '—' : m.pan === 128 ? 'C' : m.pan < 128 ? 'L' + Math.round((128 - m.pan) / 128 * 100) : 'R' + Math.round((m.pan - 128) / 127 * 100));
+  setText($('stPanV'), isMaster ? '—' : m.pan === 128 ? 'C' : m.pan < 128 ? 'L' + Math.round((128 - m.pan) / 128 * 100) : 'R' + Math.round((m.pan - 128) / 127 * 100));
   const mu = $('stMute'), so = $('stSolo'); mu.classList.toggle('on', !!m.mute); so.classList.toggle('on', !!m.solo);
   mu.setAttribute('aria-pressed', String(!!m.mute)); so.setAttribute('aria-pressed', String(!!m.solo));
-  stVol.setAttribute('aria-label', mst ? 'Master out' : 'Track volume'); stVol.title = mst ? 'Master OUT: the master fader, after the limiter · drag · double-click to type · Alt-click for 0 dB' : 'Volume: drag · double-click to type · Alt-click for 0 dB · +6 dB at the top';
-  $('stM').title = mst ? 'Master level after OUT, left and right' : anySolo && !m.solo ? 'Silent: another track is soloed' : '';
+  stVol.setAttribute('aria-label', isMaster ? 'Master out' : 'Track volume'); stVol.title = isMaster ? 'Master OUT: the master fader, after the limiter · drag · double-click to type · Alt-click for 0 dB' : 'Volume: drag · double-click to type · Alt-click for 0 dB · +6 dB at the top';
+  $('stM').title = isMaster ? 'Master level after OUT, left and right' : anySolo && !m.solo ? 'Silent: another track is soloed' : '';
 }
 // The strip's meter is stereo: the shown track's bus (after its pan) is split into left and right, each with its
 // own analyser, re-attached when the shown track changes. Peaks fall back smoothly, like the other meters.
@@ -37168,7 +37168,7 @@ function deckStripMeter(now){
   try { deckFxBarMeters(); } catch(e){}   // FX BAR: the slots' meters, with the strip's
   if (!deckShown() || !deck.strip || now - dkStT < 33) return;
   const dt = now - dkStT; dkStT = now;
-  const t = dkMst() ? 'm' : dkTrack(), bars = $('stM').children, node = k => k === 'm' ? rt.mo : rt.pl.buses[k].p;   // FOCUS TRACK: 'm' the master out (after the OUT fader: GAIN STAGING)
+  const t = dkMaster() ? 'm' : dkTrack(), bars = $('stM').children, node = k => k === 'm' ? rt.mo : rt.pl.buses[k].p;   // FOCUS TRACK: 'm' the master out (after the OUT fader: GAIN STAGING)
   if (!rt || !ctx){ for (const b of bars) b.style.setProperty('--lv', '0%'); return; }
   if (!dkSt || dkSt.t !== t){
     try { if (dkSt){ node(dkSt.t).disconnect(dkSt.sp); }
@@ -37376,23 +37376,23 @@ function deckFx(){
   if (deck.fxbar) return deckFxBar();
   if ($('dkFxBar')){ $('dkFxBar').remove(); $('dkFxSlots').hidden = $('dkFxRows').hidden = false; dkFxSig = ''; }
   // The master's effects when the FX target is the master (the MST column, or the FX screen on the master).
-  const mst = dkMst(), t = mst ? NT : dkTrack(), FA = () => (mst ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
+  const isMaster = dkMaster(), t = isMaster ? NT : dkTrack(), FA = () => (isMaster ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
   const sig = t + ':' + A.map(f => f ? f.type + (f.on ? 1 : 0) : '-').join(',') + ':' + dkFxSel;
-  setText($('dkFxT'), mst ? 'FX · MASTER' : `FX · TRACK ${d2(t + 1)}`);
+  setText($('dkFxT'), isMaster ? 'FX · MASTER' : `FX · TRACK ${d2(t + 1)}`);
   if (sig !== dkFxSig){
     dkFxSig = sig; const sl = $('dkFxSlots'), box = $('dkFxRows'); sl.replaceChildren(); box.replaceChildren(); dkFxRows = [];
     if (!A[dkFxSel]) { const k = A.findIndex(Boolean); if (k >= 0){ dkFxSel = k; dkFxSig = ''; return deckFx(); } }
     A.forEach((f, k) => { if (!f) return; const b = el('button', (k === dkFxSel ? 'on' : '') + (f.on ? '' : ' off'), (k + 1) + ' ' + TFX[f.type].n);
       b.type = 'button'; b.title = TFX[f.type].long + (f.on ? '' : ' (off)'); b.addEventListener('click', () => { dkFxSel = k; deckFx(); }); sl.append(b); });
     const f = A[dkFxSel];
-    if (!f){ box.append(el('p', 'note', mst ? 'No effects on the master. Add them on the FX screen (Mixer → MASTER row → FX).' : 'No effects on this track. Add them on the FX screen (Mixer → FX row).')); return; }
-    const getF = () => FA()[dkFxSel], on = () => { const g = getF(); if (g && isPumpT(g.type)) delete g.pname; fxChanged(mst ? NT : dkTrack()); };
+    if (!f){ box.append(el('p', 'note', isMaster ? 'No effects on the master. Add them on the FX screen (Mixer → MASTER row → FX).' : 'No effects on this track. Add them on the FX screen (Mixer → FX row).')); return; }
+    const getF = () => FA()[dkFxSel], on = () => { const g = getF(); if (g && isPumpT(g.type)) delete g.pname; fxChanged(isMaster ? NT : dkTrack()); };
     for (const q of TFX[f.type].ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
       const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
     if (isPumpT(f.type)){   // …PUMP: its presets and its window
-      const tt = mst ? NT : dkTrack(), sl0 = dkFxSel, bar = el('div', 'dkslots dkpump');
+      const tt = isMaster ? NT : dkTrack(), sl0 = dkFxSel, bar = el('div', 'dkslots dkpump');
       const pb = el('button', null, 'PRESET ▾'); pb.type = 'button'; pb.title = 'Factory presets'; pb.addEventListener('click', () => pumpPresetOpen(tt, sl0));
       const ob = el('button', null, 'OPEN'); ob.type = 'button'; ob.title = 'Its full window'; ob.addEventListener('click', () => PumpFX.open(tt, sl0));
       bar.append(pb); if (!PUMP_CREATIVE.has(TFX[f.type].pump) || PUMP_WIN.has(TFX[f.type].pump)) bar.append(ob); box.append(bar); }   // (…PUMP CREATIVE: no windows yet)
@@ -37431,18 +37431,18 @@ function dkFbKey(e){
 }
 addEventListener('keydown', e => { if (dkFbKey(e)){ e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 addEventListener('pointerdown', e => { if (dkFbFoc && !(e.target.closest && e.target.closest('#dkFxBar .fr'))){ dkFbFoc = false; const b = $('dkFxBar'); if (b) b.classList.remove('kfoc'); } }, true);
-// One FX parameter row (label + draggable value), shared by the FX bar and the Arrange dock (ctx: t, k, f, D, mst, b = parent, bar, getF, vals = live updaters, h = horizontal drag, onSet)
+// One FX parameter row (label + draggable value), shared by the FX bar and the Arrange dock (ctx: t, k, f, D, isMaster, b = parent, bar, getF, vals = live updaters, h = horizontal drag, onSet)
 function fbParamRow(ctx, q){
-  const {t, k, f, D, mst, bar, getF} = ctx, vals = ctx.vals, hz = !!ctx.h;
+  const {t, k, f, D, isMaster, bar, getF} = ctx, vals = ctx.vals, hz = !!ctx.h;
     const r = el('div', 'fr'), lb = el('b', null, q.l), v = el('span'); r.append(lb, v); if (ctx.b) ctx.b.append(r);
     const selK = t + ':' + k + ':' + q.k; if (dkFbSel === selK) r.classList.add('sel');
     // PICKED VALUE (owner, 2 Nov): a click on a value (or its label) highlights the row, so you can see what you are editing
     if (!ctx.dock) r.addEventListener('pointerdown', () => { dkFbPick(r); dkFbFoc = true; (bar || document.createElement('i')).classList.add('kfoc'); });
     r.dataset.sel = selK; r._fb = {t, k, i:D.ps.indexOf(q), q}; { const li = tgtRowId(t, k, f, q); if (li) lb.dataset.lfo = li; }
     const show = x => q.names ? (q.names[x] ?? String(x)) : (q.tpl || q.band) ? q.fmt(x, getF()) : q.fmt(x);
-    const cur = g => fbCur(q, g, mst ? NT : dkTrack());   // FX BAR → COMMAND CELL: what the row shows (the FLX cell under the cursor, else the effect's own)
-    const set = x => { const g = getF(); if (!g) return; x = clamp(Math.round(x), q.min, q.max); const cell = q.k === 'pat' && g.type === 'flex' ? flxCellAt(mst ? NT : dkTrack()) : null;
-      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (cell) cell.r[cell.m + 1] = x; if (isPumpT(g.type)) delete g.pname; fxChanged(mst ? NT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
+    const cur = g => fbCur(q, g, isMaster ? NT : dkTrack());   // FX BAR → COMMAND CELL: what the row shows (the FLX cell under the cursor, else the effect's own)
+    const set = x => { const g = getF(); if (!g) return; x = clamp(Math.round(x), q.min, q.max); const cell = q.k === 'pat' && g.type === 'flex' ? flxCellAt(isMaster ? NT : dkTrack()) : null;
+      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (cell) cell.r[cell.m + 1] = x; if (isPumpT(g.type)) delete g.pname; fxChanged(isMaster ? NT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
     r._fbSet = d => { const g = getF(); if (g) set(cur(g) + d); };
     v.title = q.l + ': drag up or down (Shift: fine, ' + MODK + ': coarse) · rest on it and use the wheel · double-click: slider and typing · Alt-click: default · right-click: menu';
     // ONE RULE (mouse audit, 3 Nov): a drag adds to the value from where it is, Shift a tenth and Ctrl/⌘ held four
@@ -37471,19 +37471,19 @@ function fbParamRow(ctx, q){
   return {r, v, q, show, cur};
 }
 function deckFxBar(){
-  const mst = dkMst(), t = mst ? NT : dkTrack(), FA = () => (mst ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
-  setText($('dkFxT'), mst ? 'FX · MASTER' : `FX · TRACK ${d2(t + 1)}`);
+  const isMaster = dkMaster(), t = isMaster ? NT : dkTrack(), FA = () => (isMaster ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
+  setText($('dkFxT'), isMaster ? 'FX · MASTER' : `FX · TRACK ${d2(t + 1)}`);
   let bar = $('dkFxBar');
   if (!bar){ bar = el('div', 'dkfxbar'); bar.id = 'dkFxBar'; $('dkFxSlots').parentElement.append(bar); dkFbSig = ''; }
   $('dkFxSlots').hidden = $('dkFxRows').hidden = true;
   const sig = (animOn ? 'a' : 'n') + t + ':' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
   if (sig !== dkFbSig){
     dkFbSig = sig; bar.replaceChildren(); dkFbVals = [];
-    const goFx = k => { cFxT = mst ? NT : dkTrack(); cFxS = k; cs.fx.y = A[k] ? FXSLOTS + 1 : k + 1; go('fx'); };
+    const goFx = k => { cFxT = isMaster ? NT : dkTrack(); cFxS = k; cs.fx.y = A[k] ? FXSLOTS + 1 : k + 1; go('fx'); };
     // + ADD FX (15 Nov, owner: "could the menu pop up over the open window ... and not change the view to the fx page?"): the same effect list EDIT opens on an empty slot
     // (fxsOpen: grouped, the keys ▲▼ Enter and Esc), as a pop-up over whatever screen is open, picking for this track; the screen stays. No empty slot (the bar was drawn before it filled): a toast.
-    const addFx = () => { const t = mst ? NT : dkTrack(), AA = t >= NT ? S.mfx : S.tfx[t], k = AA.findIndex(x => !x);
-      if (k < 0){ toast('Every effect slot on ' + (mst ? 'the master' : 'track ' + d2(t + 1)) + ' is in use.'); return; }
+    const addFx = () => { const t = isMaster ? NT : dkTrack(), AA = t >= NT ? S.mfx : S.tfx[t], k = AA.findIndex(x => !x);
+      if (k < 0){ toast('Every effect slot on ' + (isMaster ? 'the master' : 'track ' + d2(t + 1)) + ' is in use.'); return; }
       try { if (document.activeElement && document.activeElement.blur && document.activeElement.closest && document.activeElement.closest('#dkFxBar')) document.activeElement.blur(); } catch(e){}
       fxsOpen(k, null, t); };
     for (let k = 0; k < FXSLOTS; k++){
@@ -37491,7 +37491,7 @@ function deckFxBar(){
       if (!f) continue;   // empty slots: one + ADD FX after the effects
       const D = TFX[f.type], on = el('button', 'fon' + (f.on ? ' on' : '')), nm = el('button', 'fnm', (k + 1) + ' ' + D.n); on.type = nm.type = 'button';
       on.title = f.on ? 'On: click to switch it off' : 'Off: click to switch it on'; on.setAttribute('aria-pressed', String(!!f.on));
-      on.addEventListener('click', () => { const g = FA()[k]; if (!g) return; g.on = !g.on; fxChanged(mst ? NT : dkTrack()); dkFbSig = ''; draw(); });
+      on.addEventListener('click', () => { const g = FA()[k]; if (!g) return; g.on = !g.on; fxChanged(isMaster ? NT : dkTrack()); dkFbSig = ''; draw(); });
       nm.title = D.long + ' · open it on the FX screen · drag the header to move it to another slot'; nm.addEventListener('click', () => { if (!nm._noClick) goFx(k); });
       const m = el('div', 'fm'); m.append(el('i')); h.append(on, nm); col.append(h, m, b);
       // DRAG TO REORDER (owner, 2 Nov): drag the header onto another effect (or + ADD FX) to move it there
@@ -37504,14 +37504,14 @@ function deckFxBar(){
         const up = () => { removeEventListener('pointercancel', cancel, true); removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); col.classList.remove('dragging'); if (tgt) tgt.classList.remove('droptgt');
           if (!dragging) return; nm._noClick = true; setTimeout(() => { nm._noClick = false; }, 0);
           const AA = FA(), last = AA.reduce((m, x, i) => x ? i : m, -1), to = tgt ? (tgt.classList.contains('dkadd') ? last : +tgt.dataset.k) : NaN;   // onto + ADD FX: the end of the chain
-          if (Number.isFinite(to)) fxMove(mst ? NT : dkTrack(), k, to); };
+          if (Number.isFinite(to)) fxMove(isMaster ? NT : dkTrack(), k, to); };
         addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true); });
       // REMOVE AN EFFECT (14 Nov, owner): right-click, or a long press on a touch screen, anywhere on the card except a value (a value keeps its own menu) opens a small menu.
       // The on / off light, the name's click and the header drag are unchanged. Removing is one undo step (fxChanged saves).
-      const rmFx = () => { const AA = FA(), g = AA[k], tt = mst ? NT : dkTrack(); if (!g) return; const nmx = (TFX[g.type] || {}).n || 'effect';
+      const rmFx = () => { const AA = FA(), g = AA[k], tt = isMaster ? NT : dkTrack(); if (!g) return; const nmx = (TFX[g.type] || {}).n || 'effect';
         fxSwap(tt, k, AA, null); fxChanged(tt); dkFbSig = ''; draw();
-        toast(`Removed ${nmx} from ${mst ? 'the master' : 'track ' + d2(tt + 1)} · ${keyHint('mod+Z') || 'Undo'} brings it back`); };
-      const fxMenu = (x, y) => sxMenu(x, y, (D.n + ' · ' + (mst ? 'MASTER' : 'TRACK ' + d2(t + 1))).toUpperCase(), [{l:'Remove effect', f:rmFx}, {l:'Open on the FX screen', f:() => goFx(k)}, ...(col._spr ? [null, {l:'Hide animations', f:() => setAnim(false, true)}] : [])]);
+        toast(`Removed ${nmx} from ${isMaster ? 'the master' : 'track ' + d2(tt + 1)} · ${keyHint('mod+Z') || 'Undo'} brings it back`); };
+      const fxMenu = (x, y) => sxMenu(x, y, (D.n + ' · ' + (isMaster ? 'MASTER' : 'TRACK ' + d2(t + 1))).toUpperCase(), [{l:'Remove effect', f:rmFx}, {l:'Open on the FX screen', f:() => goFx(k)}, ...(col._spr ? [null, {l:'Hide animations', f:() => setAnim(false, true)}] : [])]);
       col.addEventListener('contextmenu', e => { if (e._valMenu || e.target.closest('input')) return;   // (a value's own menu stops the event before it gets here)
          e.preventDefault(); col._lpT = performance.now(); fxMenu(e.clientX, e.clientY); });
       col.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || e.target.closest('.fr span, .fon')) return; const x0 = e.clientX, y0 = e.clientY; let done = false;
@@ -37525,17 +37525,17 @@ function deckFxBar(){
       else { const ak = fxAnimKind(f); if (ak){ col.classList.add('spr'); const sc = document.createElement('canvas'); sc.className = 'fspr'; col.prepend(sc); col._spr = {cv:sc, e:0, t:0, kind:ak, P:[]}; } }   // FX ANIMATIONS
       if (isFxDyn(f.type)){ col.classList.add('dyn'); const dm = document.createElement('canvas'); dm.className = 'fdm'; dm.title = FXLV.has(f.type) ? 'IN, the change in level, OUT' : 'IN level, gain reduction (0 to 24 dB) and OUT level; the line is the threshold'; col.append(dm); }
       const getF = () => FA()[k];
-      for (const q of D.ps) fbParamRow({t, k, f, D, mst, b, bar, getF, vals:dkFbVals}, q);
+      for (const q of D.ps) fbParamRow({t, k, f, D, isMaster, b, bar, getF, vals:dkFbVals}, q);
       col.dataset.k = k; bar.append(col);
     }
     const free = Array.from({length:FXSLOTS}, (_, k) => k).filter(k => !A[k]);
     if (free.length){ const ad = el('button', 'dkadd'); ad.type = 'button'; ad.append('+ ADD FX', el('small', null, 'slot ' + (free[0] + 1)));
       ad.title = 'Add an effect in slot ' + (free[0] + 1); ad.dataset.k = free[0]; ad.addEventListener('click', () => addFx()); bar.append(ad);
-      if (free.length === FXSLOTS) bar.append(el('div', 'dkempty', 'NO EFFECTS ON ' + (mst ? 'THE MASTER' : 'TRACK ' + d2(t + 1)) + ' YET')); }   // EMPTY FX
+      if (free.length === FXSLOTS) bar.append(el('div', 'dkempty', 'NO EFFECTS ON ' + (isMaster ? 'THE MASTER' : 'TRACK ' + d2(t + 1)) + ' YET')); }   // EMPTY FX
   }
   dkFbVals.forEach(fn => fn()); lfoMark(bar);
   // which slot the FX screen has open, outlined
-  const cur = tv === 'fx' && cFxT === (mst ? NT : dkTrack()) ? cFxS : -1;
+  const cur = tv === 'fx' && cFxT === (isMaster ? NT : dkTrack()) ? cFxS : -1;
   for (const c of bar.children) c.classList.toggle('cur', +c.dataset.k === cur);
 }
 // POP-UP SLIDER (15 Nov): the FX bar value's double-click pop-up (set is the bar's own setter: clamps, snaps, fxChanged). One at a time.
@@ -37587,7 +37587,7 @@ function fbParse(a, q, show){
 let dkBarTelNode = null;   // the node whose dynamics reports the FX BAR wants (stageTick asks for it when the stage doesn't need its own)
 function deckFxBarMeters(){
   const bar = $('dkFxBar'); if (!bar || !deck.fxbar || !deckShown() || !deck.fx){ fxLvlSet(fgdFunOn ? fgdFunNode() : null); dkBarTelNode = null; return; }   // the ARRANGE DOCK's tiles keep their own level reports
-  const mst = dkMst(), t = mst ? NT : dkTrack(), node = fxDynNodeOf(mst ? -1 : t), A = (mst ? S.mfx : S.tfx[t]) || []; fxLvlSet(node);
+  const isMaster = dkMaster(), t = isMaster ? NT : dkTrack(), node = fxDynNodeOf(isMaster ? -1 : t), A = (isMaster ? S.mfx : S.tfx[t]) || []; fxLvlSet(node);
   dkBarTelNode = A.some(f => f && isFxDyn(f.type)) ? node : null;
   const now = performance.now(), hold = meterHold();
   if (hold) meterBlank('fxbar', () => bar.querySelectorAll('canvas').forEach(cv => cv.getContext('2d').clearRect(0, 0, cv.width, cv.height))); else mtrB.fxbar = false;
@@ -37754,7 +37754,7 @@ function fxAnimDraw(A, f, now, lv, W, H){
   if (A.kind === 'curve'){   // EQ and filters: the track's spectrum, faint, with the effect's response over it and its points
     const R0 = 20, R1 = 20000, NB = 48, X = fq => 6 + Math.log(fq / R0) / Math.log(R1 / R0) * (W - 12);
     if (!A.sp) A.sp = new Float32Array(NB);
-    let an = null; try { const t = dkMst() ? NT : dkTrack(); an = ncTrackAn(t) || (rt && rt.pl && rt.pl.buses[t] && rt.pl.buses[t].an); } catch(_){}   // (build 805: a native run's track tap first)
+    let an = null; try { const t = dkMaster() ? NT : dkTrack(); an = ncTrackAn(t) || (rt && rt.pl && rt.pl.buses[t] && rt.pl.buses[t].an); } catch(_){}   // (build 805: a native run's track tap first)
     if (an){ if (!A.fd || A.fd.length !== an.frequencyBinCount) A.fd = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(A.fd);
       const sr = an.sr || (ctx ? ctx.sampleRate : 48000), bin = sr / 2 / A.fd.length;
       for (let i = 0; i < NB; i++){ const fa = R0 * Math.pow(R1 / R0, i / NB), fb = R0 * Math.pow(R1 / R0, (i + 1) / NB); let m = 0;
@@ -38236,7 +38236,7 @@ function dkFxPatState(f, k, t, at){
 }
 function dkFxPat(col, cv, g, W, H, f, k, font){
   if (!f || (f.type !== 'flex' && f.type !== 'sgate' && f.type !== 'retrig') || W < 60 || H < 34){ col._pk = ''; return false; }
-  const t = dkMst() ? NT : dkTrack(), lat = ctx ? heardLat() + moFxLat() : 0, at = tp.nc ? heardNow() : ctx ? ctx.currentTime - lat : 0;   // (build 797: tp.nc: the heard clock, row 29)
+  const t = dkMaster() ? NT : dkTrack(), lat = ctx ? heardLat() + moFxLat() : 0, at = tp.nc ? heardNow() : ctx ? ctx.currentTime - lat : 0;   // (build 797: tp.nc: the heard clock, row 29)
   const st = dkFxPatState(f, k, t, at); if (!st) return false;
   const beat = tp.on ? fxcBeat(at) : null, bar = beat == null ? 0 : Math.floor(beat / 4);
   const C = fxDynPal(), dpr = devicePixelRatio || 1, vals = TFX[f.type].ps.map(q => f[q.k]).join(',');
@@ -38720,7 +38720,7 @@ function arrPlace(){
 // MASTER IN ARRANGE (owner, 19 Oct: "a master track so that we can navigate to it and edit the master phrase"): the
 // side panel beside the Phrase screen shows the MST column too, so a master phrase can be opened and reached from the
 // phrase editor (a tap, Arrange's keys, ALT / Ctrl / ⌘ + arrows). Return false to keep MST to the Song screen only.
-function arrSideMst(){ return true; }
+function arrSideMaster(){ return true; }
 // How many song rows Arrange shows at once, for keeping the cursor's row in view when it is the Song screen.
 // ROWS IN VIEW (3 Nov): the rows that fit from the top row down, measured (every 4th row has a gap above it, EVERY 4 ROWS,
 // so a fixed row height overcounted and the cursor could go under the bottom edge without Arrange following it)
@@ -38976,7 +38976,7 @@ const instHue = i => `hsl(${Math.round((i * 137.508) % 360)} 52% 44%)`;
    thread's work on every row played. On a touch screen a redraw caused only by the playhead now runs about four times a second. */
 const COARSE = matchMedia('(pointer:coarse)').matches;
 let playDraw = false, arrPlayT = 0;
-/* ARRANGE DOCK: the dock (owner, 15 Dec). The element #fgDock sits last in #tArr; fgdSync (from draw) shows / hides it, sets its height, and fills it for the track the bottom panel follows (focusT / dkTrack / dkMst).
+/* ARRANGE DOCK: the dock (owner, 15 Dec). The element #fgDock sits last in #tArr; fgdSync (from draw) shows / hides it, sets its height, and fills it for the track the bottom panel follows (focusT / dkTrack / dkMaster).
    FX: the effects as small cards (the FX bar's own slots and values: S.tfx / S.mfx, TFX[type].ps, fbCur), + ADD FX = the bar's add, a tap = the bar's open-on-FX-screen. MOD: the LFOs of S.perf.lfo (dkModList), + ADD MOD = the
    MOD screen's target picker. MIX: S.mix (VOL, PAN, TRIM) / S.mout, the level (paintMeters), M / S = the mixer's setMute / setSolo + mixChanged. Bars are read-only. Nothing is rebuilt unless what it shows changed (a signature);
    values and bars are updated in place. Skin variables only. */
@@ -39010,13 +39010,13 @@ if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => f
 // THE EFFECT ANIMATIONS IN THE EMPTY SPACE (owner, 16 Dec; they replaced the dogs): one tile per effect of the current track that has an animation (fxAnimKind; a spring has its own), side by side, drawn by the FX BAR's own renderers (fxAnimDraw / fxSpringDraw). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
 let fgdWantWas = null, fgdAn = [], fgdAnKey = '', fgdAnStill = false, fgdAnT = 0;
 function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
-const fgdFunNode = () => { const mst = dkMst(); return fxDynNodeOf(mst ? -1 : dkTrack()); };
-const fgdAnFx = () => (dkMst() ? S.mfx : S.tfx[dkTrack()]) || [];
+const fgdFunNode = () => { const isMaster = dkMaster(); return fxDynNodeOf(isMaster ? -1 : dkTrack()); };
+const fgdAnFx = () => (dkMaster() ? S.mfx : S.tfx[dkTrack()]) || [];
 function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
   const want = fgdFunWant();
   if (!want){ if (!fgdFun.hidden) fgdFun.hidden = true; fgdFunOn = false; return; }
   const list = []; fgdAnFx().forEach((f, k) => { if (!f) return; const sp = isSpringFx(f), kind = sp ? '' : fxAnimKind(f); if (sp || kind) list.push({k, f, kind, sp}); });
-  const key = (dkMst() ? 'M' : dkTrack()) + '|' + list.map(x => x.k + x.f.type).join(',');
+  const key = (dkMaster() ? 'M' : dkTrack()) + '|' + list.map(x => x.k + x.f.type).join(',');
   if (key !== fgdAnKey){ fgdAnKey = key; fgdAnStill = false; fgdFun.replaceChildren(); fgdAn = [];
     for (const x of list){ const tile = el('div', 'fgdan'), cv = document.createElement('canvas'), nm = el('small', null, (TFX[x.f.type] && TFX[x.f.type].n) || x.f.type); cv.className = 'fspr'; tile.title = nm.textContent; tile.append(cv, nm); fgdFun.append(tile); fgdAn.push({k:x.k, kind:x.kind, sp:x.sp, cv, e:0, t:0, P:[], W:0, H:0}); } }
   const hd = fgdEl.querySelector('.fgdh'), avail = fgdEl.clientHeight - fgdGrip.offsetHeight - (hd ? hd.offsetHeight : 0) - fgdBody.offsetHeight;   // build 846: the free space under the content (the content is centred in it, so the tile box's own size is not the measure)
@@ -39029,7 +39029,7 @@ function fgdFunSpace(){   // measured when the dock's content or size changed, n
 }
 // One frame: playing, each tile is drawn about 30 times a second at the slot's own level (as the FX bar does); stopped, one still picture (level 0, a fixed moment) is drawn and then nothing until something changes.
 function fgdFunDraw(now){
-  const on = !!tp.on && fgdFunWant(), t = dkMst() ? NT : dkTrack(), FA = fgdAnFx();
+  const on = !!tp.on && fgdFunWant(), t = dkMaster() ? NT : dkTrack(), FA = fgdAnFx();
   if (on){ fgdAnStill = false; try { fxLvlSet(fgdFunNode()); } catch(e){} }
   else { if (fgdAnStill) return; fgdAnStill = true; }
   for (const A of fgdAn){ if (A.W < 20 || A.H < 20) continue; const f = FA[A.k]; if (!f) continue;
@@ -39061,7 +39061,7 @@ function fgdSet(o, f, x){ f = clamp(Number.isFinite(f) ? f : 0, 0, 1); const w =
 function fgdCard(head, em, cls){ const c = el('div', 'fgdc' + (cls ? ' ' + cls : '')), t = el('div', 'fgdt'); t.append(el('b', null, head), el('em', null, em || '')); c.append(t); return c; }
 function fgdBtn(txt, f, cls){ const b = el('button', 'fgdadd' + (cls ? ' ' + cls : ''), txt); b.type = 'button'; b.addEventListener('click', f); return b; }
 function fgdOpenCard(c, f){ c.tabIndex = 0; c.setAttribute('role', 'button'); c.addEventListener('click', f); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); f(); } }); }
-const fgdLab = () => dkMst() ? 'MST' : 'T' + d2(dkTrack() + 1);
+const fgdLab = () => dkMaster() ? 'MST' : 'T' + d2(dkTrack() + 1);
 function fgdFill(){
   const lab = fgdLab(); setText(fgdTit, lab);
   const st = fgdMode === 'fx' ? fgdFx(lab) : fgdMode === 'mod' ? fgdMod(lab) : fgdMode === 'chn' ? fgdChn(lab) : fgdMix(lab);
@@ -39072,7 +39072,7 @@ function fgdBuild(sig, mk){ if (sig === fgdSig) return false; fgdSig = sig; fgdS
 // ---- FX
 let fgdOpenFx = '';   // the slot open in the dock's FX tab ('t:k'), one at a time
 function fgdFx(lab){
-  const mst = dkMst(), t = mst ? NT : dkTrack(), FA = () => (mst ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
+  const isMaster = dkMaster(), t = isMaster ? NT : dkTrack(), FA = () => (isMaster ? S.mfx : S.tfx[dkTrack()]) || [], A = FA();
   if (fgdOpenFx && fgdOpenFx.split(':')[0] !== String(t)) fgdOpenFx = '';
   const sig = 'fx|' + t + '|' + lab + '|' + fgdOpenFx + '|' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
   fgdBuild(sig, () => {
@@ -39091,7 +39091,7 @@ function fgdFx(lab){
         // edits stop here: a tap or drag on a value is not a tap on the card (which would close it)
         body.addEventListener('click', e => e.stopPropagation()); body.addEventListener('keydown', e => e.stopPropagation());
         for (const q of D.ps){
-          const R = fbParamRow({t, k, f, D, mst, b:body, bar:null, getF, vals:fgdLive, h:true, dock:true}, q);
+          const R = fbParamRow({t, k, f, D, isMaster, b:body, bar:null, getF, vals:fgdLive, h:true, dock:true}, q);
           const pf = () => { const g = getF(); if (!g) return; let x; try { x = fbCur(q, g, t); } catch(e){ x = q.min; } R.r.style.setProperty('--pf', (q.max > q.min ? clamp((x - q.min) / (q.max - q.min), 0, 1) * 100 : 0).toFixed(1) + '%'); };
           fgdLive.push(pf); R.v.addEventListener('pointermove', pf); R.v.addEventListener('pointerup', pf); R.v.addEventListener('dblclick', () => setTimeout(pf, 0));
         }
@@ -39111,7 +39111,7 @@ function fgdFx(lab){
     if (!n) fgdBody.append(el('div', 'fgdempty', 'No effects on ' + lab));
     if (A.findIndex(x => !x) >= 0 || n < FXSLOTS) fgdBody.append(fgdBtn('+ ADD FX', () => {
       const AA = FA(), k = AA.findIndex(x => !x);
-      if (k < 0){ toast('Every effect slot on ' + (mst ? 'the master' : 'track ' + d2(t + 1)) + ' is in use.'); return; }
+      if (k < 0){ toast('Every effect slot on ' + (isMaster ? 'the master' : 'track ' + d2(t + 1)) + ' is in use.'); return; }
       fxsOpen(k, null, t); }));
   });
 }
@@ -39156,12 +39156,12 @@ function fgdMod(lab){
 }
 // ---- CHN: the track's …chains patch as the FX bar's rail does it (dkChnRail: IN, the modules in signal order with their on / bypassed lights, OUT; a tap opens the module in chains)
 function fgdChn(lab){
-  const mst = dkMst(), t = mst ? -1 : dkTrack();
-  const act = mst ? new Set() : chainMods(t), feed = !mst && !act.size ? chainFeed(t) : null;
-  const sig = 'chn|' + t + '|' + (mst ? 'M' : dkChnRailSig(t, feed ? feed.act : act, feed));
+  const isMaster = dkMaster(), t = isMaster ? -1 : dkTrack();
+  const act = isMaster ? new Set() : chainMods(t), feed = !isMaster && !act.size ? chainFeed(t) : null;
+  const sig = 'chn|' + t + '|' + (isMaster ? 'M' : dkChnRailSig(t, feed ? feed.act : act, feed));
   fgdBuild(sig, () => {
-    if (mst || (!act.size && !feed)){
-      fgdBody.append(el('div', 'fgdempty', mst ? 'No chains on the master' : 'No chains on ' + lab));
+    if (isMaster || (!act.size && !feed)){
+      fgdBody.append(el('div', 'fgdempty', isMaster ? 'No chains on the master' : 'No chains on ' + lab));
       if (!noChains()) fgdBody.append(fgdBtn('OPEN …CHAINS', () => openChains()));
       return; }
     const rl = dkChnRail(t, feed ? feed.act : act, false, feed); rl.classList.add('fgdrail'); fgdBody.append(rl);
@@ -39171,20 +39171,20 @@ function fgdChn(lab){
 // ---- MIX
 const fgdPan = v => v === 128 ? 'C' : v < 128 ? 'L' + (128 - v) : 'R' + (v - 128);
 function fgdMix(lab){
-  const mst = dkMst(), t = dkTrack(), m = mst ? null : S.mix[t];
-  fgdBuild('mix|' + (mst ? 'M' : t) + '|' + (m ? trkLab(t) + trkKind(t) : ''), () => {
-    const c = fgdCard(mst ? 'MASTER' : trkLab(t) + trkKind(t), '', 'fgdmx' + (mst ? ' mst' : '')); fgdBody.append(c);
-    const rows = mst ? [['MASTER', () => S.master, v => hx(v)], ['OUT', () => S.mout == null ? 255 : S.mout, v => dB(trackGain(v))]]
+  const isMaster = dkMaster(), t = dkTrack(), m = isMaster ? null : S.mix[t];
+  fgdBuild('mix|' + (isMaster ? 'M' : t) + '|' + (m ? trkLab(t) + trkKind(t) : ''), () => {
+    const c = fgdCard(isMaster ? 'MASTER' : trkLab(t) + trkKind(t), '', 'fgdmx' + (isMaster ? ' mst' : '')); fgdBody.append(c);
+    const rows = isMaster ? [['MASTER', () => S.master, v => hx(v)], ['OUT', () => S.mout == null ? 255 : S.mout, v => dB(trackGain(v))]]
       : [['VOL', () => m.vol, v => { const d = volDb(v); return d <= -999 ? '-∞' : d.toFixed(1); }], ['PAN', () => m.pan, fgdPan], ['TRIM', () => m.trim == null ? TRIM_0 : m.trim, v => hx(v)]];
     // VOL / PAN / TRIM (MASTER / OUT) are the app's touch sliders, written as the mixer writes them (raw 0-255, then mixChanged / rtRoute / moApply)
-    const OB = mst ? {get master(){ return S.master; }, set master(v){ S.master = v; }, get mout(){ return S.mout == null ? 255 : S.mout; }, set mout(v){ S.mout = v; }} : m;
-    const defs = mst ? [['MASTER', 'master', 255, v => hx(v), () => rtRoute()], ['OUT', 'mout', 255, v => dB(trackGain(v)), () => moApply()]]
+    const OB = isMaster ? {get master(){ return S.master; }, set master(v){ S.master = v; }, get mout(){ return S.mout == null ? 255 : S.mout; }, set mout(v){ S.mout = v; }} : m;
+    const defs = isMaster ? [['MASTER', 'master', 255, v => hx(v), () => rtRoute()], ['OUT', 'mout', 255, v => dB(trackGain(v)), () => moApply()]]
       : [['VOL', 'vol', 224, v => { const d = volDb(v); return d <= -999 ? '-∞' : d.toFixed(1); }, () => mixChanged()], ['PAN', 'pan', 128, fgdPan, () => mixChanged()], ['TRIM', 'trim', TRIM_0, v => hx(v), () => mixChanged()]];
     const sb = el('div', 'fgdps'); c.append(sb);
     if (m && m.trim == null) m.trim = TRIM_0;
     for (const [l, key, d, f, on] of defs){ const row = fgdSlider({l, min:0, max:255, c:'int', d, f}, key, () => OB, on, 'x' + key); sb.append(row.r); }
     c.addEventListener('keydown', e => e.stopPropagation());
-    fgdLv = {mst, t, L:fgdLR[0], R:fgdLR[1], tx:''};
+    fgdLv = {isMaster, t, L:fgdLR[0], R:fgdLR[1], tx:''};
     if (m){
       const row = el('div', 'fgdms'), bm = el('button', 'fgdbt', 'M'), bs = el('button', 'fgdbt', 'S'); bm.type = bs.type = 'button'; bm.title = 'Mute this track (as MUT on the mixer)'; bs.title = 'Solo this track (as SOL on the mixer)';
       bm.addEventListener('click', () => { const q = S.mix[t]; if (!q) return; setMute(q, !q.mute); mixChanged(); draw(); });
@@ -39198,7 +39198,7 @@ function fgdMix(lab){
 function fgdLevel(bs, hold, lv){
   const o = fgdLv; if (!o || fgdEl.hidden) return;
   let l = 0, r = 0, pk = 0;
-  if (o.mst){ const m = rt && rt.mlv && !hold ? [Math.max(rt.mlv[0], rt.mlA ? rt.mlA[0] : 0), Math.max(rt.mlv[1], rt.mlA ? rt.mlA[1] : 0)] : [0, 0]; l = lvl(m[0]); r = lvl(m[1]); pk = Math.max(m[0], m[1]); }
+  if (o.isMaster){ const m = rt && rt.mlv && !hold ? [Math.max(rt.mlv[0], rt.mlA ? rt.mlA[0] : 0), Math.max(rt.mlv[1], rt.mlA ? rt.mlA[1] : 0)] : [0, 0]; l = lvl(m[0]); r = lvl(m[1]); pk = Math.max(m[0], m[1]); }
   else { const b = bs && bs[o.t]; pk = b ? lv(b) : 0; l = r = lvl(pk); }
   fgdSet(o.L, l, ''); fgdSet(o.R, r, '');   // owner, 20 Dec: bars only, no dB text
 }
@@ -39224,7 +39224,7 @@ function drawArr(PH){
 function drawArr0(PH){
   arrEl.classList.toggle('dk', tScreen === 'dark');
   // Blocks grow with the panel: row height follows the column width (16–40px).
-  const NA = ntr(), ms = asongOn(), mx = ms || arrSideMst();   // ms: Arrange is the Song screen; mx: it shows the master column
+  const NA = ntr(), ms = asongOn(), mx = ms || arrSideMaster();   // ms: Arrange is the Song screen; mx: it shows the master column
   sxLaneSize();   // SONG EXTRAS: the section lane's width, before anything is measured
   const arRH = arrSize();
   // (12 Nov, owner: scrolling Arrange while a song plays lagged it) a cursor move can't change the song: it keeps the blocks built by the last full draw (the
@@ -39268,7 +39268,7 @@ function drawArr0(PH){
       h += `<b class="${cls.trim()}"${sty} data-y="${y}" data-t="${t}">${lab}</b>`;
     }
     if (mx){ const v = S.song[y][MT];   // the master column: commands only; a muted block (12 Nov) is drawn as the others are
-      h += `<span></span><b class="gx${v < 0 ? '' : masterBlockMuted(S, y) ? ' m' : isEmptySect(S.chains[v]) || !sectHasData(v) ? ' z' : sectMstOff(v) ? ' o' : ' f'}" data-y="${y}" data-t="${MT}">${v < 0 ? '' : hp(songShown(v))}</b>`; }
+      h += `<span></span><b class="gx${v < 0 ? '' : masterBlockMuted(S, y) ? ' m' : isEmptySect(S.chains[v]) || !sectHasData(v) ? ' z' : sectMasterOff(v) ? ' o' : ' f'}" data-y="${y}" data-t="${MT}">${v < 0 ? '' : hp(songShown(v))}</b>`; }
     h += '</div>';
   }
   const PF = polyFrom();
@@ -39427,7 +39427,7 @@ function arrGo(y, t, sysDbl){
 // zoomed they are fixed px, so the rows run past the panel and scroll. Returns the block height.
 function arrSize(){
   const NA = ntr(), G = Math.ceil(NA / 8), sm = document.body.classList.contains('arrsmall');
-  const ms = asongOn() ? 1 : 0, mx = ms || arrSideMst() ? 1 : 0;   // mx: one more column (the master) after one more spacer
+  const ms = asongOn() ? 1 : 0, mx = ms || arrSideMaster() ? 1 : 0;   // mx: one more column (the master) after one more spacer
   // As the Song screen, blocks stop growing at about 44px wide, so on a wide screen the stage (the dancing dogs) keeps the
   // space beside it, as it had beside the text grid. A narrow screen (or STAGE off) still gives Arrange the whole width.
   if (ms) arrEl.style.maxWidth = stage !== 'off' ? Math.round((sm ? 12 : 16) + (sm ? 18 : 22) + (NA + 1) * 46 + 3 * 12 + 4) + 'px' : '';
@@ -40536,7 +40536,7 @@ function interpSel(){
 // VOLUME: scale, fade in, fade out or set the volume of every row with a note (an empty volume counts as FF).
 async function volSel(){
   const q = selScope(false, 'Volume'); if (!q) return;
-  if (mstView()) return toast('The master phrase has no volume column.');
+  if (masterView()) return toast('The master phrase has no volume column.');
   if (busTrack(cTrack)) return busSay();
   const i = await askPick({title:'Volume', body:'Every row with a note in ' + q.where + '. An empty volume counts as FF (full).'}, ['Scale by a percent…', 'Fade in', 'Fade out', 'Set every note to…']);
   if (i < 0) return;
@@ -40555,7 +40555,7 @@ async function volSel(){
 // INSTRUMENT: every note in the scope onto one instrument, or two instruments swapped.
 async function instSel(){
   const q = selScope(false, 'Instrument'); if (!q) return;
-  if (mstView()) return toast('The master phrase has no instruments.');
+  if (masterView()) return toast('The master phrase has no instruments.');
   if (busTrack(cTrack)) return busSay();
   const i = await askPick({title:'Instrument', body:'Every note in ' + q.where + '.'}, ['Set every note to one instrument…', 'Swap two instruments…']);
   if (i < 0) return;
@@ -40835,7 +40835,7 @@ function hdDbl(t){ const now = performance.now(), d = hdLast.t === t && now - hd
 // (the screen takes the pointer for a drag-scroll, so the double-click lands on #trk's screen, not on the title itself)
 scr.addEventListener('dblclick', e => { const t = document.elementFromPoint(e.clientX, e.clientY);
   if (t && t.closest && t.closest('#tSub') && view === 'tracker' && tv === 'phrase' && cTrack !== MT) nameTrack(cTrack); });
-$('dkStripT').addEventListener('dblclick', () => { if (!dkMst()) nameTrack(dkTrack()); });
+$('dkStripT').addEventListener('dblclick', () => { if (!dkMaster()) nameTrack(dkTrack()); });
 // Scrolling with a finger: up or down anywhere on the screen (between and beside the lines, the title, the
 // info lines) moves through the rows, the cursor riding along; sideways when big text makes lines too wide.
 let sdrag = null;
@@ -41343,7 +41343,7 @@ function typeFx(i){
   setCell('phrase', c.x, c.y, i); after('fxc', 'phrase', c.x, c.y, i);
 }
 function fxLetter(ch){
-  const c = cs[tv], list = FXC.map((f, i) => [f, i]).filter(([f]) => f[0] === ch.toUpperCase() && (!mstView() || MST_FXC.includes(f))); if (!list.length) return false;
+  const c = cs[tv], list = FXC.map((f, i) => [f, i]).filter(([f]) => f[0] === ch.toUpperCase() && (!masterView() || MASTER_FXC.includes(f))); if (!list.length) return false;
   const curV = getCell(tv, c.x, c.y), at = list.findIndex(([, i]) => i === curV);
   typeFx(list[(at + 1) % list.length][1]); return true;
 }
@@ -41450,7 +41450,7 @@ function keysDown(e, pad){
     if (tv === 'phrase' && tabTracks){ optDir(dir > 0 ? 'right' : 'left', true); return true; }
     // Tab (owner, 30 Oct): note → instrument → FX1 → FX2 → FX3 → back to the first note, so on a poly track the instrument is one
     // press away (the other note columns and volume stay on the arrows); Shift+Tab goes back the same way.
-    if (tv === 'phrase'){ const G = mstView() || busFxView() ? [FX0, FX0 + 2, FX0 + 4] : [0, IC, FX0, FX0 + 2, FX0 + 4];
+    if (tv === 'phrase'){ const G = masterView() || busFxView() ? [FX0, FX0 + 2, FX0 + 4] : [0, IC, FX0, FX0 + 2, FX0 + 4];
       const at = c.x < VC ? 0 : c.x === VC ? (dir > 0 ? 0 : 1) : c.x === IC ? IC : FX0 + Math.floor((c.x - FX0) / 2) * 2;
       let i = G.indexOf(at); if (i < 0) i = 0;
       c.x = c.x === VC && dir > 0 ? IC : c.x === VC ? 0 : G[(i + dir + G.length) % G.length]; draw(); }
@@ -41669,7 +41669,7 @@ function apFocus(f, sync){
   if (!f) return;
   if (tv !== 'song') apHost = tv;
   if (!from && sync) followPhraseBlock();
-  if (f === 'arr'){ if (cs.song.x === MT && !arrSideMst()) cs.song.x = Math.min(cTrack, ntr() - 1); apTop(); }   // only when the side panel has no master column
+  if (f === 'arr'){ if (cs.song.x === MT && !arrSideMaster()) cs.song.x = Math.min(cTrack, ntr() - 1); apTop(); }   // only when the side panel has no master column
   apLastKey = apKey();
 }
 // The phrase follows the block under the song cursor (its first phrase, on its track); on an empty block the phrase
@@ -41709,7 +41709,7 @@ function apBack(){
   const sel = selA && selA.v === 'song' ? selA : null; selA = null;
   if (apWent || tv !== 'song'){ apF = null; apSel = null; draw(); return; }   // the command opened a screen: stay there
   tv = apHost || 'phrase'; apSel = apF ? sel : null;
-  if (apF === 'arr'){ if (cs.song.x === MT && !arrSideMst()) cs.song.x = ntr() - 1; apTop(); }
+  if (apF === 'arr'){ if (cs.song.x === MT && !arrSideMaster()) cs.song.x = ntr() - 1; apTop(); }
   const s0 = cSect, p0 = cPhrase, moved = !!apF && apFollow();
   // EDIT×2 and two-digit hex know a second press by a key ending in cSect:cPhrase (editTap, typeHex): the phrase that
   // just followed the cursor must not make the second press look like a new one.

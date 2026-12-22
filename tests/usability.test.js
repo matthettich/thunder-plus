@@ -441,7 +441,7 @@ test('Phrase ◀ ▶ step one column at a time (no skipped INST / FX value / cho
   const run1 = (cols, from, dx) => {
     const cs = { phrase: { x: from, y: 0 } };
     const c = run(blk + '\nthis.go = () => move(' + dx + ', 0);', { tv: 'phrase', cs, dims: () => ({ w: 12, h: 16 }), pvActive: () => false, pCols: () => cols,
-      mstView: () => false, busFxView: () => false, draw() {}, FX0: 6 });
+      masterView: () => false, busFxView: () => false, draw() {}, FX0: 6 });
     c.go(); return cs.phrase.x;
   };
   const mono = [0, 4, 5, 6, 7, 8, 9, 10, 11], poly = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];

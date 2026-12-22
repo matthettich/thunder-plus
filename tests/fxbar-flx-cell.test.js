@@ -39,10 +39,10 @@ test('nothing else is a FLX cell: a note, FLY, another command, an empty row, an
 
 test('the bar row for a Flex PATTERN writes the cell with the effect, and nothing is written when there is no cell', () => {
   const set = cut(/const set = x => \{ const g = getF\(\); if \(!g\) return; x = clamp\(Math\.round\(x\), q\.min, q\.max\);[^\n]*\n[^\n]*\n/, 'the FX bar setter');
-  assert.match(set, /q\.k === 'pat' && g\.type === 'flex' \? flxCellAt\(mst \? NT : dkTrack\(\)\) : null/, 'only the Flex PATTERN row looks for a cell');
+  assert.match(set, /q\.k === 'pat' && g\.type === 'flex' \? flxCellAt\(isMaster \? NT : dkTrack\(\)\) : null/, 'only the Flex PATTERN row looks for a cell');
   assert.match(set, /g\[q\.k\] = x; if \(cell\) cell\.r\[cell\.m \+ 1\] = x;/, 'the effect as before, the cell as well, in the same step as fxChanged');
   assert.ok(set.indexOf('cell.r[cell.m + 1] = x') < set.indexOf('fxChanged('), 'the cell is written before the one save');
-  assert.match(src, /const cur = g => fbCur\(q, g, mst \? NT : dkTrack\(\)\);/, 'the row shows what fbCur says');
+  assert.match(src, /const cur = g => fbCur\(q, g, isMaster \? NT : dkTrack\(\)\);/, 'the row shows what fbCur says');
   for (const re of [/r\._fbSet = d => \{ const g = getF\(\); if \(g\) set\(cur\(g\) \+ d\)/, /let x = g \? cur\(g\) : q\.d/, /set\(cur\(g\) \+ d \* wstep\(e\)\)/, /fbPop\(v, q, getF, show, set, cur\)/])
     assert.match(src, re, String(re));
 });

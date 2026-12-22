@@ -18,7 +18,7 @@ function rig({ poly = true, bus = false } = {}) {
   const c = { OFF, NCOL, VC, IC, FX0, ROOT: 48, tv: 'phrase', cPhrase: 0, cTrack: poly ? 9 : 1, MT: 32, cInst: 0, instPicked: false, last: { note: 48, vol: 255, inst: 0, fxc: 0, fxv: 0 }, clip: null,
     S: { phrases: [blank()], insts: Array.from({ length: 4 }, (_, i) => ({ pad: i })) }, kit: { voices: [] }, PK: ['note', 'note', 'note', 'note', 'vol', 'inst', 'fxc', 'fxv', 'fxc', 'fxv', 'fxc', 'fxv'],
     FXC: ['---', 'VOL', 'PAN'], polyView: () => poly, busTrack: () => bus, noteS: n => n === OFF ? 'OFF' : ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'][n % 12] + Math.floor(n / 12),
-    hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud = (log.aud || 0) + 1; }, mstShareWarn: () => {},
+    hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud = (log.aud || 0) + 1; }, masterShareWarn: () => {},
     toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => { log.draws++; },
     setCell: (v, x, y, val) => { c.S.phrases[c.cPhrase][y][x] = val; c.saveSong(); }, after: (k, v, x, y, val) => { c.setChord(null); if (val >= 0 && val !== OFF && k in c.last) c.last[k] = val; } };
   vm.createContext(c);

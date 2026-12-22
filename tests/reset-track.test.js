@@ -170,7 +170,7 @@ test('resetTrack: slot memory (fxMem) of that track is dropped, other tracks\' s
 
 // ---------- which track, on which screen ----------
 test('which track: Song and Arrange: the song cursor\'s column; Sect and Phrase: the open track; Mixer: its strip (the MASTER row is none); FX and MOD: the FX track; INST, PROJECT, the master and other views: a toast and nothing happens', async () => {
-  const focus = cut('function focusT(){', 'const dkMst = ');
+  const focus = cut('function focusT(){', 'const dkMaster = ');
   const c = liveVm(busy()); vm.runInContext(focus + '\nthis.focusT = focusT;', c);   // the real focusT replaces the stand-in
   const at = (v) => Object.assign(c, v), why = () => plain(c.resetTrackFocus());
   at({ tv: 'song' }); c.cs.song.x = 3; assert.deepEqual(why(), { t: 3 });

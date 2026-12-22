@@ -20,10 +20,10 @@ function rig({ poly = false } = {}) {
     last: { note: 48, vol: 255, inst: 0, fxc: 0, fxv: 0 }, clip: null, cs: { phrase: { x: 0, y: 0 } },
     S: { phrases: [blank()], insts: Array.from({ length: 4 }, (_, i) => ({ pad: i })) }, kit: { voices: [] }, PK: ['note', 'note', 'note', 'note', 'vol', 'inst', 'fxc', 'fxv', 'fxc', 'fxv', 'fxc', 'fxv'],
     FXC: ['ARP', 'VOL', 'PAN', 'INS'], GRIDV: new Set(['phrase', 'song']), performance: { now: () => c.now }, now: 1000,
-    polyView: () => poly, busTrack: () => false, busSay: () => {}, mstView: () => false, MST_FXC: [], onPset: () => false, FX_NEEDS: {}, setTimeout: () => 0, clearTimeout: () => {}, niUp: () => {},
+    polyView: () => poly, busTrack: () => false, busSay: () => {}, masterView: () => false, MASTER_FXC: [], onPset: () => false, FX_NEEDS: {}, setTimeout: () => 0, clearTimeout: () => {}, niUp: () => {},
     kindAt: (tv, x) => c.PK[x], getCell: (tv, x, y) => c.S.phrases[c.cPhrase][y][x],
     noteS: n => n === OFF ? 'OFF' : ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'][n % 12] + Math.floor(n / 12),
-    hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud++; }, mstShareWarn: () => {},
+    hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud++; }, masterShareWarn: () => {},
     toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {}, fxpOpen: () => {}, newBlock: () => {}, masterDrop: () => {}, askSheet: () => {},
     setCell: (v, x, y, val) => { c.S.phrases[c.cPhrase][y][x] = val; }, editDouble: () => { log.dbl++; } };
   vm.createContext(c);

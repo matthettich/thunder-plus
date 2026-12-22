@@ -138,7 +138,7 @@ test('the cell description names the shape; the editor shows the LS value', () =
   const S = { lfs: [{ id: 3, n: 'Wobble', st: [1] }] }, c = page(S);
   assert.equal(c.run('lfsCmdText(2)'), 'shape Saw up'); assert.equal(c.run('lfsCmdText(0x13)'), 'shape “Wobble”'); assert.equal(c.run('lfsCmdText(0x50)'), 'shape missing (plays Sine)'); assert.match(c.run('lfsCmdText(8)'), /no change/);
   assert.match(src, /'LS' \+ k, v => `LFO \$\{k\} of this track: \$\{lfsCmdText\(v\)\}/); assert.match(src, /\['LFOs \(MOD\)', \['RLF', 'LD1'[^\]]*'LS8'\]\]/);
-  assert.match(src, /MST_FXC = \[[^\]]*'LD8', 'LS1'[^\]]*'LS8'\]/);
+  assert.match(src, /MASTER_FXC = \[[^\]]*'LD8', 'LS1'[^\]]*'LS8'\]/);
 });
 
 // ---- a real page (opt-in: TP_BROWSER_TESTS=1 PLAYWRIGHT=...) ----

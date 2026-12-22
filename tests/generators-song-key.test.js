@@ -21,7 +21,7 @@ function rig({ scale = 0, sroot = 0, notes = null, poly = false, cursorNote = nu
   const song = Array.from({ length: 256 }, () => new Array(MT + 1).fill(-1)); song[0][0] = 1; song[1][0] = 2;
   const ph1 = blank(); (notes || [60, 63, 67, 70, 72, 67, 63, 60, 62, 65, 67, 68, 70, 67, 65, 63]).forEach((n, y) => { ph1[y][0] = n; ph1[y][5] = 0; });
   const ph2 = blank(); if (cursorNote != null){ ph2[0][0] = cursorNote; ph2[0][5] = 0; }
-  const c = { NT, MT, NCOL: 4, IC: 5, VC: 4, ROOT: 48, OFF: 200, FX0: 6, RW: 12, FXC: [], view: 'tracker', tv: 'phrase', cTrack: 0, cPhrase: 2, selA: null, cs: { phrase: { y: 0, x: 0 } }, mstView: () => false, busTrack: () => false, busSay: () => true,
+  const c = { NT, MT, NCOL: 4, IC: 5, VC: 4, ROOT: 48, OFF: 200, FX0: 6, RW: 12, FXC: [], view: 'tracker', tv: 'phrase', cTrack: 0, cPhrase: 2, selA: null, cs: { phrase: { y: 0, x: 0 } }, masterView: () => false, busTrack: () => false, busSay: () => true,
     S: { scale, sroot, song, chains: { 1: [[1, 0]], 2: [[2, 0]] }, phrases: [null, ph1, ph2], insts: [{ kf: true, tsp: 0 }], plpb: {}, lpb: 4 }, plen: () => 16, plpbOf: () => 4, freshPhrase: () => blank(), isEmptyPhrase: P => !P.some(r => r.slice(0, 6).some(v => v >= 0)), defInst: () => 0,
     isPolyT: () => poly, polyFrom: () => 0, d2: n => String(n).padStart(2, '0'), hx: n => n.toString(16), rS: n => String(n), noteS: n => 'n' + n, clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
     toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {}, playCtx: () => {}, askOpen: null, preview: () => null, previewOff: () => {}, instLabel: j => 'i' + j, selOf: null, el: () => ({ append() {}, classList: { toggle() {} }, setAttribute() {}, addEventListener() {} }),

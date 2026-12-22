@@ -13,11 +13,11 @@ const REAL = `setCell songSet songEdit undoPush undoTake arrInvalidate setSongPh
 songRowInsert insRowBelow songRowRemove songDelete del rowOp copySel copyHere paste clearSel pasteMix mselApply sxApply drumPattern resetTrackData resetTrack purgePhrases placePending slotBlock toggleBlockMute
 sxMuteCells undoStep undoReset editDouble bump snap insertAt after down1 saveSong niScan songVer
 undo undoTrim undoHeld undoWant undoQuiet UNDO_MAX UNDO_BYTES NT MT NPH NI PROWS NCOL IC VC FX0 RW PK OFF ROOT TICKS TRIM_0 TRK_UNITY PERF_PARTS PLFO_MAX FXC FXSLOTS clone clamp int blankRow freshPhrase freshSect
-freshFxSlots freshMix freshSong freshInst freshMst freshPerf getCell kindAt dims GRIDV blockMixed mstUniq uniqVac mstUniqIn blockOnMst freeSect freePhrase freePair freeSectNear freePhraseNear phraseFree isEmptySect
+freshFxSlots freshMix freshSong freshInst freshMst freshPerf getCell kindAt dims GRIDV blockMixed masterUniq uniqVac mstUniqIn blockOnMaster freeSect freePhrase freePair freeSectNear freePhraseNear phraseFree isEmptySect
 isEmptyPhrase ensureSectPhrase phraseInSect firstPhrase songShown sectForPhrase onlyPhrase plen setBlockMute setMasterBlockMute masterBlockMuted bmu blockMuted smuteInsertRows smuteRemoveRows songRowsInsert
 songRowsRemove songMu songCells sxCols sxU sxT sxDrop sxIn sxRect ntr polyFrom hp hx d2 rS stepDec hasNotes busTrack isBusT feedsBus busNo busNotesIn busNoteNo busRef busRefT busRefNotes busRefQ busRefFlush
 rowBlank rowsArr sectRow sectRowEdit selRect patParts blockShared drumSet DRUM_STYLES DRUM_PARTS DRUM_P drumBar euclid clip selA tv cs cSect cPhrase cTrack cFxT cFxS cInst sxPicks sectPicked sectsOn loopArm
-pendPlace last VNAME lastChord lastOff instPicked view onPset onMstCell songFollowFrom fxMem plpbOf mselN arrSig dkFbSig recTake vtrk apReady apF noteS`.split(/\s+/);
+pendPlace last VNAME lastChord lastOff instPicked view onPset onMasterCell songFollowFrom fxMem plpbOf mselN arrSig dkFbSig recTake vtrk apReady apF noteS`.split(/\s+/);
 
 const PRE = `var said = [], draws = 0, saves = 0, roll = null, BUS = new Set([3]), micro = [], late = [];
   var toast = m => { if (m) said.push(String(m)); }, toastErr = toast, toastBrief = (k, m) => { said.push(k + ': ' + m); };
@@ -26,7 +26,7 @@ const PRE = `var said = [], draws = 0, saves = 0, roll = null, BUS = new Set([3]
   var busPlan = () => ({feeds:new Map([...BUS].map(t => [t, []])), targets:new Map()}), kit = {voices:[], name:''}, rt = null, ctx = null, tp = {}, core = {}, SX = {uniq:true, mouse:true}, NCON = () => false;
   var arrRows = () => 16, songRows = () => 16, edBlock = () => false, pasteKey = () => 'V', keyHint = k => k, MODK = 'Ctrl', inMode = 'keys', arrHandT = 0, askYes = () => ({then:f => f(true)}), instLabel = k => 'I' + k, trkKind = () => '';
   var genPanel = (a, b, c, d, k) => { roll = k.g; }, normSong = s => s, asongOn = () => false, mstPumpFresh = () => null, sxGet = () => true, document = {body:{classList:{toggle(){}}}}, console = {log(){}, warn(){}, error(){}}, performance = {now:() => 1e6};
-  var localStorage = {getItem:() => null, setItem(){}}, addEventListener = () => {}, pvActive = () => false, defInst = () => 0, dkTrack = () => cTrack, perfLive = {}, modDel = () => {}, polyView = () => false, mstView = () => false;
+  var localStorage = {getItem:() => null, setItem(){}}, addEventListener = () => {}, pvActive = () => false, defInst = () => 0, dkTrack = () => cTrack, perfLive = {}, modDel = () => {}, polyView = () => false, masterView = () => false;
   { let r = 12345; Math.random = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff; }; }
   function flush(){ for (let n = 0; n < 9 && (micro.length || late.length); n++){ while (micro.length) micro.shift()(); const L = late; late = []; for (const f of L) if (f) f(); } }`;
 
