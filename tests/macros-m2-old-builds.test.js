@@ -90,19 +90,21 @@ test('C4: the bottom panel of build 857 (its own deckChains) draws nothing for a
   }
 });
 
-test('this build\'s own editors (no macro screen before M3) keep `macro` through open, an edit, undo and save, in …chains and in …waves', () => {
+test('this build\'s own editors keep `macro` through open, an edit, undo and save, in …chains and in …waves', () => {
   for (const key of ['chains: plain', 'chains: bypass', 'waves: plain', 'waves: nested to depth 4']){
     const kind = kindOf(key), was = GOLD[key], saved = [], ops = [];
     const E = editorPage(kind, { embed: { load: () => copy(was), save: d => saved.push(copy(d)), mod: o => ops.push(o), param: (id, k, v) => ops.push({ op: 'param', id, name: k, value: v }), reload() {}, deck() {}, tracks: 32, chainOn: () => [], undo() {}, canUndo: () => false, canRedo: () => false, playing: () => false } });
     assert.equal(typeof E.ev('typeof ThunderMacro'), 'string');   // (the page's script tag is not run by the stand-in page; that it is there is tested with the file)
-    assert.equal(S(E.doc().macro), S(was.macro), key + ': after the load'); assert.deepEqual(E.doc().modules.map(m => m.id), was.modules.map(m => m.id));
+    // …chains draws the instances as boxes since M3 (chains/macro-ui.js): what it would hand on is the stored patch, store.out(). …waves still shows the flat copy
+    const out = P => kind === 'chains' ? copy(JSON.parse(P.ev('JSON.stringify(store.out())'))) : P.doc();
+    assert.deepEqual(out(E).macro, was.macro, key + ': after the load'); assert.deepEqual(out(E).modules.map(m => m.id), was.modules.map(m => m.id));
     E.ev('store.snapshot(); addModule("drive", 40, 400)'); E.ev('store.dirty = true; store.save()'); E.tick(5000);
-    const d = saved[saved.length - 1]; assert.ok(d, key + ': saved'); assert.equal(S(d.macro), S(was.macro), key + ': after an edit and a save'); assert.equal(d.modules.length, was.modules.length + 1);
+    const d = saved[saved.length - 1]; assert.ok(d, key + ': saved'); assert.deepEqual(d.macro, was.macro, key + ': after an edit and a save'); assert.equal(d.modules.length, was.modules.length + 1);
     assert.deepEqual(d.groups.filter(g => g.gen === 1).map(g => g.modules), was.groups.filter(g => g.gen === 1).map(g => g.modules));
     assert.equal(TM.migrate(copy(d), K.table(kind)).changed, false, key + ': and every macro is intact');
     // on its own (not inside the app, where undo is the song's): the editor's own undo and redo
-    const A = editorPage(kind, { patch: copy(was) }); A.ev('store.snapshot(); addModule("drive", 40, 400); store.touch()'); assert.equal(A.doc().modules.length, was.modules.length + 1);
-    A.ev('undo()'); assert.equal(S(A.doc().macro), S(was.macro), key + ': after undo'); assert.equal(A.doc().modules.length, was.modules.length);
-    A.ev('redo()'); assert.equal(S(A.doc().macro), S(was.macro), key + ': after redo'); assert.equal(A.doc().modules.length, was.modules.length + 1);
+    const A = editorPage(kind, { patch: copy(was) }); A.ev('store.snapshot(); addModule("drive", 40, 400); store.touch()'); assert.equal(out(A).modules.length, was.modules.length + 1);
+    A.ev('undo()'); assert.deepEqual(out(A).macro, was.macro, key + ': after undo'); assert.equal(out(A).modules.length, was.modules.length);
+    A.ev('redo()'); assert.deepEqual(out(A).macro, was.macro, key + ': after redo'); assert.equal(out(A).modules.length, was.modules.length + 1);
   }
 });

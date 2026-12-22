@@ -694,6 +694,18 @@ Staged path: (1) the block-1 test and the flag; (2) the web engine, …chains th
 > - **Build 857 fixture:** recorded answers of the real 857 code taken from git (`tests/fixtures/make-macros-857.js`, commit 9d823b5d), not the 1.4 MB of worklets. Its worklets play all 33 frozen patches bit for bit like today's.
 > - **Native (read with `git grep` on `origin/native`, not run):** the engines read a patch's `modules` and `cables` by name (`chains/cdiff.cpp`, `chost.cpp`, `mix/mix.cpp`, `waves/engine.cpp:160`); nothing reads `macro` or `groups`, and no id is split on `/`. The song is saved by the page, so `macro` is kept. Ids live in `char id[48]` (`chost.h`, `live_host.h`), which is the 47-byte limit `pack` enforces.
 
+> **Status, 22 Dec 2026: M3, first part, is built for …chains, behind a setting that is off by default.** Not built yet: …waves, copy and paste between songs, the library and files, updates, the mapping box (low, high, curve), Follow KN, Bypass, Swap, panels. The code is `chains/macro-ui.js` (`ThunderMacroUI.make(ed)`; `ed` holds every seam an editor fills in), the tests `tests/macros-m3a.test.js` (the real editor, host and engine) and `tests/macros-m3a-browser.test.js` (Chrome, opt-in). Where it differs from the text above, **the build is what holds**:
+> - **`MODULES[…]` did not become `defOf(m)` (5.1).** An instance in memory has the type `macro:<definition id>`, and its description is registered in `MODULES` under that type, so the code that looks up a type needs no change. The type is never stored.
+> - **One `doc` object.** Opening a macro swaps `modules`, `cables`, `groups`, `notes` and `view` for the definition's. The strips are the pseudo ends `@in` and `@out` in `doc.cables`, turned into the ports' `to` lists when the source is read. Bends on a cable to a strip are not kept.
+> - **Undo keeps the stored patch**, not the source (5.6): it is exact, feedback marks included, and it is what the song's undo keeps.
+> - **The host.** `thunderChains.mod(op, after)`: `after` is the whole patch after the edit, taken in the same call, so source and flat copy are never saved apart. `thunderChains.params(list, macro)` is new: one `params` message to each engine. `param()` on an instance's id moves its knob (the bottom panel).
+> - **The setting** shows Make macro only. A patch that already has macros is always drawn as macros: drawing its flat copy would invite edits that detach it.
+> - **Knobs here drive one control over its full range (`same`)**, so the slider's jack on the box works: it is case 1 of 3.4. Capture needs that for a cable that already went into an inner slider.
+> - **A Send whose Receive stays outside** (or the other way round) is captured as shared with the patch, because a private label would silence it. Inside another macro, parting a pair is refused.
+> - **BYP numbers** are written down whenever modules change their place, and whenever an edit would move one.
+> - **MIDI maps** live on the device, so Undo cannot take them back: a moved map remembers where it was and uses the place that exists.
+> - **Detach** opens every level inside: a macro nested in the detached one becomes ordinary modules too.
+
 Days are working days for the lead plus agents, for web and native, with tests. They are estimates from reading the code. Each stage can ship alone.
 
 **First, from the code-quality plan:** the Stage 1 test helper for the files touched, and Stage 2 items B4 and B2 (3 to 5 days, already counted there). B2 delivers `core/patch.js` without macros. F4 (the patch's tempo overriding the song's) is already approved and independent. Stage 4 (one descriptor, one editor) is not needed first.
