@@ -3,8 +3,8 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const src = require('./helpers').read('index.html');
 test('source: shared row builder, one open effect, pump OPEN, MOD / MIX use the app sliders', () => {
-  assert.match(src, /function fbParamRow\(ctx, q\)/); assert.match(src, /fbParamRow\(\{t, k, f, D, mst, b, bar, getF, vals:dkFbVals\}, q\)/);
-  assert.match(src, /fbParamRow\(\{t, k, f, D, mst, b:body, bar:null, getF, vals:fgdLive, h:true, dock:true\}, q\)/);
+  assert.match(src, /function fbParamRow\(ctx, q\)/); assert.match(src, /fbParamRow\(\{t, k, f, D, isMaster, b, bar, getF, vals:dkFbVals\}, q\)/);
+  assert.match(src, /fbParamRow\(\{t, k, f, D, isMaster, b:body, bar:null, getF, vals:fgdLive, h:true, dock:true\}, q\)/);
   assert.match(src, /let fgdOpenFx = ''/); assert.match(src, /PumpFX\.open\(t, k\)/);
   assert.match(src, /function fgdSlider\(def, key, getObj, on, idp\)\{[\s\S]{0,200}makeRow\(def, key, getObj, \{noTrack:true/);
   assert.match(src, /function fgdStep\(/); assert.match(src, /tgtPicker\(id => \{ L\.id = id; chg\(\); \}/);

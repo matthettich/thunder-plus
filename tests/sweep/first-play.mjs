@@ -19,7 +19,7 @@ for (let i = 0; i < 200; i++) { if (await ev('!!window.__seqTest').catch(() => f
 await sleep(2500); await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>/^Got it/.test(x.textContent)); if(b) b.click(); return 1})()`); await sleep(800);
 await ev(`window.__seqTest.load(${JSON.stringify(fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'))}, 'ELECTRO.thunder')`); await sleep(500);
 await app(`setView('tracker'); go('song'); const wrapFn = (n) => { const f = eval(n); if (typeof f !== 'function') return; window.__fn = window.__fn || {}; window.__fn[n] = {n:0, tot:0}; eval(n + ' = function(...a){ const t = performance.now(); try { return f.apply(this, a); } finally { const q = window.__fn["' + n + '"]; q.n++; q.tot += performance.now() - t; } }'); };
-  for (const n of ['tStart','draw','makeSeq','liveWarm','ensureLive','sfPrepare','rtInit','moStart','pump','songBtn','chainsTempo','hmFrame','hmDraw','coreStart','corePrep','bgPlay','wakeLock','varPrefetch','playWaitFor','rtAllFx','chaseFx','pbLvReset','flushS']) wrapFn(n); return 1;`);
+  for (const n of ['tStart','draw','makeSeq','liveWarm','ensureLive','sfPrepare','rtInit','moStart','pump','songBtn','chainsTempo','hmFrame','hmDraw','coreStart','corePrep','bgPlay','wakeLock','varPrefetch','playWaitFor','rtAllFx','chaseFx','pbLvReset','flushSong']) wrapFn(n); return 1;`);
 await sleep(1500);
 if (THR > 1) await P('Emulation.setCPUThrottlingRate', { rate: THR });
 const r = await app(`const b = document.getElementById('kPlay').getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height};`); console.log('kPlay at', JSON.stringify(r));

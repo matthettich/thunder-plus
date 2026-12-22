@@ -39,7 +39,7 @@ test('in a real page: a fresh profile opens the new song; a profile with a saved
     await page.goto(url); await page.waitForFunction(() => window.__seqTest && window.__seqTest.ev('S.name') === 'bETA tESTING eLECTRO', null, { timeout: 30000 });
     assert.equal(await name(), 'bETA tESTING eLECTRO', 'a fresh profile opens the new default song');
     await page.waitForTimeout(1500);
-    await page.evaluate(() => window.__seqTest.ev("(S.name = 'My own song', saveS(), 1)")); await page.waitForTimeout(1200);
+    await page.evaluate(() => window.__seqTest.ev("(S.name = 'My own song', saveSong(), 1)")); await page.waitForTimeout(1200);
     await page.reload(); await page.waitForFunction(() => !!window.__seqTest); await page.waitForTimeout(3000);
     assert.equal(await name(), 'My own song', 'a returning profile keeps its own last song');
   } finally { await b.close(); srv.close(); }

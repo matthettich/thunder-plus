@@ -32,7 +32,7 @@ function editorHost(patch){
     .find(({ n }) => n.type === 'ExpressionStatement' && n.expression.type === 'AssignmentExpression' && n.expression.left.property && n.expression.left.property.name === 'thunderChains');
   assert.ok(st, 'window.thunderChains is assigned at the top level');
   const node = () => { const sent = []; return { chn: { sent, _send: m => sent.push(JSON.parse(JSON.stringify(m))), _sent: JSON.parse(JSON.stringify(patch)) } }; };
-  const c = vm.createContext({ window: {}, S: { chainPatch: JSON.parse(JSON.stringify(patch)), chainOn: [] }, CH: {}, rt: { pl: { buses: [node(), null, node()] } }, undoStep(){}, undo: {}, idleFadeWake(){}, saveS(){}, chainsPush(){}, chainsAutoOn(){}, NCON: () => false, view: 'chains', draw(){}, toast(){} });
+  const c = vm.createContext({ window: {}, S: { chainPatch: JSON.parse(JSON.stringify(patch)), chainOn: [] }, CH: {}, rt: { pl: { buses: [node(), null, node()] } }, undoStep(){}, undo: {}, idleFadeWake(){}, saveSong(){}, chainsPush(){}, chainsAutoOn(){}, NCON: () => false, view: 'chains', draw(){}, toast(){} });
   vm.runInContext(X.closure('index.html', ['patchOp', 'chnDiff', 'chnClone', 'chainsAutoTracks', 'chainsAutoPairs', 'chainsTracks'], { stop: ['S'] }) + '\n' + st.src.slice(st.n.start, st.n.end), c);
   return { c, TC: c.window.thunderChains, S: c.S, nodes: [c.rt.pl.buses[0].chn, c.rt.pl.buses[2].chn] };
 }

@@ -37,7 +37,7 @@ const SAMPLE = `const g = f => { try { const v = f(); return v === undefined ? n
   const ps = g(() => ctx.playbackStats); if (ps){ o.psEv = ps.underrunEvents; o.psDur = ps.underrunDuration; o.psTot = ps.totalDuration; o.psLat = ps.averageLatency; o.psMax = ps.maximumLatency; }
   o.on = g(() => tp.on); o.core = g(() => !!tp.core); o.glitch = g(() => glitch.n);
   o.cpuAvg = g(() => cpu.cap ? cpu.cap.avg : null); o.cpuPeak = g(() => cpu.cap ? cpu.cap.peak : null); o.cpuUnder = g(() => cpu.cap ? cpu.cap.under : null); o.cpuMeter = g(() => globalCpuValue());
-  o.alive = g(() => rt && rt.pl.aliveN ? rt.pl.aliveN() : null); o.bassN = g(() => bassN.size); o.bassLive = g(() => bassLive.size);
+  o.alive = g(() => rt && rt.pl.aliveN ? rt.pl.aliveN() : null); o.bassN = g(() => bassN.size); o.liveNodes = g(() => liveNodes.size);
   o.padSrcs = g(() => padSrcs.reduce((a, s) => a + (s ? s.size : 0), 0)); o.varMap = g(() => VAR.map.size); o.varBytes = g(() => VAR.bytes); o.varPend = g(() => VAR.pend.size);
   o.tpQ = g(() => tp.q.length); o.mobQ = g(() => MOB.q.length); o.moled = g(() => MOLED.length); o.pbLog = g(() => PB.log.length);
   o.pbN = g(() => PB.n); o.pbLate = g(() => PB.late); o.pbDrop = g(() => PB.drop); o.pbSkips = g(() => PB.skips); o.pbStray = g(() => PB.stray);
@@ -151,7 +151,7 @@ const SERIES = [
   ['JS heap after forced GC (MB)', s => s.gcHeap == null ? null : s.gcHeap / 1e6, 1.0, 'leak'],
   ['DOM nodes (floor of each minute)', s => s.nodes, 20, 'leak', 'floor'], ['JS event listeners (floor of each minute)', s => s.listeners, 20, 'leak', 'floor'], ['documents', s => s.docs, 0.2, 'leak'],
   ['renderer RSS (MB, includes wasm + audio buffers)', s => s.rssR / 1e6, 3, 'leak'], ['all browser processes RSS (MB)', s => s.rss / 1e6, 5, 'leak'],
-  ['app: voices alive (rt.pl.aliveN)', s => s.alive, 0.5, 'leak'], ['app: bassN size', s => s.bassN, 0.2, 'leak'], ['app: bassLive size', s => s.bassLive, 0.2, 'leak'],
+  ['app: voices alive (rt.pl.aliveN)', s => s.alive, 0.5, 'leak'], ['app: bassN size', s => s.bassN, 0.2, 'leak'], ['app: liveNodes size', s => s.liveNodes, 0.2, 'leak'],
   ['app: padSrcs entries', s => s.padSrcs, 0.5, 'leak'], ['app: VAR.map size', s => s.varMap, 0.2, 'leak'], ['app: VAR.bytes (MB)', s => s.varBytes / 1e6, 0.1, 'leak'],
   ['app: tp.q length', s => s.tpQ, 0.5, 'leak'], ['app: MOB.q length', s => s.mobQ, 0.5, 'leak'], ['app: MOLED length', s => s.moled, 0.5, 'leak'], ['app: PB.log length (cap 400)', s => s.pbLog, 1e9, 'cap'],
   ['app: undo.past length', s => s.undo, 0.5, 'leak'], ['localStorage chars', s => s.ls, 5000, 'leak'],

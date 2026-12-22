@@ -29,7 +29,7 @@ export const PAGE_PROGRAMS = [
   { name: 'recorder', arr: '[RCD_WORKLET]' },
   { name: 'io-in', arr: '[IOIN_WORKLET]' },
   { name: 'track-fx', from: 'tfxURL = URL.createObjectURL(new Blob(' },
-  { name: 'bass-live', from: 'bassURL = URL.createObjectURL(new Blob(' },
+  { name: 'bass-live', from: 'liveURL = URL.createObjectURL(new Blob(' },
 ];
 
 export function pagePrograms(){

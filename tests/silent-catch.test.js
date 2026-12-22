@@ -23,8 +23,8 @@ test('persistence: asetSave (audio settings) logs a failed localStorage write', 
 });
 
 test('persistence: the pending-song flush (flushKit) logs a failed save', () => {
-  const blk = cut(/try \{ if \(sTimer\)\{ clearTimeout\(sTimer\); sTimer = 0; save\(\); \} \} catch\(e\)\{[^\n]*\}/, 'the pending save in flushKit');
-  const logs = []; const c = sandbox({ sTimer: 5, clearTimeout() {}, save() { throw new Error('save boom'); }, tpLog: (w, e) => logs.push({ w, e }) });
+  const blk = cut(/try \{ if \(sTimer\)\{ clearTimeout\(sTimer\); sTimer = 0; saveKit\(\); \} \} catch\(e\)\{[^\n]*\}/, 'the pending save in flushKit');
+  const logs = []; const c = sandbox({ sTimer: 5, clearTimeout() {}, saveKit() { throw new Error('save boom'); }, tpLog: (w, e) => logs.push({ w, e }) });
   vm.runInContext(blk, c); assert.equal(logs.length, 1); assert.match(logs[0].w, /song save/);
 });
 

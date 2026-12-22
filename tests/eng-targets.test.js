@@ -33,7 +33,7 @@ function load(html) {
   ctx.globalThis = ctx; vm.createContext(ctx);
   for (const n of CORES) vm.runInContext(classText(html, n), ctx);
   vm.runInContext('this.cores = {BassCore, VoxCore, AcidCore, MachCore};', ctx);
-  const x0 = html.indexOf('const XPROC = '), x1 = html.indexOf('\nlet bassURL', x0);
+  const x0 = html.indexOf('const XPROC = '), x1 = ['\nlet liveURL', '\nlet bassURL'].map(k => html.indexOf(k, x0)).find(i => i > 0);   // (bassURL: its name in the older page this is compared with)
   vm.runInContext(html.slice(x0, x1) + '\nthis.XPROC = XPROC;', ctx);
   const srcs = {};
   for (const [name, end] of [['BASS_PROC', "registerProcessor('thunder-bass', BassProc);`;"], ['VOX_PROC', "registerProcessor('thunder-vox', VoxProc);`;"]]) {

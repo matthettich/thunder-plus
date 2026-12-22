@@ -124,8 +124,8 @@ function liveVm(S, o = {}) {
   const c = { NT, MT, S, console, JSON, Set, Map, Object, Array, Number, queueMicrotask, clearTimeout, TRIM_0: 128, rt: o.rt === undefined ? { pl: { play: e => log.play.push(plain(e)) } } : o.rt, ctx: { currentTime: 3.5 },
     undoHeld: false, undoWant: false, recTake: false, undoQuiet: false, ntr: () => S.ntr || 16, isBusT: t => !!(o.bus && o.bus.includes(t)), busPlan: () => ({ targets: o.feeds || new Map() }), feedsBus: t => !(o.bus && o.bus.includes(t)) && !!(o.feeds && o.feeds.has(t)), focusT: () => c.__focus, d2: n => String(n).padStart(2, '0'),
     keyHint: s => s.replace('mod+', c.MAC ? '\u2318' : 'Ctrl+'), MAC: false, toast: (m, ms) => log.toast.push(m), fxMem: new Map(), clip: null, sxPicks: [], tpLog() {}, view: 'tracker', tv: 'song', apReady: false, apF: null, cs: { song: { x: 0, y: 0 }, mixer: { x: 0, y: 0 } }, cTrack: 0, cFxT: 0,
-    mixChanged: () => { log.mix++; c.saveS(); }, fxChanged: t => { log.fx.push(t); c.saveS(); }, chApi: () => null, chainsPush: () => { log.chains++; }, dkChnSig: 'x', perfLive: { init: true }, perfPush: () => { log.perf++; },
-    saveS: () => { log.saves++; c.snap(); }, tp: { core: !!o.core }, core: { mir: {}, ready: !!o.core, sT: 7 }, coreOps: x => x, coreDiff: () => (o.core ? [['song', null, 1]] : []), corePost: m => log.core.push(plain(m)), arrSig: 'a', dkFbSig: 'b', draw: () => { log.draws++; } };
+    mixChanged: () => { log.mix++; c.saveSong(); }, fxChanged: t => { log.fx.push(t); c.saveSong(); }, chApi: () => null, chainsPush: () => { log.chains++; }, dkChnSig: 'x', perfLive: { init: true }, perfPush: () => { log.perf++; },
+    saveSong: () => { log.saves++; c.snap(); }, tp: { core: !!o.core }, core: { mir: {}, ready: !!o.core, sT: 7 }, coreOps: x => x, coreDiff: () => (o.core ? [['song', null, 1]] : []), corePost: m => log.core.push(plain(m)), arrSig: 'a', dkFbSig: 'b', draw: () => { log.draws++; } };
   vm.createContext(c);
   vm.runInContext(EDIT + trkCode + '\n' + freshMixCode + '\n' + undoCode + '\n' + dataCode + '\n' + liveCode + '\nthis.resetTrack = resetTrack; this.resetTrackHere = resetTrackHere; this.resetTrackFocus = resetTrackFocus; this.undo = undo; this.snap = snap;', c);
   c.undo.cur = JSON.stringify(c.S); c.log = log; return c;
@@ -170,7 +170,7 @@ test('resetTrack: slot memory (fxMem) of that track is dropped, other tracks\' s
 
 // ---------- which track, on which screen ----------
 test('which track: Song and Arrange: the song cursor\'s column; Sect and Phrase: the open track; Mixer: its strip (the MASTER row is none); FX and MOD: the FX track; INST, PROJECT, the master and other views: a toast and nothing happens', async () => {
-  const focus = cut('function focusT(){', 'const dkMst = ');
+  const focus = cut('function focusT(){', 'const dkMaster = ');
   const c = liveVm(busy()); vm.runInContext(focus + '\nthis.focusT = focusT;', c);   // the real focusT replaces the stand-in
   const at = (v) => Object.assign(c, v), why = () => plain(c.resetTrackFocus());
   at({ tv: 'song' }); c.cs.song.x = 3; assert.deepEqual(why(), { t: 3 });

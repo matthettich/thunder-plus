@@ -9,7 +9,7 @@ test('source: double-click types (fader, OUT bar, grid cells, strip VOL / PAN); 
   assert.match(src, /if \(resetClick\(e\)\)\{ moReset\(\); return; \}[\s\S]{0,120}if \(two\)\{[^}]*moType\(\); return; \}/, 'OUT bar');
   assert.match(src, /if \(dbl\)\{ keyType\(\); return; \}/, 'grid cell');
   assert.match(src, /stVol\.addEventListener\('dblclick', stVolType\);/); assert.match(src, /stPan\.addEventListener\('dblclick', panType\);/);
-  assert.match(src, /valMenu\(e, 'Master OUT', \{reset:moReset, type:moType\}\)/); assert.match(src, /\{reset:stReset, type:/); assert.match(src, /\{reset:dkMst\(\) \? null : panReset, type:dkMst\(\) \? null : panType\}/);
+  assert.match(src, /valMenu\(e, 'Master OUT', \{reset:moReset, type:moType\}\)/); assert.match(src, /\{reset:stReset, type:/); assert.match(src, /\{reset:dkMaster\(\) \? null : panReset, type:dkMaster\(\) \? null : panType\}/);
   assert.match(src, /if \(resetClick\(e\)\)\{ mfReset\(t\); return; \}/, 'Alt-click reset on the fader stays');
 });
 test('panType parses L50 / R30 / C / hex the way the readout reads', () => {

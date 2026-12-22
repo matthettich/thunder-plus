@@ -34,6 +34,6 @@ test('toastBrief: does not hold back an ordinary toast, and the POP-UP MESSAGES 
 });
 test('source pins: the block-copy and shared-phrase notices use toastBrief, none asks for 5 to 7 s', () => {
   assert.equal((src.match(/toastBrief\('uniq'/g) || []).length, 1); assert.equal((src.match(/toastBrief\('share'/g) || []).length, 2);
-  const i = src.indexOf('function mstShareWarn'), j = src.indexOf('function setCell');
+  const i = src.indexOf('function masterShareWarn'), j = src.indexOf('function setCell');
   assert.doesNotMatch(src.slice(i, j), /, (5|7)000\)/); assert.doesNotMatch(src.slice(j, j + 2500), /, 5000\)/);
 });
