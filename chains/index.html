@@ -3190,7 +3190,7 @@ const MX = ThunderMacroUI.make({ M:ThunderMacro, MODULES, format:'chains.patch',
     param(id, key, v){ if (bridge) bridge.setParam(id, key, v); else if (EMBED && TW && TW.param) TW.param(id, key, v); },
     params(list, macro){ if (bridge) for (const [id, key, v] of list) bridge.setParam(id, key, v); else if (EMBED && TW && TW.params) TW.params(list, macro); },
     op(op, after){ if (bridge){ bridge.flush(); bridge._send(op); } else if (EMBED && TW && TW.mod) TW.mod(op, after); },
-    deck(){ if (EMBED && TW && TW.deck){ store.dirty = true; store.save(); TW.deck(); } }
+    deck(save){ if (EMBED && TW && TW.deck){ if (save){ store.dirty = true; store.save(); } TW.deck(); } }   // (save: not in the same event as an op, which has handed the patch on already: the song would take the two for one that changed nothing, and keep no undo step)
   } });
 textHook = () => MX.on && (MX.edit(), true); escHook = () => MX.inside && !selCable && MX.back();
 
@@ -3626,7 +3626,7 @@ function bnMap(){
 function bnFree(m){   // before m joins doc.modules: keep its number if it is free, else the lowest free one
   if (!bypOk(MODULES[m.type])) return;
   if (MX.inside){ delete m.params._bn; return; }   // (inside a macro: one number cannot be every copy's)
-  const used = new Set(bnMap().values()), own = m.params._bn | 0;
+  const used = new Set(MX.on ? MX.bnUsed() : bnMap().values()), own = m.params._bn | 0;
   if (own >= 1 && own <= 15 && !used.has(own)) return;
   let k = 1; while (k <= 15 && used.has(k)) k++; if (k <= 15) m.params._bn = k; else delete m.params._bn;
 }
@@ -4219,6 +4219,7 @@ function jackPos(id, dir, port, wr){
   if (!el) return null;
   const z = view().zoom;
   let r = el.getBoundingClientRect();
+  if (n.strip){ const s = n.el.getBoundingClientRect(), q = r.height ? r : s; return { x:((dir === 'in' ? s.left : s.right) - wr.left) / z, y:(q.top + q.height / 2 - wr.top) / z }; }   // MACROS: the edge strips of an open macro: at the strip's border, beside the jack
   // COMPACT: a collapsed module hides its slider jacks, so a modulation cable ends on that parameter's stub (its name beside it).
   if (!r.width && dir === 'in' && n.stubs && port.startsWith('p:') && n.stubs[port.slice(2)]) r = n.stubs[port.slice(2)].getBoundingClientRect();
   // A port that is hidden anyway (no cable should be on it): the title bar's edge, left for an input and right for an output.
@@ -4783,11 +4784,12 @@ function fitAll(maxZ = 1.5){
   for (const n of list){ x0 = Math.min(x0, n.m.pos[0]); y0 = Math.min(y0, n.m.pos[1]); x1 = Math.max(x1, n.m.pos[0] + n.el.offsetWidth); y1 = Math.max(y1, n.m.pos[1] + n.el.offsetHeight); }
   for (const g of doc.groups){ x0 = Math.min(x0, g.bounds[0]); y0 = Math.min(y0, g.bounds[1]); x1 = Math.max(x1, g.bounds[0] + g.bounds[2]); y1 = Math.max(y1, g.bounds[1] + g.bounds[3]); }
   const hb = document.getElementById('hint'), pad = 40, hintH = hb && !hb.hidden && !matchMedia('(pointer: coarse)').matches ? Math.max(0, ws.getBoundingClientRect().bottom - hb.getBoundingClientRect().top + 8) : 0;   // the tip box sits bottom-left on a mouse: leave room under the patch for it
-  const W = ws.clientWidth - pad * 2, H = ws.clientHeight - pad - Math.max(pad, hintH), v = view();
+  const px = pad + MX.side();   // (inside a macro its In and Out strips stand at the sides)
+  const W = ws.clientWidth - px * 2, H = ws.clientHeight - pad - Math.max(pad, hintH), v = view();
   const floor = isCoarse() ? FIT_TOUCH_MIN : FIT_MIN;   // (21 Dec, owner: on a finger Fit stops at 50%: a jack at 25% is 5 px; the rest of the patch is panned to)
   v.zoom = Math.max(floor, Math.min(maxZ, W / (x1 - x0), H / (y1 - y0)));   // FIT_MIN: Fit shows the whole patch even where that is below the 25% zoom floor (a long patch on a phone)
   const cw = (x1 - x0) * v.zoom, chh = (y1 - y0) * v.zoom, ox = floor === FIT_TOUCH_MIN && cw > W ? 0 : (W - cw) / 2, oy = floor === FIT_TOUCH_MIN && chh > H ? 0 : (H - chh) / 2;
-  v.x = pad + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
+  v.x = px + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
   applyPan(); store.touch();
 }
 /* T1 (13 Nov, audit T1): A PATCH OPENS READABLE ON A SMALL SCREEN. Fitting a patch of eight or more modules into a 306 px phone screen

@@ -388,9 +388,10 @@ function make(ed) {
     // a label that was private gets its own letter back when nothing else in the patch uses it
     for (const x of made) if (x.type === 'send' || x.type === 'recv') { const w = wasIn.get(old.get(x.id)); if (!w || x.text === w.text && x.params.lab === (w.params || {}).lab) continue; const k = ed.srKey(w); if (!k || d.modules.concat(S.flat.modules).some(y => !ids.has(y.id) && y.id !== id && (y.type === 'send' || y.type === 'recv') && ed.srKey(y) === k)) continue;
       x.params.lab = num((w.params || {}).lab) ? w.params.lab : 1; if (w.text === undefined) delete x.text; else x.text = w.text; }
+    ed.clearSel(); ed.renderAll(); for (const g of d.groups) if (arr(g.modules).some(x => ids.has(x))) ed.groupBox(g);   // (drawn first: the group's box is measured from its modules and belongs to the same step)
     const r2 = new Map(); for (const q of root ? [''] : S.uses.get(curDef().id) || []) for (const [a, b] of ren) r2.set(q + a, q + nid.get(b));
     if (!commit(r2)) return false;
-    ed.clearSel(); ed.renderAll(); for (const g of d.groups) if (arr(g.modules).some(x => ids.has(x))) ed.groupBox(g); for (const x of made) ed.setSel(x.id, true);
+    ed.renderAll(); for (const x of made) ed.setSel(x.id, true);
     ed.store().touch(); if (root) ed.send.deck(); ed.toast('Detached: ' + plural(made.length, 'ordinary module') + ' in a group.'); return true;
   }
   async function renameMacro(ref) {
@@ -416,7 +417,7 @@ function make(ed) {
   function dropKnob(k) {
     const d = curDef(); if (wired('p:' + k.id)) { ed.toast('A cable goes into this knob outside. Take the cable off first.', 4500); return; }
     ed.store().snapshot(); for (const t of arr(k.to)) S.driven.delete(t.id + '\n' + t.p); d.knobs = d.knobs.filter(q => q !== k);   // (the control keeps what this copy has; the others follow it)
-    const gone = new Set(S.root.modules.filter(m => isMac(m.type) && refOf(m) === d.id).map(m => m.id)), D = doc(); if (arr(D.deck).some(q => gone.has(q.id) && q.p === k.id)) { D.deck = D.deck.filter(q => !(gone.has(q.id) && q.p === k.id)); setTimeout(() => ed.send.deck(), 0); }
+    const gone = new Set(S.root.modules.filter(m => isMac(m.type) && refOf(m) === d.id).map(m => m.id)), D = doc(); if (arr(D.deck).some(q => gone.has(q.id) && q.p === k.id)) { D.deck = D.deck.filter(q => !(gone.has(q.id) && q.p === k.id)); setTimeout(() => ed.send.deck(true), 0); }
     redraw(); ed.toast(places(d.id) > 1 ? 'No longer a knob. Every copy now has this copy’s setting.' : 'No longer a knob.');
   }
   async function rename(o, what) { const nm = await ed.ask(what + ' name', { input:o.n || '', ok:'Rename', label:what + ' name' }); if (nm == null || !nm.trim() || nm.trim() === o.n || !S.on) return; ed.store().snapshot(); o.n = nm.trim().slice(0, 40); redraw(); }
@@ -463,13 +464,13 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
 .mstrip{position:absolute; top:0; bottom:0; width:116px; z-index:3; background:var(--panel); display:flex; flex-direction:column; overflow:hidden auto; overscroll-behavior:contain; touch-action:pan-y}
 .mstrip.in{left:0; border-right:2px solid var(--gate)} .mstrip.out{right:0; border-left:2px solid var(--gate)}
 .mstrip .msh{flex:none; border:0!important; border-bottom:2px solid var(--gate)!important; background:color-mix(in srgb, var(--gate) 13%, var(--panel))!important; color:var(--ink); font-size:12.5px; font-weight:700; letter-spacing:.06em; padding:4px 8px; text-align:left; cursor:default}
-.mstrip .port{height:auto; min-height:32px; padding:2px 6px; gap:6px; flex:none} .mstrip.in .port{flex-direction:row-reverse} .mstrip .port.new{order:9; margin-top:6px}
+.mstrip .port{height:auto; min-height:32px; padding:2px 6px 2px 0; gap:6px; flex:none; margin:0} .mstrip.in .port{flex-direction:row-reverse; padding:2px 0 2px 6px} .mstrip .port.new{order:9; margin-top:6px}
 .mstrip .port .pl{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; line-height:1.15; cursor:pointer; border:0!important; background:none!important; color:var(--ink); padding:4px 0; font-size:12.5px; text-align:left} .mstrip.in .port .pl{text-align:right}
 .mstrip .port.new .pl{color:var(--muted); cursor:default} .mstrip .port.new .jack{opacity:.75}
 .embed .mstrip, .mstrip{touch-action:pan-y}
 .mkbtn{display:none} body.mkable .mkbtn{display:inline-flex; border-color:var(--gate)!important; border-width:2px; font-weight:700}
 .mkchip{display:none}
-.drawer:not(.collapsed) ~ .ws .mstrip.in{left:0}
+.inmac .hint:not(.min){margin-left:116px} .inmac .cablechip{top:auto; bottom:12px}
 .mksheet{width:min(520px, 94vw); max-height:min(760px, 92vh); display:flex; flex-direction:column; gap:0; padding:0; border:2px solid var(--edge)}
 .mksheet h2{margin:0; padding:10px 14px; font-size:16px; border-bottom:2px solid var(--gate)} .mksheet .mkb{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 14px; display:grid; gap:6px; align-content:start}
 .mksheet h3{margin:12px 0 0; font-size:13px} .mksheet .mks{font-size:12.5px; color:var(--muted); line-height:1.35} .mksheet .mks.warn{color:var(--ink); border-left:3px solid var(--gate); padding-left:8px}
@@ -482,12 +483,12 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .mstrip.in.shut .msh{border-right:0!important}
   .mstrip .msh{cursor:pointer; min-height:32px} }
 @media (max-width:640px), (pointer:coarse) and (max-width:1100px){
-  .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkable .mkchip{display:flex; position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
+  .bar .mkbtn, body.mkable .bar .mkbtn{display:none} body.mkable .mkchip{display:flex; position:absolute; left:50%; bottom:14px; width:max-content; max-width:calc(100% - 16px); transform:translateX(-50%); z-index:7; align-items:center; gap:10px; padding:6px 6px 6px 12px; border:2px solid var(--edge); background:var(--panel); font-size:13px; white-space:nowrap}
   .mkchip .tb{border-color:var(--gate)!important; border-width:2px; font-weight:700}
   .mcrumb{flex:0 1 auto} .mcrumb .up, .mcrumb .sl{display:none} .mcrumb .tb{max-width:150px; padding-left:9px; padding-right:9px}
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
-@media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100%; border:0} }`;
+@media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100vh; height:100dvh; border:0} }`;
   const strips = {}; let crumb = null, note = null, mk = null, chip = null, handOpen = '';
   function shell() {
     if (crumb || !ed.bar) return; const st = document.createElement('style'); st.id = 'macroCss'; st.textContent = CSS; document.head.append(st);
@@ -499,7 +500,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
       const head = H('button', { type:'button', class:'msh', text:side === 'in' ? 'In' : 'Out', title:side === 'in' ? 'What goes into this macro' : 'What comes out of this macro' }), el = H('div', { class:'mstrip dock shut ' + side, id:'mstrip-' + side, 'data-jackhost':'', hidden:true }, head);
       head.addEventListener('click', () => { if (narrow()) { handOpen = handOpen === side ? '' : side; fold(); } });
       el.addEventListener('pointerdown', e => e.stopPropagation()); el.addEventListener('dblclick', e => e.stopPropagation()); el.addEventListener('wheel', e => e.stopPropagation(), { passive:true }); el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); });
-      strips[side] = { m:{ id:side === 'in' ? IN : OUT, type:'@' + side }, el, head, jacks:{}, title:side === 'in' ? 'the In side' : 'the Out side' }; ed.ws.append(el);
+      strips[side] = { strip:true, m:{ id:side === 'in' ? IN : OUT, type:'@' + side }, el, head, jacks:{}, title:side === 'in' ? 'the In side' : 'the Out side' }; ed.ws.append(el);
     }
   }
   const narrow = () => ed.ws.clientWidth < 760; let handling = false;
@@ -548,6 +549,8 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   function badge(n) { const D = defOf(refOf(n.m)), k = D ? places(D.id) : 0, c = n.el.querySelector('.mcnt'); if (c) c.textContent = k > 1 ? '×' + k : ''; if (n.foot) n.foot.textContent = D ? plural(arr(D.modules).length, 'module') + ' inside' + (k > 1 ? ' · used in ' + k + ' places' : '') : 'Missing macro'; }
   function badges() { for (const n of ed.nodes.values()) if (isMac(n.m.type)) badge(n); }
 
+  const side = () => S.on && inside() && !narrow() ? 100 : 0;   // room Fit leaves for the strips on each side, over its own margin
+
   /* ── the menu's own lines ── */
   function menu(ids, id, key) {
     const out = [], n = ids.length, m = n === 1 && modOf(ids[0]);
@@ -586,6 +589,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   function telMods(L) { if (!S.on || !Array.isArray(L)) return L; const o = telIds(L); for (const e of L) { const t = S.tel.get('p\n' + e[0] + '\n' + e[1]); if (t) o.push([t[0], t[1], e[2]]); } return o; }
   function telJacks(L) { if (!S.on || !Array.isArray(L)) return L; const o = telIds(L); for (const e of L) { const t = S.tel.get(e[1] + '\n' + e[0] + '\n' + e[2]); if (t) o.push([t[0], e[1], t[1], e[3]]); } return o; }
   function bnMap() { const o = new Map(); for (const [id, n] of M.bnMap(S.flat, ed.MODULES)) { const l = local(id); if (l != null) o.set(l, n); } return o; }
+  const bnUsed = () => [...M.bnMap(S.flat, ed.MODULES).values(), ...doc().modules.map(m => (m.params && m.params._bn) | 0)];   // (the numbers inside macros count too)
   // Show a module by its id on the patch's own sheet (the host asks; a generated one: the instance it is in)
   function reveal(id) { const r = String(id).split('/')[0]; if (S.on && inside()) enter([]); return r; }
 
@@ -593,7 +597,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   return { get on() { return S.on; }, get inside() { return S.on && inside(); }, get flat() { return S.flat; }, get path() { return S.path; }, isMac, adopt, edit, commit:() => commit(), flush, stored, source:() => clone(source()), param, mirror, rootMod, open, back, enter, modId, canAdd, stamp,
     plan, create, ask, unique, uniqueHere, detach, renameMacro, addKnob, dropKnob, driver, ends, place, end:id => S.on && inside() ? id === IN ? strips.in : id === OUT ? strips.out : null : null,
     endKind:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.kind : null; }, endName:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.n : 'New jack'; }, isEnd,
-    cable, chrome, sel, head, dress, menu, bgMenu, telIds, telMods, telJacks, local, bnMap, reveal, places };
+    cable, chrome, sel, side, head, dress, menu, bgMenu, telIds, telMods, telJacks, local, bnMap, bnUsed, reveal, places };
 }
 const api = { make, instToMod, modToInst, split, PRE, IN, OUT, NEW };
 if (typeof module === 'object' && module && module.exports) module.exports = api;
