@@ -1892,7 +1892,9 @@ function exprMessage(code, pos){
 }
 // Compact's line: the formula on one line, cut with an ellipsis.
 function exprShort(t){ const s = exprText({ text:t }).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; }
+let textHook = null, escHook = null;   // MACROS (chains/macro-ui.js): set by an editor that has them; each says whether it took care of the event
 function exprSend(m, v){
+  if (textHook && textHook()) return;
   if (bridge) bridge.setText(m.id, v);
   if (EMBED && TW && TW.mod && (!bridge || LIVE_MIRROR)) TW.mod({ op:'text', id:m.id, value:v });   // (the host's copy of the patch and its engines; LIVE_MIRROR: …waves has its own engine AND the song's live pads to tell)
 }
@@ -2511,7 +2513,7 @@ window.addEventListener('keydown', e => {
   if (e.altKey || inCtl) return;
   if (ks === 'f' && !mod){ e.preventDefault(); if (e.shiftKey) zoomToSel(); else fitAll(); return; }
   if (!e.shiftKey && (ks === 'a' || (ks === 'n' && typeof K_LOW === 'undefined')) && !e.repeat){ e.preventDefault(); quickAddKey(); return; }
-  if (e.key === 'Escape' && !e.shiftKey){ if (!escBusy() && selected.size) clearSel(); return; }
+  if (e.key === 'Escape' && !e.shiftKey){ if (!escBusy()){ if (selected.size) clearSel(); else if (escHook) escHook(); } return; }
   if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)){
     if (playMode || !selected.size || !ctx.hidden) return;
     e.preventDefault();
