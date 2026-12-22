@@ -395,7 +395,9 @@ function verify(doc, table) {
   const owners = c => { const o = []; for (const e of [c.from[0], c.to[0]]) if (isGen(e) && !o.includes(rootOf(e))) o.push(rootOf(e)); return o; };
   const wc = new Set(E.cables.map(cableKey)), hc = new Set();
   for (const c of arr(doc.cables)) if (okCable(c) && genCable(c)) { const k = cableKey(c); hc.add(k); if (!wc.has(k)) for (const o of owners(c)) mark(o, 'cable'); }
-  for (const c of E.cables) if (!hc.has(cableKey(c))) for (const o of owners(c)) mark(o, 'cable');
+  // (a cable that is gone between two instances: one detached instance explains it, the one that was edited anyway (a module deleted with its cables), else
+  //  the one it came out of. The other is not blamed; migrate verifies again after detaching, so if it does not add up after all, that one is detached then.)
+  for (const c of E.cables) if (!hc.has(cableKey(c))) { const o = owners(c), blamed = o.filter(x => why.has(x) && why.get(x) !== 'cable'); for (const x of blamed.length ? blamed : [o[0]]) mark(x, 'cable'); }
   const name = I => { const d = arr(macro.defs).find(x => isObj(x) && x.id === I.ref); return typeof I.label === 'string' && I.label ? I.label : d && typeof d.name === 'string' && d.name ? d.name : 'Macro'; };
   for (const I of insts) if (why.has(I.id)) r.edited.push({ inst:I.id, name:name(I), why:why.get(I.id) }); else if (unsure.has(I.id)) r.unsure.push(I.id);
   r.ok = !r.edited.length && !r.orphans.length;
@@ -408,7 +410,8 @@ function verify(doc, table) {
    definition stays. A drawn cable between a detached instance and one that stays is drawn again, jack by jack, from the modules the detached one became, so the
    one that stays still expands to exactly the cables it has. Returns Map(old id -> new id). ── */
 function detach(doc, ids, orphans) {
-  const macro = doc.macro, gone = new Set(ids), E = expand(macro, xvOf(macro)), ren = new Map(), taken = new Set();
+  const macro = doc.macro, gone = new Set(ids), E = expand(macro, xvOf(macro)), ren = new Map(), taken = new Set(), stored = new Set();
+  for (const c of arr(doc.cables)) if (okCable(c)) stored.add(cableKey(c));
   for (const m of arr(doc.modules)) if (isObj(m) && typeof m.id === 'string') taken.add(m.id);
   for (const I of arr(macro.inst)) if (isObj(I) && typeof I.id === 'string') taken.add(I.id);
   const orph = new Set(orphans || []), fresh = id => { const b = id.replace(/\//g, '_'); let s = b, n = 2; while (taken.has(s)) s = b + '_' + n++; taken.add(s); return s; };
@@ -422,7 +425,7 @@ function detach(doc, ids, orphans) {
     if (fg && tg) return;
     const stays = fg ? c.to[0] : c.from[0]; if (!E.inst.has(stays)) return;   // (the other end is an ordinary module: the flat cables are ordinary cables now)
     const done = new Set();
-    for (const f of E.drawn[i] || []) { const e = fg ? f.from : f.to; if (!ren.has(e[0])) continue; const k = e[0] + '\n' + e[1]; if (done.has(k)) continue; done.add(k);
+    for (const f of E.drawn[i] || []) { const e = fg ? f.from : f.to; if (!ren.has(e[0]) || !stored.has(cableKey(f))) continue;   /* (only what the flat copy still has) */ const k = e[0] + '\n' + e[1]; if (done.has(k)) continue; done.add(k);
       const q = clone(c); if (fg) q.from = [ren.get(e[0]), e[1]]; else q.to = [ren.get(e[0]), e[1]]; drawn.push(q); }
   });
   macro.cables = drawn;
@@ -431,7 +434,9 @@ function detach(doc, ids, orphans) {
   if (Array.isArray(doc.deck)) for (const q of doc.deck) if (isObj(q) && ren.has(q.id)) q.id = ren.get(q.id);
   if (!Array.isArray(doc.groups)) doc.groups = [];
   for (const g of doc.groups) if (isObj(g) && Array.isArray(g.modules)) {
-    const hit = g.modules.some(x => ren.has(x)); g.modules = g.modules.map(nid); if (hit && g.gen === 1) delete g.gen; }
+    const hit = g.modules.some(x => ren.has(x)) || (g.gen === 1 && typeof g.id === 'string' && gone.has(g.id.slice(1))); g.modules = g.modules.map(nid);
+    if (hit && g.gen === 1) { delete g.gen; const left = new Set(arr(doc.modules).filter(isObj).map(m => m.id)); g.modules = g.modules.filter(x => left.has(x)); } }
+  doc.groups = doc.groups.filter(g => !(isObj(g) && Array.isArray(g.modules) && !g.modules.length && typeof g.id === 'string' && gone.has(g.id.slice(1))));   // (nothing of it is left)
   // (an older build may have deleted the group: the modules still get one with the macro's name)
   for (const I of arr(macro.inst)) { if (!isObj(I) || !gone.has(I.id)) continue;
     const mods = arr(doc.modules).filter(m => isObj(m) && typeof I.id === 'string' && [...ren].some(([o, n]) => n === m.id && rootOf(o) === I.id)); if (!mods.length) continue;
@@ -449,7 +454,10 @@ function migrate(doc, table) {
   const r = verify(doc, table), out = { status:r.status, detached:r.edited, orphans:r.orphans.length, unsure:r.unsure, bad:r.bad, changed:false };
   if (r.status !== 'ok' || r.ok) return out;
   for (const k of ['defs', 'inst', 'cables']) if (!Array.isArray(doc.macro[k])) doc.macro[k] = [];
-  detach(doc, r.edited.map(e => e.inst), r.orphans); out.changed = true;
+  // until it adds up: detaching one instance can show that a neighbour's cables no longer match either (each round detaches at least one, so it ends)
+  let v = r; out.detached = [];
+  for (let n = arr(doc.macro.inst).length + 2; n > 0 && !v.ok; n--) { detach(doc, v.edited.map(e => e.inst), v.orphans); for (const e of v.edited) out.detached.push(e); out.changed = true; v = verify(doc, table); }
+  out.unsure = v.unsure; out.bad = v.bad;
   return out;
 }
 // The sentence for the person (2.6), or '' when nothing was detached

@@ -4419,6 +4419,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
 <script src="waves/waves-worklet.js?v=57"></script>
+<!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
+<script src="core/patch-macro.js?v=1"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
 <script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
@@ -17248,7 +17250,7 @@ function kitFromJSON(j){
   // Kits from before the synth slots get the factory synths in slots 9–16.
   if (vs.length < 16){ const fs = factorySynths(); while (vs.length < 16) vs.push(fs[vs.length - NPAD]); }
   const held = Array.isArray(j.held) ? j.held.slice(0, MAXSLOT).map(x => typeof x === 'boolean' ? x : null) : undefined;
-  return {name:j.name || 'Kit', slots:kitSlots(j), held, voices:vs, waves:(j.waves && Array.isArray(j.waves.modules)) ? j.waves : undefined};
+  return {name:j.name || 'Kit', slots:kitSlots(j), held, voices:vs, waves:(j.waves && Array.isArray(j.waves.modules)) ? macroLoad(j.waves) : undefined};   // (MACROS: see macroLoad)
 }
 // Grow the kit to the slot count, keeping one-to-one parity between synth voices and tracks: creating a
 // new track instantiates its voice (a drum one-shot on mono tracks, a simple synth on poly ones).
@@ -21731,7 +21733,7 @@ async function importChainsFile(f){
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || (d.format !== 'chains.patch' && d.format !== 'waves.patch')) throw new Error('Not a chains patch');
     const info = { dropped:0 };
-    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d, info);
+    S.chainPatch = macroLoad(d.format === 'chains.patch' ? d : normalizeChainsImport(d, info));   // (MACROS: see macroLoad)
     CH.doc = S.chainPatch; chainsDropFrame();
     if (view === 'chains') showChains();
     saveSong(); chainsReload();
@@ -24217,6 +24219,18 @@ function corePatch(d){
   return o;
 }
 /* ===PATCH CORE END=== */
+/* MACROS ON LOAD (macros M2, docs/plans/MACROS-DESIGN.md 2.6): a …chains or …waves patch may hold macros: their source in patch.macro and, beside it, the flat copy that
+   every engine plays (ordinary modules and cables with '/' in their ids). The page plays the flat copy and keeps `macro` as it is through load, save, undo and
+   export. The one thing done here, wherever a patch comes in (a song, a kit, a patch file): core/patch-macro.js checks the flat copy against the source, and an
+   instance whose inside an older build or a hand edit changed becomes ordinary modules. THE SOUND WINS: values and cables stay as stored, only ids change. A patch
+   with no `macro` key is not read at all. Never throws: a patch that cannot be checked is played as it is. */
+function macroLoad(d){
+  try {
+    const M = globalThis.ThunderMacro; if (!M || !d || typeof d !== 'object' || !d.macro) return d;
+    const msg = M.say(M.migrate(d)); if (msg) setTimeout(() => { try { toast(msg, 7000); } catch(e){} }, 0);
+  } catch(e){ try { tpLog('macros: the patch could not be checked, it plays as stored', e); } catch(_){} }
+  return d;
+}
 /* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
    → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
    Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
@@ -24922,7 +24936,7 @@ function normSong(j){
   S.mfx = normFxSlots(j.mfx);
   S.mstPump = !!j.mstPump;   // …PUMP MASTERING (2 Nov): this song's mastering is the pump chain in its master FX slots
   if (Array.isArray(j.chainOn)) for (let t = 0; t < NT; t++) S.chainOn[t] = !!j.chainOn[t];
-  if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = j.chainPatch;
+  if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = macroLoad(j.chainPatch);   // (MACROS: see macroLoad)
   if (Array.isArray(j.irs)) S.irs = j.irs.slice(0, 4).map(e => e && typeof e === 'object' && e.L && typeof e.L === 'object' ? {name:String(e.name || 'IR').slice(0, 40), sr:clamp(int(e.sr, 48000), 8000, 192000), len:+e.len || 0, L:e.L, R:e.R && typeof e.R === 'object' ? e.R : null} : null);
   if (Array.isArray(j.smute)) j.smute.slice(0, 256).forEach((v, i) => S.smute[i] = int(v, 0) | 0);
   if (Array.isArray(j.smuteM)){ const M = [...new Set(j.smuteM.map(v => int(v, -1)).filter(v => v >= 0 && v < 256))].sort((a, b) => a - b); if (M.length) S.smuteM = M; }   // MASTER-COLUMN BLOCK MUTES (12 Nov)
