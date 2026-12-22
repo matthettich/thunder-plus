@@ -35,7 +35,11 @@ test('400 random op lists with renames: a batch leaves the same patch as the edi
   for (let i = 1; i <= 400; i++){
     const list = opsWithRenames(i), start = startDoc();
     // …chains: patchOp
-    const a = copy(start), b = copy(start); for (const o of list) page.f.patchOp(a, copy(o)); page.f.patchOp(b, { op: 'batch', list: copy(list) });
+    const a = copy(start), b = copy(start);
+    // (a batch also takes 'params', which a lone patchOp has always ignored: the same values one at a time here; and it leaves out a cable edit with no ends)
+    for (const o of list) if (o && o.op === 'params'){ if (Array.isArray(o.list)) for (const q of o.list) if (Array.isArray(q)) page.f.patchOp(a, copy({ op: 'param', id: q[0], name: q[1], value: q[2] })); }
+      else if (!(o && (o.op === 'connect' || o.op === 'disconnect') && !(Array.isArray(o.a) && Array.isArray(o.b)))) page.f.patchOp(a, copy(o));
+    page.f.patchOp(b, { op: 'batch', list: copy(list) });
     assert.equal(JSON.stringify(b), JSON.stringify(a), 'chains, list ' + i);
     // …waves: wvLiveMod (strict: a malformed edit is neither applied nor forwarded)
     const run = l => { page.WV.doc = copy(start); page.WV.live = page.WV.liveOf = null; page.sent.length = page.docs.length = page.nat.length = 0; for (const o of l) page.f.wvLiveMod(copy(o)); return { doc: JSON.stringify(page.WV.live), sent: page.sent.map(s => JSON.parse(s)), nat: [...page.nat] }; };
