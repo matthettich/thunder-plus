@@ -8,7 +8,7 @@ file(REMOVE_RECURSE "${DEST}")
 file(MAKE_DIRECTORY "${DEST}")
 # thunder-core-client.js: the page's native client (index.html loads it by s.src when window.thunderCore exists); without it the
 # Mac / Windows app plays every song on the page engine (owner's Mac alpha report, 28 Nov: "thunder-core-client.js did not load").
-set(PARTS index.html manifest.webmanifest master-worklet.js thunder-core-client.js core icons fonts waves chains pump sounds wavetables nuked-opl3 nuked-opn2 nuked-opm ymfm chiplive THIRD_PARTY_NOTICES.md)   # chip engines (web 846-852): their wasm modules and the live-chip worklet
+set(PARTS index.html manifest.webmanifest master-worklet.js thunder-core-client.js core icons fonts waves chains pump sounds wavetables nuked-opl3 nuked-opn2 nuked-opm ymfm chiplive fm-import THIRD_PARTY_NOTICES.md)   # chip engines (web 846-852): their wasm modules and the live-chip worklet
 if(EXISTS "${REPO}/lxr")
   list(APPEND PARTS lxr)
 endif()
