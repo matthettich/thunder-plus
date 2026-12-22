@@ -23,7 +23,7 @@ for (const [ed, src] of Object.entries(ED)) {
   test(ed + ': a loop is allowed: no refusal toasts, the cable is marked, the engine is told, the first toast says what happened', () => {
     assert.doesNotMatch(src, /That cable would make a loop/); assert.doesNotMatch(src, /A module can’t feed itself/);
     const c = block(src, 'function connect(from, to, pts, snap){', 'function disconnect(c, quiet){');
-    assert.match(c, /const loop = from\[0\] === to\[0\] \|\| reaches\(to\[0\], from\[0\]\);/);
+    assert.match(c, /(?:const loop = |let loop = !MX\.on && \()from\[0\] === to\[0\] \|\| reaches\(to\[0\], from\[0\]\)\)?;/);
     assert.match(c, /if \(loop\) c\.fb = true;/); assert.match(c, /bridge\.connect\(from, to, loop\)/); assert.match(c, /if \(loop\) fbToast\(\);/);
     assert.match(src, /toast\('Feedback cable: it arrives one block late \(about 3 ms\)\.'/);
     assert.match(src, /connect\(a, b, fb\)\{ this\._send\(fb === true \? \{ op:'connect', a, b, fb:true \} : \{ op:'connect', a, b \}\); \}/);
@@ -34,7 +34,7 @@ for (const [ed, src] of Object.entries(ED)) {
     assert.match(block(src, 'function disconnect(c, quiet){', '/* ----- patching by dragging'), /normFeedback\(\);/);
     assert.match(block(src, 'function removeModule(id){', 'syncCableEls(); store.touch()'), /normFeedback\(\);/);
     const p = block(src, 'function pasteGraph(graph, pos){', 'function dupForDrag');
-    assert.match(p, /if \(cc\.fb === true\) c\.fb = true;/); assert.match(p, /const fbChg = fbFix\(doc\.cables\);/); assert.match(p, /bridge\.connect\(c\.from, c\.to, c\.fb === true\)/);
+    assert.match(p, /if \(cc\.fb === true\) c\.fb = true;/); assert.match(p, /const fbChg = (?:MX\.on \? \[\] : )?fbFix\(doc\.cables\);/); assert.match(p, /bridge\.connect\(c\.from, c\.to, c\.fb === true\)/);
     assert.match(src, /store\.onRestore = \(\) => \{ normalize\(doc\);/, 'undo, redo, restore and import go through normalize, then the whole patch is sent to the engine');
     assert.match(block(src, 'function normFeedback(){', 'let fbToldOnce'), /fbFix\(doc\.cables\)[^\n]*fbSend\(c\)/);
   });

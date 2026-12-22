@@ -73,13 +73,15 @@ function editorPage(ed, o = {}) {
   const obs = class { observe() {} unobserve() {} disconnect() {} }, never = () => new Promise(() => {});
   const g = { document, console: { log() {}, warn() {}, error() {} }, navigator: { userAgent: 'node', platform: 'Linux', maxTouchPoints: 0 }, location: { search: '', href: 'http://x/' + ed + '/index.html', pathname: '/' + ed + '/index.html', hash: '' }, innerWidth: 1400, innerHeight: 900, devicePixelRatio: 1,
     localStorage: { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }, matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
-    setTimeout: (f, ms) => { timers.set(++tid, { f, at: now + (+ms || 0) }); return tid; }, clearTimeout: i => timers.delete(i), setInterval: () => ++tid, clearInterval() {}, requestAnimationFrame: () => ++tid, cancelAnimationFrame() {},
+    setTimeout: (f, ms) => { timers.set(++tid, { f, at: now + (+ms || 0) }); return tid; }, clearTimeout: i => timers.delete(i), setInterval: () => ++tid, clearInterval() {}, requestAnimationFrame: () => ++tid, queueMicrotask, cancelAnimationFrame() {},
     performance: { now: () => now }, getComputedStyle: () => ({ getPropertyValue: () => '' }), fetch: never, AudioContext: class { constructor() { this.state = 'suspended'; this.audioWorklet = { addModule: never }; this.destination = {}; } resume() { return Promise.resolve(); } suspend() { return Promise.resolve(); } close() { return Promise.resolve(); } },
     ResizeObserver: obs, MutationObserver: obs, IntersectionObserver: obs, URL: { createObjectURL: () => 'blob:', revokeObjectURL() {} }, Blob: class {}, Event: class { constructor(t, i) { Object.assign(this, i, { type: t }); } },
     addEventListener: (t, f) => { (win.on[t] = win.on[t] || []).push(f); }, removeEventListener: (t, f) => { win.on[t] = (win.on[t] || []).filter(q => q !== f); }, dispatchEvent: e => { for (const f of win.on[e.type] || []) f(e); } };
   g.KeyboardEvent = g.PointerEvent = g.MouseEvent = g.CustomEvent = g.Event;
   g.window = g.self = g; g.parent = o.embed ? { [ed === 'chains' ? 'thunderChains' : 'thunderWaves']: o.embed } : g;
   const ctx = vm.createContext(g);
+  // the plain scripts the page loads before its own (the macro files): the working tree's, only where the page asks for them
+  for (const [, u] of src.matchAll(/<script src="([^"?]+\.js)[^"]*"><\/script>/g)) vm.runInContext(read(require('path').posix.join(ed, u)), ctx, { filename: u });
   for (const a of parse({ text: src, name: (o.name || (o.text ? 'other/' : '')) + ed + '/index.html' }).asts) vm.runInContext(a.src, ctx, { filename: ed + '/index.html' });
   const ev = s => vm.runInContext(s, ctx);
   return { ev, ctx, store, document, fire: page.fire, doc: () => JSON.parse(ev('JSON.stringify(doc)')), nodeEl: id => root.querySelectorAll('.node').find(e => e.dataset.id === id) || null,

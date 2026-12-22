@@ -6068,9 +6068,9 @@ class Graph {
   remove(id){ this.mods.delete(id); this.cables = this.cables.filter(c => c.a[0] !== id && c.b[0] !== id); this.keys = null; this.compile(); }
   /* RENAME (macros M1): the module `from` becomes `to`: the same module object (definition, values, text) in the same place in the patch, its cables in their order
      with the new id in them. So the run order and the order cables are summed in do not change. False (and nothing changed) when `from` is not there, `to` is
-     taken or `to` is not a name. The cable ends are made anew: a patch's own arrays (loadPatch keeps them) are never written to. */
+     taken or `to` is not a name (a # is …waves' mark between a module and its voice in the state keys: no name has one). The cable ends are made anew: a patch's own arrays (loadPatch keeps them) are never written to. */
   rename(from, to){
-    if (typeof to !== 'string' || !to || from === to || !this.mods.has(from) || this.mods.has(to)) return false;
+    if (typeof to !== 'string' || !to || to.includes('#') || from === to || !this.mods.has(from) || this.mods.has(to)) return false;
     const mods = new Map(); for (const [k, m] of this.mods){ if (k === from){ m.id = to; mods.set(to, m); } else mods.set(k, m); }
     this.mods = mods;
     for (const c of this.cables){ if (c.a[0] === from) c.a = [to, c.a[1]]; if (c.b[0] === from) c.b = [to, c.b[1]]; }
@@ -6255,7 +6255,7 @@ class ChainsEngine {
     if (this.nanLast === from) this.nanLast = to;
     this._actKey = -1; this._bnKey = -1; this._sync();
   }
-  setParams(list){ for (const [id, name, v] of list) this.setParam(id, name, v); }
+  setParams(list){ for (const q of list) if (Array.isArray(q)) this.setParam(q[0], q[1], q[2]); }   // (an entry that is no list is left out, as in the page's patchApply: it stopped the ones after it)
   setTransport(t){ const was = !!this.transport.playing; Object.assign(this.transport, t); if (!was && this.transport.playing) this.transport.startN = (this.transport.startN || 0) + 1; }
   /* Keep every module's state (filter memories, reverb tails) when the patch changes. */
   _sync(){

@@ -88,11 +88,40 @@ test('SWP: the first FXV after the start glides from the carried-over value, as 
   const shift = (evs, t0) => evs.filter(e => e.t >= t0 - 1e-9).map(e => [Math.round((e.t - t0) * 1e6), e.slot, e.pi, e.v]);
   assert.deepEqual(shift(b.B.filter(e => e.t > 0), 0), shift(a.A.filter(e => e.t > 1.5 + 1e-6), 1.5), 'row 3 on: the very events of a play from the top');
 });
+// TWO THINGS, CARRIED APART (review of #980): the last value the player was SENT for each slot and setting, and the sweep starts. The yardstick for both: the state from row N
+// on, and the very events after the start's own hand-over, are those of a play from the top.
+function sameEvents(S, row, msg){
+  const r = sameAsFromTheTop(S, row, msg), i0 = r.top.findIndex(s => s.row >= row), t0 = r.top[i0].t, nc = r.m.fx0 ? r.m.fx0.reduce((n, q) => n + q[2].length, 0) : 0;
+  const ev = (steps, off) => fxp(steps).map(e => [Math.round((e.t - off) * 1e6), e.track, e.slot, e.pi, e.v]);
+  assert.deepEqual(ev(r.m.steps, 0).slice(nc), ev(r.top.slice(i0), t0), msg + ': the events after the hand-over');
+  return r;
+}
+const gap = (S, t, ...rows) => { for (const y of rows) S.song[y][t] = -1; return S; }, muteAt = (S, t, ...rows) => { for (const y of rows) S.smute[y] |= 1 << t; return S; };
+test('a muted block: its FXV was never sent, so it is not carried over as a value; but it moves the sweep start, as when played from the top', () => {
+  const cmds = { 0: { 0: [['FXV', 0x20]] }, 1: { 0: [['FXV', 0xE0]] } };
+  const a = sameEvents(muteAt(mkSong({ cmds: { 1: cmds } }), 1, 1), 2, 'no FXV after it');
+  assert.deepEqual(a.B.map(e => e.v), [0x20]);
+  const b = sameEvents(muteAt(mkSong({ cmds: { 1: Object.assign({ 2: { 1: [['SWP', 0], ['FXV', 0xA0]] } }, cmds) } }), 1, 1), 2, 'a sweep after it');
+  assert.ok(b.B.length > 3, 'it glides');
+  sameEvents(muteAt(mkSong({ cmds: { 1: { 1: cmds[1], 3: { 0: [['SWP', 0], ['FXV', 0x40]] } } } }), 1, 1), 2, 'only a muted FXV: no value, a sweep start');
+  sameEvents(muteAt(mkSong({ cmds: { 1: { 1: { 0: [['FXS', 0x12], ['FXV', 0xE0]] }, 3: { 0: [['FXV', 0x40]] } } } }), 1, 1), 2, 'FXS of a muted block counts, as from the top');
+});
+test('a track that was silent and woke starts its sweeps afresh; the setting stays where it was last sent (a gap before the start, on it, after it, and a JMP)', () => {
+  const c1 = { 0: { 0: [['FXS', 0x11], ['FXV', 0x20]] }, 2: { 0: [['SWP', 0], ['FXV', 0xA0]] } };
+  sameEvents(gap(mkSong({ tracks: [1, 2], cmds: { 1: c1 } }), 1, 1), 2, 'the start row is the row it wakes on');
+  const c2 = { 0: c1[0], 3: c1[2] };
+  sameEvents(gap(mkSong({ tracks: [1, 2], cmds: { 1: c2 } }), 1, 1), 3, 'it woke on a row with no command');
+  sameEvents(gap(mkSong({ tracks: [1, 2], cmds: { 1: c2 } }), 1, 1), 2, 'it wakes on the start row, the sweep comes later');
+  sameEvents(gap(mkSong({ tracks: [1, 2], cmds: { 1: c2 } }), 1, 1, 2), 2, 'silent on the start row, wakes after it');
+  sameEvents(gap(mkSong({ tracks: [1, 2], cmds: { 1: Object.assign({}, c2, { 2: { 1: [['FXV', 0x60]] } }) } }), 1, 1), 3, 'a new sweep start after it woke');
+  sameEvents(mkSong({ tracks: [1, 2, MT], cmds: { 1: c2, [MT]: { 1: { 1: [['JMP', 3]] } } } }), 3, 'a JMP to the start row');
+  sameEvents(mkSong({ tracks: [1, 2, MT], cmds: { 1: { 0: c1[0], 4: c1[2] }, [MT]: { 1: { 1: [['JMP', 3]] } } } }), 4, 'a JMP above the start row');
+});
 test('an LFO or a scene on an effect setting is not carried over as a value: only what FXV left is, and the running LFO sends its own', () => {
   const lfo = { 1: [{ id: 'fx:1:0:2', sh: 0, rt: 5, dp: 100 }] };
   const S = mkSong({ lfo, cmds: { 1: { 0: { 0: [['FXS', 0x12], ['FXV', 0x33]] } } } });
   const m = mid(NEW, copy(S), 2), plain = run(NEW, copy(S), { row: 2 });
-  assert.deepEqual(m.fx0, [[1, [0, 1], [['0:1', 0x33]]]], 'the FXV state alone');
+  assert.deepEqual(m.fx0, [[1, [0, 1], [['0:1', 0x33]], [['0:1', 0x33]]]], 'the FXV state alone');
   const B = fxp(m.steps), P = fxp(plain);
   assert.deepEqual(B.filter(e => !(e.slot === 0 && e.pi === 1)), P, 'the LFO\'s own points, as without the chase (no stale point of the rows above)');
   assert.deepEqual(B.filter(e => e.slot === 0 && e.pi === 1), [{ type: 'fxp', t: 0, track: 1, slot: 0, pi: 1, v: 0x33 }]);
@@ -100,10 +129,10 @@ test('an LFO or a scene on an effect setting is not carried over as a value: onl
 test('the row the start is on is not counted, a row whose chance or NTH said no is not counted, and a JMP keeps what it kept', t => {
   // FXV on the start row with SWP: the chase must not have read it (it would then jump instead of gliding)
   const S = mkSong({ cmds: { 1: { 0: { 0: [['FXV', 0x10]] }, 2: { 0: [['SWP', 0x00], ['FXV', 0xF0]] } } } });
-  assert.deepEqual(mid(NEW, copy(S), 2).fx0, [[1, null, [['0:0', 0x10]]]]);
+  assert.deepEqual(mid(NEW, copy(S), 2).fx0, [[1, null, [['0:0', 0x10]], [['0:0', 0x10]]]]);
   // NTH 22 (the second pass of every two) on a row that plays once: its FXV does not run from the top, so it is not carried over either
   const S2 = mkSong({ cmds: { 1: { 0: { 0: [['FXV', 0x10]] }, 1: { 0: [['NTH', 0x22], ['FXV', 0xEE]] } } } });
-  sameAsFromTheTop(S2, 2, 'a skipped FXV'); assert.deepEqual(mid(NEW, copy(S2), 2).fx0, [[1, null, [['0:0', 0x10]]]]);
+  sameAsFromTheTop(S2, 2, 'a skipped FXV'); assert.deepEqual(mid(NEW, copy(S2), 2).fx0, [[1, null, [['0:0', 0x10]], [['0:0', 0x10]]]]);
   // played from the top, every song's events are what they were before this change (JMP included: it has no chase of its own)
   const S3 = mkSong({ tracks: [1, MT], cmds: { 1: { 0: { 0: [['FXS', 0x22], ['FXV', 0x10]] }, 2: { 1: [['SWP', 0x02], ['FXV', 0x90]] }, 4: { 0: [['FXV', 0x40]] } }, [MT]: { 3: { 3: [['JMP', 0x01]] } } } });
   let old = null; try { old = execFileSync('git', ['show', '9ee51881:core/seq-core.js'], { cwd: H.ROOT, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e){}
@@ -118,10 +147,10 @@ test('the row the start is on is not counted, a row whose chance or NTH said no 
 });
 test('what is handed over is plain data, and a sequencer given something else (or not started below the top) ignores it', () => {
   const S = mkSong({ cmds: { 1: { 0: { 0: [['FXS', 0x23], ['FXV', 0x80]] } } } }), m = mid(NEW, copy(S), 2);
-  assert.deepEqual(m.fx0, [[1, [1, 2], [['1:2', 0x80]]]]); assert.deepEqual(copy(m.fx0), m.fx0);
+  assert.deepEqual(m.fx0, [[1, [1, 2], [['1:2', 0x80]], [['1:2', 0x80]]]]); assert.deepEqual(copy(m.fx0), m.fx0);
   // by slot, then setting, whatever order the song set them in (the native sequencer keeps a table)
   const So = mkSong({ cmds: { 1: { 0: { 0: [['FXS', 0x23], ['FXV', 1]], 1: [['FXS', 0x21], ['FXV', 2]], 2: [['FXS', 0x1A], ['FXV', 3]], 3: [['FXS', 0x12], ['FXV', 4]] } } } });
-  assert.deepEqual(mid(NEW, copy(So), 1).fx0, [[1, [0, 1], [['0:1', 4], ['0:9', 3], ['1:0', 2], ['1:2', 1]]]]);
+  const Lo = [['0:1', 4], ['0:9', 3], ['1:0', 2], ['1:2', 1]]; assert.deepEqual(mid(NEW, copy(So), 1).fx0, [[1, [0, 1], Lo, Lo]]);
   const plain = run(NEW, copy(S), { row: 2 });
   for (const bad of [null, 7, 'x', {}, [[99, null, []]], [null], [[1]], [[1, 'x', 'y']]]) assert.deepEqual(run(NEW, copy(S), { row: 2, fx0: bad }), plain, JSON.stringify(bad));
   assert.deepEqual(run(NEW, copy(S), { row: 0, fx0: copy(m.fx0) }), run(NEW, copy(S), { row: 0 }), 'from the top: nothing to carry over');
