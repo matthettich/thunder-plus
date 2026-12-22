@@ -21,7 +21,7 @@ function song(viaPair, text1, text2){
 }
 function plan(rel, S, keep){
   const c = vm.createContext({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, MT: NT, int: INT, d2: n => String(n).padStart(2, '0'), busPlanVal: null, busPlanH: 0 });
-  vm.runInContext(X.extract(rel, ['srEdges', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan']) + '\nthis.busPlan = busPlan;', c); return keep ? c : c.busPlan();
+  vm.runInContext(X.extract(rel, ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan']) + '\nthis.busPlan = busPlan;', c); return keep ? c : c.busPlan();
 }
 const feeds8 = P => Array.from(P.feeds.get(7) || []).map(x => x + 1).sort((a, b) => a - b);
 for (const name of ['index.html', 'core/seq-core.js']){

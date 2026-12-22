@@ -62,7 +62,7 @@ test('an err where:waves.edit is that edit only (not fatal, not a playback error
 });
 test('index.html: wvLiveMod ends with ncWavesEdit(m, d); the hook is on a native run only, structural ops and a lab param carry doc, nothing throws out', () => {
   const seen = [], doc = { modules: [], cables: [] }, W = { doc: {}, live: doc }; W.liveOf = W.doc;
-  const page = X.run('index.html', 'wvLiveMod', { WV: W, wvLiveDoc: () => doc, rt: { pl: { wlEd: m => seen.push(['page', m.op]) } }, ncWavesEdit: (m, d) => seen.push(['native', m.op, d.modules.length]) });
+  const page = X.run('index.html', ['patchCopy', 'patchApply', 'wvLiveMod'], { WV: W, wvLiveDoc: () => doc, rt: { pl: { wlEd: m => seen.push(['page', m.op]) } }, ncWavesEdit: (m, d) => seen.push(['native', m.op, d.modules.length]) });
   page.wvLiveMod({ op: 'add', id: 'a', type: 'vca' }); assert.deepEqual(J(seen), [['page', 'add'], ['native', 'add', 1]], 'the page nodes first, then the native engine, with the patch after the edit');
   const fn = X.extract('index.html', 'ncWavesEdit');
   const run = (tpnc, C, m, d) => { const sb = { tp: { nc: tpnc }, NCON: () => !!C, NC: () => C, tpLog() {} }; vm.createContext(sb); vm.runInContext(fn + ';this.f = ncWavesEdit;', sb); sb.f(m, d); };

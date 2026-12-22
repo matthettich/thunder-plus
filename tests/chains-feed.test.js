@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), vm = 
 const H = require('./helpers'), X = require('./helpers/extract');
 
 function ctx(){
-  const blk = X.extract('index.html', ['srEdges', 'chainMods', 'chainReach', 'chainFeed']);
+  const blk = X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainMods', 'chainReach', 'chainFeed']);
   const c = vm.createContext({ Math, Set, Map, Array, Number, NT: 12,
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)), int: (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d });
   vm.runInContext(blk, c); return c;
