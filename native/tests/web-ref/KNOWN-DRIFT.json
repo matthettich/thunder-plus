@@ -1,0 +1,34 @@
+{
+  "chains-wiring-excerpt.js | function busPlan(){": {
+    "root": "9acc3c86bb028f3c",
+    "why": "Send / Receive pairs count as cables; the text after the function changed too"
+  },
+  "chains-wiring-excerpt.js |   function planChanged(){": {
+    "root": "dfc7e00561451d10",
+    "why": "calls busOwnCheck (the toast when a bus stops being one)"
+  },
+  "chains-wiring-excerpt.js |     if (ev.type === 'chc'){ const b = buses[ev.track], n = b && b.chn, q = n && ": {
+    "root": "f907cef532b490f1",
+    "why": "KN1-KN8 sent to the chain beside BYP"
+  },
+  "chains-wiring-excerpt.js | async function pass(evs, keep, N, sr, getB, lim, masterFx){": {
+    "root": "7aeb56cbd27da109",
+    "why": "render progress and CANCEL, the limiter latency asked for renders, a failed effect stops the render"
+  },
+  "chains-worklet.js": {
+    "root": "13a1241ed995f93c",
+    "why": "pin (cdd94394) lacks the Knob module and the FLZ bank; build 833: SPACE cap 0.90; 21 Dec: SPACE above 48 kHz, dead code removed"
+  },
+  "core-processor.js": {
+    "root": "4100f9e50d79a9ca",
+    "why": "build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned"
+  },
+  "index-excerpt.js | function songBpm(){ try { const s = typeof S !== 'undefined' ? S : globalThis.tp": {
+    "root": "62019af9f19cb8bc",
+    "why": "a comment added after the line; same code"
+  },
+  "seq-core.js": {
+    "root": "d91f1d5c85d83f5c",
+    "why": "build 833: SPACE cap 0.90; build 852: live chip note lanes; build 855 and the 21 Dec review: PLAY / RESUME / step errors caught, timelines pruned"
+  }
+}
