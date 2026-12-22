@@ -1,12 +1,14 @@
-// The tempo-locked track-effect cores (clkSpb, FlexCore, StepGateCore, RetrigCore) are written once, in index.html;
-// chains/chains-worklet.js and waves/waves-worklet.js carry generated copies (tools/make-fx-cores.mjs). This fails when a
-// copy is stale: edit the core in index.html, then run `node tools/make-fx-cores.mjs`.
+// The DSP cores the page and the worklets share are written once, in index.html; chains/chains-worklet.js and
+// waves/waves-worklet.js carry generated copies (tools/make-fx-cores.mjs lists them). This fails when a copy is stale (edit the
+// core in index.html, then run `node tools/make-fx-cores.mjs`), and when a new hand copy appears outside the generated regions.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const acorn = require('acorn');
+const { parse, extract } = require('./helpers/extract');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -21,4 +23,64 @@ test('the worklets mark one generated region each, and the Step gate module send
     assert.strictEqual(t.split('END GENERATED (tools/make-fx-cores.mjs)').length, 2, f + ': one END marker');
     assert.match(t, /st\.tr\.gat = linked\(io, 'pat'\) \? clamp\(Math\.round\(io\.in\.pat\[0\] \* 15\), 0, 15\) \|\| 16 : -1;/, f + ': Pattern CV 0 -> gat 16 (custom steps)');
   }
+});
+
+const WORKLETS = ['chains/chains-worklet.js', 'waves/waves-worklet.js'];
+const GEN = { 'chains/chains-worklet.js': 1, 'waves/waves-worklet.js': 2 };   // regions: …waves has one of its own for KSString
+const tokens = s => [...acorn.tokenizer(s, { ecmaVersion: 'latest' })].map(t => s.slice(t.start, t.end)).join(' ');
+const regions = text => [...text.matchAll(/^\/\/ ===== BEGIN GENERATED.*make-fx-cores\.mjs from[^]*?^\/\/ ===== END GENERATED.*make-fx-cores\.mjs\) =====$/gm)].map(m => [m.index, m.index + m[0].length]);
+
+test('the generated regions hold the cores, and nothing else declares them', () => {
+  const both = ['BlipVoice', 'DegradeCore', 'ResonCore', 'PitchFxCore', 'clkSpb', 'FlexCore', 'StepGateCore', 'RetrigCore', 'BBExpr', 'ChaosCore'];
+  for (const f of WORKLETS) {
+    const W = parse(f), R = regions(W.text); assert.strictEqual(R.length, GEN[f], f + ': regions');
+    for (const n of f.startsWith('waves') ? [...both, 'KS_EX', 'KS_SRC', 'KSString'] : both) {
+      const L = W.decl.get(n) || []; assert.strictEqual(L.length, 1, f + ': ' + n + ' declared once');
+      assert.ok(R.some(([a, b]) => L[0].at > a && L[0].at < b), f + ': ' + n + ' is generated'); assert.strictEqual(L[0].text, extract('index.html', n));
+    }
+  }
+});
+
+/* NAMES THAT ARE IN index.html AND IN A WORKLET, OUTSIDE THE GENERATED REGIONS. Adding one here is a decision: a DSP core belongs in
+   tools/make-fx-cores.mjs instead. 'same': one-line helpers and constants at the top of each file, checked below to be the same code;
+   'form': the same maths written another way (an arrow, not a function), checked below to give the same numbers; 'other': only the name is shared. */
+const EXCEPTIONS = {
+  TS: 'same', SIN: 'same', rng: 'same',                                                  // the sine table and the seeded random
+  RATIOS: 'same', MEM: 'same', BELL: 'same', BELLA: 'same', BAR: 'same', HAT: 'same',    // …waves: FM ratios, struck-model tables
+  VF_DB: 'same', VF_BW: 'same', VF_BREF: 'same', VF_GAIN: 'same',                        // vowel formants (page: the effect's response curve)
+  sinT: 'form', frac: 'form', blep: 'form', clamp: 'form', rvMix: 'form',
+  SPACE_SIZE_MAX: 'other',   // the same 0.90, but `var` on the page (read before its line runs)
+  VF_LF: 'other',            // the worklets make it from VF_F, the page has the numbers in place
+  SCALES: 'other',           // the page's scale menu (names and notes); the quantizer's seven scales in the worklets
+  CHORDS: 'other',           // the page's rows carry a name, …waves' do not
+  PL: 'other',               // the plate's tank table in the worklets; a lazy instance on the page
+};
+test('no declaration is copied by hand between index.html and a worklet, except the listed ones', () => {
+  const I = parse('index.html'), used = new Set();
+  for (const f of WORKLETS) {
+    const W = parse(f), R = regions(W.text);
+    for (const [n, L] of W.decl) for (const d of L) {
+      if (!I.decl.has(n) || R.some(([a, b]) => d.at > a && d.at < b)) continue;
+      assert.ok(n in EXCEPTIONS, `${f}: ${n} is also declared in index.html. If it is the same code, generate it (tools/make-fx-cores.mjs); if not, list it in EXCEPTIONS with the reason`);
+      used.add(n); if (EXCEPTIONS[n] === 'same') assert.strictEqual(tokens(d.text), tokens(extract('index.html', n)), `${f}: ${n} has drifted from index.html`);
+    }
+  }
+  assert.deepStrictEqual(Object.keys(EXCEPTIONS).filter(n => !used.has(n)), [], 'exceptions no longer needed');
+});
+test("the helpers written another way in the worklets give index.html's numbers, bit for bit", () => {
+  const fns = (f, names) => new Function(extract(f, names) + ';return {' + names + '};')();
+  const args = { sinT: x => [x * 3 - 1], frac: x => [x * 9 - 4], blep: x => [x, .07], clamp: x => [x * 4 - 2, -.5, 1.25], rvMix: x => [x * 1.4 - .2] };
+  for (const f of WORKLETS) {
+    const names = Object.keys(args).filter(n => parse(f).decl.has(n)), A = fns('index.html', ['TS', 'SIN', ...names]), B = fns(f, ['TS', 'SIN', ...names]);
+    for (const n of names) for (let i = 0; i <= 5000; i++) assert.deepStrictEqual(B[n](...args[n](i / 5000)), A[n](...args[n](i / 5000)), f + ': ' + n);
+  }
+});
+
+test('BlipVoice: the shortest Decay is 1 ms on the pads and 2 ms in the Blip drum module, as each always was', () => {
+  const BV = new Function(extract('index.html', 'BlipVoice') + ';return BlipVoice;')();
+  const hit = (decay, ...a) => { const v = new BV(48000, ...a), o = new Float32Array(4800); v.set({ decay }); v.trig(1); v.render(o, 0, 4800, 1); return o; };
+  assert.deepStrictEqual(hit(.5), hit(1)); assert.notDeepStrictEqual(hit(1), hit(2));
+  assert.deepStrictEqual(hit(.5, 2), hit(2)); assert.deepStrictEqual(hit(1, 2), hit(2));
+  for (const f of WORKLETS) assert.match(extract(f, 'BlipDrum'), /new BlipVoice\(sr, 2\)/, f);
+  assert.match(extract('index.html', 'renderBlip'), /new BlipVoice\(sr\)/);
 });
