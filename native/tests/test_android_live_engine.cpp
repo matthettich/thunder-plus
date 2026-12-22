@@ -178,6 +178,11 @@ int main() {
       const std::string patch2 = R"({"modules":[{"id":"h","type":"hostIn"}],"cables":[]})";
       CHECK(kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", patch2, &k2) && k2.find("\"waves\":" + patch2) != std::string::npos, "kitWithWavesEdit: a structural edit takes the doc");
       CHECK(!kitWithWavesEdit(kitW, R"({"op":"remove","id":"v"})", "", &k3) && !kitWithWavesEdit(kitNo, R"({"op":"param","id":"g","name":"gain","value":0.5})", "", &k3), "kitWithWavesEdit: no doc for a structural edit, no waves in the kit: false");
+      // macros M1: a batch is read as the core reads it (live_waves_edit_params): parameter entries only = written in (the doc not taken: the core keeps its own text the same way), else the doc; a rename takes the doc
+      std::string k4, k5, k6, k7;
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"batch","list":[{"op":"param","id":"g","name":"gain","value":0.1},{"op":"params","list":[["g","gain",0.5]]}]})", patch2, &k4) && k4 == k1, "kitWithWavesEdit: a parameter batch is written in, the same text as the param edit");
+      CHECK(kitWithWavesEdit(kitW, R"({"op":"batch","list":[{"op":"param","id":"g","name":"gain","value":0.1},{"op":"remove","id":"v"}]})", patch2, &k5) && k5 == k2 && kitWithWavesEdit(kitW, R"({"op":"rename","from":"g","to":"xA/c0"})", patch2, &k6) && k6 == k2, "kitWithWavesEdit: a structural batch and a rename take the doc");
+      CHECK(!kitWithWavesEdit(kitW, R"({"op":"batch"})", patch2, &k7) && !kitWithWavesEdit(kitW, R"({"op":"batch","list":[{"op":"remove","id":"v"}]})", "", &k7), "kitWithWavesEdit: a batch without a list, a structural batch without a doc: false");
       PadSet pe; CHECK(renderPads(k1, 120, 4, 48000, &pe) && pe.live.size() == 1 && pe.live[0].json.find("\"gain\":0.5") != std::string::npos, "renderPads of the edited kit: the live entry carries the edited patch");
     }
     CHECK(!songFit("not json", emptyKit, THUNDER_LIVE_CAP_EFFECTS, 0, true).ok, "garbage does not fit");

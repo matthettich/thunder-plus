@@ -221,6 +221,9 @@ addCase({ name: 's/send-and-tap-bus', note: 'a bus with a sidechain: tracks 1, 2
   song: scSong([0, 1, 2, 3], PATCH([TI('i1', 1), TI('i2', 2), SMX('mx', [0.7, 0.7]), SCC('cb', TRK(3)), CO('o3', 3), SCOUT('sb', 4), TI('i4', 4), SCIN('s4', 4), mod('v4', 'vca', { gain: 1 }), CO('o4', 4)],
     cabs(wire('i1', 'mx', 'in1'), wire('i2', 'mx', 'in2'), wire('mx', 'cb'), wire('cb', 'o3'), wire('cb', 'sb'), wire('i4', 'v4'), [{ from: ['s4', 'env'], to: ['v4', 'cv'] }], wire('v4', 'o4')))),
   inputs: SC_IN, controls: ['noTaps', 'noSends'] });
+// macros (M1, docs/plans/MACROS-DESIGN.md): a patch as the page saves one with a macro: the flat modules (ids with a '/') and the `macro` key beside them, which no engine reads. A frozen xv 1 expansion (tests/golden/macros-xv1.json).
+const MACRO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/golden/macros-xv1.json'), 'utf8'))['chains: feedback inside'];
+addCase({ name: 'm/macro-loops', note: 'track 1 through two placed copies of one macro (a Delay Line and a VCA in a feedback loop, inside the macro); the patch carries its `macro` key', song: scSong([0], MACRO), inputs: SC_IN });
 
 // ---- the library-effect rule: a case may not use one of the module types chains_cases.json leaves out as "within a recorded dB" ----
 const LIB = (() => { const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'native/tests/golden/chains_cases.json'), 'utf8')); return new Set(c.filter(x => x.kind === 'mod' && x.lib).map(x => x.type)); })();

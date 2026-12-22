@@ -75,7 +75,7 @@ bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb,
 // existing voice object (the voice LIST changes go by kit.load).
 bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJson, std::string* out);
 // n1/waves-live-edits: the kit text with its waves patch (kit.waves) after one edit of the waves screen, so a later pad.set / renderOnePad builds the …waves live voices and twins with the EDITED patch. `edJson` / `docJson` are
-// thunder_live_waves_edit's arguments: a `param` / `params` edit (no `lab`) is written into the kit's patch (the core's live_waves_set_params: the page's wvLiveMod setP), any other edit takes `docJson` (the whole patch
+// thunder_live_waves_edit's arguments: a `param` / `params` edit, or a `batch` of only those (no `lab`), is written into the kit's patch (the core's live_waves_set_params: the page's wvLiveMod setP), any other edit takes `docJson` (the whole patch
 // after it) as the kit's patch. false (the caller keeps its kit text): no kit, no `waves` object in it, an unreadable edit, a structural edit without a doc object.
 bool kitWithWavesEdit(std::string_view kitJson, std::string_view edJson, std::string_view docJson, std::string* out);
 // Inside an engine call (control thread), for a PadSet made by renderOnePad(slot): pad_take + pad_kit of that slot's render (or pad_set with no frames when it has none, so a failed render removes the slot), pads_publish,

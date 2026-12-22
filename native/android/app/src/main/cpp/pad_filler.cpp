@@ -414,11 +414,8 @@ bool kitWithWavesEdit(std::string_view kitJson, std::string_view edJson, std::st
   if (!kd.parse(kitJson) || !ed.parse(edJson)) return false;
   const thunder::Json kit = kd.root(), W = kit.obj("waves"), E = ed.root();
   if (!kit.isObj() || !W.isObj() || !E.isObj()) return false;
-  const std::string_view op = E.str("op");
-  std::vector<thunder::WavesDocParam> ps; bool structural = op != "param" && op != "params";
-  auto addP = [&](thunder::Json id, thunder::Json name, thunder::Json v) { if (id.isStr() && name.isStr() && v.isNum() && std::isfinite(v.asNum())) { thunder::WavesDocParam q; q.id = std::string(id.asStr()); q.name = std::string(name.asStr()); q.v = v.asNum(); if (q.name == "lab") structural = true; ps.push_back(std::move(q)); } };
-  if (op == "param") addP(E.get("id"), E.get("name"), E.get("value"));
-  else if (op == "params") { const thunder::Json l = E.get("list"); if (!l.isArr()) return false; for (size_t i = 0; i < l.size(); i++) { const thunder::Json q = l.at(i); if (q.isArr()) addP(q.at(0), q.at(1), q.at(2)); } }
+  std::vector<thunder::WavesDocParam> ps; bool structural = false;
+  if (!thunder::live_waves_edit_read(E, (size_t)THUNDER_LIVE_WAVES_EDIT_OPS, &ps, &structural)) return false;   // (the core's own reading of the edit)
   std::string nw;
   if (structural) { thunder::JsonDoc dd; if (!dd.parse(docJson) || !dd.root().isObj()) return false; thunder::json_write(dd.root(), nw); }
   else if (!thunder::live_waves_set_params(thunder::json_write(W), ps, &nw)) return false;

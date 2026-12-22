@@ -358,7 +358,7 @@ class LiveHost {
   // ======================================================================================================================================================================================================
   // chainEdit(): thunder_live_chain_edit: the page's chnDiff `param` ops as records into chainParams_ (all or nothing); the audio side calls ChainsHost::param for each at step 1 (after the commands). chainsSong_ does NOT move.
   int chainEdit(const uint8_t* ops, size_t n, int64_t at);
-  // n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW): thunder_live_waves_edit: one edit of the waves screen ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}, the page's
+  // n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW): thunder_live_waves_edit: one edit of the waves screen ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect' | 'rename' | 'batch', ...}, the page's
   // wvLiveMod / WavesLiveProc {ed}) on every waves live pad, heard while playing. `doc`: the patch after the edit (the page's WV.live), needed for a structural op. live.h has the contract.
   int wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn);
 
