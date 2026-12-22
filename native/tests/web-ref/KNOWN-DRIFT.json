@@ -1,4 +1,8 @@
 {
+  "chains-wiring-excerpt.js |     const keepT = []; for (let t = 0; t < NT; t++) if (audible(t) && notes.some(": {
+    "root": "e3b0c44298fc1c14",
+    "why": "build 865: the song and part renders share renderPipe(); this line of the old renderOut is now inside it in another form (same tracks kept: tests/walk-song.test.js, render-walk.json)"
+  },
   "chains-wiring-excerpt.js |     if (ev.type === 'chc'){ const b = buses[ev.track], n = b && b.chn, q = n && ": {
     "root": "f907cef532b490f1",
     "why": "KN1-KN8 sent to the chain beside BYP"

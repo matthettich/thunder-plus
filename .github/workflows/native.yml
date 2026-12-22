@@ -85,7 +85,7 @@ jobs:
   wasm:
     name: Core (wasm, wasi-sdk)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # (22 Dec: a green run took 29 minutes and the next was cut at 30 in the last parity step)
     env:
       WASI_SDK_VERSION: '25'
     steps:
