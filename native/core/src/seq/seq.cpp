@@ -203,8 +203,10 @@ struct Seq::Tr {
   int eng = 0 /* 0 none yet, 1 '' (unknown), 2 engC / engO */; double engC[5], engO[7]; bool mut = false;
   // the step components (build 704): fresh() resets these (ramp is the session counters' Cnt::Ramp, reset with nth)
   int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far (the swing slot); gj: GTO jumped this pass
-  int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value sent, -1 none
+  int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value, a muted block's too, -1 none
+  int16_t fxvh[16][16];   // the last FXV value (slot, param) SENT, -1 none: not in fresh (makeSeq's T.fxvh; CHASE)
   int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
+  Tr() { std::memset(fxvh, 0xff, sizeof fxvh); }
 };
 struct Seq::Fx {
   bool has[FXC_N]; int v[FXC_N];
@@ -220,7 +222,7 @@ void Seq::fresh(Tr& T) {
   T.on = false; T.empty = false; T.row = 0; T.cr = 0; T.step = 0; T.inst = 0; T.rate = 1; T.tsp = 0; T.next = -1; T.hasLast = false; T.lastC = 0; T.lastV = 0;
   std::memset(T.rnlHas, 0, sizeof T.rnlHas); T.rnlNote = 0; T.arcMode = 0; T.arcSpd = 1; T.rel = 0; T.g = 0; T.hasGrv = false; T.dir = 0; T.pp = 1; T.cnt = 0; T.r0 = 0; T.wr = 0;
   T.tch = -1; T.skp = 0; T.chd = 0; T.hasSeed = false; T.seed = 0; T.vn = -1;
-  T.ph = -1; T.phv = 0; T.phh = false; T.xs = 0; T.gj = 0; T.tvlv = -1; T.tpnv = -1; std::memset(T.fxvv, 0xff, sizeof T.fxvv);
+  T.ph = -1; T.phv = 0; T.phh = false; T.xs = 0; T.gj = 0; T.tvlv = -1; T.tpnv = -1; std::memset(T.fxvv, 0xff, sizeof T.fxvv); fxGen_++;
   trGen_[&T - tr_.get()]++;   // nth: new Map(), ramp: new Map()
 }
 
@@ -522,14 +524,15 @@ void Seq::fxIn(std::shared_ptr<const SeqFx0> f) {
   if (mode_ != SeqMode::Song || !(o_.row > 0) || !f) return;
   for (int t = 0; t < kSeqTracks; t++) { Tr& T = tr_[t];
     if (f->hasFxs[t]) { T.hasFxs = true; T.fxsS = f->fxsS[t]; T.fxsP = f->fxsP[t]; }
-    for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) T.fxvv[s][p] = f->fxvv[t][s][p]; }
+    for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) { if (f->fxvv[t][s][p] >= 0) T.fxvh[s][p] = f->fxvv[t][s][p]; if (f->fxsw[t][s][p] >= 0) T.fxvv[s][p] = f->fxsw[t][s][p]; } }
   fx0_ = std::move(f); fx0Pending_ = true;
 }
 bool Seq::fxOut(SeqFx0& f) const {
   f.any = false;
   for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr_[t];
-    f.hasFxs[t] = T.hasFxs; f.fxsS[t] = (uint8_t)(T.hasFxs ? T.fxsS : 0); f.fxsP[t] = (uint8_t)(T.hasFxs ? T.fxsP : 0); std::memcpy(f.fxvv[t], T.fxvv, sizeof T.fxvv);
-    if (T.hasFxs) f.any = true; else for (int s = 0; s < 16 && !f.any; s++) for (int p = 0; p < 16; p++) if (T.fxvv[s][p] >= 0) { f.any = true; break; } }
+    f.hasFxs[t] = T.hasFxs; f.fxsS[t] = (uint8_t)(T.hasFxs ? T.fxsS : 0); f.fxsP[t] = (uint8_t)(T.hasFxs ? T.fxsP : 0); std::memcpy(f.fxvv[t], T.fxvh, sizeof T.fxvh);
+    if (T.on) std::memcpy(f.fxsw[t], T.fxvv, sizeof T.fxvv); else std::memset(f.fxsw[t], 0xff, sizeof f.fxsw[t]);   // (a silent track wakes with none)
+    if (T.hasFxs) f.any = true; else for (int s = 0; s < 16 && !f.any; s++) for (int p = 0; p < 16; p++) if (f.fxvv[t][s][p] >= 0 || f.fxsw[t][s][p] >= 0) { f.any = true; break; } }
   return f.any;
 }
 Seq::~Seq() = default;
@@ -902,6 +905,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         chaseChance(y); } } }
   const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7);
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
+  if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
+    if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
   if (fx0Pending_) { fx0Pending_ = false;   // CHASE: what FXV left above the start row, ahead of this step's own events (makeSeq: fx0)
     if (const SeqFx0* f = fx0_.get()) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) {
       SeqEvent* e = push(c); e->type = SEV_FXP; e->t = t0; e->track = t; e->slot = s; e->pi = p; e->v = f->fxvv[t][s][p]; } }
@@ -1042,7 +1047,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(GTO) && cOn) gto = std::min(fx[GTO], PROWS - 1);
       if (cOn) fxEvs(c, t, fx, at, line);
       if (cOn && !muted && (fx.H(RLF) || fx.H(LD1) || fx.H(LD2) || fx.H(LD3) || fx.H(LD4) || fx.H(LD5) || fx.H(LD6) || fx.H(LD7) || fx.H(LD8) || fx.H(LS1) || fx.H(LS2) || fx.H(LS3) || fx.H(LS4) || fx.H(LS5) || fx.H(LS6) || fx.H(LS7) || fx.H(LS8))) lfCmd(t, fx, at, t0);   // MOD build 2
-      if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; fxGen_++; }
+      if (cOn && fx.H(FXV)) { const int sS = T.hasFxs ? T.fxsS : 0, sP = T.hasFxs ? T.fxsP : 0; sweep(T.fxvv[sS & 15][sP & 15], fx[FXV], at, SEV_FXP, sS, sP); T.fxvv[sS & 15][sP & 15] = (int16_t)fx[FXV]; if (!muted) T.fxvh[sS & 15][sP & 15] = (int16_t)fx[FXV]; fxGen_++; }
       // MIDI: PGM and the CC slots go to the row's instrument (or the track's last), ahead of the row's notes
       if (cOn && t < MT) {
         const int mi = fx.H(INS) ? ci(fx[INS], 0, NIs_ - 1) : r[IC] >= 0 ? r[IC] : T.inst;
@@ -1221,20 +1226,21 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;
   std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
-  uint32_t fxg = pre.fxGen();
+  if (fx) pre.fxTap(fx);
+  bool hit = false;
   std::vector<SeqEvent> last; std::map<std::tuple<int, int, int>, size_t> at_;   // (type, track, p) -> index in `last`: Map.set keeps the key's first place and takes the newest value
   for (int guard = 0; pre.alive() && guard < 20000; guard++) {
     const int k = pre.step(evs.data(), (int)evs.size(), st.get());
     int mn = -1; bool any = false;
     for (int t = 0; t < kSeqTracks; t++) if (st->pos[t].valid && st->pos[t].row >= 0) { mn = any ? std::min(mn, st->pos[t].row) : st->pos[t].row; any = true; }
-    if (any && mn >= row) break;
+    if (any && mn >= row) { hit = true; break; }
     for (int i = 0; i < k; i++) { const SeqEvent& e = evs[(size_t)i];
       if (e.type != SEV_FXC && e.type != SEV_CHC && e.type != SEV_MVOL && e.type != SEV_TVL && e.type != SEV_TPN && e.type != SEV_ENG) continue;
       const auto key = std::make_tuple((int)e.type, e.type == SEV_MVOL ? -1 : e.track, e.type == SEV_FXC || e.type == SEV_CHC ? e.p : 0);
       const auto f = at_.find(key);
       if (f == at_.end()) { at_[key] = last.size(); last.push_back(e); } else last[f->second] = e; }
-    if (fx && pre.fxGen() != fxg) { fxg = pre.fxGen(); pre.fxOut(*fx); }   // FXS / FXV: the state after the last step above the row (chaseEvs: pre.fxOut())
   }
+  if (fx && !hit) pre.fxOut(*fx);   // FXS / FXV: the state the step that reached the row began with (fxTap), else the state at the end (chaseEvs)
   for (SeqEvent& e : last) e.t = at;   // (the page: Object.assign({}, e, {t: at}); nothing else of the event changes)
   out = std::move(last);
 }

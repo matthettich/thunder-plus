@@ -120,6 +120,13 @@ function withEndAndJmp(j, jmpRow, to, endRow) {   // a JMP in the master column'
   put(jmpRow, 'JMP', to); put(endRow, 'END', 0);
 }
 
+// FXS / FXV above a start row: a third of the blocks muted (mute), or taken away (gap: the track is silent there and wakes at its next block; track 1 always plays, so the song goes on)
+const FXVP = ['FXS', 'FXV', 'FXV', 'FXV', 'SWP'];
+function fxvHoles(j, seed, mute, gap) {
+  const S = j.song, R = rng(seed);
+  for (let y = 0; y < 16; y++) for (let t = 1; t < 32; t++) { if (mute && R() < 0.33) S.smute[y] = (S.smute[y] || 0) | 1 << t; if (gap && R() < 0.33) S.song[y][t] = -1; }
+}
+
 // MOD build 4: the master column's own phrase (its own copies, other columns keep theirs) with LS1-LS3 and LD1 on rows spread over the phrase: the master's LFOs (S.perf.lfo[32]) follow
 function masterLs(j, seed) {
   const S = j.song, R = rng(seed), vals = [0, 3, 16, 19, 25, 6, 99, 21, 255];
@@ -192,6 +199,11 @@ const CASES = [
   mk('x-fxv-mid', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
   mk('x-fxv-mid-seed', j => { sprinkle(j, 92, ['FXS', 'FXV', 'FXV', 'FXV', 'SWP', 'PRB', 'CND'], 0.9); }, { ref: 'root', opt: { row: 14, seed: 4242, chaseFx: true }, max: 1500 }),
   mk('x-fxv-mid-live', j => { sprinkle(j, 93, ['FXS', 'FXV', 'FXV', 'SWP', 'TVL', 'TPN'], 0.7); }, { ref: 'root', opt: { row: 5, once: false, live: true, chaseFx: true }, max: 2000 }),
+  // (review of #980) the value last sent and the sweep start are two things: muted blocks (their FXV is not sent, their sweep starts count), gaps (a woken track has none), a JMP over the start row
+  mk('x-fxv-muted', j => { sprinkle(j, 94, FXVP, 0.9); fxvHoles(j, 95, true, false); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-gaps', j => { sprinkle(j, 96, FXVP, 0.9); fxvHoles(j, 97, false, true); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-gaps-live', j => { sprinkle(j, 98, FXVP, 0.9); fxvHoles(j, 99, true, true); }, { ref: 'root', opt: { row: 6, once: false, live: true, chaseFx: true }, max: 2000 }),
+  mk('x-fxv-jmp', j => { sprinkle(j, 100, FXVP, 0.9); fxvHoles(j, 101, true, false); withEndAndJmp(j, 4, 7, 14); }, { ref: 'root', opt: { row: 7, chaseFx: true }, max: 1500 }),
   mk('x-fxv-top', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),

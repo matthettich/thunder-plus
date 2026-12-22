@@ -30,6 +30,8 @@ struct WavesDocParam { std::string id, name; double v = 0; };
 // false: not a patch edit, or a `params` / `batch` without a list. Control thread.
 bool live_waves_edit_read(Json ed, size_t maxOps, std::vector<WavesDocParam>* ops, bool* structural);
 bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam>& ops, std::string* out);   // FNV-1a of the patch text (LivePadConfig::wavesHash)
+// A kind-6 voice's JSON with its patch ("waves") replaced by `patch` (JSON text): what pad_live would be given for the voice now. false: one of the two does not parse as an object. Control thread.
+bool live_voice_set_waves(const uint8_t* voice, size_t n, std::string_view patch, std::vector<uint8_t>* out);
 // The bytes the nodes of such a pad will hold, judged before they are made (the budget check): per track bass 72000, vox 5 x 66000, acid / mach 53000; a pump synth (psynType, sr) 4 lane nodes a track
 // (kLivePsynTrackBytes) and its instances (min(tracks, kPsynInsts) x psyn_live_inst_bytes).
 constexpr size_t kLivePsynTrackBytes = 4 * 30000 + 8000;

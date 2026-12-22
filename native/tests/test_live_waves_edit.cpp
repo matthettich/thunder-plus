@@ -41,6 +41,7 @@ void* memalign(size_t a, size_t n) { const int on = g_on; g_on = 0; static void*
 #include "live_common.h"
 #include "engine/live_pool.h"
 #include "render/live_cfg.h"
+#include "render/render_snap.h"
 #include "seq/seq.h"
 #include "waves/waves.h"
 using namespace lt;
@@ -243,6 +244,23 @@ int main() { setvbuf(stdout, nullptr, _IONBF, 0); std::printf("live_waves_edit: 
       const std::string heavy = patch({mod("h", "hostIn"), mod("v", "vco"), mod("s", "space"), mod("o", "out")}, {cab("h", "pitch", "v", "pitch"), cab("v", "out", "s", "in"), cab("s", "out", "o", "in")});
       CHECK(edit(H, "{\"op\":\"add\",\"id\":\"s\",\"type\":\"space\"}", heavy) == THUNDER_LIVE_E_LIMIT && H->wavesInflightForTest() == 0, "a structural edit over the budget: E_LIMIT, nothing changed"); }
   }
+
+  // ---- (3b) a render from the live host after an edit (review of #980): the snapshot's voice holds the edited patch, and the voice's own values
+  { const std::string text = songOf(16), j0 = voiceJson(kPlain, -3); Host H(opts(0, 4096)); if (!H.h) return 1;
+    CHECK(H.song(text) == 0 && H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0, "(3b) song, pad_live");
+    auto snap = [&](const std::string& doc, const char* what) {   // doc: the patch text the pad plays now
+      std::shared_ptr<LiveRenderSnap> s; CHECK(H->renderSnap(&s) == 0 && s && s->live.size() == 1, "(3b) %s: a snapshot with the live pad", what); if (!s || s->live.size() != 1) return;
+      LivePadConfig c, want; const std::string wj = voiceJson(doc, -3); const std::vector<uint8_t>& j = s->live[0].json;
+      CHECK(live_pad_config(THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)wj.data(), wj.size(), nullptr, &want) == LiveCfgErr::Ok, "(3b) %s: the voice to compare with", what);
+      CHECK(live_pad_config(THUNDER_RENDER_LIVE_WAVES, j.data(), j.size(), nullptr, &c) == LiveCfgErr::Ok && c.wavesDoc == want.wavesDoc && c.wl.level == want.wl.level && c.wl.bus == want.wl.bus && c.wl.vel == want.wl.vel, "(3b) %s: its voice is the edited one (%zu bytes)", what, j.size());
+      char e[256] = ""; thunder_render_opts o; std::memset(&o, 0, sizeof o); o.size = (uint32_t)sizeof o; o.sample_rate = SR; thunder_render* r = render_from_snap(s, &o, e, sizeof e, nullptr);
+      CHECK(r != nullptr, "(3b) %s: a renderer is made (%s)", what, e); if (r) thunder_render_free(r); };
+    snap(kPlain, "no edit");
+    std::string p1, p2; live_waves_set_params(kPlain, {{"g", "gain", 0.25}}, &p1); live_waves_set_params(kPlain, {{"g", "gain", 0.5}}, &p2);
+    CHECK(edit(H, "{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":0.25}") == 0, "(3b) a param edit"); snap(p1, "a param edit");
+    CHECK(edit(H, "{\"op\":\"batch\",\"list\":[{\"op\":\"param\",\"id\":\"g\",\"name\":\"gain\",\"value\":0.5}]}") == 0, "(3b) a batch"); snap(p2, "a batch of values");
+    CHECK(edit(H, "{\"op\":\"remove\",\"id\":\"f\"}", kNoFilter) == 0, "(3b) a structural edit"); snap(kNoFilter, "a structural edit");
+    CHECK(H->padLive(0, THUNDER_RENDER_LIVE_WAVES, (const uint8_t*)j0.data(), j0.size(), nullptr) == 0, "(3b) pad_live with the first voice's bytes"); snap(kPlain, "the first voice again: not taken as unchanged"); }
 
   // ---- (5) macros M1: batch and rename
   { const std::string text = songOf(16), j0 = voiceJson(kPlain);

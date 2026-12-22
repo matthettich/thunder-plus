@@ -497,7 +497,7 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
     if (ce == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
     if (ce != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;
     const LiveWant* w = liveWant_[pad].get();
-    if (w && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
+    if (w && !w->edited && w->kind == kind && w->mask == cfg.trackMask && w->json.size() == n && std::memcmp(w->json.data(), json, n) == 0) return THUNDER_LIVE_OK;   // unchanged: no rebuild (a kit.load re-sends every pad)
     // n1/live-params: same kind and mask (vox: same lyrics) = a parameter update of the running nodes, heard at once (no rebuild).
     // Not while a node of the pool in use has FAILED (its core hit a bad value and latched): the setter does not clear that, a rebuild makes fresh nodes (review, 5 Dec).
     // Step C (pump synths): same instrument and the same File sources (FREEZE, ZIP, PRISM A / B, BREAK), else the rebuild path. PRISM / ZIP / BREAK: the sources the new values play are finished HERE, before the message is published (the audio side's
@@ -511,10 +511,10 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
       std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = pad; m->cfg = cfg;
       std::vector<uint8_t> nj(json, json + n); LivePadConfig nc = cfg;
       if (liveParams_.space() == 0) return THUNDER_LIVE_E_BUSY;   // 64 updates queued and not yet taken by the audio side: the caller tries again (nothing changed). This thread is the only producer, so room now is room at the push below
-      LiveWant* ww = liveWant_[pad].get(); ww->json.swap(nj); std::swap(ww->cfg, nc);   // a later rebuild uses the new values (swaps: cannot fail; nj / nc now hold the old ones)
+      LiveWant* ww = liveWant_[pad].get(); ww->json.swap(nj); std::swap(ww->cfg, nc); const bool was = ww->edited; ww->edited = false;   // a later rebuild uses the new values (swaps: cannot fail; nj / nc now hold the old ones)
       if (pend) {   // an offered pool not adopted yet was built with the old values: offer one with the new ones first
         int r; try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
-        if (r != THUNDER_LIVE_OK) { ww->json.swap(nj); std::swap(ww->cfg, nc); return r; }   // nothing changed
+        if (r != THUNDER_LIVE_OK) { ww->json.swap(nj); std::swap(ww->cfg, nc); ww->edited = was; return r; }   // nothing changed
       }
       m->seq = liveSeq_;   // the newest pool this message is newer than: the audio side skips a message older than the pool it holds (that pool was built with these values, or with later ones)
       liveParams_.push(m.release());
@@ -604,12 +604,12 @@ int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t 
     }
     // everything that can fail is done; now the wants move (swaps: cannot fail) and the messages go
     const bool pend = livePend_.load(std::memory_order_acquire) != nullptr;   // (read before the pushes, as padLive)
-    std::vector<LivePadConfig> olds(pads.size()); std::vector<std::vector<uint8_t>> oldJ(pads.size());
-    for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; std::swap(w.cfg, cfgs[i]); olds[i] = std::move(cfgs[i]); oldJ[i].swap(w.json); }   // (json emptied: the voice bytes held the old patch, so the next pad_live is compared by its patch, never taken as unchanged)
+    std::vector<LivePadConfig> olds(pads.size()); std::vector<char> oldE(pads.size());
+    for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; std::swap(w.cfg, cfgs[i]); olds[i] = std::move(cfgs[i]); oldE[i] = w.edited; w.edited = true; }   // (edited: the voice bytes hold the old patch, so the next pad_live is compared by its patch, never taken as unchanged, and renderSnap writes the new one in)
     const uint32_t seq = liveSeq_;   // the pool in use and any older; a pool rebuilt below is built from the edited patch and skips these
     if (pend) {
       int r; try { r = rebuildLive(); } catch (...) { r = THUNDER_LIVE_E_MEMORY; }
-      if (r != THUNDER_LIVE_OK) { for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; w.cfg = std::move(olds[i]); w.json.swap(oldJ[i]); } return r; }   // nothing changed
+      if (r != THUNDER_LIVE_OK) { for (size_t i = 0; i < pads.size(); i++) { LiveWant& w = *liveWant_[pads[i]]; w.cfg = std::move(olds[i]); w.edited = oldE[i] != 0; } return r; }   // nothing changed
     } else {
       for (size_t i = 0; i < pads.size(); i++) {   // the pool's runner bytes (LivePool::addPad's count) now those of the edited patch
         const int p = pads[i]; const LiveWant& w = *liveWant_[p]; const uint64_t k = (uint64_t)std::min(tracksOf(w.mask), kWavesInsts);
@@ -788,7 +788,8 @@ int LiveHost::renderSnap(std::shared_ptr<LiveRenderSnap>* out) {
         sf::SfPad& sp = s->meta.sf[p]; sp.font = f->font.get(); sp.pr = f->pr; sp.pcm = f->pcm.get(); sp.epoch = 0;
       }
       if (const LiveWant* w = liveWant_[p].get()) {
-        LiveRenderSnap::Live lv; lv.pad = p; lv.kind = w->kind; lv.mask = w->mask; lv.json = w->json;
+        LiveRenderSnap::Live lv; lv.pad = p; lv.kind = w->kind; lv.mask = w->mask;
+        if (!w->edited) lv.json = w->json; else if (!live_voice_set_waves(w->json.data(), w->json.size(), w->cfg.wavesDoc, &lv.json)) return THUNDER_LIVE_E_MEMORY;   // (both texts were parsed before: a refusal is out of memory)
         bytes += lv.json.size(); s->live.push_back(std::move(lv));
       }
     }
@@ -907,14 +908,13 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     spp = v;
   }
   std::vector<SeqEvent> chase;   // CHASE (the page's chaseFx): the commands of the rows above a middle start row of a song play, found by a silent run, control side, before anything is made; their time is set at the play
+  SeqOpts so; so.hasSeed = o.has_seed != 0; so.seed = o.seed; so.randomSeed = o.random_seed ? o.random_seed : 0x2545F491u;   // (the seed first: the chase rolls a seeded play's chances as a play from the top with that seed does)
   std::shared_ptr<SeqFx0> fx0;   // (FXS / FXV, 22 Dec: what they left above the row goes to the session's Seqs in the opts; the first step sends the values: the page's o.fx0)
-  if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { fx0 = std::make_shared<SeqFx0>(); seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase, nullptr, fx0.get()); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
-  SeqOpts so;
+  if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { fx0 = std::make_shared<SeqFx0>(); seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase, &so, fx0.get()); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
   if (fx0 && fx0->any) so.fx0 = std::move(fx0);
   so.row = o.row; so.hasLoop = o.has_loop != 0; so.loopY0 = o.loop_y0; so.loopY1 = o.loop_y1;
   so.once = o.test_once != 0; so.live = false; so.wake = true; so.sim = o.test_sim != 0;   // live.h: the page's play loops the song (test_once / test_sim: TEST ONLY, the goldens' options)
   so.hasOnly = o.has_only != 0; so.only = o.only; so.track = o.track; so.sect = o.sect; so.phrase = o.phrase;
-  so.hasSeed = o.has_seed != 0; so.seed = o.seed; so.randomSeed = o.random_seed ? o.random_seed : 0x2545F491u;
   so.chop = nullptr;                                                // PadsHost::beginQuantum sets the table every quantum (pads_snap.h, precondition 3)
   const SeqMode mode = o.mode == THUNDER_LIVE_MODE_SECT ? SeqMode::Sect : o.mode == THUNDER_LIVE_MODE_PHRASE ? SeqMode::Phrase : SeqMode::Song;
   std::shared_ptr<SeqSession> sess; std::unique_ptr<SongSnap> snap; PlayPlan* plan = nullptr; LiveBusMsg* bm = nullptr;

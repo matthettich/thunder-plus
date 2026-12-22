@@ -689,6 +689,13 @@ bool live_waves_set_params(std::string_view doc, const std::vector<WavesDocParam
   o.push_back('}');
   return true;
 }
+bool live_voice_set_waves(const uint8_t* voice, size_t n, std::string_view patch, std::vector<uint8_t>* out) {
+  JsonDoc v, w; if (!voice || !v.parse((const char*)voice, n) || !v.root().isObj() || !w.parse(patch) || !w.root().isObj()) return false;
+  const Json root = v.root(); std::string o; o.reserve(n + patch.size()); o.push_back('{');
+  for (size_t i = 0; i < root.size(); i++) { const std::string_view k = root.keyAt(i); if (k == "waves") continue; json_write_string(k, o); o.push_back(':'); json_write(root.valAt(i), o); o.push_back(','); }
+  o += "\"waves\":"; json_write(w.root(), o); o.push_back('}');
+  out->assign(o.begin(), o.end()); return true;
+}
 uint64_t live_waves_hash(std::string_view doc) { uint64_t h = 1469598103934665603ull; for (const char c : doc) { h ^= (uint8_t)c; h *= 1099511628211ull; } return h; }
 
 LiveCfgErr live_pad_config(int kind, const uint8_t* json, size_t n, const thunder_render_live_params* params, LivePadConfig* out) {

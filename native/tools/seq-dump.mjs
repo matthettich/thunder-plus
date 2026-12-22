@@ -47,15 +47,14 @@ function run(C) {
   const S = vm.runInContext('(' + JSON.stringify(j.song) + ')', ctx), vars = vm.runInContext('(' + JSON.stringify(C.vars || { vtrk: false, NSLOT: 16, TFX: {} }) + ')', ctx);
   U.load(S, vars);
   const o = Object.assign({}, C.opt || {}), max = C.max || 0;
-  // opt.chaseFx (FXS / FXV, 22 Dec): the page's chaseEvs first (index.html: a silent run from the top with its own random stream; the sequencer's fxOut() after the last step above
-  // the row), and what it found as o.fx0. Needs a core that has it (THUNDER_WEB_REF=root); test_seq --case does the same with seq_chase_fx.
+  // opt.chaseFx (FXS / FXV, 22 Dec): the page's chaseEvs first (index.html: a silent run from the top with its own random stream; the sequencer's state as the step that reaches
+  // the row begins: fxTap), and what it found as o.fx0. Needs a core that has it (THUNDER_WEB_REF=root); test_seq --case does the same with seq_chase_fx.
   if (o.chaseFx) { delete o.chaseFx; ctx.__case = { o };
-    const fx0 = vm.runInContext(`(() => { const o = __case.o, row = o.row | 0; return __u07.coreSeeded(() => { let st = null;
-      const pre = __u07.makeSeq(S, 'song', {row:0, once:true, seed:o.seed}); let guard = 0;
+    const fx0 = vm.runInContext(`(() => { const o = __case.o, row = o.row | 0; return __u07.coreSeeded(() => { let st = null, hit = false;
+      const pre = __u07.makeSeq(S, 'song', {row:0, once:true, seed:o.seed}); let guard = 0; pre.fxTap = v => { st = v; };
       while (pre.alive() && guard++ < 20000){ const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
-        if (rows.length && Math.min(...rows) >= row) break;
-        const q = pre.fxOut(); if (q) st = q; }
-      return st; }); })()`, ctx);
+        if (rows.length && Math.min(...rows) >= row){ hit = true; break; } }
+      return hit ? st : pre.fxOut(); }); })()`, ctx);
     if (fx0) o.fx0 = fx0; }
   ctx.__case = { mode: C.mode || 'song', o, max, full: !!C.full };
   // op:'test', statement for statement (extra options of a --case file are passed through: sect, track, phrase, only, seed, live)
