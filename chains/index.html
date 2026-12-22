@@ -5069,7 +5069,7 @@ function copySel(quiet){
   const ox = Math.min(...picked.map(m => m.pos[0])), oy = Math.min(...picked.map(m => m.pos[1]));
   const ids = new Set(picked.map(m => m.id));
   clip = { ox, oy, macros:MX.stamp(picked.map(m => m.type)), graph:{
-    modules: picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}), ...(m._i ? { _i:JSON.parse(JSON.stringify(m._i)), ...(m.label ? { label:m.label } : {}) } : {}), ...(m.open ? { open:m.open } : {}) })),
+    modules: picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), ...(m._i ? { _i:JSON.parse(JSON.stringify(m._i)), ...(m.label ? { label:m.label } : {}) } : {}), ...(m.open ? { open:m.open } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) })),
     cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ ...cabExtra(c), from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(p => [p[0] - ox, p[1] - oy]), ...(c.fb === true ? { fb:true } : {}) })) } };
   if (!quiet) toast(picked.length === 1 ? 'Copied 1 module.' : 'Copied ' + picked.length + ' modules.');
   return true;

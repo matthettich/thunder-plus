@@ -16,7 +16,7 @@ for (const ed of ['chains', 'waves']) {
     assert.match(src, /function compactAll\(\)\{\s*if \(compactHold\) return;/);
     const E = editorPage(ed), jack = E.nodeEl('m1').querySelectorAll('.jack').find(j => j.dataset.dir === 'out'); assert.equal(E.ev('compactHold'), false);   // (run, not read: build 861)
     E.fire(jack, 'pointerdown'); assert.equal(E.ev('!!drag && compactHold'), true, 'held from the press on a jack'); E.ev('drag.cancel()'); assert.equal(E.ev('drag || compactHold'), false, 'and let go with the cable');
-    assert.match(src, /const d = drag; drag = null; d\.el\.g\.remove\(\); autoPanV = \[0, 0\];\n\s*try \{[^\n]*\n[\s\S]*?\} finally \{ compactHold = false; compactAll\(\); \}/);
+    assert.match(src, /const d = drag; drag = null; d\.el\.g\.remove\(\); autoPanV = \[0, 0\];\n\s*try \{[^\n]*\n[\s\S]*?\} finally \{ (?:MX\.cable\(false\); )?compactHold = false; compactAll\(\); \}/);
     assert.ok(src.indexOf('let compactHold') < src.indexOf('function compactAll'), 'declared before use (no temporal dead zone at load)');
   });
   test(ed + ': a finger\'s long press and browser contextmenu skip the whole port row; a recent touch is not forgotten by a mouse-type pointerdown', () => {

@@ -31,7 +31,7 @@ function instToMod(I) {
   const { id, type, ref, pos, collapsed, view, label, k, ...x } = clone(I);
   const m = { id, type:PRE + ref, scope:'mono', pos:Array.isArray(pos) ? pos : [0, 0], collapsed:!!collapsed, params:Object.assign({}, k) };
   if (view !== undefined) m.view = view; if (label !== undefined) m.label = label;
-  m._i = { k:Object.keys(k || {}), c:collapsed !== undefined, x };
+  m._i = { k:k ? Object.keys(k) : null, c:collapsed !== undefined, x };
   return m;
 }
 function modToInst(m, nested, def) {
@@ -39,7 +39,7 @@ function modToInst(m, nested, def) {
   if (m.collapsed || i.c) I.collapsed = !!m.collapsed; if (m.view !== undefined) I.view = m.view; if (m.label) I.label = m.label;
   const kb = def && new Map(arr(def.knobs).map(q => [q.id, q]));
   for (const p of Object.keys(m.params || {})) { const q = kb && kb.get(p); if (kb && !q) continue; if (!q || had.has(p) || m.params[p] !== q.dv) k[p] = m.params[p]; }   // (a value drawing filled in from the default is not written)
-  I.k = k; return Object.assign(I, clone(i.x || {}));
+  if (i.k || Object.keys(k).length) I.k = k; return Object.assign(I, clone(i.x || {}));
 }
 // A sheet's instances and the cables that touch them, apart from its ordinary modules and cables
 function split(sheet, nested, defOf) {
