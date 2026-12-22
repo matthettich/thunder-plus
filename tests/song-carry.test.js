@@ -46,7 +46,7 @@ test('a field named like an object internal cannot change the song object', () =
 test('undo and redo keep it (the real undoStep)', () => {
   const S0 = P.normSong(Object.assign(copy(P.freshSong()), { lanes: LANES })), was = JSON.stringify(S0); S0.bpm = 99;
   const nop = () => {}, U = X.run('index.html', ['undoStep'], { console, JSON, S: S0, undo: { past: [{ k: 'S', j: was }], future: [], cur: JSON.stringify(S0), busy: false, pend: false }, normSong: P.normSong,
-    CH: {}, chApi: () => null, chainsDropFrame: nop, saveS: nop, rt: null, cs: { song: { top: 0 } }, arrKeepOff: 0, arrGrid: {}, arrRows: () => 8, clamp: Math.min, draw: nop, toast: nop, toastErr: nop, tpLog: nop, PumpFX: { _notifyAll: nop },
+    CH: {}, chApi: () => null, chainsDropFrame: nop, saveSong: nop, rt: null, cs: { song: { top: 0 } }, arrKeepOff: 0, arrGrid: {}, arrRows: () => 8, clamp: Math.min, draw: nop, toast: nop, toastErr: nop, tpLog: nop, PumpFX: { _notifyAll: nop },
     undoHeld: false, undoWant: false, undoQuiet: false, undoTrim: nop, recEndTake: nop, kitFlush: nop, snap: nop, vUndo: { t: [] }, recTake: null, clearTimeout: nop, undoFlush: nop, vUndoFlush: nop });
   U.undoStep(-1); assert.equal(S0.bpm, 120); assert.deepEqual(copy(S0.lanes), LANES);
   U.undoStep(1); assert.equal(S0.bpm, 99); assert.deepEqual(copy(S0.lanes), LANES);
@@ -54,7 +54,7 @@ test('undo and redo keep it (the real undoStep)', () => {
 test('undo into a song without the field removes it, also when it is named like something every object has', () => {
   const blank = JSON.stringify(P.normSong(copy(P.freshSong()))), S0 = P.normSong(Object.assign(copy(P.freshSong()), { toString: 'text', lanes: LANES })), nop = () => {};
   const U = X.run('index.html', ['undoStep'], { console, JSON, Object, S: S0, undo: { past: [{ k: 'S', j: blank }], future: [], cur: JSON.stringify(S0), busy: false, pend: false }, normSong: P.normSong,
-    CH: {}, chApi: () => null, chainsDropFrame: nop, saveS: nop, rt: null, cs: { song: { top: 0 } }, arrKeepOff: 0, arrGrid: {}, arrRows: () => 8, clamp: Math.min, draw: nop, toast: nop, toastErr: nop, tpLog: nop, PumpFX: { _notifyAll: nop },
+    CH: {}, chApi: () => null, chainsDropFrame: nop, saveSong: nop, rt: null, cs: { song: { top: 0 } }, arrKeepOff: 0, arrGrid: {}, arrRows: () => 8, clamp: Math.min, draw: nop, toast: nop, toastErr: nop, tpLog: nop, PumpFX: { _notifyAll: nop },
     undoHeld: false, undoWant: false, undoQuiet: false, undoTrim: nop, recEndTake: nop, kitFlush: nop, snap: nop, vUndo: { t: [] }, recTake: null, clearTimeout: nop });
   U.undoStep(-1); assert.ok(!Object.hasOwn(S0, 'toString')); assert.ok(!Object.hasOwn(S0, 'lanes')); assert.equal(JSON.stringify(S0), blank);
 });

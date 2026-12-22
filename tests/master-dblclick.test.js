@@ -16,7 +16,7 @@ function rig(o) {
   const S = { song: Array.from({ length: 12 }, () => new Array(MT + 1).fill(-1)), chains: new Array(NPH).fill(null), phrases: new Array(NPH).fill(null), plen: new Array(NPH).fill(0), plpb: new Array(NPH).fill(0), dlen: 16 };
   const c = { S, NPH, MT, NT, busNo: () => false, blockMixed: () => false, NA: o.NA || 19, cs: { song: { x: 0, y: 0 } }, pendPlace: null, sectPicked: 5, MODK: 'Ctrl', toasts: [], saves: 0, draws: 0, newBlocks: [],
     ntr: () => c.NA, rS: (y, n) => String(y).padStart(n, '0'), freshSect: () => Array.from({ length: 16 }, () => [-1, 0]), freshPhrase: () => [[-1, -1], [-1, -1]],
-    toast: t => c.toasts.push(t), saveS: () => { c.saves++; }, draw: () => { c.draws++; },
+    toast: t => c.toasts.push(t), saveSong: () => { c.saves++; }, draw: () => { c.draws++; },
     newBlock: (p) => { c.newBlocks.push(p); const [cid, pid] = c.freePair(); c.S.chains[cid] = c.freshSect(); c.S.chains[cid][0][0] = pid; c.S.phrases[pid] = c.freshPhrase(); c.S.song[p.y][p.x] = cid; } };
   vm.createContext(c); vm.runInContext(EDIT + code + '\nthis.f = masterDrop; this.freePair = freePair;', c); return c;
 }
@@ -28,7 +28,7 @@ test('case B: an empty row fills every visible track and the master with consecu
   assert.equal(row[MT], 19, 'the master takes the next number');
   for (let t = 19; t < MT; t++) assert.equal(row[t], -1, 'hidden track ' + t + ' untouched');
   for (let i = 0; i <= 19; i++) { assert.equal(c.S.chains[i][0][0], i); assert.ok(c.S.phrases[i].every(r => r.every(v => v < 0)), 'empty phrase'); assert.equal(c.S.plen[i], 16); }
-  assert.equal(c.saves, 1, 'one saveS: one undo step'); assert.deepEqual({ ...c.cs.song }, { x: MT, y: 3 }); assert.equal(c.newBlocks.length, 0, 'not through newBlock');
+  assert.equal(c.saves, 1, 'one saveSong: one undo step'); assert.deepEqual({ ...c.cs.song }, { x: MT, y: 3 }); assert.equal(c.newBlocks.length, 0, 'not through newBlock');
   assert.match(c.toasts[0], /Row 003: an empty phrase on 19 tracks and the master · Ctrl\+Z undoes/);
 });
 test('case B takes the next free numbers, skipping used ones, still consecutive in track order', () => {
@@ -52,7 +52,7 @@ test('not enough free numbers: nothing changes, one toast with needed / free and
 test('exactly enough numbers still fills the row', () => {
   const c = rig(); for (let i = 20; i < NPH; i++) filledBlock(c, i); c.f(0); assert.equal(c.S.song[0][MT], 19); assert.equal(c.saves, 1);
 });
-test('one undo step: a snapshot of the song before is restored exactly (one saveS for the whole row)', () => {
+test('one undo step: a snapshot of the song before is restored exactly (one saveSong for the whole row)', () => {
   const c = rig(); c.S.song[0][2] = 2; filledBlock(c, 2); const before = JSON.stringify(c.S); c.f(8);
   assert.notEqual(JSON.stringify(c.S), before); assert.equal(c.saves, 1);
   const back = JSON.parse(before); assert.equal(JSON.stringify(back), before);

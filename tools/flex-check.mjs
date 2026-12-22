@@ -55,7 +55,7 @@ try {
       const kAt = b => { if (!WAIT) return list[b] ?? 0; if (b < 3) return 0; if (b === 4) return list[3]; return list[b] ?? 0; };
       await T.load(JSON.stringify(j), 'flex-check.thunder');
       const coreOk = await T.coreOn(mode === 'core');
-      E("S.tfx[0] = S.tfx[0] || []; S.tfx[0][0] = freshTfx('flex'); S.tfx[0][0].pat = " + (WAIT ? 5 : 0) + '; S.tfx[0][0].wait = ' + (WAIT ? 1 : 0) + '; saveS(); rtInit(); rtFx(0);');
+      E("S.tfx[0] = S.tfx[0] || []; S.tfx[0][0] = freshTfx('flex'); S.tfx[0][0].pat = " + (WAIT ? 5 : 0) + '; S.tfx[0][0].wait = ' + (WAIT ? 1 : 0) + '; saveSong(); rtInit(); rtFx(0);');
       await new Promise(r => setTimeout(r, 400));
       const ac = E('ctx'), sr = ac.sampleRate, pl = E('rt.pl'), fx = pl.buses[0].fx;
       if (!fx) return { err: 'no effect node on track 1' };

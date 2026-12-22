@@ -94,15 +94,15 @@ test('FXC ends with ...CHD, KN1..KN8, FLZ, then the step components, in order (s
   }
   assert.deepEqual(fxcOf(src), fxcOf(core), 'core FXC matches the app');
 });
-test('KN1-KN8 are in the picker group, tooltip table, help text and describer; not in MST_FXC', () => {
+test('KN1-KN8 are in the picker group, tooltip table, help text and describer; not in MASTER_FXC', () => {
   const grp = src.match(/\['Effects and FX patterns', \[([^\]]*)\]\]/); assert.ok(grp);
   const g = grp[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
   for (const k of KN) assert.ok(g.includes(k), k + ' in group');
   assert.ok(src.includes("const FXB = {") && /\.\.\.Object\.fromEntries\(\[1, 2, 3, 4, 5, 6, 7, 8\]\.map\(k => \['KN' \+ k, `Knob K\$\{k\}/.test(src), 'tooltip table generates KN1-8');
   assert.ok(/<code>KN1<\/code>[^<]*<code>KN8<\/code>|<code>KN1<\/code>–<code>KN8<\/code>/.test(src), 'help text');
   assert.ok(/\['KN' \+ k, v => `Set knob K\$\{k\}/.test(src), 'describer generates KN1-8');
-  const mst = src.match(/const MST_FXC = \[([^\]]*)\]/); assert.ok(mst);
-  for (const k of KN) assert.ok(!mst[1].includes("'" + k + "'"), k + ' not in MST_FXC');
+  const mst = src.match(/const MASTER_FXC = \[([^\]]*)\]/); assert.ok(mst);
+  for (const k of KN) assert.ok(!mst[1].includes("'" + k + "'"), k + ' not in MASTER_FXC');
 });
 test('sequencer emits chc k-events (v/255) for KN1-KN8 on tracks only, in index.html and core', () => {
   for (const s of [src, core]) {

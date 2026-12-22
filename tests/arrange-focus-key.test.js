@@ -5,6 +5,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
 const H = require('./helpers');
+const { arrView } = require('./helpers/arr-view');
 const src = H.read('index.html');
 const cut = (re, what) => { const m = src.match(re); assert.ok(m, 'could not find ' + what + ': the code moved, this test needs updating'); return m[0]; };
 const code = cut(/function arrSnap\(\)\{[\s\S]*?\nfunction arrKeyToggle\(\)\{[\s\S]*?\n\}\n/, 'arrSnap … arrKeyToggle');
@@ -109,11 +110,11 @@ function srig(tv, o = {}) {
   const song = []; for (let y = 0; y < 256; y++) song.push(Array(33).fill(-1));
   song[4][2] = 7; song[9][2] = 8; song[9][3] = 1;
   const log = [];
-  const c = Object.assign({ tv, NT: 31, MT: 32, patNavOn: true, navT: 0, performance: { now: () => 5 }, ntr: () => 8, S: { song }, selA: { v: 'x' }, apHost: 'phrase', apLastKey: 'k', apF: null, cTrack: 2, cFxT: 2,
+  const c = Object.assign({ tv, NT: 32, MT: 32, patNavOn: true, navT: 0, performance: { now: () => 5 }, ntr: () => 8, S: { song }, selA: { v: 'x' }, apHost: 'phrase', apLastKey: 'k', apF: null, cTrack: 2, cFxT: 2,
     cs: { song: { x: 0, y: 4, top: 0, pg: true }, mixer: { x: 2, y: 0 } }, clamp: (v, a, b) => Math.max(a, Math.min(b, v)), log, draw: () => log.push('draw:' + c.apHost), apArrOk: () => true,
     apTop: () => log.push('apTop'), apFollow: () => { log.push('follow:' + c.apHost); return true; },
     songGridDir(d) { const y = c.cs.song.y + (d === 'down' ? 1 : -1); c.cs.song.y = y; log.push('grid:' + d + ':' + c.cs.song.x); } }, o);
-  vm.createContext(c); vm.runInContext(stepSrc.replace(/^const /gm, 'var '), c); vm.runInContext('this.step = otherPatStep; this.V = PATSTEP_V;', c); return c;
+  vm.createContext(arrView(c)); vm.runInContext(stepSrc.replace(/^const /gm, 'var '), c); vm.runInContext('this.step = otherPatStep; this.V = PATSTEP_V;', c); return c;
 }
 test('Alt+▲▼ on Mixer, FX, MOD and INST: the song position steps on this screen\'s track, the screen stays, Arrange and the followers update in the same redraw', () => {
   for (const v of ['mixer', 'fx', 'mod', 'inst']) {
@@ -122,7 +123,7 @@ test('Alt+▲▼ on Mixer, FX, MOD and INST: the song position steps on this scr
     assert.deepEqual(c.log, ['grid:down:2', 'apTop', 'follow:' + v, 'draw:phrase'], v + ': Arrange paged, the screen followed, one draw'); assert.equal(c.apHost, 'phrase', 'apHost put back');
   }
   const m = srig('mixer', { cs: { song: { x: 0, y: 4, top: 0 }, mixer: { x: 6, y: 0 } } }); m.step('up'); assert.equal(m.cs.song.x, 6, 'the Mixer\'s own track');
-  const f = srig('fx', { cFxT: 31 }); f.step('up'); assert.equal(f.cs.song.x, 32, 'the master effects: the master column');
+  const f = srig('fx', { cFxT: 32 }); f.step('up'); assert.equal(f.cs.song.x, 32, 'the master effects: the master column');
 });
 test('PATTERN NAV off: 16 rows, as on the Song screen', () => { const c = srig('mixer', { patNavOn: false }); c.cs.song.y = 20; c.step('down'); assert.equal(c.cs.song.y, 36); c.step('up'); c.step('up'); assert.equal(c.cs.song.y, 4); });
 test('wiring: KEYS-mode Alt+▲▼ on those screens run it; Alt+◀▶, Sect and Project still change screen; PAD mode keeps optDir; Project is reachable by tab, Alt+8 and Alt+◀▶', () => {

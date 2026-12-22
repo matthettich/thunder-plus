@@ -107,7 +107,7 @@ test('review 2: the header paints the maximum since the last paint (a snapshot),
 test('review 3: the FX bar at LIGHT samples every frame and paints the highest slot level since the last paint', () => {
   let now = 0, level = 0; const w = { style: {}, _w: undefined };
   const c = { performance: { now: () => now }, clamp: (v, a, b) => Math.min(b, Math.max(a, v)), mtrMode: 'light', mtrB: {}, tp: { on: true }, lpOn: false, LP_GATE: 38, NT: 32, S: { tfx: [[]], mfx: [] }, deck: { fxbar: true, fx: true },
-    $: () => bar, deckShown: () => true, dkMst: () => false, dkTrack: () => 0, fxDynNodeOf: () => null, fxLvlSet() {}, isFxDyn: () => false, fxSlotLevel: () => level, dkFxViz() {}, dkAnim() {}, dkSpring() {} };
+    $: () => bar, deckShown: () => true, dkMaster: () => false, dkTrack: () => 0, fxDynNodeOf: () => null, fxLvlSet() {}, isFxDyn: () => false, fxSlotLevel: () => level, dkFxViz() {}, dkAnim() {}, dkSpring() {} };
   const col = { dataset: { k: '0' }, _h: new Float32Array(8), _w: 0, querySelector: s => (s === '.fm i' ? w : null) }, bar = { children: [col], querySelectorAll: () => [] };
   vm.createContext(c);
   vm.runInContext(cut(/var MTR_K = [\s\S]*?var meterDue = [^\n]*\n/).replace(/var mtrMode = [^\n]*\n/, '') + cut(/function deckFxBarMeters\(\)\{[\s\S]*?\n\}\n/) + '\nthis.run = deckFxBarMeters;', c);

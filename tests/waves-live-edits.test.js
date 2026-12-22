@@ -49,7 +49,7 @@ test('thunder-wlive {ed}: an op that is not a patch edit is ignored; a {doc} sti
 // the page's side: take the functions out of index.html and run them with stand-ins for WV and the player
 const page = () => {
   const sent = { ed: [], doc: [] };
-  const ctx = vm.createContext({ JSON, Object, Array, String, Math, WV: { doc: null }, kit: { waves: null, voices: [] }, rt: { pl: { wlEd: m => sent.ed.push(m), wlDoc: d => sent.doc.push(d) } }, markChange() {}, tpLog() {}, tp: { nc: false }, nslots: () => 0, usesWaves: () => false, dirty: [], cache: [], save() {}, sTimer: 0, setTimeout: () => 0, clearTimeout() {} });
+  const ctx = vm.createContext({ JSON, Object, Array, String, Math, WV: { doc: null }, kit: { waves: null, voices: [] }, rt: { pl: { wlEd: m => sent.ed.push(m), wlDoc: d => sent.doc.push(d) } }, markChange() {}, tpLog() {}, tp: { nc: false }, nslots: () => 0, usesWaves: () => false, dirty: [], cache: [], saveKit() {}, sTimer: 0, setTimeout: () => 0, clearTimeout() {} });
   vm.runInContext(X.extract('index.html', ['wvAudioKey', 'patchCopy', 'patchApply', 'wvLiveDoc', 'wvLiveMod', 'ncWavesEdit', 'wavesChanged']), ctx);
   return { ctx, sent, run: s => vm.runInContext(s, ctx) };
 };

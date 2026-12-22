@@ -28,7 +28,7 @@ test('in a real page: a track with a block only on another song row is open (ful
   const B = await boot({ width: 1500, height: 800 });
   try {
     // an otherwise empty song: track 1 has a block on row 0, track 3 only on row 5, tracks 2 and 4 nothing anywhere
-    await app(B.page, `for (const r of S.song) for (let t = 0; t < r.length; t++) r[t] = -1; S.song[0][0] = 0; S.song[5][2] = 1; ensureSectPhrase(0); ensureSectPhrase(1); saveS(); setView('tracker'); go('phrase'); pvSetMode(true); cs.song.y = 0; pvFold = true; draw(); 0`);
+    await app(B.page, `for (const r of S.song) for (let t = 0; t < r.length; t++) r[t] = -1; S.song[0][0] = 0; S.song[5][2] = 1; ensureSectPhrase(0); ensureSectPhrase(1); saveSong(); setView('tracker'); go('phrase'); pvSetMode(true); cs.song.y = 0; pvFold = true; draw(); 0`);
     await B.page.waitForTimeout(400);
     const info = async () => JSON.parse(await app(B.page, `JSON.stringify([...grid.querySelectorAll(':scope > .ln:first-child span')].filter(s => /pvh|pvfh/.test(s.className)).map(s => ({fold: /pvfh/.test(s.className), t: s.textContent.trim().slice(0, 6)})))`));
     const a = await info(); const w = () => app(B.page, `grid.scrollWidth`);

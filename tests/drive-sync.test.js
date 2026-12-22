@@ -14,7 +14,7 @@ function make({ clientId = 'cid.apps.googleusercontent.com', desktop = false, ro
     window: win, DRIVE_CLIENT_ID: clientId, document: { createElement: () => ({}), head: { appendChild() {} } },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     toast: (m) => toasts.push(m), toastErr: (m) => toasts.push('ERR ' + m),
-    flushS() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, projName: () => 'My Song.thunder', projBlob: () => new Blob(['{"app":"thunder-project"}']),
+    flushSong() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, projName: () => 'My Song.thunder', projBlob: () => new Blob(['{"app":"thunder-project"}']),
     askYes: async () => confirm, askPick: async (m, list) => { sb.__picked = list; return 1; },
     openProjectFile: async (f) => { opened.push(f); return openOk; },
     fetch: async (url, opt) => {

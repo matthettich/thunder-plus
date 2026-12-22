@@ -175,20 +175,20 @@ test('lazy worklets: the gate is phones only, every loader records itself, and e
   // rtInit: computers load everything as before, phones ask per track
   const ri = cut('index.html', /function rtInit\(\)\{[\s\S]*?\n\}\n/, 'rtInit');
   assert.match(ri, /if \(wkLazy\(\)\) wkLiveEnsure\(\); else bassReady\(ctx\)/);
-  assert.match(ri, /if \(wkLazy\(\)\)\{ for \(let t = 0; t <= NT; t\+\+\) wkFxAsk\(t\); \} else rtTfxLoad\(\);/);
+  assert.match(ri, /if \(wkLazy\(\)\)\{ for \(let t = 0; t <= MT; t\+\+\) wkFxAsk\(t\); \} else rtTfxLoad\(\);/);
   assert.match(ri, /if \(!wkLazy\(\)\) rtChnLoad\(\);/);
   assert.match(ri, /if \(coreWanted\(\)\) setTimeout/);
   // effects and chains: rtFx is the one place everything passes (fxChanged, rtAllFx after a song / undo / kit, setChainOn, chainsPush, AUTO SLOT)
   assert.match(cut('index.html', /function rtFx\(t\)\{\n[^\n]*\n[^\n]*\n/, 'rtFx'), /if \(wkLazy\(\)\) wkFxAsk\(t\)/);
-  assert.match(src, /function fxChanged\(t\)\{ pumpSyncT\(t\); saveS\(\); rtFx\(t\);/);
-  assert.match(src, /function rtAllFx\(\)\{ for \(let t = 0; t <= NT; t\+\+\) rtFx\(t\); \}/);
+  assert.match(src, /function fxChanged\(t\)\{ pumpSyncT\(t\); saveSong\(\); rtFx\(t\);/);
+  assert.match(src, /function rtAllFx\(\)\{ for \(let t = 0; t <= MT; t\+\+\) rtFx\(t\); \}/);
   assert.match(src, /A\[k\] = freshTfx\(type\); fxChanged\(t\);/, 'AUTO SLOT goes through fxChanged');
   assert.match(src, /if \(!rt\.fxAsk && fxAny\(A\) && \(fxCount\(A\) > 0 \|\| sw \|\| wkFxCmds\(\)\)\) rtTfxLoad\(\);/, 'an effect that is on, or off with a command that can switch it on');
   assert.match(src, /if \(!rt\.chnAsk && t < NT && chainsFeed\(t\)\) rtChnLoad\(\);/);
   assert.match(src, /\/\^sw\/\.test\(ev\.p\)\) wkFxAsk\(ev\.track, true\)/, 'the player asks when a pattern switches a slot');
   // live engines
-  assert.match(src, /function wkLiveEnsure\(now\)\{\n[^\n]*bassLoad\.has\(ctx\)/);
-  assert.match(src, /if \(wkLazy\(\) && !bassLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
+  assert.match(src, /function wkLiveEnsure\(now\)\{\n[^\n]*liveLoad\.has\(ctx\)/);
+  assert.match(src, /if \(wkLazy\(\) && !liveLoad\.has\(ctx\)\)\{ wkLiveEnsure\(\); return 0; \}/, 'liveWarm (after every song or kit change)');
   assert.match(src, /\(wkLazy\(\) \? wkLiveWanted\(\) : kit\.voices\.some\(\(v, i\) => v && isLivePad\(i\)\)\)/, 'tStart waits for the live engines only when the song plays a live pad');
   assert.match(src, /if \(ac === ctx && wkLazy\(\)\) wkLiveEnsure\(true\); return null;/, 'a live note without its module loads it and plays the render');
   assert.match(src, /\(isPsV\(v\) \|\| isWlV\(v\) \|\| isClV\(v\)\) && aset\.psLive === 'render'/, 'a pump or waves pad on Render needs no live module');
@@ -381,7 +381,7 @@ test('phone resync: kill switch, scope (phones only, Page sequencer, no take-ups
 test('a new empty song has 32-step patterns and LPB 8; a saved song without those fields still loads at 16 / LPB 4', () => {
   const song = cut('index.html', /function freshSong\(\)\{[\s\S]*?\n\}\n/, 'freshSong');
   assert.match(song, /lpb:8, ticks:TICKS, dlen:32, plen:new Array\(NPH\)\.fill\(32\)/, 'a new song: LPB 8, default pattern length 32 for the song and every pattern');
-  const c = sandbox({ NT: 16, NI: 4, NPH: 4, TICKS: 6, PERF_PARTS: 1, freshInst: () => ({}), freshMix: () => ({}), freshChainFx: () => ({}), mstPumpFresh: () => ({}), freshMst: () => ({}), freshPerf: () => ({}) });
+  const c = sandbox({ NT: 16, NI: 4, NPH: 4, TICKS: 6, PERF_PARTS: 1, freshInst: () => ({}), freshMix: () => ({}), freshFxSlots: () => ({}), mstPumpFresh: () => ({}), freshMst: () => ({}), freshPerf: () => ({}) });
   vm.runInContext(song + '\nthis.S = freshSong();', c);
   assert.equal(c.S.dlen, 32); assert.equal(c.S.lpb, 8); assert.ok(c.S.plen.length === 4 && c.S.plen.every(v => v === 32), 'every pattern is 32 steps');
   const norm = cut('index.html', /  S\.lpb = clamp\(int\(j\.lpb, 4\), 1, 16\); S\.ticks = [^\n]*\n/, 'normSong timing line');

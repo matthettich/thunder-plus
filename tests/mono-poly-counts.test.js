@@ -29,7 +29,7 @@ function rig(o = {}) {
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), d2: n => String(n).padStart(2, '0'), freshMix: () => ({ vol: 224, trim: 128, pan: 128, mute: false, solo: false, sc: false, nm: '', col: 0 }),
     sckTrack: v => { v = Math.round(+v) || 0; return v > 8 ? v - 9 : -1; }, cTrack: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, cFxT: 0, tp: {}, busPlanH: 1, rt: null, CH: {}, chainsDropFrame() {}, PumpFX: { _notifyAll() {} },
     dirty: [], cache: [], arrSig: 'x', draw() {}, growKit() {}, saves: [], voiceToJSON: v => ({ name: v.name, x: v.x }),
-    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveS() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); } };
+    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveSong() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); } };
   vm.createContext(c);
   vm.runInContext(EDIT + line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.ntrPerm = ntrPerm; this.ntrPlan = ntrPlan; this.ntrPermOld = ntrPermOld; this.ntrRemap = ntrRemap; this.setTracks = setTracks; this.setNtr = setNtr; this.trackHolds = trackHolds; this.tracksHiddenBy = tracksHiddenBy; this.tracksCheck = tracksCheck; this.normSplit = normSplit; this.polyFrom = polyFrom;', c);
   const S = { ntr: o.ntr || 16, song: [], smute: [], tfx: Array.from({ length: NT }, () => []), mfx: [], chainOn: new Array(NT).fill(false), chains: [], phrases: [], chainPatch: null, perf: null, parts: [],
@@ -169,9 +169,9 @@ test('save and load: nmono only when it differs from the half rule; hmono clampe
   // a loaded uneven song goes on from where it was saved: the same counts and the same hidden kinds
   const r = rig({ nmono: 5, hmono: j.hmono, ntr: 14 }); Object.assign(r.S, { }); assert.equal(r.polyFrom(), 5);
 });
-test('undo: one saveS per change, and the snapshot before it restores the counts', () => {
+test('undo: one saveSong per change, and the snapshot before it restores the counts', () => {
   const c = rig(); set(c, 5, 9); assert.equal(c.saves.length, 1, 'one undo step'); const after = JSON.parse(JSON.stringify(c.S));
-  const before = JSON.parse(c.saves[0]); assert.equal(before.nmono, 5, 'saveS runs after the change: the snapshot holds the new counts');
+  const before = JSON.parse(c.saves[0]); assert.equal(before.nmono, 5, 'saveSong runs after the change: the snapshot holds the new counts');
   set(c, 6, 4); assert.equal(c.saves.length, 2);
   const undone = JSON.parse(c.saves[0]), S = { ntr: undone.ntr }; c.normSplit(undone, S); assert.equal(S.nmono, 5); assert.equal(S.ntr, after.ntr); assert.equal(S.hmono, after.hmono);
   const o = rig(); o.setNtr(17); assert.equal(o.saves.length, 1);

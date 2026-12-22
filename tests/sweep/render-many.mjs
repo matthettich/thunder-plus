@@ -18,7 +18,7 @@ await run(`
     S.phrases[t] = freshPhrase(); S.plen[t] = 32; S.phrases[t][0][0] = 48 + t; S.phrases[t][0][IC] = II; }
   for (let t = 0; t < NT; t++) S.tfx[t] = S.tfx[t].map(() => null); S.mfx = S.mfx.map(() => null);
   ${FX ? "for (let t = 0; t < 6; t++) S.tfx[t][0] = freshTfx('plate');" : ''}
-  S.mst.on = false; S.limiter = true; S.renderFrom = 0; S.bpm = 120; saveS();
+  S.mst.on = false; S.limiter = true; S.renderFrom = 0; S.bpm = 120; saveSong();
   aset.vol = 100; ex.norm = false; ex.bits = 24; ex.sr = ctx ? ctx.sampleRate : 44100;
   window.__failMsg = ''; return 1;`);
 let silent = 0, failed = 0, ok = 0, firstFail = 0; const rows = [];

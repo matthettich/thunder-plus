@@ -25,7 +25,7 @@ const mkSetup = () => `
  S.phrases[0] = freshPhrase(); S.plen[0] = 32;
  for (const y of [0]){ S.phrases[0][y][0] = 48; S.phrases[0][y][IC] = II; }
  for (let t = 0; t < NT; t++) S.tfx[t] = S.tfx[t].map(() => null); S.mfx = S.mfx.map(() => null);
- S.mst.on = false; S.limiter = ${LIMV}; S.renderFrom = 0; S.bpm = 120; saveS();
+ S.mst.on = false; S.limiter = ${LIMV}; S.renderFrom = 0; S.bpm = 120; saveSong();
  aset.vol = 100; if (typeof master !== 'undefined' && master) master.gain.value = 1; ex.norm = false; ex.bits = 24; ex.sr = ctx.sampleRate;
  return {PAD, II, stereo: !!smp.data2, n: smp.data.length, sr: smp.sr, appsr: ctx.sampleRate};`;
 
