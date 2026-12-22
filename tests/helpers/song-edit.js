@@ -40,22 +40,23 @@ const SONG = `{ const P = (kind, seed) => { const p = freshPhrase(); for (let y 
   S.secs = [{y:0, n:'A'}, {y:4, n:'B'}]; S.rcol = {2:3, 5:1}; S.bcol = {0x10:2};
   view = 'tracker'; tv = 'song'; cTrack = 0; cs.song.x = 0; cs.song.y = 0; cs.song.top = 0; selA = null; sxPicks = []; clip = null; undoReset(); arrSig = 'x'; dkFbSig = 'x'; }`;
 
-let code = null;
-function build() {
-  const f = parse('index.html'), want = new Set(REAL.filter(n => f.decl.has(n))), used = new Set(), text = [];
-  const pre = new Set([...PRE.matchAll(/[\s,]([A-Za-z_$]\w*) = /g)].map(m => m[1])), plainInit = d => d.node.init && /^(Literal|ArrayExpression|UnaryExpression|BinaryExpression|TemplateLiteral)$/.test(d.node.init.type) && !/[(`]|=>/.test(d.text) && d.text.length < 4000;
+// more: {real:[names], pre:PRE => text} from a test that needs more of the page (tests/helpers/view-page.js: paging, FOLLOW, the Pattern view, the real draw)
+const codes = new Map();
+function build(more = {}) {
+  const f = parse('index.html'), REAL2 = REAL.concat(more.real || []), PRE2 = more.pre ? more.pre(PRE) : PRE, want = new Set(REAL2.filter(n => f.decl.has(n))), used = new Set(), text = [];
+  const pre = new Set([...PRE2.matchAll(/[\s,]([A-Za-z_$]\w*) = /g)].map(m => m[1])), plainInit = d => d.node.init && /^(Literal|ArrayExpression|UnaryExpression|BinaryExpression|TemplateLiteral)$/.test(d.node.init.type) && !/[(`]|=>/.test(d.text) && d.text.length < 4000;
   for (const n of want) { const L = f.decl.get(n); if (L.length > 1) throw new Error(n + ' is declared ' + L.length + ' times'); 
     for (const x of free(L[0].node)) { used.add(x); if (f.decl.has(x) && !pre.has(x) && f.decl.get(x).length === 1 && plainInit(f.decl.get(x)[0])) want.add(x); } }   // (plain numbers, texts and lists come along by themselves)
   for (const d of [...want].map(n => f.decl.get(n)[0]).sort((a, b) => a.at - b.at)) if (!text.includes(d.text)) text.push(d.text);
   const stubs = [...used].filter(n => f.decl.has(n) && !want.has(n) && !pre.has(n) && n !== 'S').map(n => `var ${n} = () => undefined;`).join('\n');
   // const → let / function → as written, so a test can set a value; the order in the file is the order here
-  return PRE + '\nvar S = null;\n' + stubs + '\n' + text.join('\n');
+  return PRE2 + '\nvar S = null;\n' + stubs + '\n' + text.join('\n');
 }
 const hash = o => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 8);
 const plain = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 function page(o = {}) {
-  if (!code) code = new vm.Script(build(), { filename: 'song-edit-page.js' });
-  const c = vm.createContext({}); code.runInContext(c);
+  if (!codes.has(o.more)) codes.set(o.more, new vm.Script(build(o.more), { filename: 'song-edit-page.js' }));
+  const c = vm.createContext({}); codes.get(o.more).runInContext(c);
   const ev = s => vm.runInContext(s, c);
   ev(SONG); ev(`SX.uniq = ${o.uniq !== false}; sectsOn = ${!!o.sects};`); if (o.setup) ev(o.setup); ev('undoReset(); flush(); said = []; draws = 0; saves = 0;');
   const look = () => plain(ev(`({song:S.song, chains:S.chains, phrases:S.phrases, plen:S.plen, plpb:S.plpb, rest:{secs:S.secs || null, rcol:S.rcol || null, bcol:S.bcol || null}, tfx:S.tfx, mix:S.mix,
