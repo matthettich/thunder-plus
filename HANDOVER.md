@@ -586,6 +586,21 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: native, macros stage M1 + sync of beta builds 872 and 873 (owner: go on macros, 22 Dec; branch `native-macros1`; written and reviewed by Opus 5.6, two separate agents)
+- What changed. Nothing new to see: native is ready for macro edits from the waves screen.
+- `waves.edit` takes `batch` (many edits heard as one) and `rename`. A batch of knob values alone changes the running notes in place; any other batch, and a rename, swaps the patch once with the 5 ms crossfade (the patch's sounds start fresh, as every structural edit does on native).
+- A song with a macro opens and plays on native as on the web, bit for bit in the two frozen cases; the `macro` key stays in the patch text the engine and the shells keep. First proof only: the rest is stage M5.
+- The engines' own connect / disconnect no longer double a parameter's modulation for one block (twin of the web fix; not reachable in the app).
+- Web pin: build 872's chains worklet recorded as drift; all 33 song cases come out the same with it.
+- Proof. live_waves_edit (112 checks), android_live_engine, desktop_translator, chains_song (34 cases exact), waves (1105 cases), chains; 145 ctests. Every old golden case unchanged; one added to each of chains_song_cases.json (m/macro-loops) and waves_cases.json (macro/loops).
+- Files. native/core/src/live/live_host.{cpp,h}, native/core/src/render/{live_cfg.h,render_api.cpp}, native/core/src/waves/graph.h, native/core/include/thunder/live.h, native/android/app/src/main/cpp/pad_filler.{cpp,h}, native/tests/*, native/tools/{chains-song-dump,waves-dump}.mjs, native/tests/web-ref/KNOWN-DRIFT.json, docs/port/WAVES-LIVE-NOTES.md.
+- Owner's tests (no editor sends a batch yet, so these check nothing got worse):
+- [ ] **native, macros M1:** Phone, native app: play a song with a …waves pad, open the waves screen, drag a filter's cutoff for ten seconds. Pass: heard at once, held notes go on, no drop-out.
+- [ ] **native, macros M1:** Phone, native app, same song: add a module, cable it, delete it. Pass: each step is heard within a moment; the sound may restart softly, no click.
+- [ ] **native, macros M1:** Windows PC, desktop app: the same two. Pass: the same.
+- [ ] **native, macros M1:** Phone, native app: open a song with …chains where an LFO moves a knob. Pass: sounds as in the last build.
+- **AUDIO-THREAD PATH:** `PatchImpl::gather` in `native/core/src/waves/graph.h` (the modulation buffer is cleared when the cables changed too).
+
 ### 22 Dec: build 873, macros stage M2, the expander (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` sections 2 and 3; branch `macros-m2` into `build-873-macros2`; written by Fable, reviewed by Opus 5.6; no audio-thread code, no screens)
 - **What changed**.
 - New file `core/patch-macro.js` (`ThunderMacro`), pure functions: `expand`, `pack`, `unpack`, `verify`, `migrate`, `detach`, `fan` / `knob` / `bypass`, `diff`, `fbFix`, `bnMap`, `check`. Loaded by the app page and both editors (`?v=1`), precached in `sw.js`. The editors do not call it yet (M3).

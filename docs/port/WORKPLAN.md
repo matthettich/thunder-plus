@@ -435,6 +435,8 @@ Order: A1 → A2 → A5 → A3 → A4, with A7, A8 and A9 any time after A1. A6 
 
 - (Reviewed 22 Dec by Opus 5.6, written by Fable, one finding outside it: FXS / FXV carry over to a start below the top, branch native-fxv-chase, web half beta build 869. Audio thread: `Seq::step`, one `if (fx0Pending_)` and two counters; `Seq::takeOver`, two stores; `SeqFx0` is made on the control thread. Finding, by reading only: `FxBank::ov_`, the FXV overrides, is cleared only in the constructor, so native may keep an FXV value over STOP and the next PLAY where the page gives the slot its own setting back.)
 
+- (Reviewed 22 Dec by Opus 5.6, a separate agent from the author, no finding: macros M1 native, branch native-macros1. Audio thread: `PatchImpl::gather` in waves/graph.h; `live_waves_edit_read` is control thread.)
+
 **Backlog (work, not reviews; kept from the old list; the items settled on 16 Nov and `kSkipShipped`, which is gone, were removed):**
 
 - **Sizes of the `Auto` lists (from U05).** `AutoN<N>` refuses an event when full and counts it in `dropped`. U07 / U08 / U09 must run the census songs with `dropped` asserted 0 and report the largest list seen, so N is set from a measurement (U05's tests use 64).
