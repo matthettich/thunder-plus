@@ -313,6 +313,7 @@ class ThunderCore extends AudioWorkletProcessor {
       const r = c.seq.step(), p = r.pos && r.pos[c.rs.ref];
       if (p && (p.row > c.rs.row || (p.row === c.rs.row && p.step >= c.rs.step))){ c.first = r; c.done = true; return; }
       for (const e of r.evs) if (e.type === 'eng') (c.eng || (c.eng = new Map())).set(e.track, e);   // ENGINE TARGETS: the state the silent steps left
+        else if (e.type === 'fxp') (c.fxp || (c.fxp = new Map())).set(e.track + ':' + e.slot + ':' + e.pi + ':' + (e.b == null ? '' : e.b), e);   // FXV (22 Dec): the last value of each track, slot and setting, as the page's replay keeps them (and what the first step carried over: makeSeq's fx0)
         else if (e.type === 'chc') (c.chc || (c.chc = new Map())).set(e.track + ':' + e.p, e);   // BYP / KN1–KN8 (CodeRabbit on #289): the last switch and knob values, as the page's chase keeps them
       if (ms != null && Date.now() - t0 >= ms) return;
     }
@@ -420,8 +421,9 @@ class ThunderCore extends AudioWorkletProcessor {
       if (!c.done) this.chaseRun(c, null);
       seq = c.seq; const first = c.first;
       if (c.chc) for (const e of c.chc.values()) if (!(e.v === 2)) this.ev(Object.assign({}, e, {t:d.t0}));   // (a momentary BYP flip, 2, is not carried over: its own −1 to end it may be past)
+      if (c.fxp) for (const e of c.fxp.values()) this.ev(Object.assign({}, e, {t:d.t0}));   // FXV: this player's own sum of each slot's moved settings (fxOv) starts where the page's does (the page plays the same values: the slots only it can set are its own)
       if (c.eng) for (const e of c.eng.values()) this.engEv(Object.assign({}, e, {t:d.t0}));   // the steps run silently: the live engines' state they left, now (then the step it stopped on, below)
-      if (first) for (const e of first.evs) if (e.type === 'eng') this.engEv(Object.assign({}, e, {t:e.t + (d.t0 - first.t)}));
+      if (first) for (const e of first.evs) if (e.type === 'eng') this.engEv(Object.assign({}, e, {t:e.t + (d.t0 - first.t)})); else if (e.type === 'fxp') this.ev(Object.assign({}, e, {t:e.t + (d.t0 - first.t)}));
       if (first){ const dt = d.t0 - first.t; seq.base += dt; seq.time += dt; if (seq.btT != null) seq.btT += dt; seq.fb0 -= seq.bt; }   // FREE clock (build 736): counts from the step it stopped on (as the page's tStart)
       else seq.time = d.t0; }
     else { this.chase = null; seq = makeSeq(S, d.mode || 'song', Object.assign({}, d.o || {}, {live:true})); seq.time = d.t0; }

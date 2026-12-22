@@ -504,6 +504,17 @@ function makeSeq(S, mode, o){
               else tr[t].chd = v ? 1 : 0; } } } } }
   };
   if (mode === 'song' && o && (o.row | 0) > 0) chaseChance(o.row | 0);
+  /* CHASE (FXS / FXV, 22 Dec): a song started below the top takes what the FXS and FXV of the rows above left, found by the page's
+     silent run from the top (chaseEvs: its sequencer's fxOut(), handed to this one as o.fx0 or by fxIn): [track, the FXS selection
+     [slot, setting] or null, the last FXV value of each slot and setting [['slot:setting', value], ...]]. The track starts with the
+     selection and the sweep starts (fxvv), and the first step sends each value ahead of its own events, so a player on the page or
+     on the audio thread adds them up as it would have. Played from the top nothing changes (a JMP keeps what it kept). */
+  let fx0 = null;
+  api.fxOut = () => { let a = null; for (let t = 0; t <= MT; t++){ const T = tr[t]; if (T.fxs || T.fxvv.size) (a || (a = [])).push([t, T.fxs ? [T.fxs.s, T.fxs.p] : null, [...T.fxvv].sort((x, y) => { const p = x[0].split(':'), q = y[0].split(':'); return (p[0] - q[0]) || (p[1] - q[1]); })]); } return a; };   // (by slot, then setting: the native sequencer keeps them in a table)
+  api.fxIn = st => { fx0 = null; if (mode !== 'song' || !o || !((o.row | 0) > 0) || !Array.isArray(st)) return;
+    fx0 = st.filter(q => Array.isArray(q) && tr[q[0]] && Array.isArray(q[2]));
+    for (const [t, f, vv] of fx0){ const T = tr[t]; if (Array.isArray(f)) T.fxs = {s:f[0] | 0, p:f[1] | 0}; for (const q of vv) if (Array.isArray(q)) T.fxvv.set(String(q[0]), q[1] | 0); } };
+  if (o && o.fx0) api.fxIn(o.fx0);
   // SPK 02: the commands a "no" takes off a row that still plays its note (the note's own shaping and the step components)
   const STEP_CMDS = ['VOL','PAN','PIT','FIN','STA','PLY','KIL','OFF','ARP','PBN','PVB','PSL','RET','RTV','MUL','RUP','RDN','DEL','NUD','INS','SLC','MUT','GEN','FDI','TRM','APN','WOB','ONE','PUL','HLD','GTO'];
   // RUP / RDN: note n moved k steps along scale Sx (n is on the scale); with no scale, k semitones
@@ -536,6 +547,7 @@ function makeSeq(S, mode, o){
             if ((t < (S.ntr || 16) || t === MT) && S.song[y] && S.song[y][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } }
           chaseChance(y); } } }   /* (CHANCE: the seeds and track chances as a PLAY from that row would have them) */
     const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
+    if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
     let nb = api.bpm, ngrv = api.grv, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
     if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.bpm / 60; api.btT = t0; }
@@ -1296,6 +1308,7 @@ class ThunderCore extends AudioWorkletProcessor {
       const r = c.seq.step(), p = r.pos && r.pos[c.rs.ref];
       if (p && (p.row > c.rs.row || (p.row === c.rs.row && p.step >= c.rs.step))){ c.first = r; c.done = true; return; }
       for (const e of r.evs) if (e.type === 'eng') (c.eng || (c.eng = new Map())).set(e.track, e);   // ENGINE TARGETS: the state the silent steps left
+        else if (e.type === 'fxp') (c.fxp || (c.fxp = new Map())).set(e.track + ':' + e.slot + ':' + e.pi + ':' + (e.b == null ? '' : e.b), e);   // FXV (22 Dec): the last value of each track, slot and setting, as the page's replay keeps them (and what the first step carried over: makeSeq's fx0)
         else if (e.type === 'chc') (c.chc || (c.chc = new Map())).set(e.track + ':' + e.p, e);   // BYP / KN1–KN8 (CodeRabbit on #289): the last switch and knob values, as the page's chase keeps them
       if (ms != null && Date.now() - t0 >= ms) return;
     }
@@ -1403,8 +1416,9 @@ class ThunderCore extends AudioWorkletProcessor {
       if (!c.done) this.chaseRun(c, null);
       seq = c.seq; const first = c.first;
       if (c.chc) for (const e of c.chc.values()) if (!(e.v === 2)) this.ev(Object.assign({}, e, {t:d.t0}));   // (a momentary BYP flip, 2, is not carried over: its own −1 to end it may be past)
+      if (c.fxp) for (const e of c.fxp.values()) this.ev(Object.assign({}, e, {t:d.t0}));   // FXV: this player's own sum of each slot's moved settings (fxOv) starts where the page's does (the page plays the same values: the slots only it can set are its own)
       if (c.eng) for (const e of c.eng.values()) this.engEv(Object.assign({}, e, {t:d.t0}));   // the steps run silently: the live engines' state they left, now (then the step it stopped on, below)
-      if (first) for (const e of first.evs) if (e.type === 'eng') this.engEv(Object.assign({}, e, {t:e.t + (d.t0 - first.t)}));
+      if (first) for (const e of first.evs) if (e.type === 'eng') this.engEv(Object.assign({}, e, {t:e.t + (d.t0 - first.t)})); else if (e.type === 'fxp') this.ev(Object.assign({}, e, {t:e.t + (d.t0 - first.t)}));
       if (first){ const dt = d.t0 - first.t; seq.base += dt; seq.time += dt; if (seq.btT != null) seq.btT += dt; seq.fb0 -= seq.bt; }   // FREE clock (build 736): counts from the step it stopped on (as the page's tStart)
       else seq.time = d.t0; }
     else { this.chase = null; seq = makeSeq(S, d.mode || 'song', Object.assign({}, d.o || {}, {live:true})); seq.time = d.t0; }

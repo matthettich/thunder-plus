@@ -25798,6 +25798,17 @@ function makeSeq(S, mode, o){
               else tr[t].chd = v ? 1 : 0; } } } } }
   };
   if (mode === 'song' && o && (o.row | 0) > 0) chaseChance(o.row | 0);
+  /* CHASE (FXS / FXV, 22 Dec): a song started below the top takes what the FXS and FXV of the rows above left, found by the page's
+     silent run from the top (chaseEvs: its sequencer's fxOut(), handed to this one as o.fx0 or by fxIn): [track, the FXS selection
+     [slot, setting] or null, the last FXV value of each slot and setting [['slot:setting', value], ...]]. The track starts with the
+     selection and the sweep starts (fxvv), and the first step sends each value ahead of its own events, so a player on the page or
+     on the audio thread adds them up as it would have. Played from the top nothing changes (a JMP keeps what it kept). */
+  let fx0 = null;
+  api.fxOut = () => { let a = null; for (let t = 0; t <= MT; t++){ const T = tr[t]; if (T.fxs || T.fxvv.size) (a || (a = [])).push([t, T.fxs ? [T.fxs.s, T.fxs.p] : null, [...T.fxvv].sort((x, y) => { const p = x[0].split(':'), q = y[0].split(':'); return (p[0] - q[0]) || (p[1] - q[1]); })]); } return a; };   // (by slot, then setting: the native sequencer keeps them in a table)
+  api.fxIn = st => { fx0 = null; if (mode !== 'song' || !o || !((o.row | 0) > 0) || !Array.isArray(st)) return;
+    fx0 = st.filter(q => Array.isArray(q) && tr[q[0]] && Array.isArray(q[2]));
+    for (const [t, f, vv] of fx0){ const T = tr[t]; if (Array.isArray(f)) T.fxs = {s:f[0] | 0, p:f[1] | 0}; for (const q of vv) if (Array.isArray(q)) T.fxvv.set(String(q[0]), q[1] | 0); } };
+  if (o && o.fx0) api.fxIn(o.fx0);
   // SPK 02: the commands a "no" takes off a row that still plays its note (the note's own shaping and the step components)
   const STEP_CMDS = ['VOL','PAN','PIT','FIN','STA','PLY','KIL','OFF','ARP','PBN','PVB','PSL','RET','RTV','MUL','RUP','RDN','DEL','NUD','INS','SLC','MUT','GEN','FDI','TRM','APN','WOB','ONE','PUL','HLD','GTO'];
   // RUP / RDN: note n moved k steps along scale Sx (n is on the scale); with no scale, k semitones
@@ -25830,6 +25841,7 @@ function makeSeq(S, mode, o){
             if ((t < (S.ntr || 16) || t === MT) && S.song[y] && S.song[y][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } }
           chaseChance(y); } } }   /* (CHANCE: the seeds and track chances as a PLAY from that row would have them) */
     const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
+    if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
     let nb = api.bpm, ngrv = api.grv, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
     if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.bpm / 60; api.btT = t0; }
@@ -28168,6 +28180,8 @@ function tStart(mode, o){
   const resume = mode === 'song' && pz && S.song[pz.row] && S.song[pz.row][pz.ref] >= 0 && (rzH || (resumeOn && !wasOn && !(o && o.loop) && pz.key === curKey()));
   if (resume) o = Object.assign({}, o, {row:pz.row, at:pz.pos || null, atRef:pz.ref});   // (12 Nov) at: each track where it was (makeSeq)
   const r = rtInit(); if (wkLazy()) for (let t = 0; t <= NT; t++) wkFxAsk(t);   // phones: the effects a pattern command may use (a command typed since the last touch)
+  // CHASE: the effect commands before the start row (the silent run, before the start time is set; what it found plays below, at the start)
+  let chs = null; if (mode === 'song' && o && (o.row | 0) > 0) try { const fx = {}; chs = chaseEvs(o.row | 0, 0, undefined, fx); if (fx.fx0) o = Object.assign({}, o, {fx0:fx.fx0}); } catch(e){ tpLog('chase', e); }   // (fx0: what FXS / FXV left, for the sequencer here and on the audio thread)
   const seq = makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt}));   // live: chops never render on this thread (ensurePlay). freeBt: the FREE LFOs' persistent clock (build 736)
   if (!seq.alive()){ toast(mode === 'song' ? `Row ${rS(o.row, 3)} is empty. Put a sect on it, or move to a row that has some.` : 'Nothing to play here yet.'); draw(); return; }
   // Up to date, or the last render while the Worker finishes. A pad with no render at all (PLAY pressed straight
@@ -28186,7 +28200,7 @@ function tStart(mode, o){
     while (seq.alive() && g++ < 4096){
       const r = seq.step(), p = r.pos && r.pos[pz.ref];
       if (p && (p.row > pz.row || (p.row === pz.row && p.step >= pz.step))){ rsFirst = r; break; }
-      for (const e of r.evs) if (CHASE_T.has(e.type)) rsFx.set(e.type + ':' + e.track + ':' + (e.p || ''), e); } }
+      for (const e of r.evs) if (CHASE_T.has(e.type) || e.type === 'fxp') rsFx.set(chaseK(e), e); } }
   // ABLETON LINK: on the session's next bar when there are peers (or the bar a peer starts on); lkPlan is null with Link off
   const lkp = lk ? lkPlan(wasOn, ci) : null;
   let t0start = lkp ? lkp.t : ctx.currentTime + 0.08 + ci + (warmNew ? 0.15 : 0);   // (nodes made just now: a moment to start up)
@@ -28194,7 +28208,7 @@ function tStart(mode, o){
   // is still ahead, at that step's own time (no step twice, none moved: the gap is only the start-up moment)
   let rsDup = false;
   if (rzH && o.rzT != null && rsFirst){ const f0 = rsFirst.t; let g = 0;
-    while (seq.alive() && g++ < 512 && (g === 1 || o.rzT + (rsFirst.t - f0) < t0start - 1e-4)){ for (const e of rsFirst.evs) if (CHASE_T.has(e.type)) rsFx.set(e.type + ':' + e.track + ':' + (e.p || ''), e); rsFirst = seq.step(); }
+    while (seq.alive() && g++ < 512 && (g === 1 || o.rzT + (rsFirst.t - f0) < t0start - 1e-4)){ for (const e of rsFirst.evs) if (CHASE_T.has(e.type) || e.type === 'fxp') rsFx.set(chaseK(e), e); rsFirst = seq.step(); }
     rsDup = g === 0;   // (the core booked the song's last step: nothing after it, so the page doesn't play that step again)
     t0start = o.rzT + (rsFirst.t - f0); }
   if (rsFirst){ const d = t0start - rsFirst.t; seq.base += d; seq.time += d; if (seq.btT != null) seq.btT += d; seq.fb0 -= seq.bt; }   // (the replay ran seq.bt beats before the step it stops on: the FREE clock counts from there. That step itself was worked out first, with the clock uncorrected: its FREE LFO points are off for that one step)
@@ -28211,7 +28225,7 @@ function tStart(mode, o){
     if (!rsDup) for (const e of rsFirst.evs){ const q = Object.assign({}, e, {t:e.t + d}); for (const k of ['cut', 'rel']) if (q[k] != null) q[k] += d; if (moEv(q)) continue; rt.pl.play(q); }
     tp.q.push({t:t0start, pos:rsFirst.pos, bpm:seq.bpm, tks:rsFirst.tks, line:rsFirst.line}); rcdStep(tp.q[tp.q.length - 1]);
   }
-  if (mode === 'song' && (o.row | 0) > 0) try { chaseFx(o.row | 0, seq.time); } catch(e){ tpLog('chase', e); }   // CHASE: the effect commands before the start row
+  if (chs) try { for (const e of chs){ e.t = seq.time; rt.pl.play(e); } } catch(e){ tpLog('chase', e); }   // CHASE: the effect commands before the start row
   tp.core = false;
   if (coreWanted() && core.ready && !core.bad && !(o && o.page)) coreStart(mode, o, t0start, rsFirst ? {ref:pz.ref, row:pz.row, step:pz.step} : null);
   pbStopCancel(); rkReset(); pbLog('PLAY ' + mode + ' · ' + pbState()); pbLvReset(); pbTracks('PLAY'); setTimeout(() => { if (tp.on) pbLog(`4 s into PLAY: level ${pbLevel()}`); }, 4000);   // (9 Nov: to compare Latency settings)   // not loaded yet: this PLAY as before, the core loads at STOP
@@ -28241,22 +28255,24 @@ function fxcBeat(at){ const B = fxcTL.beats; if (!tp.on || !B.length || at < B[0
   for (let i = B.length - 1; i >= 0; i--) if (B[i][0] <= at){ const n = B[i + 1]; return n ? B[i][1] + (n[1] - B[i][1]) * (at - B[i][0]) / ((n[0] - B[i][0]) || 1) : B[i][1] + (at - B[i][0]) * (tp.bpm || S.bpm) / 60; }
   return null; }
 /* CHASE (owner, 31 Oct): playing the song from a row past the top, the effect commands of the rows before it still count:
-   the last FXO, FLX, GAT, RTG and BYP of each track and the master column, the master VOL, TVL and TPN. A silent run of
+   the last FXO, FLX, GAT, RTG and BYP of each track and the master column, the master VOL, TVL and TPN, and (22 Dec) what FXS and FXV left. A silent run of
    the sequencer from the top to the start row (no sound: its events are only read) finds them; each one's last value is
    sent at the start. So "FLX 00 at the top, FLX on later" starts with Flex off when you start in between. */
 const CHN_RESET = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'b13', 'b14', 'b15', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8'];   // the thunder-chains params STOP hands back to the patch (BYP b1–b15, KN1–KN8 k1–k8)
 const CHASE_T = new Set(['fxc', 'chc', 'mvol', 'tvl', 'tpn', 'eng']);   // (eng: a live engine's commanded / modulated state, 10 Nov)
-function chaseEvs(row, at, seed){
+function chaseEvs(row, at, seed, fx){
   const pre = makeSeq(S, 'song', {row:0, once:true, seed}); if (!pre.alive()) return [];
   const last = new Map(); let guard = 0;
   while (pre.alive() && guard++ < 20000){
     const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
     if (rows.length && Math.min(...rows) >= row) break;
     for (const e of r.evs) if (CHASE_T.has(e.type)) last.set(e.type + ':' + e.track + ':' + (e.p || ''), e);
+    if (fx && pre.fxOut){ const st = pre.fxOut(); if (st) fx.fx0 = st; }   // FXS / FXV (22 Dec): the sequencer's own state after the last step above the row (the step that reaches the row is not counted), for the sequencer that starts there (makeSeq: o.fx0 / fxIn)
   }
   return [...last.values()].map(e => Object.assign({}, e, {t:at}));
 }
-function chaseFx(row, at){ for (const e of chaseEvs(row, at)) rt.pl.play(e); }
+// RESUME and the hand-over (tStart) keep the last of each of these that their replay passes, and (22 Dec) the last fxp of each track, slot and setting (FXV, and what the replay's first step carried over)
+const chaseK = e => e.type === 'fxp' ? 'fxp:' + e.track + ':' + e.slot + ':' + e.pi + ':' + (e.b == null ? '' : e.b) : e.type + ':' + e.track + ':' + (e.p || '');
 // The SONG button in the synth's top bar: play the song from the tracker's cursor row, or stop it.
 // The label (Song / Stop) is switched by the .on class in CSS, so the button's size and position never
 // change with the transport state.
@@ -28575,7 +28591,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '57ey9s';
+const CORE_REV = '1e2bir8';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -28691,7 +28707,7 @@ document.addEventListener('visibilitychange', coreLead);
 // After an edit: the song again (in place, so the running sequencer reads it), at most every 40 ms
 function coreSong(){ if (!tp.core || !core.mir || core.sT) return;   // only while the core plays (BATTERY): PLAY syncs the rest
   core.sT = setTimeout(() => { core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); }, 100); }
-const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
+const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect', 'fx0']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
 /* RESUME_PREP: a RESUME's replay up to the step the song stopped on was run in the core's PLAY message (the audio thread, up
    to 4096 steps in one go). The core is told first, before this page's own replay, and runs its copy a millisecond a block
    meanwhile (core-processor.js RESUME_SPREAD); PLAY then finds it done, or finishes it as before. false: as before. */
@@ -29611,7 +29627,7 @@ function stemName(t, notes){
    Returns null when plan stopped it, else {sr, evs, notes, tracks, N, getB, chs (the mix, cut and levelled), pk (its peak before), cut, scale (the same two for a stem of the same length)}. */
 async function renderPipe(o){
   const sr = ex.sr, w = walkSong({S:o.S, row:o.row, seed:o.seed, maxTime:o.maxTime, maxSteps:100000}), alive = w.seq.alive(), pg = o.progress ? rprog : null;
-  const evs = alive && o.chase && (o.row | 0) > 0 ? chaseEvs(o.row | 0, w.t0, o.seed) : [];   // CHASE: the effect commands before RENDER FROM
+  const fx = {}, evs = alive && o.chase && (o.row | 0) > 0 ? chaseEvs(o.row | 0, w.t0, o.seed, fx) : []; if (fx.fx0 && w.seq.fxIn) w.seq.fxIn(fx.fx0);   // CHASE: the effect commands before RENDER FROM (fx0: what FXS / FXV left; the sequencer sends it with its first step)
   w.run(r => { for (const e of r.evs) evs.push(e); });
   const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad] && (!o.only || o.only.includes(e.track)));   // (a slot the kit doesn't have is silent)
   const tracks = await o.plan(notes, alive, sr); if (!tracks) return null;
