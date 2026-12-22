@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Song view on the folded phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 475px; height: 694px; box-sizing: border-box; background: #e9e8e3; color: #141414; font-family: 'JetBrains Mono', monospace; font-size: 12px; display: flex; flex-direction: column">
+<div style="display: flex; height: 30px; border-bottom: 2px solid #141414; background: #f2f1ec; align-items: center">
+<span style="padding: 7px 8px">PHR</span><span style="padding: 7px 8px; background: #141414; color: #ffffff">SONG</span><span style="padding: 7px 8px">INST</span><span style="padding: 7px 8px">MIX</span><span style="padding: 7px 8px">FX</span><span style="padding: 7px 8px">MOD</span><span style="padding: 7px 8px">proj</span>
+<span style="margin-left: auto; padding: 0 8px">124 · 4 · 3:12</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-bottom: 1px solid #141414">
+<span style="display: flex; border: 1px solid #141414"><span style="padding: 3px 8px; background: #f2f1ec">BLOCKS</span><span style="padding: 3px 8px; background: #141414; color: #ffffff">TIMELINE</span></span>
+<span style="margin-left: auto">8 BARS</span>
+<span style="border: 1px solid #141414; padding: 3px 9px; background: #f2f1ec">−</span><span style="border: 1px solid #141414; padding: 3px 9px; background: #f2f1ec">○</span><span style="border: 1px solid #141414; padding: 3px 9px; background: #f2f1ec">+</span>
+</div>
+<div style="position: relative; height: 12px; margin: 6px 8px 0 8px; border: 1px solid #141414; background: #dddcd5">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: 12%; background: #bdbcb6"></div><div style="position: absolute; left: 12%; top: 0; bottom: 0; width: 38%; background: #ff2d8a"></div><div style="position: absolute; left: 50%; top: 0; bottom: 0; width: 30%; background: #1f9e5a"></div><div style="position: absolute; left: 80%; top: 0; bottom: 0; width: 20%; background: #505050"></div>
+<div style="position: absolute; left: 12%; top: -3px; bottom: -3px; width: 12.5%; border: 2px solid #141414; box-sizing: border-box"></div>
+<div style="position: absolute; left: 17%; top: -3px; bottom: -3px; width: 2px; background: #ff4d00"></div>
+</div>
+<div style="display: flex; margin: 6px 8px 0 8px; height: 18px; border-bottom: 1px solid #141414">
+<div style="width: 43px; flex: none"></div>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="8"><div style="width: 52px; flex: none; box-sizing: border-box; border-left: 1px solid #bdbcb6; padding: 2px 3px; background: #ffe3ef">{{b}}</div></sc-for>
+</div>
+<div style="position: relative; margin: 0 8px; height: 280px; overflow: hidden">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+<div style="display: flex; height: 28px; border-bottom: 1px solid #dddcd5">
+<div style="width: 43px; flex: none; box-sizing: border-box; border-left: 6px solid {{r.edge}}; padding: 6px 4px; background: {{r.hbg}}; font-weight: 700">{{r.no}}</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{r.blocks}}" as="k" hint-placeholder-count="5"><div style="position: absolute; left: {{k.x}}px; top: 2px; width: 50px; height: 24px; box-sizing: border-box; border: {{k.bd}}; background: {{k.bg}}; color: #ffffff; padding: 3px 4px; font-weight: 700">{{k.id}}</div></sc-for>
+</div>
+</div>
+</sc-for>
+<div style="position: absolute; left: 191px; top: 0; bottom: 0; width: 2px; background: #ff4d00"></div>
+</div>
+<div style="height: 24px; display: flex; align-items: center; padding: 0 8px; border-top: 1px solid #141414; border-bottom: 2px solid #141414; background: #f2f1ec; font-weight: 700">02 HAT · BAR 7 · 001 (x6)</div>
+<div style="display: flex; gap: 4px; padding: 6px 8px; border-bottom: 1px solid #141414">
+<span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">M.PAT</span><span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">LP.SEL</span><span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">CLN→</span><span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">INS</span><span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">UNIQ</span><span style="border: 1px solid #141414; padding: 5px 7px; background: #f2f1ec">LANES</span>
+</div>
+<div style="flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 8px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="24"><div style="border: 1px solid #141414; background: {{k.bg}}; color: {{k.fg}}; display: flex; align-items: center; justify-content: center; font-weight: 700">{{k.t}}</div></sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":475,"height":694}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const P = '#ff2d8a', G = '#1f9e5a', K = '#141414';
+    const mk = (no, col, ids, sel) => ({ no, edge: col, hbg: sel != null ? '#ffffff' : '#f2f1ec',
+      blocks: ids.map((id, i) => id == null ? null : { x: i * 52 + 1, id, bg: sel === i ? K : col, bd: sel === i ? '2px solid #ff4d00' : '1px solid ' + K }).filter(Boolean) });
+    const rows = [
+      mk('01', P, ['004', '004', '004', '004', '004', '004', '005', '005']),
+      mk('02', P, ['001', '001', '001', '001', '009', '009', '009', '009'], 2),
+      mk('03', P, ['002', '002', '002', '003', '002', '002', '002', '003']),
+      mk('04', P, [null, null, '006', '006', '006', '006', '006', '006']),
+      mk('09', G, ['010', '010', '011', '011', '010', '010', '011', '012']),
+      mk('10', G, ['019', '019', '019', '019', '019', '019', '019', '019']),
+      mk('11', G, [null, null, null, null, '01C', '01C', '01D', '01D']),
+      mk('12', G, [null, null, null, null, null, null, null, null]),
+      mk('B1', '#2a6cff', ['030', null, null, null, null, null, null, null]),
+      mk('MS', K, [null, null, null, null, null, null, null, '039'])
+    ];
+    const names = ['SHIFT', 'OPT', '▲', 'ALT', 'SEMI−', 'SEMI+', 'COPY', '◀', '▼', '▶', 'PASTE', 'DEL', 'UNDO', 'SEL', 'GEN', 'LOOP', 'EDIT', 'PLAY'];
+    const keys = names.map((t) => ({ t, bg: t === 'PLAY' ? '#ff4d00' : t === 'EDIT' ? '#2a6cff' : '#f2f1ec', fg: t === 'EDIT' ? '#ffffff' : K }));
+    return { bars: [5, 6, 7, 8, 9, 10, 11, 12], rows, keys };
+  }
+}
+</script>
+</body>
+</html>

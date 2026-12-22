@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A macro on the chains sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #e9e8e3; color: #141414; font-family: 'JetBrains Mono', monospace; font-size: 12px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px; border-bottom: 2px solid #141414; background: #f2f1ec">
+<span style="font-weight: 700">…CHAINS</span><span>File</span><span>Edit</span><span>Add</span><span>View</span>
+<span style="display: flex; border: 1px solid #141414; margin-left: 12px"><span style="padding: 4px 10px; background: #141414; color: #ffffff">EDIT</span><span style="padding: 4px 10px">PLAY</span><span style="padding: 4px 10px">PANEL</span></span>
+<span style="margin-left: auto; color: #505050">Patch</span>
+<button style="font: inherit; border: 1px solid #141414; background: #ff2d8a; color: #ffffff; padding: 4px 10px; font-weight: 700">MAKE MACRO</button>
+<span>Fit</span><span>100%</span>
+</div>
+<div style="position: relative; flex: 1; background-image: linear-gradient(#dddcd5 1px, transparent 1px), linear-gradient(90deg, #dddcd5 1px, transparent 1px); background-size: 24px 24px">
+<svg aria-hidden="true" width="1280" height="736" viewBox="0 0 1280 736" style="position: absolute; left: 0; top: 0">
+<polyline points="196,150 260,150 260,198 318,198" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="196,414 280,414 280,222 318,222" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="622,198 700,198 700,150 760,150" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="622,222 680,222 680,470 760,470" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="1004,470 1060,470 1060,182 1080,182" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="1004,150 1080,150" fill="none" stroke="#141414" stroke-width="3"></polyline>
+<polyline points="196,446 240,446 240,600 440,600 440,560" fill="none" stroke="#1f9e5a" stroke-width="3" stroke-dasharray="6 4"></polyline>
+</svg>
+<div style="position: absolute; left: 36px; top: 110px; width: 160px; border: 2px solid #141414; background: #f2f1ec">
+<div style="background: #141414; color: #ffffff; padding: 4px 8px; font-weight: 700">TRACK IN · 03</div>
+<div style="padding: 10px 8px; text-align: right">out ●</div>
+</div>
+<div style="position: absolute; left: 36px; top: 374px; width: 160px; border: 2px solid #141414; background: #f2f1ec">
+<div style="background: #141414; color: #ffffff; padding: 4px 8px; font-weight: 700">TRACK IN · 09</div>
+<div style="padding: 10px 8px; text-align: right">out ●</div>
+<div style="padding: 0 8px 10px 8px; text-align: right; color: #1f9e5a">side ●</div>
+</div>
+<div style="position: absolute; left: 318px; top: 150px; width: 304px; border: 2px solid #141414; border-top: 6px double #ff2d8a; background: #ffffff">
+<div style="display: flex; align-items: center; gap: 6px; background: #141414; color: #ffffff; padding: 5px 8px">
+<span style="font-weight: 700">DUB THROW</span><span style="color: #ff8fc1">x2</span>
+<span style="margin-left: auto; border: 1px solid #ffffff; padding: 0 6px">▾</span><span style="border: 1px solid #ffffff; padding: 0 6px; background: #ff2d8a">OPEN</span><span style="border: 1px solid #ffffff; padding: 0 6px">?</span><span style="border: 1px solid #ffffff; padding: 0 6px">BYP</span><span style="border: 1px solid #ffffff; padding: 0 6px">✕</span>
+</div>
+<div style="display: flex; justify-content: space-between; padding: 8px 8px 4px 8px"><span>● in</span><span>out ●</span></div>
+<div style="display: flex; justify-content: space-between; padding: 4px 8px 8px 8px; border-bottom: 1px solid #141414"><span style="color: #1f9e5a">● duck</span><span>wet ●</span></div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 10px 8px">
+<div style="grid-column: span 3"><div>THROW</div><div style="height: 16px; border: 1px solid #141414; background: linear-gradient(90deg, #ff2d8a 62%, #f2f1ec 62%)"></div><div style="color: #505050">62%</div></div>
+<div style="grid-column: span 3"><div>TIME</div><div style="height: 16px; border: 1px solid #141414; background: linear-gradient(90deg, #ff2d8a 38%, #f2f1ec 38%)"></div><div style="color: #505050">3/16</div></div>
+<div style="grid-column: span 3"><div>TONE</div><div style="height: 16px; border: 1px solid #141414; background: linear-gradient(90deg, #ff2d8a 45%, #f2f1ec 45%)"></div><div style="color: #505050">1.8 kHz</div></div>
+<div style="grid-column: span 3"><div>FEEDBACK</div><div style="height: 16px; border: 1px solid #141414; background: linear-gradient(90deg, #ff2d8a 80%, #f2f1ec 80%)"></div><div style="color: #505050">80%</div></div>
+<div style="grid-column: span 2; border: 1px solid #141414; background: #1f9e5a; color: #ffffff; text-align: center; padding: 10px 0; font-weight: 700">FREEZE</div>
+<div style="grid-column: span 2; border: 1px solid #141414; text-align: center; padding: 10px 0">PING</div>
+<div style="grid-column: span 2; border: 1px solid #141414; background: #141414; height: 38px; position: relative"><div style="position: absolute; left: 4px; right: 30%; bottom: 4px; height: 8px; background: #1f9e5a"></div><div style="position: absolute; left: 4px; right: 12%; bottom: 16px; height: 8px; background: #ff2d8a"></div></div>
+</div>
+<div style="padding: 4px 8px 8px 8px; color: #505050; border-top: 1px solid #dddcd5">7 modules inside · its panel is the face</div>
+</div>
+<div style="position: absolute; left: 318px; top: 520px; width: 244px; border: 2px solid #141414; border-top: 6px double #ff2d8a; background: #ffffff">
+<div style="display: flex; align-items: center; gap: 6px; background: #141414; color: #ffffff; padding: 5px 8px"><span style="font-weight: 700">DUB THROW</span><span style="color: #ff8fc1">x2</span><span style="margin-left: auto; border: 1px solid #ffffff; padding: 0 6px">▸</span><span style="border: 1px solid #ffffff; padding: 0 6px">OPEN</span></div>
+<div style="padding: 8px; color: #505050">compact: THROW 20% · TIME 1/8 · TONE 900 Hz</div>
+</div>
+<div style="position: absolute; left: 760px; top: 110px; width: 244px; border: 2px solid #141414; background: #f2f1ec">
+<div style="background: #141414; color: #ffffff; padding: 5px 8px; font-weight: 700">COMPRESSOR</div>
+<div style="display: flex; justify-content: space-between; padding: 8px"><span>● in</span><span>out ●</span></div>
+<div style="padding: 0 8px 8px 8px; color: #1f9e5a">● sidechain</div>
+<div style="padding: 0 8px 10px 8px"><div>MIX</div><div style="height: 14px; border: 1px solid #141414; background: linear-gradient(90deg, #1f9e5a 100%, #f2f1ec 100%)"></div><div style="margin-top: 6px">MAKEUP</div><div style="height: 14px; border: 1px solid #141414; background: linear-gradient(90deg, #1f9e5a 30%, #f2f1ec 30%)"></div></div>
+</div>
+<div style="position: absolute; left: 760px; top: 430px; width: 244px; border: 2px solid #141414; background: #f2f1ec">
+<div style="background: #141414; color: #ffffff; padding: 5px 8px; font-weight: 700">MIXER 4</div>
+<div style="display: flex; justify-content: space-between; padding: 8px"><span>● 1</span><span>out ●</span></div>
+<div style="padding: 0 8px 10px 8px"><div>MASTER</div><div style="height: 14px; border: 1px solid #141414; background: linear-gradient(90deg, #1f9e5a 72%, #f2f1ec 72%)"></div></div>
+</div>
+<div style="position: absolute; left: 1080px; top: 110px; width: 160px; border: 2px solid #141414; background: #f2f1ec">
+<div style="background: #141414; color: #ffffff; padding: 4px 8px; font-weight: 700">CHAIN OUT · 03</div>
+<div style="padding: 10px 8px">● in</div><div style="padding: 0 8px 10px 8px">● in R</div>
+</div>
+<div style="position: absolute; left: 660px; top: 620px; width: 580px; border: 1px dashed #141414; background: #ffffff; padding: 10px 12px; box-sizing: border-box">
+<div style="font-weight: 700; margin-bottom: 4px">How it reads</div>
+<div>A macro is a square box with a double pink top edge. Its jacks and knobs are the ones you chose to show. OPEN goes inside; edit it once and both copies follow. Folded, it keeps three values.</div>
+</div>
+</div>
+<div style="height: 30px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-top: 2px solid #141414; background: #f2f1ec">
+<span style="font-weight: 700">DUB THROW · macro · used in 2 places</span><span style="color: #505050">double-click the body to open · right-click a knob: show on the track's bottom panel</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
