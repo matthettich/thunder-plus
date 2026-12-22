@@ -173,3 +173,17 @@ test('a crafted file cannot hang the app: nested definitions are sized before an
   const r = TM.migrate(doc); assert.ok(r.changed); assert.ok(!doc.modules.some(m => m.id.includes('/')), 'the flat copy stays, as ordinary modules'); assert.equal(doc.modules.length, 2);
   assert.ok(Date.now() - t0 < 3000, 'quick');
 });
+
+test('a crafted file (review of #980): a chain of definitions of any length is refused as too deep, not a full stack; instances with nothing in them are counted before they are made', () => {
+  const lim = TM.LIMITS.hard, I = [{ id: 'xA', ref: 'd0' }], empty = id => ({ id, name: 'x', modules: [], cables: [] }), nest = (id, ref, w) => ({ id, name: 'x', cables: [], modules: Array.from({ length: w }, (_, i) => ({ id: 'n' + i, type: 'macro', ref })) });
+  const N = 20000, chain = Array.from({ length: N }, (_, i) => i < N - 1 ? nest('d' + i, 'd' + (i + 1), 1) : empty('d' + i)), src = { format: 'chains.patch', modules: [], cables: [], groups: [], macro: { v: 1, xv: 1, defs: chain, inst: I, cables: [] } };
+  const r = TM.pack(src); assert.equal(r.ok, false); assert.deepEqual(r.errs.map(e => e.code), ['depth']); assert.deepEqual(TM.check(src).map(e => e.code), ['depth']); assert.equal(TM.verify(src).bad[0].code, 'depth');
+  // the last of the chain nests the first: a circle, however long
+  const ring = copy(chain); ring[N - 1] = nest('d' + (N - 1), 'd0', 1); assert.deepEqual(TM.expand({ v: 1, xv: 1, defs: ring, inst: I, cables: [] }).bad, [{ inst: 'xA', code: 'cycle' }]);
+  // no module at all, 8 million instances
+  const t0 = Date.now(), bomb = [nest('d0', 'd1', 200), nest('d1', 'd2', 200), nest('d2', 'd3', 200), empty('d3')];
+  assert.deepEqual(TM.expand({ v: 1, xv: 1, defs: bomb, inst: I, cables: [] }).bad, [{ inst: 'xA', code: 'huge' }]);
+  // and many instances of one that is just small enough
+  const E = TM.expand({ v: 1, xv: 1, defs: [nest('d0', 'd1', lim - 2), empty('d1')], inst: Array.from({ length: 300 }, (_, i) => ({ id: 'x' + i, ref: 'd0' })), cables: [] });
+  assert.equal(E.inst.size, 1); assert.equal(E.bad.length, 299); assert.ok(E.bad.every(b => b.code === 'huge')); assert.ok(Date.now() - t0 < 2000, 'quick');
+});
