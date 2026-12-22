@@ -80,6 +80,8 @@ function editorPage(ed, o = {}) {
   g.KeyboardEvent = g.PointerEvent = g.MouseEvent = g.CustomEvent = g.Event;
   g.window = g.self = g; g.parent = o.embed ? { [ed === 'chains' ? 'thunderChains' : 'thunderWaves']: o.embed } : g;
   const ctx = vm.createContext(g);
+  // the plain scripts the page loads before its own (the macro files): the working tree's, only where the page asks for them
+  for (const [, u] of src.matchAll(/<script src="([^"?]+\.js)[^"]*"><\/script>/g)) vm.runInContext(read(require('path').posix.join(ed, u)), ctx, { filename: u });
   for (const a of parse({ text: src, name: (o.name || (o.text ? 'other/' : '')) + ed + '/index.html' }).asts) vm.runInContext(a.src, ctx, { filename: ed + '/index.html' });
   const ev = s => vm.runInContext(s, ctx);
   return { ev, ctx, store, document, fire: page.fire, doc: () => JSON.parse(ev('JSON.stringify(doc)')), nodeEl: id => root.querySelectorAll('.node').find(e => e.dataset.id === id) || null,

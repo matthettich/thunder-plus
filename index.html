@@ -21494,7 +21494,7 @@ let plFailed = false;
 })();
 
 // A patch as undo sees it: without its view (pan, zoom) and its save time, which every hand-off from an editor carries.
-function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({version:null}, d, {view:null, version:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); return JSON.stringify(c); } catch(e){ return String(Math.random()); } }   // (version: an editor writes its own number into an older patch as it opens, which is no edit: build 861)
+function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({version:null}, d, {view:null, version:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); if (c.macro && Array.isArray(c.macro.defs)) c.macro = Object.assign({}, c.macro, {defs:c.macro.defs.map(x => Object.assign({}, x, {view:null}))});   /* (MACROS: the view inside one is no edit either) */  return JSON.stringify(c); } catch(e){ return String(Math.random()); } }   // (version: an editor writes its own number into an older patch as it opens, which is no edit: build 861)
 /* APP KEYS (owner, 27 Oct, Phase 2): the keys the waves and chains screens pass up, as they work on every other screen:
    Space and Shift+Space the song, F2–F4 the tracker's screens, F5–F8 the transport, F9 REC, Ctrl/⌘+S / Shift+S / O / N the
    project (they acted on the patch). True when the key was used. */
@@ -21644,6 +21644,7 @@ window.thunderChains = {
   param(id, name, value){
     idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
+    { const list = macroKnob(d, id, name, value); if (list) return this.params(list); }   // MACROS (M3): a macro's own knob (the bottom panel moved it): the modules inside that it sets
     const before = name === 'track' ? chainsAutoTracks() : null;
     const op = {op:'param', id, name, value}; patchOp(d, op);
     if (before){ chainsAutoOn(before); chainsPush(); }   // a Track In / Chain Out moved: re-route the tracks either way
@@ -21658,11 +21659,22 @@ window.thunderChains = {
       patchOp(b.chn._sent, op);   // keep _sent in step so the next diff is empty
     }
   },
+  /* MACROS (M3): several values at once, [[id, name, value]]: a macro's knob, or a control of an open macro in every copy. The song's patch, and ONE 'params' message to
+     each engine, so they all move in the same block. macro: the patch's macro source after the move, kept with its flat copy in the same call. */
+  params(list, macro){
+    if (CH.dropping || !Array.isArray(list)) return; idleFadeWake();
+    const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
+    const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro;
+    if (NCON()) for (const [id, name, value] of list) NC().chainParam(id, name, value);
+    if (!rt || !rt.pl) return;
+    for (const b of rt.pl.buses){ if (!b || !b.chn || !b.chn._send) continue; b.chn._send({target:'chains-host', op:'params', list}); patchOp(b.chn._sent, op); }
+  },
   /* One structural edit (add, remove, connect, disconnect, rename; or a batch of edits): fold it into the song's patch and push just
      that op to the live engines, so a module or a cable appears under the finger. Without this the editor's
      autosave was the only route to the sound (about a second later), and a knob turned on a new module in
-     the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded. */
-  mod(op){
+     the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded.
+     after (macros M3): the whole patch as it is after the edit. It becomes the song's in the same call, so the macro source and its flat copy are never saved apart. */
+  mod(op, after){
     if (CH.dropping || !S.chainPatch || !op) return;
     idleFadeWake();
     const before = chainsAutoPairs(chainsTracks());
@@ -21670,6 +21682,7 @@ window.thunderChains = {
     // What is forwarded is the list the patch took (patchBatch), so the engines and the song cannot differ; a batch with nothing in it is not sent.
     if (op.op === 'batch'){ const list = patchBatch(S.chainPatch, op, {text:200, list:true}); if (!list || !list.length) return; op = {op:'batch', list}; }
     else patchOp(S.chainPatch, op);
+    if (after && Array.isArray(after.modules)) S.chainPatch = after;
     CH.doc = S.chainPatch; saveSong();
     if (rt && rt.pl){
       const msg = Object.assign({ target:'chains-host' }, op);
@@ -24233,6 +24246,14 @@ function macroLoad(d){
     const msg = M.say(M.migrate(d)); if (msg) setTimeout(() => { try { toast(msg, 7000); } catch(e){} }, 0);
   } catch(e){ try { tpLog('macros: the patch could not be checked, it plays as stored', e); } catch(_){} }
   return d;
+}
+// One knob of a macro moved in the song's patch: source and flat copy change together; [[id, name, value]] for the engines, or null when id is no macro of this patch.
+function macroKnob(d, id, name, v){ const M = globalThis.ThunderMacro; try { return M && d && d.macro && Array.isArray(d.macro.inst) && d.macro.inst.some(I => I && I.id === id) ? M.knob(d, id, name, v) : null; } catch(e){ return null; } }
+/* The macros of a patch as the bottom panel sees them: id -> {id, params (each knob's value), ids (the modules inside)}. A knob is set through thunderChains.param. */
+function macroBoxes(d){
+  const out = new Map(), m = d && d.macro; if (!m || !Array.isArray(m.inst) || !Array.isArray(m.defs)) return out;
+  for (const I of m.inst){ const D = I && m.defs.find(x => x && x.id === I.ref); if (!D) continue; const params = {}; for (const k of D.knobs || []) params[k.id] = I.k && typeof I.k[k.id] === 'number' ? I.k[k.id] : k.dv; out.set(I.id, {id:I.id, params, ids:(d.modules || []).filter(q => q && String(q.id).startsWith(I.id + '/')).map(q => q.id)}); }
+  return out;
 }
 /* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
    → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
@@ -38648,9 +38669,9 @@ function deckChains(){
   try { deckChnFold(); } catch(e){}
   if (!deckShown() || !deck.chn || dkSec('chn').hidden) return;   // FOCUS TRACK: hidden on the master
   const t = dkTrack(), d = S.chainPatch, L = (d && Array.isArray(d.deck)) ? d.deck : [], act = chainMods(t), feed = !act.size && deck.fxbar ? chainFeed(t) : null;
-  const byId = new Map(((d && d.modules) || []).map(m => [m.id, m]));
+  const byId = new Map(((d && d.modules) || []).map(m => [m.id, m])), boxes = macroBoxes(d); for (const [k, m] of boxes) byId.set(k, m);   // (MACROS: a macro's knobs)
   const live = L.filter(x => x && byId.has(x.id) && byId.get(x.id).params && typeof byId.get(x.id).params[x.p] === 'number');
-  const here = live.filter(x => act.has(x.id)), elsewhere = live.length - here.length;
+  const here = live.filter(x => act.has(x.id) || (boxes.has(x.id) && boxes.get(x.id).ids.some(q => act.has(q)))), elsewhere = live.length - here.length;
   setText($('dkChnT'), feed ? '…CHAINS · FEEDS OUT · TRACK ' + d2(feed.outT + 1) : '…CHAINS · TRACK ' + d2(t + 1));
   setText($('dkChnI'), here.length ? here.length + ' control' + (here.length === 1 ? '' : 's') + (elsewhere ? ' · ' + elsewhere + ' on other tracks' : '') : '');
   const sig = t + '|' + (act.size ? [...act].join(',') : '-') + '|' + here.map(x => x.id + '.' + x.p).join(',') + '|' + live.length + (deck.fxbar && !here.length ? '|rail ' + dkChnRailSig(t, feed ? feed.act : act, feed) : '');
@@ -38672,7 +38693,10 @@ function deckChains(){
       if (x.id !== lastId){ lastId = x.id; const h = el('button', 'dkcm', x.ml); h.type = 'button'; h.title = noChains() ? x.ml : 'Show ' + x.ml + ' in chains';
         h.addEventListener('click', () => { if (noChains()) return; openChains(); const go = () => { const a = chApi(); return !!(a && a.reveal && a.reveal(x.id)); }; if (!go()){ setTimeout(go, 200); setTimeout(go, 600); } });
         box.append(h); }
-      const getObj = () => { const m = S.chainPatch && (S.chainPatch.modules || []).find(q => q.id === x.id); return (m && m.params) || {}; };
+      let held = null;   // MACROS: a macro's knob: the moved value waits here until it is set (thunderChains.param), so the macro's source and its flat copy change together
+      const knobObj = boxes.has(x.id) ? Object.defineProperty({}, x.p, {get:() => held != null ? held : ((macroBoxes(S.chainPatch).get(x.id) || {}).params || {})[x.p], set:v => { held = v; }}) : null;
+      const getObj = () => { if (knobObj) return knobObj; const m = S.chainPatch && (S.chainPatch.modules || []).find(q => q.id === x.id); return (m && m.params) || {}; };
+      const setNow = () => { const v = getObj()[x.p]; held = null; dkcSet(x.id, x.p, v); };
       let r;
       if (Array.isArray(x.o) && x.o.length){
         r = el('div', 'row'); const lab = el('label', null, x.l), se = document.createElement('select'); se.setAttribute('aria-label', x.ml + ' ' + x.l);
@@ -38681,7 +38705,7 @@ function deckChains(){
         dkChnRows.push({refresh(){ const v = getObj()[x.p]; se.value = String(Math.round(v)); }});
       } else {
         const [mn, mx, step] = x.r, def = {l:x.l, min:mn, max:mx, c:step >= 1 ? 'int' : 'lin', d:typeof x.dv === 'number' ? x.dv : mn, f:dkcFmt(x)};
-        const row = makeRow(def, x.p, getObj, {idp:'dkc' + x.id + '_', noTrack:true, on:() => dkcSet(x.id, x.p, getObj()[x.p]), menu:() => dkcItems(x)});
+        const row = makeRow(def, x.p, getObj, {idp:'dkc' + x.id + '_', noTrack:true, on:setNow, menu:() => dkcItems(x)});
         row.r.title = x.ml + ' · ' + x.l + ' — right-click for options'; r = row.r; dkChnRows.push(row);
       }
       if (Array.isArray(x.o) && x.o.length) r.addEventListener('contextmenu', e => { e.preventDefault(); dkcMenu(x, e); });   // (a slider row has these in its own menu)
@@ -43145,6 +43169,11 @@ function buildPatch(){
   cb.addEventListener('change', () => a.setPatchSetting('tips', cb.checked));
   tips.append(cb, document.createTextNode('Show tips'));
   box.append(row('Quality', q), row('Tempo', tp), tips);
+  if (s.macros != null){   // MACROS (M3): …chains only for now; off until macros are finished
+    const ms = el('label', 'cb'), mb = el('input'); mb.type = 'checkbox'; mb.checked = !!s.macros; mb.id = 'psMacros';
+    mb.addEventListener('change', () => a.setPatchSetting('macros', mb.checked));
+    ms.append(mb, document.createTextNode('Macros (being tested)')); ms.title = 'Put a few modules in one box and use it again'; box.append(ms);
+  }
   if (s.voices != null){   // Waves only (13 Nov, audit U2): its Settings menu is hidden inside the app, so Voices and On-screen keys are here
     const vs = el('select'); for (let i = 1; i <= 16; i++) vs.append(new Option(i + (i === 1 ? ' voice' : ' voices'), String(i))); vs.value = String(s.voices);
     vs.addEventListener('change', () => a.setPatchSetting('voices', vs.value));
