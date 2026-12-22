@@ -471,7 +471,8 @@ function make(ed) {
   /* ── what is drawn ── */
   const CSS = `.node.mac{border-top:7px double var(--gate)!important}
 .node > header .mcnt{flex:none; font-size:12px; font-weight:700; color:var(--gate)}
-.node > header .mpoly{flex:none; padding:0 4px; border:1px solid var(--gate); font-size:10.5px; font-weight:700; line-height:15px} .node > header .mpoly[hidden]{display:none}
+.node > header .mtag{flex:none; display:flex; flex-direction:column; align-items:center; gap:1px; line-height:1.1}
+.node > header .mpoly{padding:0 3px; border:1px solid var(--gate); font-size:10px; font-weight:700; line-height:12px} .node > header .mpoly[hidden]{display:none}
 .node > header .mopen{flex:none; height:24px; padding:0 7px; border:1px solid var(--edge); background:var(--panel); color:var(--ink); font-size:11px; font-weight:700; letter-spacing:.05em; line-height:1}
 .node > header .mopen:hover{background:var(--panel-2)}
 .node.mac > .body > .status{padding-top:5px; border-top:1px solid color-mix(in srgb, var(--edge) 25%, transparent)}
@@ -515,6 +516,9 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
 @media (max-width:400px){ .inmac .bar #zoomfit{display:none} .mcrumb .tb.here{padding-left:6px; padding-right:6px} .bar{gap:5px} }   /* (the name of the open macro needs the room; Fit is in the menu of the background) */
+/* …waves' on-screen keys stand at the bottom: what is at the bottom edge goes above them */
+:root:has(#keysdock:not([hidden])) :is(.mkchip, .inmac .cablechip){bottom:calc(var(--keysh, 150px) + 20px)!important} :root:has(#keysdock:not([hidden])) .mstrip.out{bottom:calc(var(--keysh, 60px) + 18px); border-bottom:2px solid var(--gate)}
+@media (max-width:640px){ :root:has(#keysdock:not([hidden])) .mstrip.in{bottom:calc(var(--keysh, 150px) + 18px); border-bottom:2px solid var(--gate)} }
 @media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100vh; height:100dvh; border:0} }`;
   const strips = {}; let crumb = null, note = null, mk = null, chip = null, handOpen = '';
   function shell() {
@@ -560,7 +564,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   function head(m) {
     if (!isMac(m.type)) return []; const D = ed.MODULES[m.type], cnt = H('span', { class:'mcnt', title:'How many copies of this macro the patch has' });
     const vc = ed.voices ? H('span', { class:'mpoly', text:'poly', hidden:true }) : null;
-    return [cnt, vc, H('button', { type:'button', class:'mopen', text:'Open', 'aria-label':'Open ' + ed.modName(m), title:'Go inside this macro', ...(D && D.missing ? { disabled:true } : {}), onclick:e => { e.stopPropagation(); open(m.id); } })];
+    return [H('span', { class:'mtag' }, cnt, vc), H('button', { type:'button', class:'mopen', text:'Open', 'aria-label':'Open ' + ed.modName(m), title:'Go inside this macro', ...(D && D.missing ? { disabled:true } : {}), onclick:e => { e.stopPropagation(); open(m.id); } })];
   }
   function dress(n) {
     const m = n.m;
