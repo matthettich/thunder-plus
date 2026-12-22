@@ -9,7 +9,7 @@ const SONG = fs.readFileSync(path.join(ROOT, 'sounds/ELECTRO.thunder'), 'utf8'),
 const LAYS = [{ n: 'desktop', w: 1600, h: 1000 }, { n: 'low desktop', w: 1280, h: 620 }, { n: 'narrow', w: 520, h: 900 }];
 const LOOK = `(() => { const H = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(16); };
   return [tv, cs.song.x + ',' + cs.song.y, 'top ' + cs.song.top + (cs.song.pg ? ' paged' : ''), 'at ' + Math.round(arrGrid.scrollTop), 'line ' + cs.phrase.x + ',' + cs.phrase.y + ' ' + cs.phrase.top, 't' + cTrack, 'p' + cPhrase, 's' + cSect, 'fx' + cFxT,
-    apF || '-', pvActive() && pvLay ? 'shows ' + pvLay.y : '', phShown ? [phShown.x, phShown.y, phShown.p].join(':') : '', H(grid.innerHTML), H(arrGrid.innerHTML), H($('tInfo').textContent), H(JSON.stringify(cs))].join(' | '); })()`;
+    apF || '-', pvActive() && pvLay ? 'shows ' + pvLay.y : '', phShown ? [phShown.x, phShown.y, phShown.p].join(':') : '', tv === 'mixer' ? 'meters' : H(grid.innerHTML), H(arrGrid.innerHTML), H($('tInfo').textContent), H(JSON.stringify(cs))].join(' | '); })()`;
 for (const L of LAYS) {
   const B = await boot({ width: L.w, height: L.h, storage: { 'thunderplus-platform-v1': 'desktop' } }), { page } = B;
   await page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), SONG); await page.waitForTimeout(600);

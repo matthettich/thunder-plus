@@ -3,10 +3,11 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
+const { arrView } = require('./helpers/arr-view');
 
 function cut(rel, re, what) { const m = H.read(rel).match(re); assert.ok(m, `${rel}: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function run(src, extra) { const c = Object.assign({ Math, JSON, String, Number, Array, Object, Proxy, clamp, console: { warn() {}, log() {} } }, extra); vm.createContext(c); vm.runInContext(src, c); return c; }
+function run(src, extra) { const c = Object.assign({ Math, JSON, String, Number, Array, Object, Proxy, clamp, console: { warn() {}, log() {} } }, extra); vm.createContext(arrView(c)); vm.runInContext(src, c); return c; }
 
 /* ───────── B3: toasts honour their time, and a long one isn't wiped by the next ───────── */
 test('toast (B3): honours the time asked for, keeps a long message up, queues the next long ones and shows the latest short one after', () => {
