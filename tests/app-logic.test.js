@@ -2,7 +2,7 @@
 // real files at run time, so these fail if the files change in a way that breaks it, and cannot drift from a copy.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 
 /* Cut one block out of a source file by a start and end pattern, failing loudly (not skipping) if the app no longer contains it. */
 function cut(rel, re, what) { const m = H.read(rel).match(re); assert.ok(m, `${rel}: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
@@ -38,7 +38,7 @@ test('pump kit: a draw that throws every animation frame reports once, not 60 ti
 /* ───────── PatchStore, in both editors (the dirty flag after a failed hand-off) ───────── */
 for (const file of ['waves/index.html', 'chains/index.html']) {
   test(`${file}: PatchStore keeps a failed hand-off dirty so it is retried, and clears it only when the page really has the patch`, () => {
-    const cls = cut(file, /class PatchStore \{[\s\S]*?\n\}\n/, 'class PatchStore');
+    const cls = X.extract(file, 'PatchStore');
     const make = (embed, { failHand = () => false, lsFull = false } = {}) => {
       const store = {}, calls = { hand: 0 }, logs = [];
       const c = sandbox({ STORE_KEY: 'k', BAK_KEY: 'b', MAX_BAK: 5, EMBED: embed, setTimeout: () => 0, clearTimeout() {}, tpLog: w => logs.push(w),
@@ -271,7 +271,7 @@ function planOf(mods, cables, onTracks, NT = 16) {
   const S = { chainPatch: { format: 'chains.patch', modules: mods, cables }, chainOn: new Array(NT).fill(0) };
   for (const t of onTracks) S.chainOn[t - 1] = 1;
   const c = sandbox({ S, NT, int: (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; }, busPlanVal: null, busPlanH: 0 });
-  vm.runInContext(cut('index.html', /function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut('index.html', /function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut('index.html', /const chainsFeed = [^\n]*\n/, 'chainsFeed') + cut('index.html', /function busPlan\(\)\{[\s\S]*?\n\}\n/, 'busPlan') + '\nthis.plan=busPlan;', c);
+  vm.runInContext(X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainsFeed', 'busPlanH', 'busPlanVal', 'busPlan']) + '\nthis.plan=busPlan;', c);
   const P = c.plan();
   // Host-realm copies (Array.from), not the vm's arrays: deepStrictEqual also compares prototypes, and a cross-realm array
   // has a different Array.prototype, which fails even when the contents are identical.
@@ -311,7 +311,7 @@ test('bus routing needs CHN on both ends: the bus off means nothing is routed (t
 });
 
 test('CHN: switching it on leaves a track that already has I/O in the patch alone (no second Track In, no added Chain Out)', () => {
-  const ensure = cut('index.html', /function ensureChainPair\(t\)\{[\s\S]*?\n\}\n/, 'ensureChainPair');
+  const ensure = X.extract('index.html', 'ensureChainPair');
   const mk = mods => { const S = { chainPatch: { format: 'chains.patch', modules: mods, cables: [] } }, CH = {};
     const c = sandbox({ S, CH, Date, chainsBottom: () => 0 }); vm.runInContext(ensure + '\nthis.ensure=ensureChainPair;this.S=S;this.CH=CH;', c); return c; };
 

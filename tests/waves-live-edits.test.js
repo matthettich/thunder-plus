@@ -2,7 +2,7 @@
 // the thunder-wlive node's {ed} message (WavesLiveProc), the page's copy of what the nodes play (wvLiveMod, wvAudioKey in index.html) and the editor's forwarding (hostEd in waves/index.html).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs'), path = require('path');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 
 const src = H.read('index.html'), ed = H.read('waves/index.html');
 const DSP = new Uint8Array(fs.readFileSync(path.join(H.ROOT, 'waves/dsp/thunder-dsp.wasm'))), TFX = new Uint8Array(fs.readFileSync(path.join(H.ROOT, 'waves/dsp/tfx.wasm')));
@@ -46,12 +46,11 @@ test('thunder-wlive {ed}: an op that is not a patch edit is ignored; a {doc} sti
   assert.notEqual(p.e.graph, g0, 'a whole patch is a reload'); assert.ok(mean(p) > base * 1.5);
 });
 
-// the page's side: cut the three functions out of index.html and run them with stand-ins for WV and the player
-const cut = name => { const a = src.indexOf('function ' + name + '('); assert.ok(a >= 0, name + ' not found'); let i = src.indexOf('{', a), n = 0; for (; i < src.length; i++) { if (src[i] === '{') n++; else if (src[i] === '}' && --n === 0) break; } return src.slice(a, i + 1); };
+// the page's side: take the functions out of index.html and run them with stand-ins for WV and the player
 const page = () => {
   const sent = { ed: [], doc: [] };
   const ctx = vm.createContext({ JSON, Object, Array, String, Math, WV: { doc: null }, kit: { waves: null, voices: [] }, rt: { pl: { wlEd: m => sent.ed.push(m), wlDoc: d => sent.doc.push(d) } }, markChange() {}, tpLog() {}, tp: { nc: false }, nslots: () => 0, usesWaves: () => false, dirty: [], cache: [], save() {}, sTimer: 0, setTimeout: () => 0, clearTimeout() {} });
-  vm.runInContext(['wvAudioKey', 'wvLiveDoc', 'wvLiveMod', 'ncWavesEdit', 'wavesChanged'].map(cut).join('\n'), ctx);
+  vm.runInContext(X.extract('index.html', ['wvAudioKey', 'patchCopy', 'patchApply', 'wvLiveDoc', 'wvLiveMod', 'ncWavesEdit', 'wavesChanged']), ctx);
   return { ctx, sent, run: s => vm.runInContext(s, ctx) };
 };
 

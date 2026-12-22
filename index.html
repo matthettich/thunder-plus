@@ -4418,7 +4418,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=54"></script>
+<script src="waves/waves-worklet.js?v=55"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
 <script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
@@ -5289,7 +5289,7 @@ function wavesDoc(){ return WV.doc; }
 function wavesPre(L, V, dur, pA, ptau){
   const W = globalThis.WavesDSP, doc = wavesDoc(); if (!W || !doc) return null;
   const sr = 48000, N = Math.min(Math.ceil(dur * sr / 128) * 128, sr * 12), out = new Float32Array(N);
-  let tempo = 120; try { tempo = S.bpm || 120; } catch(e){}
+  const tempo = songBpm();   // (F4: this read S.bpm, which the page's copy of this function cannot see: 120 on the page, always; the render worker had the song's)
   // Renders use a fixed random sequence (seeded by the patch's layer), so oscillator start phases, noise and
   // random modules come out the same on every render, in every app; the live editor stays random.
   const rnd0 = Math.random; let seed = (0x9e3779b9 ^ ((L.wBus | 0) * 7919) ^ Math.round((L.tune + V.tune) * 131)) >>> 0;
@@ -5297,7 +5297,8 @@ function wavesPre(L, V, dur, pA, ptau){
   // costCeiling: Infinity: the engine's load shedding measures wall-clock time per block, meant for the live editor.
   // Here the render takes as long as it takes; shedding would cut voices, reset effects and finally kill the note
   // part-way through, differently each time depending on how busy the device was.
-  const e = new W.WavesEngine(sr, {maxVoices:4, transport:{tempo}, seed, costCeiling:Infinity});
+  // songTempo (F4): the song's tempo is the tempo; the patch's saved one (its editor's tempo box, 120 unless set) is not taken on load
+  const e = new W.WavesEngine(sr, {maxVoices:4, songTempo:true, transport:{tempo}, seed, costCeiling:Infinity});
   try {
     e.loadPatch(doc);
     const base = 36 + L.tune + V.tune + L.fine / 100 - 60, gateS = Math.max(0.002, V.gate / 1000), bus = Math.min(8, Math.max(1, L.wBus | 0));
@@ -5323,7 +5324,7 @@ function wavesLiveRender(P, sr, hold, V, bpm){
   const gateS = Math.max(0.01, hold || 0.5), N = Math.min(Math.ceil((gateS + 2.5) * sr / 128) * 128, sr * 10), out = new Float32Array(N);
   const rnd0 = Math.random; let seed = (0x9e3779b9 ^ ((P.bus | 0) * 7919) ^ Math.round((+P.tune || 0) * 131)) >>> 0;
   Math.random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const e = new W.WavesEngine(sr, {maxVoices:4, transport:{tempo:bpm || 120}, seed, costCeiling:Infinity});
+  const e = new W.WavesEngine(sr, {maxVoices:4, songTempo:true, transport:{tempo:bpm || 120}, seed, costCeiling:Infinity});   // songTempo (F4): as wavesPre
   let last = 0;
   try {
     e.loadPatch(doc);
@@ -10367,7 +10368,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=54', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=55', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -10408,8 +10409,23 @@ function lnTempo(){
     if (!near){ lnT.bpm = b; lnT.lpb = l; lnT.gen++; } }
   return lnT; }
 /* LN TEMPO END */
-setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
-const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
+/* WAVES PADS AND THE TEMPO (F4): a pad that plays the …waves patch (the waves live engine's render, a waves layer) is rendered at the song's tempo, so when the
+   patch has anything that follows the tempo the pad renders again after a tempo change, on the same quiet-time rule as the lines envelopes (lnTempo). What
+   follows the tempo is the module's own `tempo` flag (waves-worklet.js, TEMPO FLAG): true, or the parameter that turns it on (above 0, or with a cable into it).
+   A patch with nothing synced never re-renders for the tempo. Read from the patch each time (no cache to go stale; a patch is at most a few hundred modules). */
+function wvTempoDoc(doc){
+  const M = globalThis.WavesDSP && globalThis.WavesDSP.MODULES; if (!M || !doc || !Array.isArray(doc.modules)) return false;
+  for (const m of doc.modules){
+    const d = m && M[m.type], f = d && d.tempo; if (!f) continue;
+    if (f === true) return true;
+    const q = d.params && d.params[f], x = m.params && typeof m.params[f] === 'number' ? m.params[f] : q ? q[0] : 0; if (x > 0) return true;
+    if (Array.isArray(doc.cables) && doc.cables.some(c => c && Array.isArray(c.to) && c.to[0] === m.id && c.to[1] === 'p:' + f)) return true;
+  }
+  return false;
+}
+const wvTempoV = v => !!v && Array.isArray(v.layers) && usesWaves(v) && wvTempoDoc(WV.doc);
+setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(wvTempoV) && !kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
+const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } if (wvTempoV(v)) return lnTempo().bpm; return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
 function stale(i){ const c = slotAt(cache, i); return !c || slotAt(dirty, i) || c.sr !== padSR() || (c.bpm || 0) !== padBpm(i); }
 function install(i, c){ slotAt(padRev, i); padRev[i] = (padRev[i] || 0) + 1; cache[i] = c; dirty[i] = false; bufs[i] = null; if (typeof coreBuf === 'function') try { coreBuf(i); } catch(e){} }
 function bgRender(i){
@@ -21461,7 +21477,7 @@ let plFailed = false;
 })();
 
 // A patch as undo sees it: without its view (pan, zoom) and its save time, which every hand-off from an editor carries.
-function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({}, d, {view:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); return JSON.stringify(c); } catch(e){ return String(Math.random()); } }
+function patchKey(d){ if (!d) return 'null'; try { const c = Object.assign({version:null}, d, {view:null, version:null}); if (c.meta) c.meta = Object.assign({}, c.meta, {modified:0}); return JSON.stringify(c); } catch(e){ return String(Math.random()); } }   // (version: an editor writes its own number into an older patch as it opens, which is no edit: build 861)
 /* APP KEYS (owner, 27 Oct, Phase 2): the keys the waves and chains screens pass up, as they work on every other screen:
    Space and Shift+Space the song, F2–F4 the tracker's screens, F5–F8 the transport, F9 REC, Ctrl/⌘+S / Shift+S / O / N the
    project (they acted on the patch). True when the key was used. */
@@ -21507,19 +21523,8 @@ function wvLiveMod(m){
   if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect')) return;   // (not a patch edit: nothing is copied or sent)
   const fresh = !WV.live || WV.liveOf !== WV.doc, d = wvLiveDoc(); if (!d) return;
   if (fresh){ try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){} }
-  const mods = d.modules || (d.modules = []), cabs = d.cables || (d.cables = []), find = id => mods.find(x => x.id === id), same = (c, a, b) => c.from[0] === a[0] && c.from[1] === a[1] && c.to[0] === b[0] && c.to[1] === b[1];
-  const setP = (id, name, v) => { const x = find(id); if (x && typeof name === 'string' && typeof v === 'number'){ (x.params || (x.params = {}))[name] = v; } };
-  switch (m.op){
-    case 'param': setP(m.id, m.name, m.value); break;
-    case 'params': if (!Array.isArray(m.list)) return; for (const q of m.list) if (Array.isArray(q)) setP(q[0], q[1], q[2]); break;
-    case 'text': { const x = find(m.id); if (x && typeof m.value === 'string') x.text = m.value; } break;
-    case 'add': { if (typeof m.id !== 'string' || typeof m.type !== 'string') return; const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1);
-      const x = {id:m.id, type:m.type, params:Object.assign({}, m.params || {})}; if (typeof m.text === 'string') x.text = m.text; if (Array.isArray(m.pos)) x.pos = m.pos.slice(0, 2); mods.push(x); } break;
-    case 'remove': { const i = mods.findIndex(x => x.id === m.id); if (i >= 0) mods.splice(i, 1); d.cables = cabs.filter(c => c.from[0] !== m.id && c.to[0] !== m.id); } break;
-    case 'connect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); const c = {from:m.a.slice(0, 2), to:m.b.slice(0, 2)}; if (m.fb === true) c.fb = true; d.cables.push(c); } break;
-    case 'disconnect': { if (!Array.isArray(m.a) || !Array.isArray(m.b)) return; d.cables = cabs.filter(c => !same(c, m.a, m.b)); } break;
-    default: return;   // (anything else is not a patch edit: not forwarded)
-  }
+  if (!d.modules) d.modules = []; if (!d.cables) d.cables = [];
+  if (!patchApply(d, m, {strict:true, list:true, replace:true, again:'move'})) return;   // (a malformed edit: neither applied nor forwarded)
   if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
   ncWavesEdit(m, d);
 }
@@ -21531,12 +21536,15 @@ function ncWavesEdit(m, d){ try { if (!tp.nc) return; const C = NCON() && NC(); 
 function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
   try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
   WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+// SONG TEMPO (F4): the tempo the embedded …waves / …chains editors show and (waves) play their preview at: the one playing now (a TPO command), else the song's TEMPO
+function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 120; } catch(e){ return 0; } }
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
   mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the editor's own preview engine follows it
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
@@ -21571,15 +21579,7 @@ function chainsChanged(){ CH.doc = S.chainPatch || null; saveS(); chainsPush(); 
 /* Apply one editor op to a patch document in place. Both the song's copy and each live engine's record of
    what it was last sent go through this, so a structural edit can be pushed on its own without the engines
    and the song drifting apart. The op shapes are the engine protocol's (add / remove / connect / disconnect). */
-function patchOp(d, op){
-  if (!d || !op || !op.op) return;
-  if (op.op === 'add'){ const ms = d.modules = d.modules || []; if (!ms.some(m => m.id === op.id)){ const nm = { id:op.id, type:op.type, params:op.params || {}, pos:op.pos || [0, 0] }; if (typeof op.text === 'string') nm.text = op.text.slice(0, 200); ms.push(nm); } }   // TEXT: a module's formula (Expression) travels with its add; the engine keeps a string cut to 200 and ignores anything else
-  else if (op.op === 'remove'){ if (d.modules) d.modules = d.modules.filter(m => m.id !== op.id); if (d.cables) d.cables = d.cables.filter(c => c.from[0] !== op.id && c.to[0] !== op.id); }
-  else if (op.op === 'connect'){ const cs = d.cables = d.cables || [], same = c => c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1]; const ex = cs.find(same); if (!ex) cs.push(op.fb === true ? { from:op.a, to:op.b, fb:true } : { from:op.a, to:op.b }); else if (op.fb === true) ex.fb = true; else delete ex.fb; }   // FEEDBACK: the mark travels with the cable; connecting a cable again with another mark only changes its mark (the engine does the same)
-  else if (op.op === 'disconnect'){ if (d.cables) d.cables = d.cables.filter(c => !(c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1])); }
-  else if (op.op === 'param'){ const m = (d.modules || []).find(x => x.id === op.id); if (m) (m.params = m.params || {})[op.name] = op.value; }
-  else if (op.op === 'text'){ const m = (d.modules || []).find(x => x.id === op.id); if (m && typeof op.value === 'string') m.text = op.value.slice(0, 200); }   // TEXT: a live change of a module's formula (a value that is not a string is ignored, as the engine does)
-}
+function patchOp(d, op){ if (d && op && op.op) patchApply(d, op, {text:200}); }   // (text: the engine keeps a string cut to 200)
 /* A track that gains a Chain Out (a new I/O pair, or a pair moved to it) turns its CHN on in the Mixer, so the chain is
    heard straight away; switching CHN off later still sticks, as only a NEW pair turns it on. This runs on every kind
    of edit: before, only the editor's autosave checked, and by then the edit (made through mod / param) was already
@@ -21604,6 +21604,7 @@ function chainsAutoOn(before){
 }
 window.thunderChains = {
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
+  tempo: () => hostTempoNow(),   // SONG TEMPO (F4): the Patch tab shows it; the patch's own saved tempo is for …chains on its own
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   undo: dir => undoStep(dir), canUndo: () => undo.past.length > 0, canRedo: () => undo.future.length > 0,   // ONE UNDO: the song's history
   chainOn: () => Array.from({length:NT}, (_, t) => !!(S.chainOn && S.chainOn[t])),   // CHAIN OFF: which tracks' chains are heard
@@ -21624,18 +21625,17 @@ window.thunderChains = {
     idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
     const before = name === 'track' ? chainsAutoTracks() : null;
-    const m = d.modules.find(x => x.id === id); if (m) (m.params = m.params || {})[name] = value;
+    const op = {op:'param', id, name, value}; patchOp(d, op);
     if (before){ chainsAutoOn(before); chainsPush(); }   // a Track In / Chain Out moved: re-route the tracks either way
     if (NCON()) NC().chainParam(id, name, value);   // NATIVE CORE (PC4): one chain.edit while the native engine plays; the song carries the value too. NO return: a song that fell back plays on the page's own graph, which the lines below feed (lead's read, 25 Nov)
     if (!rt || !rt.pl) return;
     if (name === 'src' && rt.pl.tapsSync) rt.pl.tapsSync();   // a Sidechain In switched between the bus and a track
     if (name === 'pre' && rt.pl.busSync){ rt.pl.busSync(); if (view === 'tracker') draw(); }   // PRE SENDS: a Track In's Bus send before / after its fader
-    const msg = { target:'chains-host', op:'param', id, name, value };
+    const msg = Object.assign({ target:'chains-host' }, op);
     for (const b of rt.pl.buses){
       if (!b || !b.chn || !b.chn._send) continue;
       b.chn._send(msg);
-      const s = b.chn._sent && (b.chn._sent.modules || []).find(x => x.id === id);
-      if (s) (s.params = s.params || {})[name] = value;   // keep _sent in step so the next diff is empty
+      patchOp(b.chn._sent, op);   // keep _sent in step so the next diff is empty
     }
   },
   /* One structural edit (add, remove, connect, disconnect): fold it into the song's patch and push just
@@ -24022,7 +24022,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=63')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=64')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -24073,15 +24073,11 @@ const chnSends = d => !!(d && Array.isArray(d.modules) && (d.modules.some(m => m
 // What a track is a source for (the Mixer's SC light and its Enter).
 const sckUsesOf = t => sckUses().filter(u => sckTrack(u.v) === t);
 function scSay(t){ const U = sckUsesOf(t); toast(U.length ? `Track ${d2(t + 1)} is the sidechain source for ${U.map(u => u.where).join(', ')}.` : `Nothing listens to track ${d2(t + 1)} as a sidechain. Pick it as Source on a compressor, gate, envelope filter or Sidechain In.`, 5000); }
-/* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
-   → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
-   Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
-   there after its own effects, fader and pan (as a DAW's bus); t is pure when its sound doesn't come back out on t too, and
-   then plays only through the bus. Only tracks with CHN on take part, and a bus only while its own track runs through
-   chains (chainsFeed), so a source is never silenced by a bus that isn't there. A loop (1 into 4 and 4 into 1) can't play:
-   the cable that closes it is left out (plan.loop). Cached on a cheap fingerprint of the patch's tracks and cables.
-   PRE SENDS (owner, 27 Oct): plan.pre holds the sources whose Track In has Bus send "Before its fader": their buses hear them
-   after their chain and effects but before their fader and pan (mute and solo still silence them). */
+/* ===PATCH CORE START=== */
+/* ONE SET OF PATCH RULES ON THE PAGE (code-quality audit B2, build 862): how one edit changes a patch (patchApply: …chains' patchOp and …waves' wvLiveMod) and
+   how sound gets through it (srEdges, patchAdj, patchReachFrom, patchTrackOuts: the bus plan, the Mixer's CHN row, the Arrange dock). Pure top-level functions:
+   no page state, no DOM, what they need is passed in, because tools/make-core.mjs copies the ones busPlan uses into the audio thread's core/seq-core.js.
+   tests/patch-core.test.js holds every caller to its answers from before. */
 /* SEND / RECEIVE IN THE BUS PLAN (3 Dec, owner): the chains engine treats a Send and the Receive(s) with the same label as a cable (srResolve), so every walk of the patch's
    cables must too. srEdges(mods, cables) = the extra [Send id, Receive id] edges: lab 1-8 is A-H, 0 is the module's text (trimmed, lower case, the first 200 characters, as the
    engine keeps it); an empty key pairs nothing; a Send feeds every Receive of its label. Same key rule as srKey in the chains worklet. */
@@ -24100,6 +24096,76 @@ function srEdges(mods, cables){
   for (const [k, ss] of snd) for (const r of rcv.get(k) || []) for (const sId of ss) if (carries(sId, r)) out.push([sId, r]);
   return out;
 }
+/* patchAdj(mods, cables, o): module id -> the ids its cables go to, a Send / Receive pair counted as a cable, in the patch's order (cables first, then pairs; a
+   double cable is there twice). Control cables (p: ports) and feedback cables count, bypassed modules pass. o.back: the other way (what feeds a module).
+   o.from (a Map or Set of ids): only cables out of these. o.plain: only the cables that decide an order, no feedback cables and no pairs. */
+function patchAdj(mods, cables, o){
+  const nx = new Map(), back = !!(o && o.back), from = o && o.from, plain = !!(o && o.plain);
+  const put = (a, b) => { if (from && !from.has(a)) return; const k = back ? b : a; if (!nx.has(k)) nx.set(k, []); nx.get(k).push(back ? a : b); };
+  for (const c of cables || []) if (c && c.from && c.to && !(plain && c.fb === true)) put(c.from[0], c.to[0]);
+  if (!plain) for (const e of srEdges(mods, cables)) put(e[0], e[1]);
+  return nx;
+}
+// Everything reached from some ids over such a map, the ids themselves included (safe in a loop).
+function patchReachFrom(adj, ids){
+  const seen = new Set(ids), w = [...ids];
+  while (w.length) for (const y of adj.get(w.pop()) || []) if (!seen.has(y)){ seen.add(y); w.push(y); }
+  return seen;
+}
+// Each Track In on one of the nt tracks, in the patch's order: {mod, t, outs}, outs = the tracks whose Chain Out its sound reaches (t and outs from 0; a track out of range is left out).
+function patchTrackOuts(mods, cables, nt){
+  const by = new Map(), nx = patchAdj(mods, cables), L = [], trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= nt ? k - 1 : -1; };
+  for (const m of mods) if (m && m.id != null) by.set(m.id, m);
+  for (const m of by.values()) if (m.type === 'trackIn' && trk(m) >= 0){ const outs = new Set();
+    for (const id of patchReachFrom(nx, [m.id])){ const x = by.get(id); if (x && x.type === 'chainOut' && trk(x) >= 0) outs.add(trk(x)); }
+    L.push({mod:m, t:trk(m), outs}); }
+  return L;
+}
+// A copy of a value out of an op: a patch never shares an object with the op, the editor or another copy of the patch (chnDiff compares the copies).
+function patchCopy(v){
+  if (Array.isArray(v)) return v.map(patchCopy); if (!v || typeof v !== 'object') return v;
+  const o = {}; for (const k of Object.keys(v)) o[k] = patchCopy(v[k]); return o;
+}
+/* patchApply(d, op, o): one editor op applied to the patch d in place; true when it was a well-formed patch edit. The op shapes are the engine protocol's (add /
+   remove / connect / disconnect / param / params / text). Where …chains and …waves differ today, o says which (each kept as it was: a change is the owner's call):
+   strict: a malformed op is refused, a value must be a number, a cable end is two long, a new module without a pos gets none, and one module goes per id;
+   list: 'params' (many values at once) is known; text: the longest text kept; replace: an add of an id that is there replaces the module (else it is ignored);
+   again 'move': a cable connected again is made anew at the end (else it stays as it is, only its feedback mark changes, as in the engine). */
+function patchApply(d, op, o){
+  const strict = !!o.strict, find = id => (d.modules || []).find(x => x.id === id), txt = s => o.text ? s.slice(0, o.text) : s, end = e => patchCopy(strict ? e.slice(0, 2) : e);
+  const same = c => c.from[0] === op.a[0] && c.from[1] === op.a[1] && c.to[0] === op.b[0] && c.to[1] === op.b[1], ends = () => !strict || (Array.isArray(op.a) && Array.isArray(op.b));
+  const drop = id => { let n = 0; if (d.modules) d.modules = d.modules.filter(m => m.id !== id || (strict && n++ > 0)); };
+  const set = (id, name, v) => { if (strict && !(typeof name === 'string' && typeof v === 'number')) return; const m = find(id); if (m) (m.params = m.params || {})[name] = patchCopy(v); };
+  switch (op.op){
+    case 'param': set(op.id, op.name, op.value); return true;
+    case 'params': if (!o.list || !Array.isArray(op.list)) return false; for (const q of op.list) if (Array.isArray(q)) set(q[0], q[1], q[2]); return true;
+    case 'text': { const m = find(op.id); if (m && typeof op.value === 'string') m.text = txt(op.value); return true; }   // TEXT: a module's formula (Expression); a value that is not a string is ignored, as the engine does
+    case 'add': {
+      if (strict && (typeof op.id !== 'string' || typeof op.type !== 'string')) return false;
+      if (!d.modules) d.modules = []; if (find(op.id)){ if (!o.replace) return true; drop(op.id); }
+      const m = {id:op.id, type:op.type, params:patchCopy(op.params || {})};
+      if (strict){ if (Array.isArray(op.pos)) m.pos = op.pos.slice(0, 2); } else m.pos = patchCopy(op.pos || [0, 0]);
+      if (typeof op.text === 'string') m.text = txt(op.text); d.modules.push(m); return true; }
+    case 'remove': drop(op.id); if (d.cables) d.cables = d.cables.filter(c => c.from[0] !== op.id && c.to[0] !== op.id); return true;   // (its cables go with it)
+    case 'connect': {   // FEEDBACK: the mark travels with the cable
+      if (!ends()) return false; if (!d.cables) d.cables = [];
+      if (o.again === 'move') d.cables = d.cables.filter(c => !same(c));
+      else { const c = d.cables.find(same); if (c){ if (op.fb === true) c.fb = true; else delete c.fb; return true; } }
+      const c = {from:end(op.a), to:end(op.b)}; if (op.fb === true) c.fb = true; d.cables.push(c); return true; }
+    case 'disconnect': if (!ends()) return false; if (d.cables) d.cables = d.cables.filter(c => !same(c)); return true;
+  }
+  return false;
+}
+/* ===PATCH CORE END=== */
+/* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
+   → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
+   Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
+   there after its own effects, fader and pan (as a DAW's bus); t is pure when its sound doesn't come back out on t too, and
+   then plays only through the bus. Only tracks with CHN on take part, and a bus only while its own track runs through
+   chains (chainsFeed), so a source is never silenced by a bus that isn't there. A loop (1 into 4 and 4 into 1) can't play:
+   the cable that closes it is left out (plan.loop). Cached on a cheap fingerprint of the patch's tracks and cables.
+   PRE SENDS (owner, 27 Oct): plan.pre holds the sources whose Track In has Bus send "Before its fader": their buses hear them
+   after their chain and effects but before their fader and pan (mute and solo still silence them). */
 let busPlanH = null, busPlanVal = null;
 function busPlan(){
   const d = S.chainPatch, ok = !!(d && d.format === 'chains.patch' && Array.isArray(d.modules));
@@ -24111,10 +24177,6 @@ function busPlan(){
   busPlanH = h;
   const feeds = new Map(), targets = new Map(), pure = new Set(), pre = new Set(), P = busPlanVal = {feeds, targets, pure, pre, loop:false, loopEdges:[], srcAll:new Map(), busAll:new Map()};   // pre: PRE SENDS; loopEdges: [source, bus] cables left out to keep the plan acyclic
   if (!ok) return P;
-  const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
-  const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
-  const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; };
   // OWNER (25 Oct): a Chain Out for a track that brings its own sound in (its Track In reaches its own Chain Out) is that track's
   // own output, not a bus. A bus is a track the patch feeds from elsewhere. Without this, a send (4 and 5 keep their outs and also
   // feed 6) read the other track's out as a bus, which the loop check then skipped, so the mixer showed a bus that only half worked.
@@ -24123,24 +24185,16 @@ function busPlan(){
   // that other tracks feed (-> mixer -> Chain Out 8) is a bus that feeds a bus; its Track In reads its own output, after its chain
   // and FX, fader and pan. The edges are added in (source track, bus track) order, so a cable that would close a loop is always
   // the higher-numbered source's (P.loopEdges), whatever order the modules were made in.
-  const ti = [];
-  for (const m of by.values()){
-    if (m.type !== 'trackIn') continue; const t = trk(m); if (t < 0) continue;
-    const seen = new Set([m.id]), w = [m.id], outs = new Set();
-    while (w.length){ const id = w.pop(), x = by.get(id); if (x && x.type === 'chainOut'){ const o = trk(x); if (o >= 0) outs.add(o); }
-      for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-    ti.push({mod:m, t, outs, fed:false});
-  }
+  const ti = patchTrackOuts(d.modules, d.cables, NT);
   const ownRet = new Set(); for (const q of ti) if (q.outs.has(q.t)) ownRet.add(q.t);
-  const adj = new Map(), reaches = (a, b) => { const seen = new Set([a]), w = [a]; while (w.length){ const x = w.pop(); if (x === b) return true; for (const y of adj.get(x) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } } return false; };
-  const cand = [];
+  const adj = new Map(), cand = [];   // adj: source -> buses kept so far
   for (const q of ti){ if (!(S.chainOn && S.chainOn[q.t])) continue;
     for (const b of [...q.outs].sort((a, c) => a - c)){
       if (b === q.t || ownRet.has(b) || !chainsFeed(b)) continue;   // its own out, or not a bus (see ownRet above)
       cand.push({t:q.t, b, q, ok:false}); } }
   // which edges are kept: decided in (source, bus) order, so a loop always leaves out the same cable ...
   for (const e of cand.slice().sort((x, y) => x.t - y.t || x.b - y.b)){
-    if (reaches(e.b, e.t)){ P.loop = true; P.loopEdges.push([e.t, e.b]); continue; }
+    if (patchReachFrom(adj, [e.b]).has(e.t)){ P.loop = true; P.loopEdges.push([e.t, e.b]); continue; }
     if (!adj.has(e.t)) adj.set(e.t, []); adj.get(e.t).push(e.b); e.ok = true; e.q.fed = true; }
   // ... but the Maps are filled in the patch's own (module, bus) order, as before this change: busGroups gives a track that feeds two buses the first one's colour
   for (const e of cand) if (e.ok){
@@ -24153,7 +24207,7 @@ function busPlan(){
   for (const v of feeds.values()) v.sort((a, b) => a - b);
   // CLOSURES (19 Nov, owner: solo follows the chain through any depth): srcAll.get(t) = every track upstream of t (what feeds it, and what
   // feeds those), busAll.get(t) = every bus downstream of t. Sorted arrays; the plan is acyclic, so the walks end.
-  const clo = mp => { const out = new Map(); for (const t of mp.keys()){ const seen = new Set(), w = Array.from(mp.get(t)); while (w.length){ const x = w.pop(); if (seen.has(x)) continue; seen.add(x); for (const y of mp.get(x) || []) w.push(y); } out.set(t, [...seen].sort((a, b) => a - b)); } return out; };
+  const clo = mp => { const out = new Map(); for (const [t, L] of mp) out.set(t, [...patchReachFrom(mp, L)].sort((a, b) => a - b)); return out; };
   P.srcAll = clo(feeds); P.busAll = clo(targets);
   return P;
 }
@@ -24184,14 +24238,7 @@ const busPlanM = () => busPlan();
 let busOwnWarned = '';
 function busOwnCheck(){
   const d = S.chainPatch; if (!(d && d.format === 'chains.patch' && Array.isArray(d.modules))){ busOwnWarned = ''; return; }
-  const by = new Map(); for (const m of d.modules) if (m && m.id != null) by.set(m.id, m);
-  const nx = new Map(); for (const c of d.cables || []) if (c && c.from && c.to){ const a = c.from[0]; if (!nx.has(a)) nx.set(a, []); nx.get(a).push(c.to[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // a Send / Receive pair is a cable
-  const trk = m => { const k = int(m.params && m.params.track, 1); return k >= 1 && k <= NT ? k - 1 : -1; }, ti = [];
-  for (const m of by.values()){ if (m.type !== 'trackIn') continue; const t = trk(m); if (t < 0) continue;
-    const seen = new Set([m.id]), w = [m.id], outs = new Set();
-    while (w.length){ const id = w.pop(), x = by.get(id); if (x && x.type === 'chainOut'){ const o = trk(x); if (o >= 0) outs.add(o); } for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-    ti.push({t, outs}); }
+  const ti = patchTrackOuts(d.modules, d.cables, NT);
   const own = new Set(); for (const q of ti) if (q.outs.has(q.t)) own.add(q.t);
   const lost = new Map(); for (const q of ti) if (S.chainOn && S.chainOn[q.t]) for (const b of q.outs) if (b !== q.t && own.has(b)){ if (!lost.has(b)) lost.set(b, new Set()); lost.get(b).add(q.t); }
   const key = [...lost].map(([b, v]) => b + ':' + [...v].sort((x, y) => x - y).join(',')).sort().join(';'), was = busOwnWarned; busOwnWarned = key;
@@ -24236,7 +24283,7 @@ function chainsNode(ac, track, patch, tempo, cid){
   // Sidechain Outs, one channel per send. 'max' so the inputs arrive with all their channels.
   const n = new AudioWorkletNode(ac, 'thunder-chains', {numberOfInputs:6, numberOfOutputs:2, outputChannelCount:[2, 8], channelCount:2,
     channelCountMode:'max', channelInterpretation:'speakers',
-    processorOptions:Object.assign({cid:cid || null, track, patch, quality:'full', transport:{tempo:tempo || S.bpm || 120, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:tp.on}, irs:irsOpt(ac),
+    processorOptions:Object.assign({cid:cid || null, track, patch, quality:'full', transport:{tempo:tempo || S.bpm || 120, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:isOfflineAc(ac) ? true : tp.on}, irs:irsOpt(ac),   // (F4) a render plays from its first sample: tempo and "playing" are in the options, not left to a message that can land after block 0
       // BUS and SOURCE maps from the start (later changes go as messages): an offline render can finish before a message arrives.
       busMap:(busPlan().feeds.get(track) || []).slice(0, 32), tapMap:chnTapList(patch)}, tfxModOpt() ? {tfxModule:tfxModOpt()} : {bytes:chnBin()}, pumpModOpt() ? {pumpModule:pumpModOpt()} : {pump:pumpBin() || null})});
   n.load = 0; n._wasmGiven = !!(tfxModOpt() || chnBin()); n.onprocessorerror = () => { if (isOfflineAc(ac)) tfxErrAc.add(ac); };   /* a render whose chains node never started is not kept: pass() says so */
@@ -24316,31 +24363,20 @@ const chainsFeed = t => !!(S.chainOn && S.chainOn[t] && chainsTracks().has(t));
 // and its target simply switched off in the Mixer, which is not the same problem as a Chain Out that does not exist.
 function chainOutTargetsOf(t){
   const P = S.chainPatch, ms = (P && Array.isArray(P.modules)) ? P.modules : [];
-  const byId = new Map(), nx = new Map();
-  for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
-  for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
-  const seen = new Set(), w = [], out = new Set();
-  for (const m of ms) if (m && m.type === 'trackIn' && (((m.params && m.params.track) | 0) === t + 1) && !seen.has(m.id)){ seen.add(m.id); w.push(m.id); }
-  while (w.length){
-    const id = w.pop(), x = byId.get(id);
-    if (x && x.type === 'chainOut'){ const k = int(x.params && x.params.track, 1); if (k >= 1 && k <= NT) out.add(k - 1); }
-    for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); }
-  }
+  const byId = new Map(ms.filter(m => m && m.id != null).map(m => [m.id, m])), out = new Set();
+  const starts = ms.filter(m => m && m.type === 'trackIn' && ((m.params && m.params.track) | 0) === t + 1).map(m => m.id);
+  for (const id of patchReachFrom(patchAdj(ms, P && P.cables, {from:byId}), starts)){ const x = byId.get(id);   // (from: only through modules that are there; busPlan also walks through a missing id)
+    if (x && x.type === 'chainOut'){ const k = int(x.params && x.params.track, 1); if (k >= 1 && k <= NT) out.add(k - 1); } }
   return [...out].sort((a, b) => a - b);
 }
 // BUS INTO BUS (19 Nov): the Track In tracks (other than b) whose sound reaches a Chain Out of track b, ignoring CHN and the bus rule; and whether b's own
 // Track In reaches b's own Chain Out (an own return: such a track is never a bus). Used to say why a bus hears nothing.
 function chainInSourcesOf(b){
   const P = S.chainPatch, ms = (P && Array.isArray(P.modules)) ? P.modules : [], src = new Set(); let own = false;
-  const nx = new Map(), byId = new Map(); for (const m of ms) if (m && m.id != null){ byId.set(m.id, m); nx.set(m.id, []); }
-  for (const c of (P && P.cables) || []) if (c && c.from && c.to && nx.has(c.from[0])) nx.get(c.from[0]).push(c.to[0]);
-  for (const e of srEdges(ms, P && P.cables)) if (nx.has(e[0])) nx.get(e[0]).push(e[1]);   // Send -> Receive pair
+  const byId = new Map(ms.filter(m => m && m.id != null).map(m => [m.id, m])), nx = patchAdj(ms, P && P.cables, {from:byId});
   for (const m of ms) if (m && m.type === 'trackIn'){ const k = int(m.params && m.params.track, 1); if (!(k >= 1 && k <= NT)) continue;
-    const seen = new Set([m.id]), w = [m.id];
-    while (w.length){ const id = w.pop(), x = byId.get(id);
-      if (x && x.type === 'chainOut' && int(x.params && x.params.track, 1) === b + 1){ if (k - 1 === b) own = true; else src.add(k - 1); }
-      for (const y of nx.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } } }
+    for (const id of patchReachFrom(nx, [m.id])){ const x = byId.get(id);
+      if (x && x.type === 'chainOut' && int(x.params && x.params.track, 1) === b + 1){ if (k - 1 === b) own = true; else src.add(k - 1); } } }
   return {src:[...src].sort((a, c) => a - c), own};
 }
 // The CHN row's label for track t (Mixer): ON, BS, MS (MISS), LP (LOOP) or --: always TWO characters (the cells are two wide); the status line says the full word. ct: chainsTracks(); P: busPlan().
@@ -26578,6 +26614,9 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     const m = fxpMsg(ev.track, ev.slot, ov); if (!m) return;
     atTime(ev.t, () => { const n = fxNodeOf(ev.track); if (n && n.port) try { n.port.postMessage(m); } catch(e){} });
   }
+  // (F4) The song's TEMPO was changed with nothing playing (no tempo event comes then): the live engines made already, and those made next, take it.
+  // Before, a live waves pad or a WOB kept the tempo it was made at until a tempo change during play. While the song plays the sequencer's tempo events do this (tempoTo).
+  function tempoBase(bpm){ if (!(bpm > 0)) return; bpmNow = bpm; for (const b of bassN.values()) if (b.bpm) try { b.bpm.setValueAtTime(bpm, ac.currentTime); } catch(e){} }
   function tempoTo(ev){
     bpmNow = ev.bpm || bpmNow;
     for (const b of bassN.values()) if (b.bpm) try { b.bpm.setValueAtTime(ev.bpm, Math.max(ev.t, ac.currentTime)); } catch(e){}
@@ -26914,7 +26953,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     if (!wantFx && b.fx){ try { b.fx.port.postMessage(null); } catch(e){} oldFx = b.fx; b.fx = null; }
     if (wantChn && !b.chn){
       try {
-        b.chn = chainsNode(ac, t, S.chainPatch, S.bpm, live ? 'chn:' + t : null);
+        b.chn = chainsNode(ac, t, S.chainPatch, live && !tp.on ? S.bpm : bpmNow, live ? 'chn:' + t : null);   // (F4) made during play: the tempo playing now (a TPO command), not the song's setting
 
         if (!b.chn) chainsReady(ac).then(ok => { if (ok){ chnSync.add(ac); if (typeof rt !== 'undefined' && rt) rtFx(t); } });
       } catch(e){ b.chn = null; }
@@ -26968,7 +27007,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     made = bassN.size - n0; return made; }   // how many were new (they start up on the audio thread over the next moment)
   // PATCH KNOBS: the page keeps knSt for knobs the core took (it skips their events), so …waves nodes made later start right
   const knSet = (t, p, v) => { const K = knSt.get(t) || new Float32Array(9).fill(-1); K[+p.slice(1)] = v; knSt.set(t, K); };
-  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd};
+  return {aliveN:() => alive.size, play, warm, coreTake, knSet, clkBus, clkReset, out, stopAll, applyMix, setFx, routeTrack, buses, clockTo, setMfx, dispose, tapsSync, busSync, setBusOff, pdcSync, mfxKeys:() => fxKeySync(mfx, S.mfx), psLoad, psDrop, wlDoc, wlEd, tempoBase};
 }
 
 /* ---------- live playback ---------- */
@@ -27661,9 +27700,9 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=860', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=863', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=54', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=55', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -27945,6 +27984,7 @@ function unBus(t){
 function chainsReload(){ if (rt && rt.pl) for (const b of rt.pl.buses) if (b && b.chn) b.chn._sent = null; chainsPush(); }
 function chainsTempo(){
   if (!rt || !rt.pl || !rt.pl.buses) return;
+  if (!tp.on && rt.pl.tempoBase) try { rt.pl.tempoBase(S.bpm); } catch(e){ tpLog('tempo to the live engines', e); }   // (F4) stopped: the live engines too (playing, the sequencer tells them)
   const m = {target:'chains-host', op:'transport', value:{tempo:S.bpm, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:tp.on}};
   for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send(m);
 }
@@ -28510,7 +28550,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '16hcsy6';
+const CORE_REV = '57ey9s';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -30650,7 +30690,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 860;
+const BUILD = 863;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -38295,25 +38335,15 @@ dkDrag($('dkFx').querySelector('.dkw'), (dx, dy, st) => { deck.wf = clamp(Math.r
    track's Chain Out (or modulates something that does). Sliders change the patch and the sound live, as in the editor. */
 let dkChnSig = '', dkChnRows = [], dkChnT = 0;
 function chainMods(t){
-  const d = S.chainPatch, act = new Set(); if (!d || !Array.isArray(d.modules)) return act;
-  const q = [], inc = new Map();
-  for (const c of d.cables || []) if (c && c.from && c.to){ if (!inc.has(c.to[0])) inc.set(c.to[0], []); inc.get(c.to[0]).push(c.from[0]); }
-  for (const e of srEdges(d.modules, d.cables)){ if (!inc.has(e[1])) inc.set(e[1], []); inc.get(e[1]).push(e[0]); }   // Send -> Receive pair
-  for (const m of d.modules) if (m && m.type === 'chainOut' && clamp(int(m.params && m.params.track, 1), 1, NT) - 1 === t){ act.add(m.id); q.push(m.id); }
-  while (q.length) for (const a of inc.get(q.pop()) || []) if (!act.has(a)){ act.add(a); q.push(a); }
-  return act;
+  const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return new Set();
+  const outs = d.modules.filter(m => m && m.type === 'chainOut' && clamp(int(m.params && m.params.track, 1), 1, NT) - 1 === t).map(m => m.id);
+  return patchReachFrom(patchAdj(d.modules, d.cables, {back:true}), outs);
 }
 /* FEED VIEW (9 Nov): a track with no chain of its own that is the source of a Track In module shows the chain that Track In feeds.
    chainReach is the walk (pure, cycle-safe: every module reached going forward over the cables from some modules). chainFeed(t)
    finds the output track(s) the Track In(s) of track t reach (the first in the bench's order is shown) and takes that track's module
    set the way chainMods does; path is what this track's signal passes through on its way to that Chain Out. null when it feeds nothing. */
-function chainReach(d, ids){
-  const nx = new Map(), seen = new Set(ids), w = [...ids];
-  for (const c of (d && d.cables) || []) if (c && Array.isArray(c.from) && Array.isArray(c.to)){ if (!nx.has(c.from[0])) nx.set(c.from[0], []); nx.get(c.from[0]).push(c.to[0]); }
-  for (const e of srEdges(d && d.modules, d && d.cables)){ if (!nx.has(e[0])) nx.set(e[0], []); nx.get(e[0]).push(e[1]); }   // Send -> Receive pair
-  while (w.length) for (const b of nx.get(w.pop()) || []) if (!seen.has(b)){ seen.add(b); w.push(b); }
-  return seen;
-}
+function chainReach(d, ids){ return patchReachFrom(patchAdj(d && d.modules, d && d.cables), ids); }
 function chainFeed(t){
   const d = S.chainPatch; if (!d || !Array.isArray(d.modules) || !(t >= 0 && t < NT)) return null;
   const trk = m => clamp(int(m.params && m.params.track, 1), 1, NT) - 1;
@@ -38378,8 +38408,8 @@ const dkcLab = m => m.label || DKC_LAB[m.type] || (MODFX[m.type] && MODFX[m.type
 function chainOrder(t, act){
   const d = S.chainPatch; if (!d || !act.size) return [];
   const by = new Map(d.modules.filter(m => m && act.has(m.id)).map(m => [m.id, m])), indeg = new Map([...by.keys()].map(k => [k, 0])), out = new Map();
-  for (const c of d.cables || []) if (c && c.from && c.to && by.has(c.from[0]) && by.has(c.to[0]) && c.from[0] !== c.to[0] && c.fb !== true){   // (FEEDBACK: a feedback cable does not decide who comes first)
-    const a = c.from[0], b = c.to[0]; if (!out.has(a)) out.set(a, new Set()); if (out.get(a).has(b)) continue; out.get(a).add(b); indeg.set(b, indeg.get(b) + 1); }
+  for (const [a, L] of patchAdj(d.modules, d.cables, {plain:true, from:by})){   // (FEEDBACK: a feedback cable does not decide who comes first)
+    const to = new Set(L.filter(b => b !== a && by.has(b))); out.set(a, to); for (const b of to) indeg.set(b, indeg.get(b) + 1); }
   const pos = id => { const p = by.get(id).pos || [0, 0]; return (+p[0] || 0) * 1e4 + (+p[1] || 0); };
   const ready = [...indeg].filter(([, n]) => !n).map(([k]) => k), res = [];
   while (ready.length || res.length < by.size){
@@ -41978,6 +42008,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [863, '22 Dec', ['Housekeeping, no change you should notice: the rules for how a …chains / …waves edit changes a patch, and for how sound gets through a patch to a bus, now live in one place instead of several.']],
+  [862, '22 Dec', ['The song\'s tempo is the tempo for …waves and …chains. A patch kept a tempo of its own (120 unless you had set it in its editor) and that could win over the song\'s: a …waves pad\'s synced LFOs, clocks, sequencers and delays were rendered at the patch\'s tempo, and a track\'s chain fell back to it after undo, redo or an import until the next PLAY. Now they follow the song, a …waves pad with something synced renders again when the tempo changes, and the editors inside the app show the song\'s tempo. Songs that are not at 120 and use synced …waves modules will sound different (as they were meant to). The editors on their own still use the patch\'s tempo.']],
+  [861, '22 Dec', ['…chains and …waves keep modules they do not know. A patch made by a newer version of the app (or a …waves patch opened in …chains) used to lose every module this version does not have, with its cables, as soon as the editor opened it. Such a module now stays in the patch as a dashed box that says “Not in this version”: you can move, copy or delete it and remove its cables, and it comes back to life in a version that has it.']],
   [860, '21 Dec', ['Songs keep what this version does not know. A song saved by a newer version of the app used to lose anything new in it as soon as an older version opened and saved it (or after one undo). From this build on, such parts are kept as they are. Fixed: an instrument\'s TRANSPOSE and VOL (INST page) were reset every time a song was opened and on every undo (since 20 Oct). Fixed: Euclidean fill with nothing usable typed says so again.']],
   [859, '21 Dec', ['Housekeeping, first round. IMPORT CHAINS of a …waves patch keeps every module …chains has (it kept 20 kinds and dropped the rest with their cables). The Synth page\'s "used on" line and the in-use outline now come from one scan, so they agree. The Presets button no longer shows the last project\'s preset name after a kit change. Sections off now also hides their lanes in the native apps. The older desktop shell\'s package list has the chip engines again.']],
   [858, '21 Dec', ['Fixes from a review of the last week of audio work. Live chips: OPZ chords release (they rang on, also after STOP); slides, vibrato and arpeggios on OPN2 live and OPM live stay in tune and no longer click; an OPM or OPZ patch with Noise on plays noise on every note (one voice, as the chip has one noise channel); STOP silences a live chip patch that never dies away; a held note survives a Feedback, Algorithm or 2-op / 4-op change. Idle: an effect that is still loud (a frozen reverb, a Hold, a delay kept ringing) is no longer cut after 20 seconds, only the hiss and hum effects leave behind; a pump effect played from NOTES FROM is no longer cut 10 ms into each note; Fade out when idle waits for a take, a sample audition or a preset preview to finish, and counts work in the …chains and …waves screens as input. SPACE reverb dies away at 88.2 and 96 kHz (it rang for good). A …waves pad no longer drones after a patch reload while a note is held. Preset previews play in stereo.']],
@@ -42955,6 +42988,7 @@ function buildPatch(){
   const q = el('select'); q.append(new Option('Full quality', 'full'), new Option('Draft (lighter on the CPU)', 'draft')); q.value = s.quality;
   q.addEventListener('change', () => a.setPatchSetting('quality', q.value));
   const tp = el('input'); tp.type = 'number'; tp.className = 'numsmall'; tp.min = 20; tp.max = 300; tp.step = 0.1; tp.value = s.tempo;
+  if (s.tempoHost){ tp.disabled = true; tp.title = 'The song’s tempo (Project, TEMPO). A patch follows it inside Thunder Plus.'; }   // (F4) host-owned: shown, not edited here
   tp.addEventListener('change', () => a.setPatchSetting('tempo', tp.value));
   const tips = el('label', 'cb'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!s.tips;
   cb.addEventListener('change', () => a.setPatchSetting('tips', cb.checked));

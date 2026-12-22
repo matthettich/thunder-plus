@@ -1,12 +1,10 @@
 // …chains (7 Dec, build 784): a track whose Track In is already in the patch (the editor's starter pair, saved without CHN on) is switched on
 // when an edit makes it feed a bus. Owner's repro: starter patch, delete the effects, Track In 1 + Track In 2 into a mixer, Chain Out to track 8:
 // track 2 (a new Track In) joined the bus, track 1 did not (CHN off) until its Track In was deleted and added again.
-// chainsAutoOn / chainsAutoTracks / chainOutTargetsOf are cut out of index.html and run in a vm.
+// chainsAutoOn / chainsAutoTracks / chainOutTargetsOf are taken out of index.html and run in a vm.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
-const src = H.read('index.html');
-function cut(re, what){ const m = src.match(re); assert.ok(m, 'could not find ' + what + '; the code moved, so this test needs updating'); return m[0]; }
+const H = require('./helpers'), X = require('./helpers/extract');
 const NT = 16, INT = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
 const T = (id, type, track) => ({ id, type, params: track == null ? {} : { track } });
 const Cb = (a, b) => ({ from: [a, 'out'], to: [b, 'in'] });
@@ -14,8 +12,7 @@ function rig(){
   const S = { chainOn: new Array(NT).fill(false), chainPatch: { format: 'chains.patch', modules: [T('m1', 'trackIn', 1), T('m4', 'chainOut', 1)], cables: [Cb('m1', 'm4')] } };
   const timers = [], toasts = [], pushes = [];
   const c = vm.createContext({ console, Math, Map, Set, Array, Object, Number, String, JSON, S, NT, int: INT, view: 'chains', toast: m => toasts.push(m), saveS(){}, chainsPush: () => pushes.push(1), draw(){}, setTimeout: f => timers.push(f), chainAutoBefore: null });
-  vm.runInContext(cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut(/function chainsTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsTracks') + cut(/function chainOutTargetsOf\(t\)\{[\s\S]*?\n\}\n/, 'chainOutTargetsOf')
-    + cut(/function chainsAutoTracks\(\)\{[\s\S]*?\n\}\n/, 'chainsAutoTracks') + cut(/function chainsAutoPairs\(ids\)\{[\s\S]*?\n\}\n/, 'chainsAutoPairs') + 'let chainAutoBefore = null;\n' + cut(/function chainsAutoOn\(before\)\{[\s\S]*?\n\}\n/, 'chainsAutoOn')
+  vm.runInContext(X.extract('index.html', ['srEdges', 'patchAdj', 'patchReachFrom', 'patchTrackOuts', 'chainsTracks', 'chainOutTargetsOf', 'chainsAutoTracks', 'chainsAutoPairs', 'chainAutoBefore', 'chainsAutoOn'])
     + '\nthis.chainsAutoOn = chainsAutoOn; this.chainsAutoTracks = chainsAutoTracks; this.chainsAutoPairs = chainsAutoPairs; this.chainsTracks = chainsTracks;', c);
   return { S, c, toasts, flush(){ while (timers.length) timers.shift()(); } };
 }

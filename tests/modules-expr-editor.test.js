@@ -4,7 +4,7 @@
 // (the error sentence for every code, the text cleaners), node runs of the host's patchOp and chnDiff with text, and an opt-in browser run (TP_BROWSER_TESTS=1).
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs'), path = require('path');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const ED = { chains: H.read('chains/index.html'), waves: H.read('waves/index.html') };
 const WK = { chains: H.read('chains/chains-worklet.js'), waves: H.read('waves/waves-worklet.js') };
 const HOST = H.read('index.html');
@@ -18,20 +18,16 @@ function literal(src, i) {
   }
   throw new Error('unbalanced');
 }
-const fnSrc = (src, name) => { const i = src.indexOf('function ' + name + '('); assert.ok(i >= 0, name + ' not found'); const l = src.indexOf('\n', i); if (/\}\s*(\/\/.*)?$/.test(src.slice(i, l)) && src.slice(i, l).trim().endsWith('}') || /\}\s*\/\/[^\n]*$/.test(src.slice(i, l)) && !/\{\s*(\/\/.*)?$/.test(src.slice(i, l))) return src.slice(i, l);   // (a one-line function)
-  const e = src.indexOf('\n}\n', i); assert.ok(e > i, name + ' end'); return src.slice(i, e + 2); };   // (a function that ends with a closing brace in column 0)
-const constSrc = (src, name) => { const m = new RegExp('\\nconst ' + name + ' = ').exec(src); assert.ok(m, name + ' not found'); const i = m.index + 1; let j = i, d = 0, q = null; for (; j < src.length; j++) { const c = src[j]; if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if ('{[('.includes(c)) d++; else if ('}])'.includes(c)) d--; else if (c === ';' && d === 0) break; } return src.slice(i, j + 1); };
 const ev = (s, ctx = {}) => vm.runInNewContext('(' + s + ')', ctx);
 
 const SH = block(ED.chains, 'SHARED EDITOR');
-const EXAMPLES = ev(literal(SH, SH.indexOf('[', SH.indexOf('const EXPR_EXAMPLES = ')))).map(a => [...a]);
-// the editor's pure helpers, run in a clean context (what they need is the text of the shared block itself)
+const EXAMPLES = X.run('chains/index.html', 'EXPR_EXAMPLES').EXPR_EXAMPLES.map(a => [...a]);
+// the editor's pure helpers, run in a clean context (they are in the shared block)
 const helperCtx = () => {
   const ctx = { MODULES: { expr: { text: true }, onepole: {} } }; vm.createContext(ctx);
   assert.ok(SH.includes("const EXPR_MAX = 200, EXPR_DEFAULT = 'a * k1', EXPR_HOLD = 450;"));
   vm.runInContext("var EXPR_MAX = 200, EXPR_DEFAULT = 'a * k1', EXPR_HOLD = 450;", ctx);
-  vm.runInContext(['exprText', 'exprClean'].map(n => constSrc(SH, n).replace(/^const /, 'var ')).join('\n') + '\n' + fnSrc(SH, 'exprShort') + '\n', ctx);
-  vm.runInContext(constSrc(SH, 'EXPR_WORDS').replace(/^const /, 'var ') + '\n' + fnSrc(SH, 'exprMessage') + '\n' + fnSrc(SH, 'textFix') + '\n', ctx);
+  X.run('chains/index.html', ['exprText', 'exprClean', 'exprShort', 'EXPR_WORDS', 'exprMessage', 'textFix'], ctx);
   return ctx;
 };
 
@@ -67,7 +63,7 @@ for (const ed of ['chains', 'waves']) {
     assert.doesNotMatch(t, /\bCV\b/);
   });
   test(ed + ': the field: a textarea that keeps a phone from rewriting it, applies on Enter or blur, Escape puts back, and the text goes into value / textContent only', () => {
-    const b = fnSrc(SH, 'buildExpr');
+    const b = X.extract('chains/index.html', 'buildExpr');
     for (const a of [/h\('textarea'/, /maxlength:String\(EXPR_MAX\)/, /spellcheck:'false'/, /autocapitalize:'off'/, /autocorrect:'off'/, /autocomplete:'off'/, /'aria-invalid':'false'/, /rows:'2'/]) assert.match(b, a);
     assert.match(b, /e\.key === 'Enter'\)\{ e\.preventDefault\(\); apply\(\); ta\.blur\(\); \}/); assert.match(b, /e\.key === 'Escape'\)\{ e\.preventDefault\(\); ta\.value = exprText\(m\); ta\.blur\(\); \}/);
     assert.match(b, /ta\.addEventListener\('blur', apply\)/); assert.match(b, /if \(!\(e\.ctrlKey \|\| e\.metaKey\)\) e\.stopPropagation\(\)/, 'the field keeps its plain keys to itself');
@@ -75,16 +71,16 @@ for (const ed of ['chains', 'waves']) {
     assert.match(b, /store\.snapshot\(\); m\.text = v; exprSend\(m, v\);/, 'apply: one undo step, the module, the engine');
     assert.match(b, /doc\.modules\.includes\(m\)/, 'a field of a module an undo replaced writes nothing');
     assert.match(b, /ta\.value = exprText\(m\)/); assert.match(b, /err\.textContent = /);
-    for (const t of [b, fnSrc(SH, 'exprPaint'), fnSrc(SH, 'exprMessage'), fnSrc(SH, 'exprSend')]) { assert.doesNotMatch(t, /innerHTML|insertAdjacentHTML|outerHTML|document\.write|\beval\b|new Function|Function\(/); }
-    assert.match(fnSrc(SH, 'exprSend'), /bridge\.setText\(m\.id, v\)/); assert.match(fnSrc(SH, 'exprSend'), /TW\.mod\(\{ op:'text', id:m\.id, value:v \}\)/);
+    for (const t of [b, X.extract('chains/index.html', 'exprPaint'), X.extract('chains/index.html', 'exprMessage'), X.extract('chains/index.html', 'exprSend')]) { assert.doesNotMatch(t, /innerHTML|insertAdjacentHTML|outerHTML|document\.write|\beval\b|new Function|Function\(/); }
+    assert.match(X.extract('chains/index.html', 'exprSend'), /bridge\.setText\(m\.id, v\)/); assert.match(X.extract('chains/index.html', 'exprSend'), /TW\.mod\(\{ op:'text', id:m\.id, value:v \}\)/);
     assert.match(src, /const typing = e => e\.target && e\.target\.closest && e\.target\.closest\('input:not\(\[type=range\]\):not\(\[type=checkbox\]\), select, textarea, \[contenteditable="true"\]'\);/, 'the editors\' own typing guard names a textarea');
     assert.match(b, /ta\.readOnly = !!playMode/, 'Play locks it');
     const css = SH.split('\n').filter(l => /\.exbox|\.cs-x/.test(l)).join('\n'); assert.match(css, /monospace/); assert.match(css, /\[aria-invalid="true"\]\{outline:2px solid var\(--rec\)/); assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\(/, 'colours from the skin only');
   });
   test(ed + ': the error line shows only a report that arrives after the hold, and clears on apply', () => {
-    const p = fnSrc(SH, 'exprPaint'); assert.match(p, /performance\.now\(\) < S\.hold\) return/); assert.match(p, /S\.err\.hidden = !msg/); assert.match(p, /setAttribute\('aria-invalid', code \? 'true' : 'false'\)/);
+    const p = X.extract('chains/index.html', 'exprPaint'); assert.match(p, /performance\.now\(\) < S\.hold\) return/); assert.match(p, /S\.err\.hidden = !msg/); assert.match(p, /setAttribute\('aria-invalid', code \? 'true' : 'false'\)/);
     assert.match(SH, /if \(S\.kind === 'expr'\)\{ exprPaint\(n, v\); continue; \}/); assert.match(SH, /if \(kind === 'expr'\) return buildExpr\(n\);/);
-    assert.match(fnSrc(SH, 'buildExpr'), /S\.key = ''; S\.hold = performance\.now\(\) \+ EXPR_HOLD; err\.textContent = ''; err\.hidden = true;/);
+    assert.match(X.extract('chains/index.html', 'buildExpr'), /S\.key = ''; S\.hold = performance\.now\(\) \+ EXPR_HOLD; err\.textContent = ''; err\.hidden = true;/);
   });
   test(ed + ': the formula travels: bridge add and text, new module, load, paste, Alt-drag, copy, custom module (capture and insert)', () => {
     assert.match(src, /addModule\(id, type, o\)\{ o = o \|\| \{\}; const msg = \{ op:'add', id, type, params:o\.params, pos:o\.pos \}; if \(typeof o\.text === 'string'\) msg\.text = o\.text; this\._send\(msg\); \}/);
@@ -143,7 +139,7 @@ test('the text helpers: default, cut to 200, line breaks to spaces, the Compact 
 });
 
 // the host's document plumbing, run as it is in index.html
-const hostCtx = () => { const ctx = {}; vm.createContext(ctx); vm.runInContext(['const chnClone = o => o == null ? o : JSON.parse(JSON.stringify(o));', fnSrc(HOST, 'patchOp'), fnSrc(HOST, 'chnDiff'), 'this.patchOp = patchOp; this.chnDiff = chnDiff;'].join('\n'), ctx); return ctx; };
+const hostCtx = () => X.run('index.html', ['chnClone', 'patchCopy', 'patchApply', 'patchOp', 'chnDiff']);
 const plain = o => JSON.parse(JSON.stringify(o));
 test('host patchOp: an add op carries text (cut to 200, a non-string left out), a text op sets it on the module, and a bad value changes nothing', () => {
   const C = hostCtx(), d = { modules: [], cables: [] };
