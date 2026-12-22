@@ -13,7 +13,7 @@ const REAL = `setCell songSet songEdit undoPush undoTake arrInvalidate setSongPh
 songRowInsert insRowBelow songRowRemove songDelete del rowOp copySel copyHere paste clearSel pasteMix mselApply sxApply drumPattern resetTrackData resetTrack purgePhrases placePending slotBlock toggleBlockMute
 sxMuteCells undoStep undoReset editDouble bump snap insertAt after down1 saveS niScan songVer
 undo undoTrim undoHeld undoWant undoQuiet UNDO_MAX UNDO_BYTES NT MT NPH NI PROWS NCOL IC VC FX0 RW PK OFF ROOT TICKS TRIM_0 TRK_UNITY PERF_PARTS PLFO_MAX FXC FXSLOTS clone clamp int blankRow freshPhrase freshSect
-freshChainFx freshMix freshSong freshInst freshMst freshPerf getCell kindAt dims GRIDV blockMixed mstUniq uniqVac mstUniqIn blockOnMst freeSect freePhrase freePair freeSectNear freePhraseNear phraseFree isEmptySect
+freshFxSlots freshMix freshSong freshInst freshMst freshPerf getCell kindAt dims GRIDV blockMixed mstUniq uniqVac mstUniqIn blockOnMst freeSect freePhrase freePair freeSectNear freePhraseNear phraseFree isEmptySect
 isEmptyPhrase ensureSectPhrase phraseInSect firstPhrase songShown sectForPhrase onlyPhrase plen setBlockMute setMasterBlockMute masterBlockMuted bmu blockMuted smuteInsertRows smuteRemoveRows songRowsInsert
 songRowsRemove songMu songCells sxCols sxU sxT sxDrop sxIn sxRect ntr polyFrom hp hx d2 rS stepDec hasNotes busTrack isBusT feedsBus busNo busNotesIn busNoteNo busRef busRefT busRefNotes busRefQ busRefFlush
 rowBlank rowsArr sectRow sectRowEdit selRect patParts blockShared drumSet DRUM_STYLES DRUM_PARTS DRUM_P drumBar euclid clip selA tv cs cSect cPhrase cTrack cFxT cFxS cInst sxPicks sectPicked sectsOn loopArm

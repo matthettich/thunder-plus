@@ -23433,14 +23433,14 @@ function normTfx(o){
   if ((o.type === 'flex' || o.type === 'sgate') && o.wait == null) f.wait = 0;
   return f;
 }
-const freshChainFx = () => new Array(FXSLOTS).fill(null);
-const normChainFx = a => Array.from({length:FXSLOTS}, (_, k) => Array.isArray(a) ? normTfx(a[k]) : null);
+const freshFxSlots = () => new Array(FXSLOTS).fill(null);
+const normFxSlots = a => Array.from({length:FXSLOTS}, (_, k) => Array.isArray(a) ? normTfx(a[k]) : null);
 /* …PUMP MASTERING (owner, 2 Nov: "swap the mastering chain for the pump mastering fx with the auto master as the final
    plugin… mastering default on"): a new song's last master FX slots hold pump EQ → CALM → COMP → TONE → MASTER (the auto master, last),
    (8 Nov: off in a new song; was on). S.mstPump marks the song: MASTERING (Mixer, Settings, the master strip) switches those pump slots on and off and
    opens pump MASTER's window. Songs from before keep the old mastering stage (S.mst) exactly as saved. */
 const MST_PUMP = ['peq', 'pcalm', 'pcomp', 'ptone', 'pmaster'];   // (2 Nov, later) + CALM (the resonance suppressor) and TONE: EQ → CALM → COMP → TONE → MASTER
-function mstPumpFresh(){ const A = freshChainFx(); try { MST_PUMP.forEach((k, i) => { if (TFX[k]){ const f = A[FXSLOTS - MST_PUMP.length + i] = freshTfx(k); f.on = false; } }); } catch(e){} return A; }   // MASTERING OFF IN A NEW SONG (owner, 8 Nov): the slots are there, switched off; MASTERING (or each slot) turns them on
+function mstPumpFresh(){ const A = freshFxSlots(); try { MST_PUMP.forEach((k, i) => { if (TFX[k]){ const f = A[FXSLOTS - MST_PUMP.length + i] = freshTfx(k); f.on = false; } }); } catch(e){} return A; }   // MASTERING OFF IN A NEW SONG (owner, 8 Nov): the slots are there, switched off; MASTERING (or each slot) turns them on
 const mstPumpSlots = () => (S.mfx || []).map((f, k) => f && MST_PUMP.includes(f.type) ? k : -1).filter(k => k >= 0);
 const mstOn = () => S.mstPump ? mstPumpSlots().some(k => S.mfx[k].on) : !!S.mst.on;
 function mstSetOn(v){
@@ -24742,7 +24742,7 @@ function freshSong(){
   return {app:'thunder-song', v:6, flx256:true, gat00:true, name:'Song 1', bpm:120, swing:50, swingB:2, limiter:true, renderFrom:0, master:255, mout:255, chainPatch:null,
     song:Array.from({length:256}, () => new Array(NT + 1).fill(-1)), chains:new Array(NPH).fill(null), phrases:new Array(NPH).fill(null),
     insts:Array.from({length:NI}, (_, i) => freshInst(i)), mix:Array.from({length:NT}, freshMix),
-    tfx:Array.from({length:NT}, freshChainFx), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:32, plen:new Array(NPH).fill(32), plpb:new Array(NPH).fill(0),
+    tfx:Array.from({length:NT}, freshFxSlots), mfx:mstPumpFresh(), mstPump:true, chainOn:new Array(NT).fill(false), lpb:8, ticks:TICKS, dlen:32, plen:new Array(NPH).fill(32), plpb:new Array(NPH).fill(0),
     ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), lfs:[], parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
 }
 const int = (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d;
@@ -24873,8 +24873,8 @@ function normSong(j){
   if (Array.isArray(j.mix)) j.mix.slice(0, NT).forEach((o, i) => { if (o && typeof o === 'object'){ const m = S.mix[i];
     m.vol = clamp(int(o.vol, 224), 0, 255); m.trim = clamp(int(o.trim, TRIM_0), 0, 255); m.pan = clamp(int(o.pan, 128), 0, 255); m.mute = !!o.mute; m.solo = !!o.solo; m.sc = false;   // trim: GAIN STAGING (older songs: 0 dB)
     m.nm = typeof o.nm === 'string' ? o.nm.trim().slice(0, 12) : ''; m.col = clamp(int(o.col, 0), 0, TCOL.length - 1); } });   // TRACK NAMES   // sc: the old mixer sidechain bus (gone 21 Oct)
-  if (Array.isArray(j.tfx)) for (let t = 0; t < NT; t++) S.tfx[t] = normChainFx(j.tfx[t]);
-  S.mfx = normChainFx(j.mfx);
+  if (Array.isArray(j.tfx)) for (let t = 0; t < NT; t++) S.tfx[t] = normFxSlots(j.tfx[t]);
+  S.mfx = normFxSlots(j.mfx);
   S.mstPump = !!j.mstPump;   // …PUMP MASTERING (2 Nov): this song's mastering is the pump chain in its master FX slots
   if (Array.isArray(j.chainOn)) for (let t = 0; t < NT; t++) S.chainOn[t] = !!j.chainOn[t];
   if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = j.chainPatch;
@@ -33053,7 +33053,7 @@ function dupTrack(notes, tAt){
     if (to < 0) return toast(`Couldn’t make room for a copy of track ${d2(t + 1)}.`);
   }
   const a = S.mix[t], b = S.mix[to]; b.vol = a.vol; b.trim = a.trim; b.pan = a.pan; b.sc = a.sc;   // trim: GAIN STAGING
-  S.tfx[to] = clone(S.tfx[t] || freshChainFx());
+  S.tfx[to] = clone(S.tfx[t] || freshFxSlots());
   let want = 0, made = 0;
   if (notes) songEdit(() => { for (let y = 0; y < 256; y++){ const v = S.song[y][t]; if (v < 0) continue; want++; newBlock({x:to, y}, v);
     const id = S.song[y][to]; if (id >= 0 && id !== v){ made++; if (bmu(y, t)) setBlockMute(y, to, true); } } return want > 0; }, {draw:false});
@@ -36619,7 +36619,7 @@ function openMst(stage){
 async function mstToPump(){
   if (S.mstPump) return openMst();
   if (!MST_PUMP.every(k => TFX[k])) return toast('The pump effects aren’t available in this version of Thunder Plus.');
-  const A = S.mfx = normChainFx(S.mfx), at = FXSLOTS - MST_PUMP.length, busy = [];
+  const A = S.mfx = normFxSlots(S.mfx), at = FXSLOTS - MST_PUMP.length, busy = [];
   for (let k = at; k < FXSLOTS; k++) if (A[k] && A[k].type !== MST_PUMP[k - at]) busy.push(`slot ${k + 1} (${fxNameOf(A[k].type)})`);
   const ok = await askSheet({title:'Switch to pump mastering', body:'The master gets pEQ → CALM → COMP → TONE → MASTER in FX slots '
     + `${at + 1}–${FXSLOTS}, switched on, in place of its current mastering. ` + (busy.length ? `This replaces what is in ${busy.join(', ')}. ` : '')
