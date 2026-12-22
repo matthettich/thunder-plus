@@ -34161,9 +34161,9 @@ function newPhraseRight(){
   toast(`Phrase ${hp(p)} on track ${d2(t + 1)} · song row ${rS(y, 3)}`);
   draw();
 }
-function followPhraseBlock(){
+function followPhraseBlock(s = cs.song){   // s: the place to move (build 867): the song cursor, or the Pattern view's own while Arrange has the keys (pvShowSync)
   if (tv !== 'phrase' || cPhrase < 0) return;
-  const cur = cs.song.y || 0;
+  const cur = s.y || 0;
   const hit = (y, t) => { const cid = S.song[y] && S.song[y][t]; if (cid < 0) return false;
     const ch = S.chains[cid]; return !!ch && ch.some(r => r[0] === cPhrase); };
   const scan = t => { for (let d = 0; d < 256; d++){
@@ -34172,7 +34172,7 @@ function followPhraseBlock(){
   let t = cTrack, y = scan(t);
   if (y < 0) for (let i = 0; i < ntr(); i++){ if (i === cTrack) continue; y = scan(i); if (y >= 0){ t = i; break; } }
   if (y < 0) return;
-  cs.song.x = t; cs.song.y = y;
+  s.x = t; s.y = y; if (s !== cs.song) return;
   const VR = songViewRows();                  // keep the row in view on the Song screen and Arrange
   const top = arrV.top || 0;
   if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
@@ -35545,6 +35545,16 @@ function arrHostSync(){
    draw() (a non-repeat key, keyup, a click, the frame loop) draws at once and cancels the booked one. */
 var keyCo = false, keyRaf = 0, keyFast = false;
 function keyCoDraw(){ keyRaf = 0; const f = keyFast; keyFast = false; if (f) arrFast = true; try { draw(); } finally { if (f) arrFast = false; } }
+/* WHAT EACH SONG VIEW SHOWS, SETTLED BEFORE IT IS DRAWN (build 867, audit D2): draw() calls this once, just before it builds the lines, and the lines only read. pv: the Pattern view is up.
+   (Arrange beside another screen is scrolled by the moves and the playhead, not here.) The writes still made while drawing, and why: docs/plans/SONG-VIEW-STATE-MAP.md, section 5. */
+function viewSync(pv){
+  if (pv) return pvShowSync();
+  if (tv !== 'song') return;
+  const c = cs.song, arr = asongOn(), VR = arr ? arrRows() : songRows();
+  if (!(arrV.pg && tp.on && (arr || followOn))){ arrV.pg = false;   // (pg: EDIT WHILE FOLLOWING, the playhead's page stands)
+    if (arr) arrKeepRow(c, VR); else { if (c.y < arrV.top) arrV.top = c.y; if (c.y > arrV.top + VR - 1) arrV.top = c.y - VR + 1; } }
+  arrV.top = clamp(arrV.top, 0, 256 - VR);
+}
 function draw(){
   if (keyCo){ if (arrFast) keyFast = true; if (!keyRaf) keyRaf = requestAnimationFrame(keyCoDraw); return; }
   if (keyRaf){ cancelAnimationFrame(keyRaf); keyRaf = 0; keyFast = false; }
@@ -35584,13 +35594,13 @@ function draw(){
   // Sect and Phrase light the playing row in place after the grid is built (see below), so the grid's text does
   // not change every row and is not rebuilt (innerHTML + layout, ~20 ms on a phone) 16 times a bar.
   let prLit = null;
+  const pv = tv === 'phrase' && pvActive(); viewSync(pv);
   if (tv === 'song' && asongOn()){
-    // Arrange is the Song screen: no text to build, just keep the cursor's row in Arrange's view (drawArr draws it).
+    // Arrange is the Song screen: no text to build (viewSync kept the cursor's row in its view, drawArr draws it).
     sub = S.name;
-    const VR = arrRows(); if (!(arrV.pg && tp.on)){ arrV.pg = false; arrKeepRow(c, VR); } arrV.top = clamp(arrV.top, 0, 256 - VR);
   } else if (tv === 'song'){
     const [T0, T1] = trackWin(c, stepDec ? 4 : 3, 1, 4), ts = trkSub(T0, T1); sub = ts ? ts + '  ' + S.name : S.name;
-    const VR = songRows(); if (!(arrV.pg && followOn && tp.on)){ arrV.pg = false; if (c.y < arrV.top) arrV.top = c.y; if (c.y > arrV.top + VR - 1) arrV.top = c.y - VR + 1; } arrV.top = clamp(arrV.top, 0, 256 - VR);   // (c.pg: EDIT WHILE FOLLOWING)
+    const VR = songRows();
     const hd = [stepDec ? '    ' : '   ']; for (let t = T0; t < T1; t++) hd.push({t:' ' + d2(t + 1), cls:'th' + mc(t) + tk(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' ');
     hd.push(' ', {t:' MS', cls:'th gx gt', x:MT, y:-1}); L.push(hd);   // the master column, in its own box after the poly tracks
     for (let y = arrV.top; y < arrV.top + VR; y++){
@@ -35607,7 +35617,7 @@ function draw(){
     L.push([stepDec ? '   ' : '  ', {t:'PH ', cls:'th'}, ' ', {t:'TP', cls:'th'}]);
     for (let y = 0; y < 16; y++){ const r = sectRow(cSect, y) || [-1, 0];
       L.push([{t:stepDec ? d2(y) : hx(y, 1), cls:'rn' + (y % 4 ? '' : ' rn4') + rsel(y), r:y}, ' ', {t:h3(r[0]), cls:cc(0, y, r[0] < 0 ? 'e' : 'v'), x:0, y}, ' ', {t:hx(r[1]), cls:cc(1, y, r[1] ? 'v' : 'e'), x:1, y}]); }
-  } else if (tv === 'phrase' && pvActive()){ ({title, sub, pset, prLit} = pvLines(c, L, cc, rsel, playRows));   // PATTERN VIEW
+  } else if (pv){ ({title, sub, pset, prLit} = pvLines(c, L, cc, rsel, playRows));   // PATTERN VIEW
   } else if (tv === 'phrase'){
     title = 'PHRASE ' + hp(cPhrase); sub = cTrack === MT ? 'MASTER' : trkLab(cTrack) + ' ·' + trkKind(cTrack);
     const poly = polyView(), mst = mstView(); if ((mst || busFxView()) && c.y >= 0 && c.x < FX0) c.x = FX0; else if (!poly && c.x >= 1 && c.x < NCOL) c.x = 0;
@@ -43191,16 +43201,25 @@ function pvNav(dir){
 }
 // Song row y, track t plays phrase p (on any row of its sect).
 const pvHas = (y, t, p) => { const cid = S.song[y] ? S.song[y][t] : -1; return cid >= 0 && !!S.chains[cid] && S.chains[cid].some(q => q[0] === p); };
-const pvPend = () => !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === cTrack && pendPlace.y === cs.song.y;
+const pvPend = (y = cs.song.y) => !!pendPlace && pendPlace.p === cPhrase && pendPlace.x === cTrack && pendPlace.y === y;
 // The song row shown is the one whose block plays the open phrase: find it (the open track first) when it isn't.
-function pvAlign(){
-  if (pvHas(cs.song.y, cTrack, cPhrase)){ cs.song.x = cTrack; return; }
-  if (pendPlace && pendPlace.p === cPhrase){ cs.song.x = cTrack = pendPlace.x; cs.song.y = pendPlace.y; return; }
-  followPhraseBlock();
-  if (pvHas(cs.song.y, cs.song.x, cPhrase)) cTrack = cs.song.x;
+function pvAlign(s = cs.song){
+  if (pvHas(s.y, cTrack, cPhrase)){ s.x = cTrack; return; }
+  if (pendPlace && pendPlace.p === cPhrase){ s.x = cTrack = pendPlace.x; s.y = pendPlace.y; return; }
+  followPhraseBlock(s);
+  if (pvHas(s.y, s.x, cPhrase)) cTrack = s.x;
+}
+// THE ROW THIS VIEW SHOWS (build 867): settled once before the lines are built (viewSync), kept in phShown. The song cursor goes along while the phrase side has the keys. With Arrange (or the
+// song strip) holding them the cursor is Arrange's, not the pattern's: the view looks for the open phrase's row from there and leaves the cursor alone (owner, 20 Oct: the pattern used to
+// pull it back onto the open phrase's block, so the arrows could only reach filled blocks, never an empty cell to start a new one).
+function pvShowSync(){
+  const s = apReady && apF ? {x:cs.song.x, y:cs.song.y} : cs.song;
+  if (!pvHas(s.y, cTrack, cPhrase) && !pvPend(s.y)) pvAlign(s);
+  if (pvHas(s.y, cTrack, cPhrase)) s.x = cTrack;
+  phShown = {x:cTrack, y:s.y, p:cPhrase};   // SHOWN PATTERN (also while Arrange holds the keys)
 }
 // With sects shown a block can hold several phrases: the other tracks show the one on the open phrase's sect row.
-function pvSectRow(){ const cid = S.song[cs.song.y] ? S.song[cs.song.y][cTrack] : -1, ch = cid >= 0 ? S.chains[cid] : null; return ch ? Math.max(0, ch.findIndex(q => q[0] === cPhrase)) : 0; }
+function pvSectRow(y = cs.song.y){ const cid = S.song[y] ? S.song[y][cTrack] : -1, ch = cid >= 0 ? S.chains[cid] : null; return ch ? Math.max(0, ch.findIndex(q => q[0] === cPhrase)) : 0; }
 function pvPhraseIn(cid, k){ const ch = S.chains[cid]; if (!ch) return -1; return ch[k] && ch[k][0] >= 0 ? ch[k][0] : firstPhrase(cid); }
 // How long a block plays: its sect's phrases up to the first empty row (an empty sect plays one empty pattern).
 function pvBlock(cid){
@@ -43376,19 +43395,11 @@ function pvBarDraw(y, rows, lpb, warn, warnT){
   pvB.zout.title = 'Smaller pattern text (' + MODK + '+Alt+−, or ' + MODK + '+wheel over the pattern)'; pvB.zin.title = 'Bigger pattern text (' + MODK + '+Alt+=, or ' + MODK + '+wheel over the pattern)';
 }
 // The pattern's lines for draw(): header bands, column names, then the rows. Returns what draw() shows around them.
-// With Arrange (or the song strip) holding the keys the song cursor is Arrange's, not the pattern's: the pattern still
-// shows the open phrase's row, but the cursor is put back where Arrange had it (owner, 20 Oct: the pattern used to pull it
-// back onto the open phrase's block, so the arrows could only reach filled blocks, never an empty cell to start a new one).
-var pvLinesIn = false;
+// The song row is phShown's (pvShowSync, just before): nothing here reads or moves the song cursor.
 function pvLines(c, L, cc, rsel, playRows){
-  if (apReady && apF && !pvLinesIn){ const s = cs.song, k = {x:s.x, y:s.y, top:s.top}; pvLinesIn = true;
-    try { return pvLines(c, L, cc, rsel, playRows); } finally { pvLinesIn = false; s.x = k.x; s.y = k.y; s.top = k.top; } }
-  if (!pvHas(cs.song.y, cTrack, cPhrase) && !pvPend()) pvAlign();
-  const Y = cs.song.y, row = S.song[Y] || [], uses = pvUsesLast = pvUses(), k = pvSectRow(), sn = pvSongNotes();
-  phShown = {x:cTrack, y:Y, p:cPhrase};   // SHOWN PATTERN (also while Arrange holds the keys: the row this view shows)
+  const Y = phShown.y, row = S.song[Y] || [], uses = pvUsesLast = pvUses(), k = pvSectRow(Y), sn = pvSongNotes();
   const psr = selA && selA.v === 'phrase' && selA.pat ? selRect() : null;   // TRACKER KEYS: a pattern selection shows on every track
-  const onRow = pvHas(Y, cTrack, cPhrase), pend = !onRow && pvPend();
-  if (onRow) cs.song.x = cTrack;
+  const onRow = pvHas(Y, cTrack, cPhrase), pend = !onRow && pvPend(Y);
   // The groups, left to right: tracks 1… then the master. Runs of empty tracks fold into one narrow strip.
   const G = [];
   for (const t of pvOrder()){

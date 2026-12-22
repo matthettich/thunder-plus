@@ -63,7 +63,7 @@ After: `pvShowSync()` runs once before the lines are built and writes `phShown`.
 
 ## 5. Written while drawing
 
-One place now, `viewSync(c, pv)`, called by `draw()` just before it builds the screen's lines (after the playhead's rows are read, which use the cursor as it was): Arrange's `top` / `pg`, the plain Song grid's `top` / `pg`, and the Pattern view's row.
+One place now, `viewSync(pv)`, called by `draw()` just before it builds the screen's lines (after the playhead's rows are read, which use the cursor as it was): Arrange's `top` / `pg`, the plain Song grid's `top` / `pg`, and the Pattern view's row.
 
 Left where they are, because moving them would change a frame:
 
