@@ -237,7 +237,7 @@ function make(ed) {
     flush(); if (!S.on) return ed.send.param(id, key, v);
     if (inside()) { soon(); return; }   // (every copy: worked out once a frame)
     const m = modOf(id); if (m && isMac(m.type)) { const L = M.knob(S.flat, id, key, v); if (!L) { edit(); return; } if (L.length) ed.send.params(L, clone(S.flat.macro)); return; }
-    mirror(id, key, v); ed.send.param(id, key, v);
+    mirror(id, key, v); ed.send.param(id, key, v); if (key === 'lab' && ed.voices) { survey(); badges(); }   // (a Send / Receive's label is a cable: it can change what runs per voice)
   }
   // The host moved a control itself (the bottom panel): keep it here, whatever sheet is open
   function mirror(id, key, v) {

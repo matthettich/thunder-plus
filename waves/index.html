@@ -590,7 +590,7 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <!-- PATCH MACROS: the same file the app loads (ThunderMacro, macros M2), and the macro editor both patch editors share (ThunderMacroUI, M3). -->
 <script src="../core/patch-macro.js?v=2"></script>
-<script src="../chains/macro-ui.js?v=3"></script>
+<script src="../chains/macro-ui.js?v=4"></script>
 <script type="module">
 /* ═══ waves ═══
    The patch page works like the Patch page of Seeds (Minimal skin): module list on the
@@ -4359,7 +4359,6 @@ function applyPan(){
 // Zoom so the point under (cx, cy) stays put.
 function zoomAt(cx, cy, z){
   const v = view();
-  if (MX.inside) MX.enter([]);
   z = Math.max(Math.min(ZMIN, v.zoom), Math.min(ZMAX, z));   // (a view that Fit left below the floor can zoom in from there, and never jumps up to it)
   const r = ws.getBoundingClientRect(), mx = cx - r.left, my = cy - r.top;
   const wx = (mx - v.x) / v.zoom, wy = (my - v.y) / v.zoom;
