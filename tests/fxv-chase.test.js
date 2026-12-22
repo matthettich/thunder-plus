@@ -97,7 +97,7 @@ test('an LFO or a scene on an effect setting is not carried over as a value: onl
   assert.deepEqual(B.filter(e => !(e.slot === 0 && e.pi === 1)), P, 'the LFO\'s own points, as without the chase (no stale point of the rows above)');
   assert.deepEqual(B.filter(e => e.slot === 0 && e.pi === 1), [{ type: 'fxp', t: 0, track: 1, slot: 0, pi: 1, v: 0x33 }]);
 });
-test('the row the start is on is not counted, a row whose chance or NTH said no is not counted, and a JMP keeps what it kept', () => {
+test('the row the start is on is not counted, a row whose chance or NTH said no is not counted, and a JMP keeps what it kept', t => {
   // FXV on the start row with SWP: the chase must not have read it (it would then jump instead of gliding)
   const S = mkSong({ cmds: { 1: { 0: { 0: [['FXV', 0x10]] }, 2: { 0: [['SWP', 0x00], ['FXV', 0xF0]] } } } });
   assert.deepEqual(mid(NEW, copy(S), 2).fx0, [[1, null, [['0:0', 0x10]]]]);
@@ -106,7 +106,9 @@ test('the row the start is on is not counted, a row whose chance or NTH said no 
   sameAsFromTheTop(S2, 2, 'a skipped FXV'); assert.deepEqual(mid(NEW, copy(S2), 2).fx0, [[1, null, [['0:0', 0x10]]]]);
   // played from the top, every song's events are what they were before this change (JMP included: it has no chase of its own)
   const S3 = mkSong({ tracks: [1, MT], cmds: { 1: { 0: { 0: [['FXS', 0x22], ['FXV', 0x10]] }, 2: { 1: [['SWP', 0x02], ['FXV', 0x90]] }, 4: { 0: [['FXV', 0x40]] } }, [MT]: { 3: { 3: [['JMP', 0x01]] } } } });
-  const OLD = loadCore(execFileSync('git', ['show', '9ee51881:core/seq-core.js'], { cwd: H.ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }));
+  let old = null; try { old = execFileSync('git', ['show', '9ee51881:core/seq-core.js'], { cwd: H.ROOT, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e){}
+  if (!old) return t.diagnostic('build 868 is not in this checkout (a copy of the tree, or a shallow clone): the comparison with it did not run');
+  const OLD = loadCore(old);
   for (const [Sx, o] of [[S, {}], [S2, {}], [S3, {}], [S3, { once: false }], [S3, { loop: { y0: 1, y1: 3 }, once: false }]])
     assert.deepEqual(run(NEW, copy(Sx), o, 120), run(OLD, copy(Sx), o, 120));
   // ... and a start below the top of a song with no FXS / FXV is what it was too: nothing is handed over, nothing is sent
