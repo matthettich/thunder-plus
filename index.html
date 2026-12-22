@@ -27729,7 +27729,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=868', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=871', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=56', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29748,40 +29748,41 @@ async function renderNative(stems, o){
 }
 /* ===== RENDER PART (21 Oct): render a phrase selection (or the whole phrase), or song rows (the selection, else the
    cursor's row), into a slot as a sample, or save it as a WAV. Renoise's Render To Sample, for making one-shots and loops.
-   It builds a stand-in song that holds only that part (row 0 of the song, sect and phrase 255 in a copy of the lists), plays
-   it once through the same offline render as RENDER SONG, and stops when the part ends (plus effect tails). A phrase
+   It builds a stand-in song that ends with that part (song rows: the song with only the chosen blocks on the rows of the part
+   and nothing below; a phrase: row 0 of an empty song, sect and phrase 255 in a copy of the lists), plays it once from the
+   part's first row through the same offline render as RENDER SONG, and stops when the part ends (plus effect tails). A phrase
    renders its track alone, without the master's effects; song rows render their tracks (and the master column) with them.
+   SEED AND CHASE (22 Dec, owner): a part uses the song's render seed, and song rows start as RENDER FROM their first row does:
+   the rows keep their numbers (a chance roll is a hash of the row's place in the song; JMP and the block mutes name rows too)
+   and the rows above are there, only to be read (the effect commands: chaseEvs; SED, TCH, SKP, CHD: makeSeq).
    To take it out: delete this block and the items marked RENDER PART in cmdItems and fileItems. */
 function renderScope(){
   if (view !== 'tracker' || (tv !== 'phrase' && tv !== 'song')){ toast('Render a part from a phrase, or from the Song screen (Arrange).'); return null; }
   const blankSong = () => Array.from({length:256}, () => new Array(NT + 1).fill(-1));
-  const base = () => Object.assign({}, S, {song:blankSong(), chains:S.chains.slice(), phrases:S.phrases.slice(), plen:S.plen.slice(), plpb:S.plpb.slice(),
-    smute:new Array(256).fill(0), smuteX:null});
   if (tv === 'phrase'){
     if (cTrack === MT){ toast('Master phrase holds commands only: select song rows in Arrange to render'); return null; }
     const P = S.phrases[cPhrase], L = plen(cPhrase), sel = !!(selA && selA.v === 'phrase'), r = sel ? selRect() : {y0:0, y1:L - 1};
     const y0 = clamp(r.y0, 0, L - 1), y1 = clamp(r.y1, y0, L - 1);
     if (!P || !P.slice(y0, y1 + 1).some(rowNote)){ toast('Nothing to render: no notes in ' + (sel ? 'the selection.' : 'this phrase.')); return null; }
-    const S2 = base(), ph = freshPhrase();
+    const S2 = Object.assign({}, S, {song:blankSong(), chains:S.chains.slice(), phrases:S.phrases.slice(), plen:S.plen.slice(), plpb:S.plpb.slice(), smute:new Array(256).fill(0), smuteX:null}), ph = freshPhrase();
     for (let y = y0; y <= y1; y++) ph[y - y0] = P[y].slice();
     S2.song[0][cTrack] = 255; S2.chains[255] = Array.from({length:16}, (_, k) => k ? [-1, 0] : [255, 0]);
     S2.phrases[255] = ph; S2.plen[255] = y1 - y0 + 1; S2.plpb[255] = S.plpb[cPhrase] || 0;
     const nm = tName(cTrack);
-    return {S:S2, tracks:[cTrack], master:false, label:`phrase ${hp(cPhrase)}` + (sel ? ` rows ${hx(y0)}–${hx(y1)}` : ''), name:(nm ? nm + ' ' : '') + 'PH' + hp(cPhrase) + (sel ? ' ' + hx(y0) + '-' + hx(y1) : '')};
+    return {S:S2, row:0, chase:false, tracks:[cTrack], master:false, label:`phrase ${hp(cPhrase)}` + (sel ? ` rows ${hx(y0)}–${hx(y1)}` : ''), name:(nm ? nm + ' ' : '') + 'PH' + hp(cPhrase) + (sel ? ' ' + hx(y0) + '-' + hx(y1) : '')};
   }
   const sel = !!(selA && selA.v === 'song'), r = sel ? selRect() : {x0:0, x1:MT, y0:cs.song.y, y1:cs.song.y};
-  const S2 = base(), tracks = [];
+  const S2 = Object.assign({}, S, {song:blankSong()}), tracks = [];
+  for (let y = 0; y < r.y0; y++) S2.song[y] = S.song[y];   // the rows above the part, whole: read for the chase, never played (a render doesn't jump back)
   for (let y = r.y0; y <= r.y1; y++){
-    for (let t = 0; t < ntr(); t++) if (t >= r.x0 && t <= r.x1 && S.song[y][t] >= 0){ S2.song[y - r.y0][t] = S.song[y][t]; if (blockMuted(S, y, t)) setBlockMuteIn(S2, y - r.y0, t); if (!tracks.includes(t)) tracks.push(t); }
-    if (S.song[y][MT] >= 0) S2.song[y - r.y0][MT] = S.song[y][MT];
+    for (let t = 0; t < ntr(); t++) if (t >= r.x0 && t <= r.x1 && S.song[y][t] >= 0){ S2.song[y][t] = S.song[y][t]; if (!tracks.includes(t)) tracks.push(t); }
+    if (S.song[y][MT] >= 0) S2.song[y][MT] = S.song[y][MT];
   }
   if (!tracks.length){ toast('Nothing to render: ' + (sel ? 'the selected blocks are empty.' : `song row ${rS(r.y0, 3)} is empty.`)); return null; }
   const heard = tracks.filter(t => audible(t)); if (!heard.length){ toast('Every track there is muted (or another is soloed)'); return null; }
-  return {S:S2, tracks:heard.sort((a, b) => a - b), master:true, label:r.y1 > r.y0 ? `song rows ${rS(r.y0, 3)}–${rS(r.y1, 3)}` : `song row ${rS(r.y0, 3)}`,
+  return {S:S2, row:r.y0, chase:true, tracks:heard.sort((a, b) => a - b), master:true, label:r.y1 > r.y0 ? `song rows ${rS(r.y0, 3)}–${rS(r.y1, 3)}` : `song row ${rS(r.y0, 3)}`,
     name:'Song ' + rS(r.y0, 3) + (r.y1 > r.y0 ? '-' + rS(r.y1, 3) : '')};
 }
-// A block mute on the stand-in song (the low tracks' mute word; tracks past 32 aren't muted in a part render).
-function setBlockMuteIn(Sx, y, t){ if (t < 32) Sx.smute[y] |= (1 << t); }
 // The slot a render goes into when you take "the next free slot": one no note in the song plays and that still has its
 // factory name (Pad n / Synth n), drum slots first; else any slot no note plays; -1 when every slot is in use.
 function freeSlot(){
@@ -29805,8 +29806,9 @@ async function renderPart(dest){
   }
   rendering = true; tStop();
   try {
-    // (seed and chase: not given, as this always was; so is Normalise with the mastering limiter on, which RENDER SONG leaves alone)
-    const R = await renderPipe({S:part.S, row:0, seed:undefined, chase:false, maxTime:600, only:part.tracks, master:part.master, keepMastered:false, progress:false, plan:async notes => {
+    const seed = rsActive = rsGet();   // RENDER SEED: the song's, as in renderOut (a phrase has no place in the song: no chase)
+    // (Normalise with the mastering limiter on, as this always was: RENDER SONG leaves that alone)
+    const R = await renderPipe({S:part.S, row:part.row, seed, chase:part.chase, maxTime:600, only:part.tracks, master:part.master, keepMastered:false, progress:false, plan:async notes => {
       if (!notes.length) return void toast('Nothing to render: ' + part.label + ' plays no notes.');
       toast('Rendering ' + part.label + '…'); await idle(); return part.tracks;
     }});
@@ -29829,7 +29831,7 @@ async function renderPart(dest){
     draw();
     toast(`Rendered ${part.label} (${secs} s) into slot ${hx(pad)}` + (ins >= 0 ? ` · instrument ${hx(ins)} plays it` : ''), 6000);
   } catch(err){ toastErr('Render failed: ' + ((err && err.message) || err)); }
-  finally { rendering = false; draw(); }
+  finally { rendering = false; rsActive = null; draw(); }
 }
 /* ===== RENDER PART end ===== */
 async function shareLast(){
@@ -30728,7 +30730,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 868;
+const BUILD = 871;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31403,12 +31405,13 @@ function masterShareWarn(p){
    a block new to this track, or shared between the master and the tracks, comes in as its own copy (blockMixed, masterUniq); a cell that empties loses its mute. Returns the block written, which may be the copy.
      o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
      o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
-     o.raw   no bus or unique check: the caller has made sure (rows moving within one track), or see sxApply */
+     o.raw   no bus or unique check: the caller has made sure (rows moving within one track; sxApply with UNIQUE PER TRACK off)
+     o.quiet no message about a copy: the caller says it in its own (sxApply) */
 function songSet(y, t, v, o = {}){
   if (v >= 0 && !o.raw){
     if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
     if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
-      setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
+      if (!o.quiet) setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
         : `Block ${hp(songShown(was))} is also used ${blockOnMaster(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMaster(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
   S.song[y][t] = v;
   if (typeof o.mute === 'boolean') setBlockMute(y, t, o.mute); else if (v < 0 && o.mute !== 'keep') setBlockMute(y, t, false);
@@ -39787,8 +39790,9 @@ function sxEnd(e){
   sxAim(d, e); sxApply(d);
 }
 function sxSelToast(){ const r = selRect(), n = sxCols(r).length * (r.y1 - r.y0 + 1); toast(`${n} cell${n > 1 ? 's' : ''} selected · drag to move, Alt-drag to copy, right-click for more`); }
-// Blocks land where they were dropped: a move takes them away from where they were, a copy leaves them (copies use the
-// same phrases, like paste; Clone in the menu makes new ones). Empty cells in the selection don't wipe what's there.
+// Blocks land where they were dropped: a move takes them away from where they were, a copy leaves them. UNIQUE PER TRACK as
+// in paste (owner, 22 Dec): on a track that does not have it a block gets its own copy (one for all its repeats in the drag);
+// down its own track it stays the same block. Clone in the menu always makes new ones. Empty cells in the selection don't wipe what's there.
 function sxApply(d){
   if (!d.du && !d.dy) return;
   const p = sxDrop(d); if (p.err) return toast(p.err);
@@ -39796,14 +39800,21 @@ function sxApply(d){
   let ref = 0; for (let y = r.y0; y <= r.y1; y++) for (const t of p.cols){ const v = S.song[y][t]; if (v < 0) continue; if (t !== MT && busNo(sxT(sxU(t) + d.du), v)){ ref++; continue; } src.push([t, y, v, bmu(y, t)]); }   // (12 Nov, owner: a block with notes stays out of a bus)
   if (ref && !d.copy) return;   // (12 Nov, review) a MOVE with a refused block changes nothing: the block kept back sat where a neighbour was about to land and was overwritten (busNo has said why). A copy leaves its sources, so the rest still copies
   if (!src.length) return toast('Nothing to move: the selection is empty.');
-  const x0 = sxT(p.u0), x1 = sxT(p.u1), vac = d.copy ? [] : src.filter(q => q[0] !== MT).map(([t, y, v]) => [y, t, v]);
+  // vac: what each track held before the drop. A copy too: it may write over a source cell before it gets to the next one
+  const x0 = sxT(p.u0), x1 = sxT(p.u1), vac = src.filter(q => q[0] !== MT).map(([t, y, v]) => [y, t, v]);
+  const made = new Map(), own = new Map();   // "track:block" → what went there; the copies made → the block each is of
   songEdit(() => {
     if (!d.copy) for (const [t, y] of src) songSet(y, t, -1);
-    // raw: owner decision pending (22 Dec). A block dragged or Alt-dragged here onto another track stays SHARED, with UNIQUE PER TRACK on too, unlike every other way to copy one. To make it unique: delete raw:true
-    for (const [t, y, v, mu] of src) songSet(y + d.dy, sxT(sxU(t) + d.du), v, {raw:true, vac, mute:!!mu});
+    for (const [t, y, v, mu] of src){ const to = sxT(sxU(t) + d.du), k = to + ':' + v, w = made.has(k) ? made.get(k) : v;
+      const r = songSet(y + d.dy, to, w, {raw:!SX.uniq, vac, mute:!!mu, quiet:true}); made.set(k, r); if (r !== w) own.set(r, v); }
     selA = {x:x0, y:r.y0 + d.dy, v:'song'}; cs.song.x = x1; cs.song.y = r.y1 + d.dy; cTrack = x1 === MT ? cTrack : x1;
   });
-  toast(`${d.copy ? 'Copied' : 'Moved'} ${src.length} block${src.length > 1 ? 's' : ''} to ${x0 === MT ? 'MST' : 'track ' + d2(sxU(x0) + 1)} · row ${rS(r.y0 + d.dy, 3)}`);
+  const msg = `${d.copy ? 'Copied' : 'Moved'} ${src.length} block${src.length > 1 ? 's' : ''} to ${x0 === MT ? 'MST' : 'track ' + d2(sxU(x0) + 1)} · row ${rS(r.y0 + d.dy, 3)}`;
+  if (!own.size) return toast(msg);
+  // one message for both: a second toast would take the place of the first at once
+  const num = hp(songShown(own.keys().next().value)), n = own.size;
+  toastBrief('uniq', msg + ' · ' + (x0 === MT ? `the master column got its own cop${n > 1 ? 'ies' : 'y, ' + num}` : (n > 1 ? `${n} got their own copies` : `1 got its own copy, ${num}`)
+    + ([...own.values()].some(blockOnMaster) ? '' : ' (Settings → Editing → Unique patterns per track)')));
 }
 arrGrid.addEventListener('pointermove', sxMove);
 arrGrid.addEventListener('pointerup', sxEnd); arrGrid.addEventListener('pointercancel', sxEnd);
@@ -42075,6 +42086,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [871, '22 Dec', ['Render a part now uses the song’s render seed, so the same part renders the same way twice, and song rows start with the effects, levels and chance settings the rows above left, as Render song with RENDER FROM does.']],
+  [870, '22 Dec', ['Arrange: dragging a block (or Alt-dragging a copy) to another track now follows Unique patterns per track, as paste does: it gets its own number there unless nothing else uses it, and one message says so. Up or down its own track it stays the same block.']],
+  [869, '22 Dec', ['Playing or rendering from the middle of a song now carries over FXS and FXV from the rows above: the effect setting they moved is where it would be if you had played from the top (PLAY from a row, a loop, resume after STOP, and Render song with RENDER FROM).']],
   [868, '22 Dec', ['Housekeeping, no change you should notice: names inside the app\'s code were tidied so each says which thing it means.']],
   [867, '22 Dec', ['Housekeeping, no change you should notice: where Arrange is scrolled to, and which song row the Pattern view shows, are now kept apart from the song cursor (groundwork for a second view of the song).']],
   [866, '22 Dec', ['Housekeeping, no change you should notice: every edit of the song\'s blocks (Arrange, the Song grid, paste, clone, insert and delete, the generators) now goes through one piece of code that knows the rules, with one undo step and one save for each edit.']],
