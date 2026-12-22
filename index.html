@@ -20674,6 +20674,20 @@ function moStart(row){
   mx.spp = 0; if (row != null && row >= 0 && clkWanted()) try { mx.spp = sppFor(row); } catch(e){}
 }
 
+/* WALK THE SONG (audit D5, build 866): runs the sequencer from a song row to the end of its block, once. The two renders, the MIDI file and the three length readouts each had a loop of
+   their own; what differs between them is given here, each keeping its own limits: S (another song: a part render's stand-in), row, sim (no chops rendered: nothing will be heard), seed (a
+   render's), and where it stops if the song doesn't: maxTime (the sequencer's time, s), maxEnd (the end of the last line played, s from the start) and maxSteps. Returns {seq, t0, end, steps,
+   run}: nothing is stepped before run(onStep, pause), so a caller can look at the start first. onStep gets each step; pause(steps) true stops there (run gives false; run again goes on). */
+function walkSong(o){
+  const seq = makeSeq(o.S || S, 'song', {row:o.row, once:true, sim:o.sim, seed:o.seed});
+  const w = {seq, t0:seq.time, end:0, steps:0, run(onStep, pause){
+    while (seq.alive() && (o.maxTime == null || seq.time < o.maxTime) && (o.maxEnd == null || w.end < o.maxEnd) && w.steps < o.maxSteps){
+      const r = seq.step(); w.steps++; w.end = Math.max(w.end, r.t - w.t0 + r.line);   // (the sequencer's time stops at the start of the last row it played: the end is that row's start plus its line)
+      onStep(r); if (pause && pause(w.steps)) return false;
+    }
+    return true; }};
+  return w;
+}
 /* ---------- song position (SPP) ----------
    Clock out: a song started partway through a block of song rows (a section) sends Song Position Pointer (16ths from
    the block's top row, as the sequencer plays it: phrase lengths, LPB and TPO all count) and Continue instead of
@@ -30339,16 +30353,15 @@ const MID_PPQ = 480;
 // A drum pad's note in a MIDI file: the note it answers to in Settings → MIDI, else 36 up from pad 00.
 const drumNote = pad => clamp(midi.notes[pad] >= 0 ? midi.notes[pad] : 36 + (pad % 92), 0, 127);
 function songMidiEvents(){
-  const seq = makeSeq(S, 'song', {row:S.renderFrom, once:true, sim:true});
+  const w = walkSong({row:S.renderFrom, sim:true, maxTime:1200, maxSteps:200000}), seq = w.seq;
   if (!seq.alive()) return null;
   const tempo = [], tr = Array.from({length:NT}, () => []), open = Array.from({length:NT}, () => []);
-  let lb = {t:seq.time, b:0, bpm:seq.bpm}, guard = 0, lastB = 0;
+  let lb = {t:seq.time, b:0, bpm:seq.bpm}, bpm0 = seq.bpm, lastB = 0;   // bpm0: the tempo a step starts at
   const bOf = t => lb.b + (t - lb.t) * lb.bpm / 60, tk = b => Math.max(0, Math.round(b * MID_PPQ));
   const close = (t, o, b) => { const end = Math.min(b, o.max); tr[t].push({k:tk(Math.max(end, o.b + 1 / MID_PPQ)), o:0, d:[0x80 | o.ch, o.n, 0]}); };
   const closeIf = (t, b, f) => { const keep = []; for (const o of open[t]) if (f(o)) close(t, o, b); else keep.push(o); open[t] = keep; };
   tempo.push({k:0, bpm:seq.bpm});
-  while (seq.alive() && seq.time < 1200 && guard++ < 200000){
-    const bpm0 = seq.bpm, r = seq.step();
+  w.run(r => {
     for (const e of r.evs){
       if (e.type === 'beat'){ lb = {t:e.t, b:e.b, bpm:bpm0}; continue; }
       if (e.type === 'tempo'){ tempo.push({k:tk(bOf(e.t)), bpm:e.bpm}); continue; }
@@ -30379,7 +30392,8 @@ function songMidiEvents(){
       open[t].push({n, ch, col:e.col, b, max});
     }
     lastB = Math.max(lastB, bOf(r.t + r.line), seq.alive() ? bOf(seq.time) : 0);   // the last row's end (the sequencer's time stops at its start)
-  }
+    bpm0 = seq.bpm;
+  });
   for (let t = 0; t < NT; t++) closeIf(t, lastB, () => true);
   return {tempo, tr, lastB};
 }
@@ -33747,13 +33761,14 @@ const lenFresh = () => lenVer === songVer && lenS === S;
 // the song, so the readout goes by the row actually playing. Timing it from the start alone lost every LOOP repeat and hop.
 let lenTab = null;
 const lenTabOk = (top, now = performance.now()) => !!(lenTab && lenTab.top === top && lenTab.S === S && (lenTab.v === songVer || now - lenTab.w < 5000 || (COARSE && tp.on)));   // edits while playing: at most one pass per 5 s; on a phone, none until STOP
+const lenWalk = row => walkSong({row, sim:true, maxEnd:7200, maxSteps:200000});   // the readouts' walk (LEFT / TO, and the total in songRemain)
+const lenMark = (at, w) => r => { let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, r.t - w.t0); };
 function songLenTab(top){
   const now = performance.now();
   if (lenTabOk(top, now)) return lenTab;
-  const at = new Map(); let end = 0;
-  try { const seq = makeSeq(S, 'song', {row:top, once:true, sim:true}), t0 = seq.time; let g = 0;
-    for (; seq.alive() && g < 200000 && end < 7200; g++){ const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line); } } catch(e){}
-  return lenTab = {top, S, v:songVer, w:now, at, end};
+  const at = new Map(); let w = null;
+  try { w = lenWalk(top); w.run(lenMark(at, w)); } catch(e){}
+  return lenTab = {top, S, v:songVer, w:now, at, end:w ? w.end : 0};
 }
 /* NO LONG FRAME AT PLAY (15 Dec, owner, Windows desktop: one 120-240 ms main-thread frame right after PLAY): the first draw after PLAY asked songLenTab for the song's
    row times, a whole simulated pass of the song (about 280-330 ms of the first PLAY on ELECTRO, headless; the rest of PLAY's own work is ~40 ms). The same pass now runs in
@@ -33763,15 +33778,13 @@ function songLenTab(top){
 let lenBuild = null, lenPreT = 0;
 function songLenTabAsync(top, done){
   if (lenBuild && lenBuild.top === top && lenBuild.S === S && lenBuild.v === songVer){ lenBuild.cbs.push(done); return; }   // (a job it replaces hands its waiters on)
-  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let end = 0, g = 0, seq = null, t0 = 0;
-  try { seq = makeSeq(S, 'song', {row:top, once:true, sim:true}); t0 = seq.time; } catch(e){ seq = null; }
-  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end}; for (const f of job.cbs) try { f(); } catch(e){} };
+  const job = lenBuild = {top, S, v:songVer, w:performance.now(), cbs:(lenBuild ? lenBuild.cbs : []).concat(done)}, at = new Map(); let w = null;
+  try { w = lenWalk(top); } catch(e){}
+  const fin = () => { if (lenBuild === job) lenBuild = null; if (job.S === S) lenTab = {top, S:job.S, v:job.v, w:performance.now(), at, end:w ? w.end : 0}; for (const f of job.cbs) try { f(); } catch(e){} };
   const slice = () => {
     if (lenBuild !== job) return;   // (a newer job took over)
     const lim = performance.now() + 8;
-    try { for (; seq && seq.alive() && g < 200000 && end < 7200; g++){
-      const r = seq.step(), o = r.t - t0; let mx = -1; r.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; }); if (mx >= 0 && !at.has(mx)) at.set(mx, o); end = Math.max(end, o + r.line);
-      if ((g & 3) === 3 && performance.now() > lim){ g++; return void setTimeout(slice, 0); } } } catch(e){}
+    try { if (w && !w.run(lenMark(at, w), n => !(n & 3) && performance.now() > lim)) return void setTimeout(slice, 0); } catch(e){}
     fin();
   };
   setTimeout(slice, 0);
@@ -33786,12 +33799,7 @@ function songRemain(row){
   if (!lenFresh()){ lenCache.clear(); lenVer = songVer; lenS = S; }
   if (lenCache.has(row)) return lenCache.get(row);
   let secs = 0;
-  try {
-    const seq = makeSeq(S, 'song', {row, once:true, sim:true}), t0 = seq.time; let end = t0;
-    // The sequencer's time stops at the start of the last row it played, so the end is that row's start plus its line.
-    for (let g = 0; seq.alive() && g < 200000 && end - t0 < 7200; g++){ const r = seq.step(); end = Math.max(end, r.t + r.line); }
-    secs = Math.max(0, end - t0);
-  } catch(e){ secs = 0; }
+  try { const w = lenWalk(row); w.run(() => {}); secs = w.end; } catch(e){ secs = 0; }
   lenCache.set(row, secs); return secs;
 }
 // Stopped, after an edit: work the times out once the edits pause, not on every keystroke.

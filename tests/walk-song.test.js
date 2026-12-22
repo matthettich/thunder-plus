@@ -7,7 +7,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), crypto = require('node:crypto');
 const H = require('./helpers'), X = require('./helpers/extract');
-const has = n => X.parse('index.html').decl.has(n), HELPERS = ['walkSong', 'renderPipe', 'rtResync'].filter(has);
+const has = n => X.parse('index.html').decl.has(n), HELPERS = ['walkSong', 'lenWalk', 'lenMark', 'renderPipe', 'rtResync'].filter(has);
 const copy = o => JSON.parse(JSON.stringify(o)), tick = () => new Promise(r => setImmediate(r));
 const sha = b => crypto.createHash('sha1').update(b).digest('hex').slice(0, 16);
 
