@@ -15,7 +15,7 @@ function rig(o = {}) {
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), d2: n => String(n).padStart(2, '0'), freshMix: () => ({ vol: 224, trim: 128, pan: 128, mute: false, solo: false, sc: false, nm: '', col: 0 }),
     sckTrack: v => { v = Math.round(+v) || 0; return v > 8 ? v - 9 : -1; }, cTrack: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, cFxT: 0, tp: {}, busPlanH: 1, rt: null, CH: {}, chainsDropFrame() {}, PumpFX: { _notifyAll() {} },
     dirty: [], cache: [], arrSig: 'x', draws: 0, draw() { c.draws++; }, growKit() {}, saves: [], voiceToJSON: v => ({ name: v.name, x: v.x }),
-    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveS() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); },
+    trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveSong() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); },
     toasts: [], briefs: [], asks: [], answer: true, toast(m) { c.toasts.push(m); }, toastBrief(k, m) { c.briefs.push(m); }, buildProj() {},
     askYes(msg, ok) { c.asks.push({ msg, ok }); return Promise.resolve(c.answer); } };
   vm.createContext(c);
@@ -101,7 +101,7 @@ test('a track that takes an over slot gets the voice of its own kind; a voice so
   const d = rig({ vtrk: true, empty: [8, 9, 10, 11, 12, 13, 14, 15] }); set(d, 8, 2); for (let t = 18; t < 32; t++) d.kit.voices[8 + t] = { name: 'mine' + t, x: 'custom' }; const n = d.saves.length, was = JSON.stringify(d.S);
   assert.match(d.setTracks(20, 2).why, /still hold/, 'growing into hidden tracks whose voices are the user\'s is refused'); assert.equal(d.saves.length, n); assert.equal(JSON.stringify(d.S), was);
 });
-test('undo: the change is one saveS, whose snapshot holds both counts; the code redraws the Arrange boxes (arrSig reset) after a change', async () => {
+test('undo: the change is one saveSong, whose snapshot holds both counts; the code redraws the Arrange boxes (arrSig reset) after a change', async () => {
   const c = rig({ empty: [6, 7] }); c.tracksRowSet(6, 8); assert.equal(c.saves.length, 1); const s = JSON.parse(c.saves[0]); assert.equal(s.nmono, 6); assert.equal(s.ntr, 14);
   assert.equal(c.arrSig, '', 'the Arrange header re-reads polyFrom'); assert.ok(c.draws >= 1);
   assert.match(src, /undo\.busy = true; try \{ const n = normSong\(JSON\.parse\(undo\.cur\)\)/);

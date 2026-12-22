@@ -19,7 +19,7 @@ function rig({ tv = 'sect', chains = {}, phrases = {}, cSect = 1, sel = null, cu
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), hp: n => n.toString(16).toUpperCase().padStart(2, '0'), keyHint: s => s, onPset: () => false, mstView: () => false, freshPhrase: () => P([-1]),
     busTrack: t => t === BUS, busSay: () => { log.bus++; return true; }, patParts: () => parts, songCells: () => [[0, 0]],
     selRect: () => ({ x0: Math.min(selX, curX), x1: Math.max(selX, curX), y0: Math.min(sel, cursorY), y1: Math.max(sel, cursorY) }),
-    toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => {} };
+    toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {} };
   vm.createContext(c); vm.runInContext(EDIT + m[0] + '\nthis.transposeSel = transposeSel;', c);
   return { c, log, notes: p => c.S.phrases[p].map(r => r[0]), click: d => c.transposeSel(d, true) };   // the TRANSP. buttons: transposeSel(±1, true)
 }

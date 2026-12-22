@@ -140,7 +140,7 @@ test('the line follows the share link, the launch file and the first-run song', 
 test('every write of the song key goes through songStore; markChange and setSong release it; autosave, flush and the audio reload use it', () => {
   const direct = [...src.matchAll(/storeWrite\(TK\b/g)]; assert.equal(direct.length, 1, 'only songStore writes the song key');
   assert.match(src, /function songStore\(\)\{ if \(START\.held\) return true; return storeWrite\(TK,/);
-  assert.match(src, /function flushS\(\)\{ clearTimeout\(sT\); sPend = false; songStore\(\); \}/);
+  assert.match(src, /function flushSong\(\)\{ clearTimeout\(sT\); sPend = false; songStore\(\); \}/);
   assert.equal([...src.matchAll(/sPend = false; songStore\(\); \}, 600\)/g)].length, 2, 'both autosave timers');
   assert.match(src, /okS = songStore\(\);/);
   assert.match(src, /function markChange\(\)\{ if \(!dirtyArmed\) return; if \(START\.held && performance\.now\(\) - START\.inT < 3000\) songRelease\('you changed the song'\);/);
@@ -219,12 +219,12 @@ test('in a real page: songs from older builds and with odd fields open as themse
     await page.addInitScript(([t]) => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.setItem('thunderplus-welcome-v1', '1'); localStorage.setItem('thunderplus-seen-build', '9999'); localStorage.setItem('thunderplus-song-v1', t); }, [raw]);
     await page.goto(url); await page.waitForFunction(() => window.__seqTest); await page.waitForTimeout(3500);
     assert.equal(await ev('S.name'), 'Starter beat'); assert.ok(await page.evaluate(() => !!document.getElementById('rescueB')), 'the red bar'); assert.match(await page.evaluate(() => document.getElementById('appOpened').textContent), /could not be read/);
-    await ev('flushS()'); await ev('saveS()'); await page.waitForTimeout(900);
+    await ev('flushSong()'); await ev('saveSong()'); await page.waitForTimeout(900);
     assert.equal(await page.evaluate(() => localStorage.getItem('thunderplus-song-v1')), raw, 'flush and a programmatic save leave the song key alone');
     assert.equal((await ev("kvGet('rescueIndex')")).length, 1);
     await page.reload(); await page.waitForFunction(() => window.__seqTest); await page.waitForTimeout(2500);
     assert.equal(await page.evaluate(() => localStorage.getItem('thunderplus-song-v1')), raw, 'still there after a reload'); assert.equal((await ev("kvGet('rescueIndex')")).length, 1);
-    await page.mouse.click(600, 400); await ev("(S.name = 'EDITED', saveS(), 1)"); await page.waitForTimeout(900);
+    await page.mouse.click(600, 400); await ev("(S.name = 'EDITED', saveSong(), 1)"); await page.waitForTimeout(900);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('thunderplus-song-v1')).name), 'EDITED', 'a deliberate change autosaves again'); assert.equal((await ev("kvGet('rescueIndex')")).length, 1, 'the copy stays');
   } finally { await b.close(); srv.close(); }
 });

@@ -10701,7 +10701,7 @@ function changed(i = cur, light){
   dirty[i] = true; kitSnap(i);
   try { bassPush(i); } catch(e){}
   clearTimeout(rTimer); rTimer = setTimeout(showCur, 45);
-  clearTimeout(sTimer); sTimer = setTimeout(save, 900);
+  clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900);
   try { audition(i); } catch(e){}
   if (!light){ renderStrip(); renderPads(); }
 }
@@ -11058,9 +11058,9 @@ const chokeRow = el('div', 'segrow'); chokeRow.append(el('span', null, 'Choke'))
 // FIX (27 Oct, audit B1): these, a new kit (setKit), the slot changes (kitStep) and waves edits (wavesChanged) now mark the
 // project unsaved, as every other edit does; "Save changes?" missed them and the project file kept the old kit.
 const markKit = () => { try { markChange(); } catch(e){} };
-const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); save(); padSum(); });
-$('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(save, 900); });
-$('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(save, 900); });
+const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); saveKit(); padSum(); });
+$('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
+$('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('vPlay').addEventListener('click', () => play(cur));
 $('vAud').addEventListener('click', () => audSet(!audOn)); audUpd();
 $('wave').addEventListener('pointerdown', () => play(cur));
@@ -11088,7 +11088,7 @@ function setSlots(n){
   for (let i = Math.min(was, n); i < Math.max(was, n); i++){ dirty[i] = true; cache[i] = null; }
   try { instFit(); } catch(e){}
   if (n > was){ growKit(); toast(`${n} slots. ${hx(was)}–${hx(n - 1)} are new synths.`, 4000); }
-  else { if (cur >= n) cur = n - 1; buildPads(); refreshAll(); save();
+  else { if (cur >= n) cur = n - 1; buildPads(); refreshAll(); saveKit();
     let far = []; try { far = S.insts.map((I, k) => I.pad >= n ? hx(k) : null).filter(Boolean); } catch(e){}
     toast(`${n} slots. Sounds ${hx(n)}–${hx(was - 1)} are kept, hidden.` + (far.length ? ` Instrument${far.length > 1 ? 's' : ''} ${far.slice(0, 6).join(', ')}${far.length > 6 ? '…' : ''} ${far.length > 1 ? 'play' : 'plays'} from ${far.length > 1 ? 'them' : 'it'}.` : ''), 6000); }
   slotsUI(); try { draw(); } catch(e){}
@@ -12588,13 +12588,13 @@ function loadClassicKit(i){
     const L = moreDrumPresets2();
     K[2].forEach(([ty, n], p) => { const it = L.find(e => e[0] === ty && e[1] === n); if (!it || !kit.voices[p]) return; kit.voices[p] = it[2](); changed(p, true); });
     kit.name = K[0].replace(/ kit$/, '') + ' kit';
-    refreshAll(); save();
+    refreshAll(); saveKit();
     return toast(`Loaded ${K[0].replace(/ kit$/, '')} kit on pads 1–8. Undo brings it back.`);
   }
   const G = K && drumKitGroups().find(g => g[0] === K[0]); if (!G) return;
   K[1].forEach((n, p) => { const it = G[1].find(e => e[0] === n); if (!it || !kit.voices[p]) return; kit.voices[p] = it[1](); changed(p, true); });
   kit.name = kitTag(K[0]) + '-style kit';
-  refreshAll(); save();
+  refreshAll(); saveKit();
   toast(`Loaded ${kitTag(K[0])}-style kit on pads 1–8. Undo brings it back.`);
 }
 /* LXR ENGINES: File ▾ → Import LXR kit (.snd)… A kit file from the LXR-02's SD card (8 name bytes, then the sound
@@ -12614,7 +12614,7 @@ async function importLxrKit(f){
   const at = i === 0 ? 0 : here;
   K.sounds.forEach((snd, j) => { const p = at + j; if (p > last || !kit.voices[p]) return;
     kit.voices[p] = PE((K.name + ' ' + snd.name).slice(0, 24), snd.kind, normX(snd.kind, Object.assign(XENG[snd.kind].d(), snd.o)), {len:LxrCore.len(snd.kind), gate:400}); changed(p, true); });
-  refreshAll(); save();
+  refreshAll(); saveKit();
   toast(`${K.name}: ${n} sounds on pads ${at + 1}–${at + n}.`);
 }
 async function pickClassicKit(){
@@ -12911,7 +12911,7 @@ async function pickChopBreak(){
   if (ins < 0){ const usedI = new Set(); for (const p of S.phrases) if (p) for (const row of p) if (row && row[IC] >= 0) usedI.add(row[IC]);
     const cand = [pad, ...Array.from({length:NI}, (_, n) => n)].filter(n => n < NI && !usedI.has(n)); if (cand.length){ ins = cand[0]; S.insts[ins].pad = pad; } }
   S.insts.forEach(I => { if (I.pad === pad){ I.slc = 16; I.smode = 0; syPut(I, 1); setBeats(I, 4); } });
-  saveS(); draw();
+  saveSong(); draw();
   toast(`${r.name} (${r.bpm} BPM) in slot ${hx(pad)}: 16 slices, synced.` + (ins >= 0 ? ` Instrument ${hx(ins)}: C-4 plays slice 1.` : ''), 6000);
 }
 // LXR ENGINES: the firmware's init kit, its seven sounds, as one group of the pad Presets list
@@ -14165,10 +14165,10 @@ async function onVoicePreset(val){
   const mine = SP().voices;
   if (val === 'save'){
     const n = await askText({title:'Save preset', body:'Saved in this project, with its samples.'}, V().name || 'Preset', 60, 'Save'); if (n == null) return;
-    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Preset'), v:voiceToJSON(V(), 'ref')}); saveS();
+    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Preset'), v:voiceToJSON(V(), 'ref')}); saveSong();
     return toast('Saved preset “' + mine[mine.length - 1].name + '”.');
   }
-  if (val === 'del'){ const i = await pickDel(mine, 'voice'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); return toast('Deleted preset “' + n + '”.'); }
+  if (val === 'del'){ const i = await pickDel(mine, 'voice'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveSong(); return toast('Deleted preset “' + n + '”.'); }
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; const v = voiceFromJSON(JSON.parse(JSON.stringify(p.v))); v.name = p.name.slice(0, 24); applyVoicePreset(v); return toast('Preset: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = fvp()[g] && fvp()[g][1][i]; if (!it) return; applyVoicePreset(facVoice(it)); return toast('Preset: ' + it[0]); }
 }
@@ -14185,10 +14185,10 @@ async function onLayerPreset(val){
   const mine = SP().layers;
   if (val === 'save'){
     const n = await askText({title:'Save layer preset', body:'Saved in this project, with its sample.'}, (TYPE[Lc().type] || {name:'Layer'}).name, 60, 'Save'); if (n == null) return;
-    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Layer'), l:layerToJSON(Lc(), 'ref'), vt:V().tune || 0}); saveS();
+    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Layer'), l:layerToJSON(Lc(), 'ref'), vt:V().tune || 0}); saveSong();
     return toast('Saved layer preset “' + mine[mine.length - 1].name + '”.');
   }
-  if (val === 'del'){ const i = await pickDel(mine, 'layer'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); return toast('Deleted layer preset “' + n + '”.'); }
+  if (val === 'del'){ const i = await pickDel(mine, 'layer'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveSong(); return toast('Deleted layer preset “' + n + '”.'); }
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; applyLayerPreset(JSON.parse(JSON.stringify(p.l)), p.vt); return toast('Layer: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = flp()[g] && flp()[g][1][i]; if (!it) return; applyLayerPreset(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2]); return toast('Layer: ' + it[0]); }
 }
@@ -14209,7 +14209,7 @@ async function onEnginePreset(val){
   if (val === 'save'){
     const snap = engineSnap(); if (!snap) return toast('Engine presets need an engine with its own settings (not Layers).');
     const same = mine.filter(p => p.engine === snap.engine), n = await askText({title:'Save engine preset', body:'The ' + ((XUI[snap.engine] && XUI[snap.engine].title) || snap.engine) + ' settings only. Saved in this project.'}, V().name || 'Preset', 60, 'Save'); if (n == null) return;
-    const nm = uniqName(same, n.trim().slice(0, 60) || 'Preset'); mine.push(Object.assign({name:nm}, snap)); saveS();
+    const nm = uniqName(same, n.trim().slice(0, 60) || 'Preset'); mine.push(Object.assign({name:nm}, snap)); saveSong();
     const key = preKey(engKindOf(V())); preAt.delete(key); engUserAt.set(key, nm); vPreLabel(); return toast('Saved engine preset “' + nm + '”.');
   }
 }
@@ -14218,7 +14218,7 @@ async function onKitPreset(val){
   if (val === 'save'){
     if (mine.length >= 24) return toast('A song keeps up to 24 kit presets. Delete one first.');
     const n = await askText({title:'Save kit preset', body:'All ' + nslots() + ' slots, with their samples. Saved in this project.'}, kit.name || 'Kit', 60, 'Save'); if (n == null) return;
-    const nm = uniqName(mine, n.trim().slice(0, 60) || 'Kit'); mine.push({name:nm, kit:JSON.parse(JSON.stringify(kitToJSON('ref')))}); saveS(); return toast('Saved kit preset “' + nm + '”.');
+    const nm = uniqName(mine, n.trim().slice(0, 60) || 'Kit'); mine.push({name:nm, kit:JSON.parse(JSON.stringify(kitToJSON('ref')))}); saveSong(); return toast('Saved kit preset “' + nm + '”.');
   }
 }
 async function applyKitPreset(p){
@@ -14234,8 +14234,8 @@ async function fxPresetMenu(f){
   const labels = ['＋ Save these settings…', ...mine.map(p => p.name), ...(mine.length ? ['✕ Delete a preset…'] : [])];
   const i = await askPick({title:nm + ' presets', body:mine.length ? 'Yours, saved in this song. Tap one to load it.' : 'None saved yet. Save these settings to reuse them on any pad.'}, labels); if (i < 0) return;
   const P = SP(); P.fx = P.fx || {}; const L = P.fx[f.type] = P.fx[f.type] || [];
-  if (i === 0){ const n = await askText({title:'Save ' + nm + ' preset', body:'Saved in this project.'}, nm, 60, 'Save'); if (n == null) return; const name = uniqName(L, n.trim().slice(0, 60) || nm); L.push({name, f:fxSnap(f)}); saveS(); return toast('Saved ' + nm + ' preset “' + name + '”.'); }
-  if (i === labels.length - 1 && mine.length){ const j = await pickDel(L, nm); if (j < 0) return; const n = L.splice(j, 1)[0].name; if (!L.length) delete P.fx[f.type]; saveS(); return toast('Deleted preset “' + n + '”.'); }
+  if (i === 0){ const n = await askText({title:'Save ' + nm + ' preset', body:'Saved in this project.'}, nm, 60, 'Save'); if (n == null) return; const name = uniqName(L, n.trim().slice(0, 60) || nm); L.push({name, f:fxSnap(f)}); saveSong(); return toast('Saved ' + nm + ' preset “' + name + '”.'); }
+  if (i === labels.length - 1 && mine.length){ const j = await pickDel(L, nm); if (j < 0) return; const n = L.splice(j, 1)[0].name; if (!L.length) delete P.fx[f.type]; saveSong(); return toast('Deleted preset “' + n + '”.'); }
   const p = L[i - 1]; if (!p) return; const d = freshFx(f.type);
   for (const k in p.f) if (k in d && typeof p.f[k] === typeof d[k] && (typeof p.f[k] !== 'number' || isFinite(p.f[k]))) f[k] = p.f[k];
   renderFx(); changed(); try { audition(cur); } catch(e){} toast(nm + ': ' + p.name);
@@ -14287,7 +14287,7 @@ async function importPresetsFile(f){
     if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveS(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
+    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
@@ -14318,7 +14318,7 @@ async function fmImportFile(f, target){
     P.layers.push({name:uniqName(P.layers, (p.name || 'Patch').slice(0, 60)), l, vt:p.drum ? 0 : 24, grp:(p.group || grpDef).slice(0, 60)}); n++;
     const q = p.fam !== FMI.TARGETS[target].fam ? FMI.convert(p, FMI.TARGETS[target].fam) : p; for (const t of (q ? q.notes : p.notes)) notes.add(t);
   }
-  saveS();
+  saveSong();
   const msg = 'Imported ' + n + ' patch' + (n === 1 ? '' : 'es') + ' from ' + f.name + ' (Presets → Layer).' + (pre.length < r.presets.length ? ' The song holds 1000 layer presets: ' + (r.presets.length - pre.length) + ' left out.' : '')
     + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 2).join('; ') + '.' : '') + (notes.size ? ' Note: ' + [...notes].slice(0, 2).join('; ') + '.' : '')
     + (r.format === 'MEGAfm SysEx' ? ' Not mapped: ' + FMI.MEGAFM_LOST.slice(0, 4).join(', ') + '…' : '');
@@ -14606,7 +14606,7 @@ function presetSheet(kind0, follow){
     it.append(pp);
     if (e.fid) it.append(favBtn('p:' + rkind, e.fid, e.name, () => keep(() => { G = entries(); render(); })));   // FAVOURITES
     if (e.own != null){ const px = el('button', 'px', '✕'); px.type = 'button'; px.title = 'Delete this preset'; px.setAttribute('aria-label', 'Delete ' + e.name);
-      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveS(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = entries(); render(); }); });
+      px.addEventListener('click', async () => { if (!await askYes({title:'Delete “' + e.name + '”?', body:'It is removed from this song only.'}, 'Delete')) return; const mine = scope === 'pad' ? SP().voices : scope === 'layer' ? SP().layers : scope === 'kit' ? SP().kits : SP().engines; mine.splice(e.own, 1); saveSong(); toast('Deleted preset “' + e.name + '”.'); keep(() => { G = entries(); render(); }); });
       it.append(px); }
     return it;
   };
@@ -16269,7 +16269,7 @@ async function kitToSlots(){
     w.name = (U.title.replace(/^pump /i, '') + ' ' + names[i]).slice(0, 24);
     kit.voices[sl] = w; while (kit.held.length <= sl) kit.held.push(null); kit.held[sl] = false; dirty[sl] = true; cache[sl] = null;
   });
-  syncHeld(); buildPads(); refreshAll(); slots.forEach(sl => changed(sl)); kitUndoBase(); save(); try { draw(); } catch(e){}   // kitUndoBase: the slots' own undo steps start here, so one undo is the whole kit
+  syncHeld(); buildPads(); refreshAll(); slots.forEach(sl => changed(sl)); kitUndoBase(); saveKit(); try { draw(); } catch(e){}   // kitUndoBase: the slots' own undo steps start here, so one undo is the whole kit
   const ins = slots.map(sl => S.insts.findIndex(I => I.pad === sl));
   toast(names.map((d, i) => d + ' ' + hx(slots[i]) + (ins[i] >= 0 && ins[i] !== slots[i] ? ' (inst ' + hx(ins[i]) + ')' : '')).join(' · ') + ' · ' + MODK + '+Z puts it back', 9000);
 }
@@ -16435,7 +16435,7 @@ const tuneRows = [];   // the 12 cents sliders (makeRow, so double-click (type) 
 let tuneFold = null;
 const tuneCt = c => (c > 0 ? '+' : '') + c.toFixed(0) + ' ct';
 function tuneSum(){ if (!tuneFold) return; const n = (S.tune || []).filter(c => Math.abs(c) >= 0.5).length; tuneFold.sum(n ? n + ' of 12 notes detuned' : 'Equal temperament, no notes detuned'); }
-function applyTune(name){ const t = TUNE_SETS[name]; if (!t) return; S.tune = t.slice(); refreshTune(); saveS(); changed(); }
+function applyTune(name){ const t = TUNE_SETS[name]; if (!t) return; S.tune = t.slice(); refreshTune(); saveSong(); changed(); }
 function refreshTune(){ if (!S.tune) S.tune = new Array(12).fill(0); for (const r of tuneRows) r.refresh(); tuneSum(); }
 (function buildTuning(){
   const host = $('voiceTuneSecs');
@@ -16448,7 +16448,7 @@ function refreshTune(){ if (!S.tune) S.tune = new Array(12).fill(0); for (const 
   const tuneObj = () => S.tune || (S.tune = new Array(12).fill(0));
   for (let pc = 0; pc < 12; pc++){
     // makeRow: the slider writes S.tune[pc]; the handler after it is exactly what the plain input did (save the song, then changed()).
-    const r = makeRow({l:NOTE[pc], min:-100, max:100, c:'int', d:0, f:tuneCt}, pc, tuneObj, {idp:'tn', noTrack:true, on:() => { saveS(); changed(); }});
+    const r = makeRow({l:NOTE[pc], min:-100, max:100, c:'int', d:0, f:tuneCt}, pc, tuneObj, {idp:'tn', noTrack:true, on:() => { saveSong(); changed(); }});
     r.inp.setAttribute('aria-label', NOTE[pc] + ' tuning'); r.inp.addEventListener('input', tuneSum);
     const rf = r.refresh; r.refresh = function(){ rf.call(this); tuneSum(); };
     (pc < 6 ? s : s2).append(r.r); tuneRows.push(r);
@@ -16799,7 +16799,7 @@ function padUsedText(i){ try { const a = padTracks().get(i); if (!a || !a.size) 
    (docs/INUSE-OUTLINE-NOTES.md): a NOTE plays an instrument (the row's INS command, else its I column, else the one the phrase had last, else 00: what the player does), and the
    instrument plays a pad (S.insts[ii].pad; with a kit slot per track the note's own track does: voiceForTrack). A phrase is ON the song when a song cell reaches it
    (phraseTracks); every other phrase is OFF. A PERFORM part (S.parts[k].insts) can swap the instruments, so the pads it would play for the same notes count as in use too.
-   Memoised on songVer (saveS: every edit, undo, load), the instruments' and parts' pads and vtrk, so a redraw costs a string compare; the scan itself is ~1 ms on ELECTRO. */
+   Memoised on songVer (saveSong: every edit, undo, load), the instruments' and parts' pads and vtrk, so a redraw costs a string compare; the scan itself is ~1 ms on ELECTRO. */
 let padUseC = null;
 function padUseMap(){
   const sig = songVer + ':' + (vtrk ? 1 : 0) + ':' + S.insts.map(I => I && I.pad).join(',') + ':' + (S.parts || []).map(q => q && q.insts ? q.insts.map(I => I ? I.pad : '').join(',') : '').join('|');
@@ -17268,11 +17268,11 @@ function growKit(){
     else if (!vtrk || i < NPAD) kit.voices.push(mkVoice('Pad ' + (i + 1), []));
     else kit.voices.push(trackVoice(trackOfPad(i)));
   }
-  cur = Math.min(cur, n - 1); buildPads(); refreshAll(); save();
+  cur = Math.min(cur, n - 1); buildPads(); refreshAll(); saveKit();
 }
 function setVtrk(on){
   vtrk = !!on; try { localStorage.setItem(VTRK, vtrk ? '1' : '0'); } catch(e){} syncHeld();
-  try { if (vtrk && S.ntr > 24){ S.ntr = 24; saveS(); toast('24 tracks max with a kit slot per track. Tracks 25–32 are kept, not played.', 5000); } } catch(e){}
+  try { if (vtrk && S.ntr > 24){ S.ntr = 24; saveSong(); toast('24 tracks max with a kit slot per track. Tracks 25–32 are kept, not played.', 5000); } } catch(e){}
   for (let i = 0; i < Math.max(nslots(), 40); i++){ dirty[i] = true; cache[i] = null; }
   growKit();
 }
@@ -17282,7 +17282,7 @@ function setVtrk(on){
    localStorage just names it. Kit and project FILES still carry the sound inside them. */
 var SDB = 'thunderplus-samples', SDB_ALSO = ['thunder-samples'];   // a first start may borrow Thunder's
 var sdbOk = typeof indexedDB !== 'undefined', sdbP = null, smpStored = new Set();
-var smpHeld = new Map();   // every sample seen this session, by id: undo and file export find a sample no longer on a pad here   // var: save() can run before this line has
+var smpHeld = new Map();   // every sample seen this session, by id: undo and file export find a sample no longer on a pad here   // var: saveKit() can run before this line has
 // A long recording session filled memory with every take ever made (a 30 s sample is ~6 MB). Once a minute, while the
 // song isn't playing, audio that no pad, undo step, preset or song IR names any more is let go.
 setInterval(() => {
@@ -17313,7 +17313,7 @@ function smpPut(S){
 function idbGet(name, id){ return idbOpen(name).then(db => new Promise(res => { const q = db.transaction('smp').objectStore('smp').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); })).catch(() => null); }
 async function smpGet(id){
   try { const db = await smpDb(); const r = await new Promise(res => { const q = db.transaction('smp').objectStore('smp').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); if (r){ r.own = true; return r; } } catch(e){ tpLog('sample store read', e); }
-  for (const n of SDB_ALSO) if (n !== SDB){ const r = await idbGet(n, id); if (r){ r.own = false; return r; } }   // borrowed from Thunder's store: save() copies it into ours
+  for (const n of SDB_ALSO) if (n !== SDB){ const r = await idbGet(n, id); if (r){ r.own = false; return r; } }   // borrowed from Thunder's store: saveKit() copies it into ours
   return null;
 }
 // Fills in the samples a kit names but doesn't hold yet (after start-up or loading a kit), then re-renders those pads.
@@ -17329,13 +17329,13 @@ async function resolveSamples(){
       else missing++;
     }
     refreshAll();
-    if (borrowed) save();   // samples read from Thunder's old store are copied into this app's own
+    if (borrowed) saveKit();   // samples read from Thunder's old store are copied into this app's own
     if (missing) toastErr(missing + (missing > 1 ? ' samples' : ' sample') + ' not in this browser’s storage. Load the kit or project file to restore ' + (missing > 1 ? 'them' : 'it') + '.', 6000);
     else { smpTidy(); if (!borrowed && typeof thunderTidy === 'function') setTimeout(thunderTidy, 3000); }
     // A kit saved before samples moved to IndexedDB still has them inside localStorage: move them now.
-    try { if ((localStorage.getItem(KEY) || '').includes('"b64"')) save(); } catch(e){ tpLog('save after moving samples out', e); }
+    try { if ((localStorage.getItem(KEY) || '').includes('"b64"')) saveKit(); } catch(e){ tpLog('save after moving samples out', e); }
     // Likewise song presets imported before samples-by-reference: move their audio out of the song.
-    try { if (S && S.presets && JSON.stringify(S.presets).includes('"b64"')){ await Promise.all(presetsByRef(S.presets)); saveS(); } } catch(e){ tpLog('could not move preset samples out of the song', e); }
+    try { if (S && S.presets && JSON.stringify(S.presets).includes('"b64"')){ await Promise.all(presetsByRef(S.presets)); saveSong(); } } catch(e){ tpLog('could not move preset samples out of the song', e); }
   } while (smpAgain); } finally { smpResolving = false; }
 }
 // SAVE SAFETY: a file must not be written without the audio of a sample the user still has. A project file inlines three
@@ -17397,7 +17397,7 @@ function smpTidy(){
 // Every autosave goes through here. localStorage is ~5 MB for the whole origin: when a write fails (storage full,
 // private mode, blocked) the app used to carry on silently and the next reload lost the work. Now a banner stays up
 // until a write succeeds again, and tapping it exports the project.
-var storeBad = false;   // var: save() can run before this part of the script
+var storeBad = false;   // var: saveKit() can run before this part of the script
 function storeWrite(key, json){
   try { localStorage.setItem(key, json); if (storeBad){ storeBad = false; const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
   catch(e){
@@ -17407,12 +17407,12 @@ function storeWrite(key, json){
     return false;
   }
 }
-function save(){
+function saveKit(){
   if (typeof sdbOk !== 'undefined' && sdbOk && smpStored){
     const pend = [];
     for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.data && !smpStored.has(L.sample.id)) pend.push(smpPut(L.sample));
     const write = () => storeWrite(KEY, JSON.stringify(kitToJSON('ref')));
-    if (pend.length) Promise.all(pend).then(write, () => { sdbOk = false; save(); }); else write();
+    if (pend.length) Promise.all(pend).then(write, () => { sdbOk = false; saveKit(); }); else write();
     return;
   }
   if (!storeWrite(KEY, JSON.stringify(kitToJSON(false)))){
@@ -17435,7 +17435,7 @@ function setKit(k, noUndo){
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
   forgetPresetPicks();   // the names on the Presets buttons belonged to the kit that just went
-  for (let i = 0; i < nslots(); i++){ dirty[i] = true; cache[i] = null; } if (NCON()) NC().newKit(ncPadApi()); buildPads(); refreshAll(); save(); try { slotsUI(); } catch(e){} }
+  for (let i = 0; i < nslots(); i++){ dirty[i] = true; cache[i] = null; } if (NCON()) NC().newKit(ncPadApi()); buildPads(); refreshAll(); saveKit(); try { slotsUI(); } catch(e){} }
 // Before replacing the kit: when the current one has samples (recorded or imported) the new one doesn't, say so.
 async function kitReplaceOk(next, what){
   const keep = new Set(); for (const v of (next && next.voices) || []) for (const L of v.layers || []) if (L.sample && L.sample.id) keep.add(L.sample.id);
@@ -17831,7 +17831,7 @@ function barDrag(e, r){
   let x = x0, y = y0, shift = e.shiftKey, raf = 0, hold = 0, done = false, changed = false, fine = null;
   const dbl = typeof r._reset === 'function' && sdDouble(sdLast, r, t0, x0, y0); sdLast = null;
   const reset = () => { r.focus({preventScroll:true}); r._reset(); };
-  // The thumb, the number and the tip follow the pointer at once; what the 'input' event does (the song changes, saveS, draw: 15 to 40 ms
+  // The thumb, the number and the tip follow the pointer at once; what the 'input' event does (the song changes, saveSong, draw: 15 to 40 ms
   // on a slow machine, TEMPO also re-times the effects) runs at most every LIVE ms, or 2x what it took, and once more on release.
   let dirty = false, lastC = 0, cost = 0, tm = 0;
   const commit = () => { clearTimeout(tm); tm = 0; if (!dirty || !r.isConnected) return; dirty = false; const t = performance.now(); r.dispatchEvent(new Event('input', {bubbles:true})); cost = performance.now() - t; lastC = t + cost; };
@@ -18349,7 +18349,7 @@ function psLiveNote(){
     : 'Pump and waves: Live. The pump and waves live engines play live. If this device can’t keep up, they switch to their rendered sound and say so. Prerendered always uses the renders, which use less battery.';
 }
 psLiveNote();
-$('audRestart').addEventListener('click', () => { try { save(); } catch(e){ tpLog('save before restart failed', e); } applyUpdate(); });
+$('audRestart').addEventListener('click', () => { try { saveKit(); } catch(e){ tpLog('save before restart failed', e); } applyUpdate(); });
 $('audReset').addEventListener('click', () => { resetAudio(); iohReset(); audStuckCheck().catch(e => tpLog('reset audio engine check failed', e)); });   // (RELOAD OFFER: when the context is stuck or the delay is far too high)
 // RESET AUDIO SETTINGS: every per-device audio switch back to its default (the per-device ones outside aset: Keep screen on, Background play, Low power
 // display). If Latency, Rate or Worklets then differ from what the running audio was made with, it reloads exactly as Apply (reload) does (the song is
@@ -18361,7 +18361,7 @@ $('audDefaults').addEventListener('click', async () => {
   try { setWlOn(true); setBgOn(true); if (lpOn) setLowPower(false); if (mtrMode !== 'smooth') setMeters('smooth'); } catch(e){ tpLog('reset audio: screen / background / low power failed', e); }
   try { rkOn = true; localStorage.removeItem('thunderplus-runkick-v1'); updRk(); } catch(e){}   // RUNAWAY KICK (TEST): on is its default
   if ((ctx && aLive && (aLive.lat !== latOf() || aLive.rate !== aset.rate)) || NOWK !== !!aset.noWk){
-    try { save(); } catch(e){ tpLog('save before restart failed', e); } applyUpdate(); return; }
+    try { saveKit(); } catch(e){ tpLog('save before restart failed', e); } applyUpdate(); return; }
   psLive.off = false; psLive.strikes = 0;
   try { if (rt && rt.pl){ rt.pl.pdcSync(); } } catch(e){}
   try { if (ctx && coreWanted() && !hadCore) coreLoad(); } catch(e){ tpLog('audio-thread sequencer load', e); }
@@ -19433,7 +19433,7 @@ function rcdKeep(pad){
   // FIT TO TEMPO: a pattern take plays at the song's tempo: the pad's instruments get SYNC (repitch) and its BEATS
   let fit = 0;
   if (T.how === 'sync' && rcdSet.fit && T.beats > 0) S.insts.forEach(I => { if (I.pad === pad){ syPut(I, 1); setBeats(I, clamp(Math.round(T.beats), 1, 64)); fit++; } });
-  if (fit) saveS();
+  if (fit) saveSong();
   T.kept = true;   // (Record then doesn't ask: ASK FIRST)
   toast(`Kept the take in pad ${hx(pad)}, layer ${kit.voices[pad].sel + 1} (${(T.data.length / T.sr).toFixed(2)} s${T.data2 ? ', stereo' : ''})` + (fit ? `, fitted to ${Math.round(T.beats)} beats` : '') + '.' + (eng ? ' The pad uses the Layers engine.' : ''), 5000);
   // (no preview: owner, 8 Nov: "Don't play anything when pressing keep in pad"; it played the whole pad, every layer)
@@ -21550,7 +21550,7 @@ function ncWavesEdit(m, d){ try { if (!tp.nc) return; const C = NCON() && NC(); 
   C.wavesEdit(m, m.op === 'param' || m.op === 'params' ? (lab ? d : undefined) : d); } catch(e){ tpLog('waves edit to the native engine', e); } }
 function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const had = WV.live && WV.liveOf === WV.doc ? wvAudioKey(WV.live) : null; WV.doc = kit.waves || null;
   try { if (had === null || had !== wvAudioKey(WV.doc)){ if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } } catch(e){ tpLog('waves doc to the audio engine', e); }   // (the live nodes already play this patch, edit by edit: no reload)
-  WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(save, 900); }
+  WV.live = WV.doc ? JSON.parse(JSON.stringify(WV.doc)) : null; WV.liveOf = WV.doc; for (let i = 0; i < nslots(); i++) if (usesWaves(kit.voices[i])){ dirty[i] = true; cache[i] = null; } clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); }
 // SONG TEMPO (F4): the tempo the embedded …waves / …chains editors show and (waves) play their preview at: the one playing now (a TPO command), else the song's TEMPO
 function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 120; } catch(e){ return 0; } }
 window.thunderWaves = {
@@ -21590,7 +21590,7 @@ const CH = { doc:null, frame:null, fitNext:false };   // doc: the song's chains 
 /* Throw the editor frame away (a new song, an import, an undo): it reloads from the song next time. Removing it fires its
    pagehide, which saves its own (now stale) patch; ignore that, or it wrote the old patch over the one just loaded. */
 function chainsDropFrame(){ if (!CH.frame) return; CH.dropping = true; try { CH.frame.remove(); } finally { CH.dropping = false; } CH.frame = null; }
-function chainsChanged(){ CH.doc = S.chainPatch || null; saveS(); chainsPush(); }
+function chainsChanged(){ CH.doc = S.chainPatch || null; saveSong(); chainsPush(); }
 /* Apply one editor op to a patch document in place. Both the song's copy and each live engine's record of
    what it was last sent go through this, so a structural edit can be pushed on its own without the engines
    and the song drifting apart. The op shapes are the engine protocol's (add / remove / connect / disconnect). */
@@ -21615,7 +21615,7 @@ function chainsAutoOn(before){
     // track still says MISS in the mixer"): an edit that takes a track out of the patch (its Track In / Chain Out moved to
     // another track, or deleted) switches its CHN off, so it plays as before instead of showing MISS.
     for (const t of b) if (!now.has(t) && S.chainOn[t]){ S.chainOn[t] = false; any = true; toast('Track ' + (t + 1) + ' no longer runs through chains (Mixer → CHN is off).'); }
-    if (any){ saveS(); chainsPush(); if (view === 'tracker') draw(); } }, 0);
+    if (any){ saveSong(); chainsPush(); if (view === 'tracker') draw(); } }, 0);
 }
 window.thunderChains = {
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
@@ -21661,7 +21661,7 @@ window.thunderChains = {
     if (CH.dropping || !S.chainPatch || !op) return;
     idleFadeWake();
     const before = chainsAutoPairs(chainsTracks());
-    patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveS();
+    patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveSong();
     if (rt && rt.pl){
       const msg = Object.assign({ target:'chains-host' }, op);
       for (const b of rt.pl.buses){
@@ -21674,7 +21674,7 @@ window.thunderChains = {
     chainsAutoOn(before);   // a new Chain Out (or a pair added with ⌘V / the palette) turns its track's CHN on
   },
   /* A whole patch at once (undo, redo, new, import): replace it and reload the live engines. */
-  reload(d){ if (CH.dropping) return; S.chainPatch = d; CH.doc = S.chainPatch; saveS(); chainsReload(); dkChnSig = ''; },
+  reload(d){ if (CH.dropping) return; S.chainPatch = d; CH.doc = S.chainPatch; saveSong(); chainsReload(); dkChnSig = ''; },
   /* The editor added or removed bottom-panel controls (they are in the patch it just saved). */
   deck(){ dkChnSig = ''; try { deckChains(); } catch(e){} },
   close: () => closeChains(),
@@ -21727,7 +21727,7 @@ async function importChainsFile(f){
     S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d, info);
     CH.doc = S.chainPatch; chainsDropFrame();
     if (view === 'chains') showChains();
-    saveS(); chainsReload();
+    saveSong(); chainsReload();
     const n = info.dropped;
     if (n) toast('Loaded “' + (d.meta && d.meta.name || f.name) + '” · left out ' + n + (n === 1 ? ' module' : ' modules') + ' that …chains doesn’t have', 5000);
     else toast('Loaded “' + (d.meta && d.meta.name || f.name) + '”');
@@ -23239,8 +23239,8 @@ const PumpFX = window.PumpFX = (() => {
   let drawQ = 0; const drawSoon = () => { if (!drawQ) drawQ = setTimeout(() => { drawQ = 0; try { draw(); } catch(e){} }, 80); };
   function apply(t, f, live){
     pumpBytes(f);
-    if (live){ rtFx(t); clearTimeout(settleT); settleT = setTimeout(() => { settleT = 0; saveS(); }, 350); }
-    else { clearTimeout(settleT); settleT = 0; saveS(); rtFx(t); }
+    if (live){ rtFx(t); clearTimeout(settleT); settleT = setTimeout(() => { settleT = 0; saveSong(); }, 350); }
+    else { clearTimeout(settleT); settleT = 0; saveSong(); rtFx(t); }
     drawSoon();
   }
   // (stage 2) the worklet keeps one feed per slot: it stops only when no other subscriber of that slot still reads it
@@ -23354,13 +23354,13 @@ const PumpFX = window.PumpFX = (() => {
     // (build 770) the same for track t directly: the native engine's fx.state (the client names the track, not a node)
     _pstAt(t, list){ for (const [slot, key, sk, text] of list){
       const f = slotOf(t, slot); if (!f || keyOf(slot, f) !== key || !f.pst || !(sk in f.pst) || f.pst[sk] === text) continue;
-      f.pst[sk] = text; saveS(); notify(t, 'state'); try { draw(); } catch(e){}
+      f.pst[sk] = text; saveSong(); notify(t, 'state'); try { draw(); } catch(e){}
       if (TFX[f.type].pump === 'master') toast(text ? 'pump MASTER learned the song' + (pumpAnaLufs(text) != null ? ' (' + pumpAnaLufs(text).toFixed(1) + ' LUFS)' : '') + '.' : 'pump MASTER couldn’t learn from this song.'); } },
     // …PUMP STATE: the plugin's own text (MASTER 'analysis', TUNE 'notes' and 'curve'). setState is one undo step.
     getState(t, k, key){ const f = slotOf(t, k); return f && f.pst && key in f.pst ? f.pst[key] : null; },
     setState(t, k, key, text, opts = {}){ const f = slotOf(t, k); if (!f || !f.pst || !(key in f.pst)) return false;
       text = String(text == null ? '' : text); if (f.pst[key] === text) return true; f.pst[key] = text;
-      if (opts.quiet){ clearTimeout(settleT); settleT = setTimeout(() => { settleT = 0; saveS(); }, 350); if (!(PUMP_STATE_UI[typeOf(f)] || []).includes(key)) rtFx(t); }   // (a capture's curve, often: no undo step each time)
+      if (opts.quiet){ clearTimeout(settleT); settleT = setTimeout(() => { settleT = 0; saveSong(); }, 350); if (!(PUMP_STATE_UI[typeOf(f)] || []).includes(key)) rtFx(t); }   // (a capture's curve, often: no undo step each time)
       else apply(t, f, false);
       notify(t, opts.src); return true; },
     _lat(n, list){ for (let t = 0; t <= NT; t++) if (nodeOf(t) === n){ for (const [slot, key, v] of list) lats.set((t >= NT ? 'M' : t) + '/' + key, v); notify(t, 'latency'); } },
@@ -23446,7 +23446,7 @@ const mstOn = () => S.mstPump ? mstPumpSlots().some(k => S.mfx[k].on) : !!S.mst.
 function mstSetOn(v){
   if (!S.mstPump){ S.mst.on = !!v; mstChanged(); return; }
   const K = mstPumpSlots(); if (!K.length){ toast('No pump mastering on the master: add pEQ, pCOMP or pMSTR in its FX slots'); return; }
-  K.forEach(k => S.mfx[k].on = !!v); fxChanged(NT); saveS(); mstLabel();
+  K.forEach(k => S.mfx[k].on = !!v); fxChanged(NT); saveSong(); mstLabel();
 }
 // The live list the worklet gets: on slots only, with each slot's parameters mapped for this rate and tempo.
 function tfxChain(A, sr, bpm, live){   // live: the master chain going to the live worklet (pump MASTER's low-latency mode, llwMode); a render's chain is always the full one
@@ -24354,14 +24354,14 @@ function resampleApply(v){
   if (!v) return;
   // Record back to Off, in the song's patch and on every running node, so a new take needs a new Armed.
   try { const m = S.chainPatch && S.chainPatch.modules && S.chainPatch.modules.find(x => x.id === v.id);
-    if (m){ m.params = Object.assign({}, m.params, {rec:0}); saveS();
+    if (m){ m.params = Object.assign({}, m.params, {rec:0}); saveSong();
       if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } }); } } catch(e){}
   if (v.peak < 0.0005){ toast('Resample recorded silence. Is the track playing into it?', 5000); return; }
   const pad = Math.min(v.pad | 0, kit.voices.length - 1), d = Float32Array.from(v.L), d2 = Float32Array.from(v.R);   // STEREO SAMPLES: kept in stereo (was summed to mono)
   const vo = kit.voices[pad]; vo.layers.forEach(L => { L.on = false; }); vo.sel = 0; vo.name = 'Resample ' + v.bars + (v.bars === 1 ? ' bar' : ' bars');
   assignSample(pad, d, v.sr, 'Resample', d2);
   const ins = []; S.insts.forEach((I, i) => { if (I.pad === pad){ I.slc = v.slices || 0; I.smode = 0; setBeats(I, v.bars * 4); ins.push(i); } });
-  saveS(); draw();
+  saveSong(); draw();
   toast(`Resampled ${v.bars} bar${v.bars === 1 ? '' : 's'} into pad ${hx(pad)}` + (v.slices ? `, ${v.slices} slices` : '') +
     (ins.length ? ` (instrument ${ins.map(i => hx(i)).join(', ')}). C-4 plays the first slice.` : '. No instrument plays that pad yet. Set one’s PAD to ' + hx(pad) + '.'), 6000);
 }
@@ -24618,7 +24618,7 @@ async function nameTrack(t){
   const v = await askSheet({title:'Track ' + d2(t + 1), body:'A name (up to 12 letters) and a color. They show on the Phrase title, Arrange, the Song and Mixer headers, the meters and the bottom panel, and name the stem files. Empty: just the number.'},
     {text:m.nm || '', max:12, ok:'Set', swatch:sw});
   if (v == null) return;
-  m.nm = String(v).trim().slice(0, 12); m.col = sw.sel; saveS(); draw(); try { deckStrip(); } catch(_){}
+  m.nm = String(v).trim().slice(0, 12); m.col = sw.sel; saveSong(); draw(); try { deckStrip(); } catch(_){}
   toast(m.nm ? `Track ${d2(t + 1)} is “${m.nm}”` + (m.col ? ' (' + TCOL_N[m.col].toLowerCase() + ')' : '') : `Track ${d2(t + 1)}: no name` + (m.col ? ', ' + TCOL_N[m.col].toLowerCase() : ''));
 }
 // The track the Edit menu's "Name this track…" means: the song cursor's (not the master) or the screen's track.
@@ -24699,7 +24699,7 @@ function resetTrack(t){
   try { fxChanged(t); } catch(e){ tpLog('reset track: effects', e); }   // (the one teardown path every removal uses: rtFx → setFx)
   if (r.chn){ try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){} try { chainsPush(); } catch(e){} dkChnSig = ''; }
   if (r.perf){ try { if (perfLive.init) perfPush(); } catch(e){} }
-  saveS();   // (one undo step: snap() settles every saveS of this event into one)
+  saveSong();   // (one undo step: snap() settles every saveSong of this event into one)
   // The audio-thread sequencer gets the song at once (not in 100 ms), then lets this track's voices go
   try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); corePost({op:'stp', track:t}); } } catch(e){ tpLog('reset track: core', e); }
   arrInvalidate(); dkFbSig = ''; draw();
@@ -25031,7 +25031,7 @@ setTimeout(() => { try { startShow(); startRescue();
   if (START.how === 'first') kvGet('bkIndex').then(i => { if (i && i.length && !START.held){ START.then = 'backups exist (' + i.length + ')'; startShow(); toastErr('No saved song was found in this browser, but ' + i.length + ' backup' + (i.length === 1 ? ' is' : 's are') + ' here: File › Restore a backup… brings one back.', 12000); } });
 } catch(e){ tpLog('start-up rescue failed', e); } }, 1200);
 setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0);   // the song's impulse responses (Convolution reverb), from IndexedDB
-setTimeout(() => { if (swingConv || scConv) try { saveS(); } catch(e){ tpLog('could not save the converted song', e); } swingNote(); scNote(); }, 0);   // an older saved song was converted: save the new numbers, say so
+setTimeout(() => { if (swingConv || scConv) try { saveSong(); } catch(e){ tpLog('could not save the converted song', e); } swingNote(); scNote(); }, 0);   // an older saved song was converted: save the new numbers, say so
 let sT = 0, sPend = false;   // sPend (12 Nov): a change is waiting for its autosave (the 600 ms timer has not run yet)
 // Undo: every saved change keeps the state before it (up to 200 steps). Changes made by one key or tap
 // (a paste, a cut, a note plus its instrument) settle at the end of that event, so they undo as one step.
@@ -25131,7 +25131,7 @@ function undoStep(dir){
   // (31 Oct) the song as it now is: normSong can add what the stored text lacked (fxPre: {}), and a cur that differs from S
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
-  saveS(); } finally { undo.busy = false; }
+  saveSong(); } finally { undo.busy = false; }
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -25146,7 +25146,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
   e.preventDefault(); undoStep(k === 'y' || e.shiftKey ? 1 : -1);
 });
-function flushS(){ clearTimeout(sT); sPend = false; songStore(); }
+function flushSong(){ clearTimeout(sT); sPend = false; songStore(); }
 // The song as it is saved (storage and project files). With 32 tracks (NT, today) it is the song itself, exactly as always.
 // With more, each row keeps tracks 1–32 and the master where every version reads them (33 numbers) and tracks 33 and up go
 // in songX[row] (null when empty), so an older version (or Thunder Perform's deck) still opens the song, without those
@@ -25159,13 +25159,13 @@ function songOut(Sx){
 // A kit edit waits 900 ms (a waves edit longer) before it's saved: closing or hiding the app saves it now.
 function flushKit(){
   try { const w = WV.frame && WV.frame.contentWindow; if (w && typeof w.__wavesFlush === 'function') w.__wavesFlush(); } catch(e){}   // its edit lands in sTimer
-  try { if (sTimer){ clearTimeout(sTimer); sTimer = 0; save(); } } catch(e){ tpLog('pending song save', e); }
+  try { if (sTimer){ clearTimeout(sTimer); sTimer = 0; saveKit(); } } catch(e){ tpLog('pending song save', e); }
 }
-addEventListener('pagehide', () => { flushS(); flushKit(); saveCur(); });
+addEventListener('pagehide', () => { flushSong(); flushKit(); saveCur(); });
 // Another tab of the app saved the song or kit: say so once (the last tab to save wins).
 let tabWarned = false;
 addEventListener('storage', e => { if (!tabWarned && (e.key === TK || e.key === KEY) && e.newValue !== null){ tabWarned = true; toastErr('Thunder Plus is open in another tab: the last tab to save wins, so use one', 6000); } });
-document.addEventListener('visibilitychange', () => { if (document.hidden){ flushS(); flushKit(); saveCur(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden){ flushSong(); flushKit(); saveCur(); } });
 // A phrase opened from an empty song block is placed in that block once it has a note (see nav()).
 let pendPlace = null;
 // NEVER DROPPED SILENTLY (12 Nov, owner's lost notes: "they vanished while it was open"): this used to forget a pending phrase that already had notes when the cursor's
@@ -25187,7 +25187,7 @@ function placePending(){
 const niOf = Sx => clamp((Sx && Sx.ni) | 0 || 16, 16, NI);
 function niUp(i){ if (S.ni < NI && i >= S.ni){ S.ni = NI; try { toast(`This song uses ${NI} instruments. INS above 0F plays its own instrument.`, 5000); } catch(e){} } }
 function niScan(){ if (S.ni >= NI) return; for (const ph of S.phrases) if (ph) for (const r of ph) if (r[IC] >= S.ni) return niUp(r[IC]); }
-function saveS(){ try { markChange(); } catch(e){} try { coreSong(); } catch(e){ tpLog('native core: song not sent', e); } try { if (NCON()) NC().edit(); } catch(e){ tpLog('native core: edit notice', e); }   // FILE SAFETY: unsaved changes   // NATIVE CORE: the whole song goes 250 ms after the last edit
+function saveSong(){ try { markChange(); } catch(e){} try { coreSong(); } catch(e){ tpLog('native core: song not sent', e); } try { if (NCON()) NC().edit(); } catch(e){ tpLog('native core: edit notice', e); }   // FILE SAFETY: unsaved changes   // NATIVE CORE: the whole song goes 250 ms after the last edit
   if (pendPlace) queueMicrotask(placePending); try { niScan(); } catch(e){} snap(); clearTimeout(sT); sPend = true; sT = setTimeout(() => { sPend = false; songStore(); }, 600);
   try { songVer++; songBeatsSoon(); } catch(e){} try { liveWarmSoon(); } catch(e){} }   // the song changed: MIDI song positions are worked out again (just after, with clock on)
 const isEmptySect = c => !c || c.every(r => r[0] < 0);
@@ -25352,7 +25352,7 @@ function ensureSectPhrase(cid){
   const pid = !phraseInSect(cid) ? cid : freePhrase(); if (pid < 0) return toast('No free phrases left');
   sectRowEdit(cid, 0)[0] = pid;
   if (isEmptyPhrase(S.phrases[pid])){ S.plen[pid] = S.dlen || 16; S.plpb[pid] = 0; }
-  saveS();
+  saveSong();
 }
 // With sects hidden the song is a grid of PHRASE numbers (as ARRANGE shows them); each block is still a sect
 // underneath. songShown gives the number to show, sectForPhrase the sect that plays exactly that phrase.
@@ -27377,7 +27377,7 @@ async function audReloadSafe(){
     if (rendering){ toastErr('A render is running: let it finish, then reload.', 5000); return false; }
     if (RCD.take && !await askYes({title:'Take not on a pad', body:'The take in Record a sample is not on a pad yet; a reload would lose it.'}, 'Reload anyway')) return false;
     try { tStop(true); } catch(e){}
-    if (sdbOk && smpStored){   // every sample's audio into IndexedDB first: save() does that after the reload would have started
+    if (sdbOk && smpStored){   // every sample's audio into IndexedDB first: saveKit() does that after the reload would have started
       const left = () => { const p = []; for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.data && !smpStored.has(L.sample.id)) p.push(L.sample);
         for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref && IRDATA.has(c.ref) && !smpStored.has(c.ref)) p.push({id:c.ref, name:e.name, sr:e.sr, data:IRDATA.get(c.ref)});   // (review: the song's impulse responses live in the same store; the song file keeps only their refs)
         return p; };
@@ -27911,7 +27911,7 @@ function rtResync({patch, pump, route, master}){
   if (pump) for (let t = 0; t <= NT; t++){ try { pumpSyncT(t); } catch(e){} }
   rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
 }
-function fxChanged(t){ pumpSyncT(t); saveS(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
+function fxChanged(t){ pumpSyncT(t); saveSong(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
 function fxMove(t, from, to){
@@ -27971,7 +27971,7 @@ function setChainOn(t, on){
     if (!S.chainPatch){ S.chainPatch = chainsBlank(); CH.doc = S.chainPatch; for (let k = 0; k < ntr(); k++) if (S.chainOn[k] && ensureChainPair(k)) added = true; }
     else added = ensureChainPair(t);
   }
-  saveS();
+  saveSong();
   if (added){ CH.fitNext = true; if (CH.frame) chainsDropFrame(); }   // the editor reloads with the new pair when it next opens
   else { try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){} }   // CHAIN OFF: the editor redraws which chains are live
   chainsPush(); draw();
@@ -28001,7 +28001,7 @@ function unBus(t){
     P.cables.push({from:[tin.id, 'out'], to:[id, 'in'], bend:0}, {from:[tin.id, 'outR'], to:[id, 'inR'], bend:0});
   }
   ensureChainPair(t);
-  CH.doc = P; saveS();
+  CH.doc = P; saveSong();
   { const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(P); ok = true; } catch(e){} if (!ok) chainsDropFrame(); }
   chainsReload(); dkChnSig = ''; draw();
   toast(`Track ${d2(t + 1)} is a normal track again.${src.length ? ` Track${src.length > 1 ? 's' : ''} ${src.map(x => d2(x + 1)).join(' ')} play${src.length > 1 ? '' : 's'} on ${src.length > 1 ? 'their' : 'its'} own.` : ''} The bus’s modules stay in chains, unplugged. Undo brings the bus back.`, 6000);
@@ -28013,7 +28013,7 @@ function chainsTempo(){
   const m = {target:'chains-host', op:'transport', value:{tempo:S.bpm, lpb:S.lpb || 4, ticks:S.ticks || TICKS, playing:tp.on}};
   for (const b of rt.pl.buses) if (b && b.chn && b.chn._send) b.chn._send(m);
 }
-function mixChanged(){ if (rt) rt.pl.applyMix(); saveS(); try { clearTimeout(mixChanged.T); mixChanged.T = setTimeout(() => pbTracks('after a mix change'), 1000); } catch(e){} }
+function mixChanged(){ if (rt) rt.pl.applyMix(); saveSong(); try { clearTimeout(mixChanged.T); mixChanged.T = setTimeout(() => pbTracks('after a mix change'), 1000); } catch(e){} }
 /* FREE CLOCK (build 736): the beats a FREE LFO runs on, kept across PLAYs outside makeSeq. It advances only while the song plays: tStop adds the beats played (tp.fb0 + the heard beat), the next PLAY hands it to its sequencer (o.freeBt: page and audio thread), a new song resets it. Renders never pass it (0). */
 let freeBt = 0;
 const tp = {on:false, mode:'', seq:null, timer:0, q:[], pos:null, bpm:120, tks:TICKS, line:0.125, st:0, nc:false};   // nc: the engine in the shell has the song (NATIVE CORE, PC3)
@@ -28145,7 +28145,7 @@ function tStart(mode, o){
   // SAVE BEFORE PLAY (12 Nov, owner: new song, notes typed into a new pattern, PLAY hung and afterwards the notes were gone): the autosave runs 600 ms
   // after the last change, and the first PLAY can stall the page for a second or two (the audio engine starting); if the page is killed or reloaded
   // in that stall, the last notes were never written. A change still waiting is written now, before anything heavy starts. (Not reproduced: a guard.)
-  if (sPend && !tp.on && !(o && o._warm)) try { flushS(); } catch(e){}
+  if (sPend && !tp.on && !(o && o._warm)) try { flushSong(); } catch(e){}
   /* PADS WITHOUT A RENDER (15 Nov): a pad that is stale when PLAY is pressed starts rendering now, not at its first note (ensurePlay
      leaves a note silent while its pad renders). Only with the render Worker up: without it prerender would render on this thread. */
   if (!tp.on && !(o && o._warm) && PW.ready) try { prerender(); } catch(e){ tpLog('prerender on play', e); }
@@ -29156,7 +29156,7 @@ function recNote(note, vol, ii, h, ts){
   row[c] = note; row[IC] = ii;
   if (vol >= 0 && recS.vel) row[VC] = c && row[VC] >= 0 ? Math.max(row[VC], vol) : vol;
   last.note = note; last.inst = ii; lastOff = null;
-  saveS(); draw();
+  saveSong(); draw();
 }
 function recLive(note, vol, ii, h, ts){
   const tr = recTrack(); if (tr < 0) return recSay('REC: put the cursor on a track');
@@ -29175,7 +29175,7 @@ function recLive(note, vol, ii, h, ts){
     if (m >= 0){ if (at.del > 0){ row[m] = DELI; row[m + 1] = at.del; } else { row[m] = -1; row[m + 1] = -1; } }
   }
   if (h) h.rec = {ph:at.ph, y:at.y, col:c, tr, ii};
-  recTake = true; saveS(); draw();
+  recTake = true; saveSong(); draw();
 }
 function recOff(h){
   if (!rec.on || !h) return;
@@ -29185,7 +29185,7 @@ function recOff(h){
   const at = recStep(tp.nc ? performance.now() / 1000 : p2a(performance.now()), r0.tr); if (!at || at.ph < 0 || (at.ph === r0.ph && at.y === r0.y)) return;   // shorter than a step
   const p = S.phrases[at.ph] || (S.phrases[at.ph] = freshPhrase()), row = p[at.y];
   if (row[r0.col] >= 0) return;   // a note already starts there (played legato): it ends this one
-  row[r0.col] = OFF; recTake = true; saveS(); draw();
+  row[r0.col] = OFF; recTake = true; saveSong(); draw();
 }
 // The computer keys and the keypad while REC plays along: the note is heard and recorded at the playhead, not the cursor.
 const compHeld = new Map();
@@ -29489,8 +29489,8 @@ async function syncToLines(pad){
     body:(smp ? (smp.sample.name || 'Sample') + ' on pad ' : 'Pad ') + hx(pad) + ' · ' + loop.toFixed(2) + ' s · plays through instrument' + (ins.length > 1 ? 's ' : ' ') + ins.join(', ') + '. The length goes to all of them.',
     note:coreWanted() ? 'With Tight timing the sample plays unsynced for now; that is being worked on. Settings → Sound → Advanced → Engine → Classic plays it synced.' : ''};
   const r = await syncLinesSheet(o); if (!r) return;
-  if (r.off){ const n = slSet(S.insts, pad, 0, 0, lpb); saveS(); draw(); return toast('Sync off for ' + slN(n, 'instrument') + ' playing pad ' + hx(pad) + '. Undo brings it back.', 3500); }
-  const n = slSet(S.insts, pad, r.lines, r.mode, lpb); saveS(); draw();
+  if (r.off){ const n = slSet(S.insts, pad, 0, 0, lpb); saveSong(); draw(); return toast('Sync off for ' + slN(n, 'instrument') + ' playing pad ' + hx(pad) + '. Undo brings it back.', 3500); }
+  const n = slSet(S.insts, pad, r.lines, r.mode, lpb); saveSong(); draw();
   toast(slName(r.lines, lpb) + ' · ' + SY_PICK[r.mode].n + (r.mode === 1 ? ' (' + syRepitchText(loop, slSecs(r.lines, lpb, bpm)) + ')' : '') + ' · ' + slN(n, 'instrument') + ' playing pad ' + hx(pad) + ' (follows LPB). Undo brings it back.', 5000);
   try { const pi = S.insts.findIndex(I => I.pad === pad && (I.mo | 0) !== 1); if (pi >= 0 && ctx) preview(pi, ROOT, -1); } catch(e){}
 }
@@ -29809,7 +29809,7 @@ async function renderPart(dest){
     let ins = S.insts.findIndex(I => I.pad === pad);
     if (ins < 0){ const usedI = new Set(); for (const p of S.phrases) if (p) for (const r of p) if (r && r[IC] >= 0) usedI.add(r[IC]);
       const cand = [pad, ...Array.from({length:NI}, (_, i) => i)].filter(i => i < NI && !usedI.has(i));
-      if (cand.length){ ins = cand[0]; S.insts[ins].pad = pad; saveS(); } }
+      if (cand.length){ ins = cand[0]; S.insts[ins].pad = pad; saveSong(); } }
     draw();
     toast(`Rendered ${part.label} (${secs} s) into slot ${hx(pad)}` + (ins >= 0 ? ` · instrument ${hx(ins)} plays it` : ''), 6000);
   } catch(err){ toastErr('Render failed: ' + ((err && err.message) || err)); }
@@ -29851,14 +29851,14 @@ const projName = () => { const b = projLoose && projLoose.s === S.name ? fileSon
 // phone can be opened on the computer with LOAD PROJECT, and the other way round.
 const canShareProj = () => !inAI && !!(navigator.canShare && window.File) && (() => { try { return navigator.canShare({files:[new File(['{}'], 'a.json', {type:'application/json'})]}); } catch(e){ return false; } })();
 async function shareProj(){
-  flushS(); await presetSmpFill();
+  flushSong(); await presetSmpFill();
   if (!await smpSaveGate()) return;
   const f = new File([projBlob()], projName(), {type:'application/json'});
   try { await navigator.share({files:[f], title:S.name || 'Thunder project'}); }
   catch(e){ if (e && e.name === 'AbortError') return; await deliver(f.name, projBlob()); toastErr('Couldn’t share the project. It was saved to Downloads instead.'); }
 }
 /* Save / Save as under a new file name: a default-named song takes that name (before the file is written, so the name inside the file matches). True when it renamed. */
-function adoptFileName(fname){ if (!songNameDefault(S.name)) return false; const n = fileSongName(fname); if (!n || n === S.name) return false; S.name = n; try { saveS(); draw(); msMeta(); } catch(e){} return true; }
+function adoptFileName(fname){ if (!songNameDefault(S.name)) return false; const n = fileSongName(fname); if (!n || n === S.name) return false; S.name = n; try { saveSong(); draw(); msMeta(); } catch(e){} return true; }
 /* A project save by download (phones): the name asked for, or the one a shell reports back, becomes the file's name, so the next Save suggests it (and the notification shows it). */
 async function deliverProj(){
   const asked = projName(); saveRepName = null;
@@ -29915,7 +29915,7 @@ function projSet(path, handle){
   try { msMeta(); } catch(e){}   // the notification's title follows the file
   try { dirtyShow(); } catch(e){}   // and so does the window title (Save as: setDirty ran before the file changed)
 }
-// Unsaved changes: set by every song or sound edit (markChange, from saveS and changed), cleared by a save or an open.
+// Unsaved changes: set by every song or sound edit (markChange, from saveSong and changed), cleared by a save or an open.
 // Edits in the first moments after start-up (conversions, the saved song settling) don't count.
 let projDirty = (() => { try { return localStorage.getItem(DTK) === '1'; } catch(e){ return false; } })(), dirtyArmed = false, bkDirty = false;
 setTimeout(() => { dirtyArmed = true; }, 2500);
@@ -29955,7 +29955,7 @@ function defSongItems(){
   return [{l:'Save as default project…', f:defSongSave}, ...(has ? [{l:'Forget the default project', f:defSongForget}] : [])];
 }
 async function defSongSave(){
-  flushS();
+  flushSong();
   const ok = await askYes({title:'Save as default project?', body:'New project will start from this project (its tracks, buses, chains, effects, mixer, tempo and phrases) on this device. The kit stays separate.' + (defSongTxt() ? ' It replaces your current default.' : '')}, 'Save as default');
   if (!ok) return;
   try { localStorage.setItem(DSK, JSON.stringify(songOut(S))); toast('Saved as default: New project starts from it', 3000); }
@@ -30008,7 +30008,7 @@ async function saveProj(as){
   if (saving) return false; saving = true;
   try { window.ThunderDl && window.ThunderDl.saveStarting && window.ThunderDl.saveStarting(); } catch(e){ tpLog('the app was not told a save is starting', e); }   // the Android shell raises its render-ahead floor now (before the work below), not when the dialog opens
   try {
-    flushS(); await presetSmpFill();
+    flushSong(); await presetSmpFill();
     if (!await smpSaveGate()) return false;
     try { await projPrep(); } catch(e){ smpB64Mode = null; tpLog('could not encode the samples ahead for the save', e); }
     if (quickCan()){ const q = await quickSaveRun(as); if (q !== null) return q; }
@@ -30033,7 +30033,7 @@ async function saveProj(as){
       catch(e){ if (e && e.name === 'AbortError') return false; toastErr('Couldn’t save there (' + ((e && e.message) || e) + '). Saved to Downloads instead.', 6000);
         if (!await deliverProj()) return false; setDirty(false); return true; }
     }
-    if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); }
+    if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); }
     if (!await deliverProj()) return false; setDirty(false); return true;
   } finally { saving = false; smpB64Mode = null; }
 }
@@ -30187,7 +30187,7 @@ async function driveRun(fn){
 }
 async function driveSave(){
   await driveToken();   // first, so the sign-in popup is still inside the click
-  flushS(); await presetSmpFill();
+  flushSong(); await presetSmpFill();
   if (!await smpSaveGate()) return;
   const name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
   const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
@@ -30305,7 +30305,7 @@ const BK_N = 10, BK_MS = 180000; var bkBad = false, bkP = Promise.resolve();   /
 async function backupNow(force){ return bkP = bkP.then(() => backupNow0(force)).catch(() => {}); }   // runs are serialised: two at once both read bkIndex and the last writer orphans the other's backup text
 async function backupNow0(force){
   if (!bkDirty && !force) return;
-  try { bkDirty = false; flushS(); await presetSmpFill();
+  try { bkDirty = false; flushSong(); await presetSmpFill();
     if (!await smpSaveGate(10000, true)){ bkDirty = true; return; }   // a backup without its samples is skipped; the next one is tried in 3 minutes
     const ref = !!(sdbOk && smpStored), pend = [];   // a backup holds sample ids, not audio: the audio must be in the sample store first (no store: the old inline copy)
     if (ref){ for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.data && !smpStored.has(L.sample.id)) pend.push(smpPut(L.sample));
@@ -30543,14 +30543,14 @@ async function thunderImport(asked){
   }
   // Wait until this kit's samples are back from storage, so the backup carries them.
   for (let k = 0; k < 100 && smpResolving; k++) await new Promise(r => setTimeout(r, 100));
-  flushS();
+  flushSong();
   await deliver(`${safe(S.name || 'Song')} project (before Thunder import).json`, projBlob());
   if (kitJ){
     setKit(kitJ);
     // Samples come from Thunder's store; once they're back, copy them into Plus's own.
     await new Promise(r => setTimeout(r, 50)); for (let k = 0; k < 100 && (smpResolving || kit.voices.some(v => v.layers.some(L => L.sample && L.sample.id && !L.sample.data))); k++) await new Promise(r => setTimeout(r, 100));
     for (const v of kit.voices) for (const L of v.layers) if (L.sample && L.sample.id && L.sample.data) smpStored.delete(L.sample.id);
-    save();
+    saveKit();
   }
   if (songJ) setSong(songJ, 'Opened Thunder’s song and kit. Your previous ones are in the project file.');
   else toast('Opened Thunder’s kit. Your previous song and kit are in the project file.');
@@ -30639,7 +30639,7 @@ async function irsLoad(k){
       const mk = ch => { const id = smpId(), data = buf.getChannelData(ch).slice(0, n), smp = {id, name, sr, data}; IRDATA.set(id, data); smpHeld.set(id, smp); if (sdbOk) smpPut(smp).catch(() => {}); return {ref:id}; };
       S.irs = (S.irs || []).slice(0, 4); while (S.irs.length < 4) S.irs.push(null);
       S.irs[k] = {name, sr, len:+(n / sr).toFixed(2), L:mk(0), R:buf.numberOfChannels > 1 ? mk(1) : null};
-      saveS(); irsPublish(); buildProj(); toast('Song IR ' + (k + 1) + ': ' + name + ' (' + S.irs[k].len + ' s' + (S.irs[k].R ? ', stereo' : '') + '). Set a Convolution reverb’s Type to Song IR ' + (k + 1) + ' to use it');
+      saveSong(); irsPublish(); buildProj(); toast('Song IR ' + (k + 1) + ': ' + name + ' (' + S.irs[k].len + ' s' + (S.irs[k].R ? ', stereo' : '') + '). Set a Convolution reverb’s Type to Song IR ' + (k + 1) + ' to use it');
     } catch(e){ toastErr('Couldn’t read that file as audio', 5000); } });
   inp.click();
 }
@@ -30649,12 +30649,12 @@ function irsUI(sec){
     const e = (S.irs || [])[k], row = el('div', 'btnrow irrow');
     row.append(el('span', 'irn', 'IR ' + (k + 1) + ' · ' + (e ? e.name + ' (' + (e.len || '?') + ' s' + (e.R ? ', stereo' : '') + ')' : 'empty')));
     const ld = el('button', 'sm', e ? 'Replace…' : 'Load…'); ld.type = 'button'; ld.addEventListener('click', () => irsLoad(k)); row.append(ld);
-    if (e){ const cl = el('button', 'sm', 'Clear'); cl.type = 'button'; cl.addEventListener('click', () => { S.irs[k] = null; saveS(); irsPublish(); buildProj(); }); row.append(cl); }
+    if (e){ const cl = el('button', 'sm', 'Clear'); cl.type = 'button'; cl.addEventListener('click', () => { S.irs[k] = null; saveSong(); irsPublish(); buildProj(); }); row.append(cl); }
     box.append(row);
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveS(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -31120,7 +31120,7 @@ function ntrRemap(P){
     return tN; }
   return tN;
 }
-// setTracks(mono, poly): the song gets `mono` mono and `poly` poly tracks (each at least 1; 8 to 24 / 32 in all). One undo step (everything below is one saveS). Returns {why, tN}: why is '' when it was done,
+// setTracks(mono, poly): the song gets `mono` mono and `poly` poly tracks (each at least 1; 8 to 24 / 32 in all). One undo step (everything below is one saveSong). Returns {why, tN}: why is '' when it was done,
 // else the reason it was refused (nothing changed; the Settings rows show it); tN maps an old track number to its new one. Nothing is ever deleted: a count that shrinks parks its last tracks (ntrPlan), and
 // one that grows takes its own kind back first; it may not take a hidden track of the other kind that holds something (tracksCheck). S.nmono / S.hmono are stored only when the split needs them.
 function setTracks(mono, poly){
@@ -31398,7 +31398,7 @@ function songSet(y, t, v, o = {}){
   if (typeof o.mute === 'boolean') setBlockMute(y, t, o.mute); else if (v < 0 && o.mute !== 'keep') setBlockMute(y, t, false);
   return v;
 }
-/* songEdit(fn, o) runs a group of writes (cells, blocks, phrases, mutes, rows), then saves once (saveS: the undo step, the file, the running sequencer) and draws once. fn returning false means nothing was
+/* songEdit(fn, o) runs a group of writes (cells, blocks, phrases, mutes, rows), then saves once (saveSong: the undo step, the file, the running sequencer) and draws once. fn returning false means nothing was
    written: no save, no draw. An edit inside another joins it. If fn throws, what it wrote is still saved, so Undo can take it back. Without fn: the writes were made just before.
      o.draw  false: the caller draws, or its caller does     o.arr  true: Arrange is built again too (colours and other things its signature does not hold) */
 let songEdN = 0, songEdDraw = false, songEdArr = false;
@@ -31407,7 +31407,7 @@ function songEdit(fn, o = {}){
   if (o.draw !== false) songEdDraw = true; if (o.arr) songEdArr = true;
   if (songEdN) return fn && fn();
   let r; songEdN++;
-  try { r = fn && fn(); } finally { songEdN--; if (r !== false){ saveS(); if (songEdArr) arrInvalidate(); if (songEdDraw) draw(); } }
+  try { r = fn && fn(); } finally { songEdN--; if (r !== false){ saveSong(); if (songEdArr) arrInvalidate(); if (songEdDraw) draw(); } }
   return r;
 }
 // One cell of the screen v (Song, Sect or Phrase), saved. false: refused. o: songSet's
@@ -31462,7 +31462,7 @@ function instRows(){
         fmt:v => v > 1 ? v + ' · C-4 plays slice 1' : 'OFF', info:() => (I.slc | 0) > 1 ? 'Each note plays one slice: C-4 the first, C#4 the second… (it wraps). TRANSPOSE and pitch commands still tune it' : 'Cut the pad into equal parts or at its hits; notes then pick a slice, for breakbeat chopping'},
       {l:'SLICE BY', get:() => I.smode ? 1 : 0, set:v => I.smode = v ? 1 : 0, min:0, max:1, tog:true, d:0, fmt:v => v ? 'HITS' : 'GRID',
         info:() => 'GRID: equal slices. HITS: a slice starts at each drum hit it finds (good for loose breaks)'},
-      {l:'SYNC', opts:true, get:() => syPick(I), set:v => syPut(I, v), tap:() => { const {L, map} = syList(); askSheet({title:'Sync mode', body:'How the loop is fitted to its length. REPITCH changes the speed and the pitch; the others keep the pitch.'}, {list:L, cur:map.indexOf(syPick(I))}).then(r => { if (typeof r === 'number' && map[r] != null){ syPut(I, map[r]); saveS(); draw(); } }); },
+      {l:'SYNC', opts:true, get:() => syPick(I), set:v => syPut(I, v), tap:() => { const {L, map} = syList(); askSheet({title:'Sync mode', body:'How the loop is fitted to its length. REPITCH changes the speed and the pitch; the others keep the pitch.'}, {list:L, cur:map.indexOf(syPick(I))}).then(r => { if (typeof r === 'number' && map[r] != null){ syPut(I, map[r]); saveSong(); draw(); } }); },
         min:0, max:SY_PICK.length - 1, d:0, fmt:v => SY_PICK[v].n,
         info:() => SY_PICK[syPick(I)].tip + (syPick(I) === 1 ? ': ' + syRepitchRow(I) : '') + ' · EDIT opens the list' + ((I.sync | 0) > 0 && coreWanted() ? ' · With Tight timing the sample plays unsynced for now; that is being worked on. Settings → Sound → Advanced → Engine → Classic plays it synced.' : '')},
       {l:'BEATS', get:() => (I.lines | 0) > 0 ? clamp(Math.round(instBeats(I)), 1, 64) : I.beats || 4, set:v => setBeats(I, v), min:1, max:64, big:4, d:4,
@@ -31718,7 +31718,7 @@ function fxPreSongList(type){ const P = S.fxPre && S.fxPre[type]; return Array.i
 function fxPreApply(t, k, vals, name){
   const A = t >= NT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f) return;
   for (const q of TFX[f.type].ps) if (q.k in vals || q.k !== 'sck') f[q.k] = clamp(Math.round(q.k in vals ? vals[q.k] : q.d), q.min, q.max);   // the sidechain source stays unless named
-  f.pname = name; fxChanged(t); saveS(); draw(); toast(`Slot ${k + 1}: ${name}`);
+  f.pname = name; fxChanged(t); saveSong(); draw(); toast(`Slot ${k + 1}: ${name}`);
 }
 function fxPresetItems(type){   // the list the › PRESET picker shows (and the keys step through), in its order
   return [{name:'INIT', sec:'DEFAULTS', vals:{}}, ...(FX_FACTORY[type] || []).map(([name, vals]) => ({name, sec:'FACTORY', vals})),
@@ -31777,7 +31777,7 @@ async function fxPresetSave(t, k){
   const v = {}; for (const q of TFX[f.type].ps) v[q.k] = f[q.k];
   L.push({name:n, v}); f.pname = n;
   fxUserPut(f.type, n, v);   // MY PRESETS: kept on this device for every song as well
-  saveS(); draw(); toast(`Saved preset “${n}” for ${fxNameOf(f.type)}: in My presets and in this song`);
+  saveSong(); draw(); toast(`Saved preset “${n}” for ${fxNameOf(f.type)}: in My presets and in this song`);
 }
 /* MY PRESETS (owner, 2 Nov: "save user presets in the fx"): › SAVE AS PRESET… also keeps the preset on this device, so
    › PRESET lists it in every song under MY PRESETS (the song keeps its copy too, so it travels with the file). Same name,
@@ -31798,7 +31798,7 @@ function eqWindow(t){
   const key = PUMP_KEY('eq'); if (!TFX[key]) return toastErr('pump EQ isn’t available here.');
   let k = A.findIndex(f => f && f.type === key);
   if (k < 0){ k = A.findIndex(f => !f); if (k < 0) return toast((t >= NT ? 'The master' : 'Track ' + d2(t + 1)) + ' has no free FX slot for an EQ.', 4000);
-    A[k] = freshTfx(key); fxChanged(t); saveS(); draw(); toast('Added pump EQ to slot ' + (k + 1) + ' of ' + (t >= NT ? 'the master' : 'track ' + d2(t + 1))); }
+    A[k] = freshTfx(key); fxChanged(t); saveSong(); draw(); toast('Added pump EQ to slot ' + (k + 1) + ' of ' + (t >= NT ? 'the master' : 'track ' + d2(t + 1))); }
   else if (!A[k].on){ A[k].on = true; fxChanged(t); draw(); }
   PumpFX.open(t, k);
 }
@@ -31846,7 +31846,7 @@ function fxRows(){
         info:() => 'Listens to the song and makes one subtle master from it (tone, dynamics, stereo, loudness). Start it, play the song, then FINISH LEARN or stop' + (L != null ? '. Learned: ' + L.toFixed(1) + ' LUFS' : '')});
       rows.push({l:'› FINISH LEARN', act:() => PumpFX.hold(t, k, 3, 2), info:() => 'Ends LEARN now and uses what it heard'});
       rows.push({l:'› CANCEL LEARN', act:() => PumpFX.hold(t, k, 3, 3), info:() => 'Stops listening and keeps the master it had'});
-      if (L != null) rows.push({l:'› FORGET', dbl:true, act:() => { f.pst.analysis = ''; fxChanged(t); saveS(); draw(); toast('pump MASTER forgot the song (it passes the sound until it learns again).'); }, info:() => 'Clears what it learned. Tap EDIT twice'});
+      if (L != null) rows.push({l:'› FORGET', dbl:true, act:() => { f.pst.analysis = ''; fxChanged(t); saveSong(); draw(); toast('pump MASTER forgot the song (it passes the sound until it learns again).'); }, info:() => 'Clears what it learned. Tap EDIT twice'});
     }
     if (PU === 'meter') rows.push({l:'› RESET', act:() => { PumpFX.set(t, k, {reset:(f.pump.reset | 0) + 1}, {live:true, keepPreset:true}); toast('pump METER: loudness reset.'); }, info:() => 'Starts the loudness measurement again (integrated, LRA, maxima)'});
   }
@@ -32014,7 +32014,7 @@ function projRows(){
       info:() => 'The same for Arrange (the Song screen, or Arrange holding the keys beside the phrase): where its cursor goes when you stop the song. STAYS: where you left it. PLAYHEAD: the song row where the song stopped, on your track. Alt+G puts the cursor on the playhead at any time'},
     {l:'NEIGHBORS', ck:'Show neighbor tracks', get:() => nbOn ? 1 : 0, set:v => setNb(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'In Phrase, a faint copy of the notes the tracks either side play at the same song row: the track to the left in violet before the notes, the track to the right in mustard after them. A poly track shows its whole chord: all four notes when there is room (unfolded, desktop), otherwise one letter per voice (capital = natural, small = sharp, so CEGa is C E G A#; · is an empty voice, × a note off). Only to look at; they can’t be edited'},
-    {l:'NAME', sec:'Song', gap:true, show:() => S.name, tap:async () => { const n = await askText({title:'Rename the song'}, S.name, 40, 'Rename'); if (n != null){ S.name = n.trim().slice(0, 40) || 'Song'; saveS(); draw(); msMeta(); } }, info:() => 'EDIT renames the song'},
+    {l:'NAME', sec:'Song', gap:true, show:() => S.name, tap:async () => { const n = await askText({title:'Rename the song'}, S.name, 40, 'Rename'); if (n != null){ S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); } }, info:() => 'EDIT renames the song'},
     {l:'MONO TRACKS', late:true, get:() => polyFrom(), set:v => tracksRowSet(v, ntr() - polyFrom()), min:tracksLimits('mono').lo, max:tracksLimits('mono').hi, big:4, d:8, fmt:v => v + ' mono',
       info:() => { const L = tracksLimits('mono'); return `How many one-note-at-a-time tracks: tracks 1 to ${polyFrom()}. The poly tracks follow them and move up or down when this changes, with their notes, mixer and effects. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
     {l:'POLY TRACKS', late:true, get:() => ntr() - polyFrom(), set:v => tracksRowSet(polyFrom(), v), min:tracksLimits('poly').lo, max:tracksLimits('poly').hi, big:4, d:8, fmt:v => v + ' poly',
@@ -32023,9 +32023,9 @@ function projRows(){
     {l:'LPB', get:() => S.lpb, set:v => S.lpb = v, min:1, max:16, big:4, d:8, fmt:v => v + ' lines/beat · 1/' + (v * 4), info:() => 'Lines per beat: 4 makes each row a 16th, 8 a 32nd (new projects start at 8), 3 or 6 triplets. A phrase can set its own on its LEN line'},
     {l:'TICKS', get:() => S.ticks || TICKS, set:v => { S.ticks = v; if (tp.on && tp.seq) tp.seq.tks = v; }, min:1, max:32, big:4, d:TICKS, fmt:v => v + ' ticks a step', after:chainsTempo, info:() => 'How many ticks each step is cut into for DEL, RET, KIL, OFF, ARC, PSL and GRV (6 by default). A TIC command in a phrase changes it from that row on'},
     {l:'PATTERN LEN', get:() => S.dlen || 16, set:v => setDefLen(v), min:1, max:PROWS, big:4, d:16, fmt:v => v + (v === 1 ? ' row' : ' rows') + ' · new phrases', info:() => 'How many rows a new phrase starts with (empty phrases follow it too). Setting a phrase’s ROWS (at the right of the tab bar) or its LEN line changes this to match'},
-    {l:'› ALL PHRASES TO ' + (S.dlen || 16), dbl:true, act:() => { for (let i = 0; i < NPH; i++) S.plen[i] = S.dlen || 16; saveS(); draw(); toast(`Every phrase plays ${S.dlen || 16} rows. Notes past that are kept, not played`); },
+    {l:'› ALL PHRASES TO ' + (S.dlen || 16), dbl:true, act:() => { for (let i = 0; i < NPH; i++) S.plen[i] = S.dlen || 16; saveSong(); draw(); toast(`Every phrase plays ${S.dlen || 16} rows. Notes past that are kept, not played`); },
       info:() => `Sets every phrase, used or not, to ${S.dlen || 16} rows. Rows past the end keep their notes. Tap EDIT twice`},
-    ...(S.flxOld ? [{l:'FLX 11–FF', opts:true, get:() => 0, set:v => { if (v){ delete S.flxOld; saveS(); toast('FLX 11–FF now play the new Flex patterns (' + MODK + '+Z undoes it).'); } }, min:0, max:1, d:0, fmt:v => v ? 'NEW' : 'AS PATTERN 10',
+    ...(S.flxOld ? [{l:'FLX 11–FF', opts:true, get:() => 0, set:v => { if (v){ delete S.flxOld; saveSong(); toast('FLX 11–FF now play the new Flex patterns (' + MODK + '+Z undoes it).'); } }, min:0, max:1, d:0, fmt:v => v ? 'NEW' : 'AS PATTERN 10',
       info:() => 'FLX 11–FF all play pattern 10 in this song. NEW: they play the 256 Flex patterns.'}] : []),
     {l:'SWING', get:() => S.swing, set:v => S.swing = v, min:50, max:75, big:5, d:50, fmt:v => v + '%', info:() => 'MPC swing amount: 50% is straight; higher pushes the off-beat of each pair later. 66–67% is the triplet feel'},
     {l:'SCALE', opts:true, get:() => S.scale | 0, set:v => S.scale = v, min:0, max:SCALES.length - 1, d:0, fmt:v => SCALES[v][0],
@@ -32058,7 +32058,7 @@ function projRows(){
 }
 /* MOD SCREEN (owner, 9 Nov): the current track's LFOs (up to PLFO_MAX, S.perf.lfo[track]), one a row: TARGET, SHAPE, RATE, DEPTH.
    The track is the FX screen's (cFxT; the master is MT = NT). Rows are positional on screen but the stored array has no holes:
-   a target picked on an empty row appends, Delete shifts the later rows up. Edits call saveS(), which is what makes them undo. */
+   a target picked on an empty row appends, Delete shifts the later rows up. Edits call saveSong(), which is what makes them undo. */
 const modT = () => cFxT >= NT ? MT : cFxT;
 const modArr = () => { const a = S.perf && S.perf.lfo && S.perf.lfo[modT()]; return Array.isArray(a) ? a : []; };
 const modLab = L => tgtParse(L.id).t === modT() ? tgtLabel(L.id, true) : tgtLabel(L.id);
@@ -32186,11 +32186,11 @@ function modScSync(rebuilt){
 function modPick(y){
   const t = modT();
   tgtPicker(id => { const P = perfOf(), a = P.lfo[t] || (P.lfo[t] = []), i = Math.min(y, a.length);
-    if (i >= PLFO_MAX) return; a[i] = {id, sh:0, rt:3, dp:128}; cs.mod.y = i; saveS(); draw(); }, t === MT ? 99 : t);
+    if (i >= PLFO_MAX) return; a[i] = {id, sh:0, rt:3, dp:128}; cs.mod.y = i; saveSong(); draw(); }, t === MT ? 99 : t);
 }
 function modDel(y){
   const a = modArr(); if (!a[y]) return toast('LFO ' + (y + 1) + ' is empty.');
-  a.splice(y, 1); if (!a.length) delete S.perf.lfo[modT()]; saveS(); draw(); toast('LFO ' + (y + 1) + ' removed' + (a.length ? ' · ' + a.length + ' left' : ''));
+  a.splice(y, 1); if (!a.length) delete S.perf.lfo[modT()]; saveSong(); draw(); toast('LFO ' + (y + 1) + ' removed' + (a.length ? ' · ' + a.length + ' left' : ''));
 }
 function modBump(d, big){
   const c = cs.mod, L = modArr()[c.y];
@@ -32198,10 +32198,10 @@ function modBump(d, big){
     const t = modT(), ids = []; for (let k = 0; k < ntr(); k++) for (const [id] of tgtList(k)) ids.push(id); for (const [id] of tgtList(MT)) ids.push(id);
     if (!ids.length) return;
     if (!L){ const a = modArr(); if (a.length >= PLFO_MAX) return toast('LFO ' + (c.y + 1) + ' is empty: EDIT on TARGET picks what it moves', 2500);
-      const own = t === MT ? tgtList(MT) : tgtList(t), id = (own[0] || [ids[0]])[0], P = perfOf(); (P.lfo[t] || (P.lfo[t] = [])).push({id, sh:0, rt:3, dp:128}); cs.mod.y = P.lfo[t].length - 1; saveS(); draw(); return; }
+      const own = t === MT ? tgtList(MT) : tgtList(t), id = (own[0] || [ids[0]])[0], P = perfOf(); (P.lfo[t] || (P.lfo[t] = [])).push({id, sh:0, rt:3, dp:128}); cs.mod.y = P.lfo[t].length - 1; saveSong(); draw(); return; }
     let i = ids.indexOf(L.id); if (i < 0){ const own = tgtList(t); i = Math.max(0, ids.indexOf((own[0] || [ids[0]])[0])); }
     i = clamp(i + d * (big ? 8 : 1), 0, ids.length - 1);
-    L.id = ids[i]; saveS(); draw(); return;
+    L.id = ids[i]; saveSong(); draw(); return;
   }
   if (!L) return toast('LFO ' + (c.y + 1) + ' is empty: EDIT on TARGET picks what it moves', 2500);
   if (c.x === 1) modShSet(L, modShIdx(L) + d);   // the stock waves, then the library's shapes (it stops at the ends)
@@ -32210,23 +32210,23 @@ function modBump(d, big){
   else if (c.x === 5) modTgSet(L, clamp(modTgI(L) + d, 0, 3));
   else if (c.x === 6){ if (d > 0) L.ph = 1; else delete L.ph; }
   else L.dp = clamp(L.dp + d * (big ? 16 : 1), 0, 255);
-  saveS(); draw();
+  saveSong(); draw();
 }
 // RATE mode: SYNC <-> LINES. The other mode's number is kept (rt and ln stay in the LFO), so switching back and forth loses nothing.
 function modRateMode(L, to){ const on = to == null ? L.rm !== 1 : !!to; if (on){ L.rm = 1; if (!(L.ln >= 1)) L.ln = PLFO_LN_DEF; } else delete L.rm; }
-function modRateReset(L){ if (L.rm === 1) L.ln = PLFO_LN_DEF; else L.rt = 3; saveS(); draw(); }
+function modRateReset(L){ if (L.rm === 1) L.ln = PLFO_LN_DEF; else L.rt = 3; saveSong(); draw(); }
 // A synced rate typed by name (1/8t, 3 bars, 12bars; a bare number is lines): its index in PLFO_RATES, or -1.
 function modRateByName(t){ const k = x => String(x).toLowerCase().replace(/\s+/g, '').replace(/bars?$/, 'bar'), q = k(t); if (!q) return -1; if (/^\d+$/.test(q)) return -1;
   for (let i = 0; i < PLFO_RATE_NAMES.length; i++) if (k(PLFO_RATE_NAMES[i]) === q) return i; return -1; }
 async function modRateType(L, y){
   const a = await askText({title:'LFO ' + (y + 1) + ' RATE', body:'A cycle every N lines, 1–' + PLFO_LN_MAX + ' (now ' + (L.rm === 1 ? L.ln : 'SYNC') + '). It follows the song\u2019s LPB. Or a synced rate by name: 1/8T, 1/4D, 3 bars, 12 bars … 32 bars.'}, '', 8, 'Set'); if (a == null) return;
-  const nm = modRateByName(a); if (nm >= 0){ delete L.rm; L.rt = nm; saveS(); draw(); return; }
+  const nm = modRateByName(a); if (nm >= 0){ delete L.rm; L.rt = nm; saveSong(); draw(); return; }
   const m = /^\s*(\d{1,3})\s*(ln|lines?)?\s*$/i.exec(a), n = m ? +m[1] : 0; if (!n || n > PLFO_LN_MAX) return toast('Not a number of lines: 1–' + PLFO_LN_MAX);
-  L.rm = 1; L.ln = n; saveS(); draw();
+  L.rm = 1; L.ln = n; saveSong(); draw();
 }
 /* SHAPE EDITOR (MOD build 3). Opened from MOD: Shift+Enter on a SHAPE cell, a tap or click on the SHAPE heading, or the SHAPE cell's right-click menu. A modal sheet (the app's .ask) with the song's
    shape list (Add, Rename, Duplicate, Delete), the steps (16 / 32 / 48 / 64: changing it resamples), SMOOTH | STEPPED and the drawing: drag across the bars (touch or mouse), or on the computer ◀ ▶ move the step,
-   ▲ ▼ change its value (4; Shift 1; Ctrl/⌘ 32), Delete sets it to the middle. Every change goes through saveS(), so it is heard at once (the audio thread gets the song like any edit) and a drag is one Undo step (undoHeld).
+   ▲ ▼ change its value (4; Shift 1; Ctrl/⌘ 32), Delete sets it to the middle. Every change goes through saveSong(), so it is heard at once (the audio thread gets the song like any edit) and a drag is one Undo step (undoHeld).
    Add makes a 16-step copy of the stock wave of the LFO under the MOD cursor (Sine when there is none; Square and Random are stepped). Deleting a shape sets the LFOs that use it back to Sine. */
 let lfeOpen = null;
 const lfsMaxId = () => { let m = 0; for (const q of modLib()) if (q.id >= m) m = q.id + 1; return m; };
@@ -32242,7 +32242,7 @@ const lfsSample = (sh, n) => { const st = []; for (let i = 0; i < n; i++) st.pus
 function lfsResample(st, m, stepped){ const n = st.length, out = []; for (let i = 0; i < m; i++){ const p = i * n / m, j = Math.min(n - 1, Math.floor(p)); if (stepped) out.push(st[j]); else { const a = st[j], b = st[(j + 1) % n]; out.push(clamp(Math.round(a + (b - a) * (p - j)), 0, 255)); } } return out; }
 function lfsEach(f){ const P = S.perf && S.perf.lfo; if (P) for (const k in P) if (Array.isArray(P[k])) for (const L of P[k]) if (L) f(L); }
 const lfsUsers = id => { let c = 0; lfsEach(L => { if (L.ls === id) c++; }); return c; };
-// Delete a shape; the LFOs that used it go back to Sine (no ls, sh 0). Returns how many. (No saveS here.)
+// Delete a shape; the LFOs that used it go back to Sine (no ls, sh 0). Returns how many. (No saveSong here.)
 function lfsDelete(id){ const lib = modLib(), i = lib.findIndex(q => q.id === id); if (i < 0) return 0; lib.splice(i, 1); let c = 0; lfsEach(L => { if (L.ls === id){ delete L.ls; L.sh = 0; c++; } }); return c; }
 const lfsGone = c => c ? c + (c === 1 ? ' LFO went' : ' LFOs went') + ' back to Sine' : '';
 function modShapes(sel){
@@ -32253,8 +32253,8 @@ function modShapes(sel){
   const btn = (t, f, title) => { const b = el('button', null, t); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', f); return b; };
   const shp = () => modLib().find(q => q.id === cur) || null;
   const status = t => { say.textContent = t; };
-  const commit = () => { clearTimeout(tm); tm = 0; saveS(); };   // (the song: heard now; one Undo step for a drag)
-  const poke = () => { if (!tm) tm = setTimeout(() => { tm = 0; saveS(); }, 90); };
+  const commit = () => { clearTimeout(tm); tm = 0; saveSong(); };   // (the song: heard now; one Undo step for a drag)
+  const poke = () => { if (!tm) tm = setTimeout(() => { tm = 0; saveSong(); }, 90); };
   const paint = () => {
     const sh = shp(), dpr = Math.min(2, devicePixelRatio || 1), w = Math.max(60, Math.round((cv.clientWidth || 300) * dpr)), h = Math.round(150 * dpr); if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
     const g = cv.getContext('2d'), cs0 = getComputedStyle(box), ink = cs0.color, line = cs0.getPropertyValue('--line') || '#888'; g.clearRect(0, 0, w, h); if (!sh) return;
@@ -32277,7 +32277,7 @@ function modShapes(sel){
     paint();
   };
   const tag = (k, b) => { b.dataset.lf = k; return b; };
-  const done = () => { if (lfeOpen !== done) return; lfeOpen = null; clearTimeout(tm); if (tm){ tm = 0; saveS(); } wrap.remove(); document.removeEventListener('keydown', key, true); removeEventListener('resize', paint); draw(); };
+  const done = () => { if (lfeOpen !== done) return; lfeOpen = null; clearTimeout(tm); if (tm){ tm = 0; saveSong(); } wrap.remove(); document.removeEventListener('keydown', key, true); removeEventListener('resize', paint); draw(); };
   const add = () => { const lib = modLib(); if (lib.length >= LFS_MAX) return status('A song holds ' + LFS_MAX + ' shapes: delete one first');
     const id = lfsNewId(); if (id < 0) return status(LFS_IDS_OUT);
     const L = modArr()[cs.mod.y], stock = L && L.ls == null ? L.sh : 0; lfsTake(id); lib.push(Object.assign({id, n:(PLFO_SHAPES[stock] + ' ' + id).slice(0, LFS_NAME), st:lfsSample(stock, 16)}, stock === 4 || stock === 5 ? {sp:1} : null));
@@ -32328,14 +32328,14 @@ function modShapes(sel){
 function modShMenu(e){
   const t = e.target.closest && e.target.closest('[data-x][data-y]'); if (!t || +t.dataset.x !== 1) return false;
   const y = +t.dataset.y, L = modArr()[y]; if (!L) return false; cs.mod.x = 1; cs.mod.y = y; draw();
-  sxMenu(e.clientX, e.clientY, 'LFO ' + (y + 1) + ' SHAPE', [{l:'Draw shapes…', f:() => modShapes()}, {l:'Sine', f:() => { modShSet(L, 0); saveS(); draw(); }}, ...modLib().map((q, i) => ({l:q.n, f:() => { modShSet(L, PLFO_SHAPES.length + i); saveS(); draw(); }}))]);
+  sxMenu(e.clientX, e.clientY, 'LFO ' + (y + 1) + ' SHAPE', [{l:'Draw shapes…', f:() => modShapes()}, {l:'Sine', f:() => { modShSet(L, 0); saveSong(); draw(); }}, ...modLib().map((q, i) => ({l:q.n, f:() => { modShSet(L, PLFO_SHAPES.length + i); saveSong(); draw(); }}))]);
   return true;
 }
 function modRateMenu(e){
   const t = e.target.closest && e.target.closest('[data-x][data-y]'); if (!t || +t.dataset.x !== 2) return false;
   const y = +t.dataset.y, L = modArr()[y]; if (!L) return false; cs.mod.x = 2; cs.mod.y = y; draw();
   valMenu(e, 'LFO ' + (y + 1) + ' RATE', {reset:() => modRateReset(L), type:() => modRateType(L, y),
-    more:[{l:L.rm === 1 ? 'Switch to SYNC (beats)' : 'Switch to LINES (follows LPB)', f:() => { modRateMode(L); saveS(); draw(); }}]});
+    more:[{l:L.rm === 1 ? 'Switch to SYNC (beats)' : 'Switch to LINES (follows LPB)', f:() => { modRateMode(L); saveSong(); draw(); }}]});
   return true;
 }
 // EDIT / Enter: TARGET opens the picker; SHAPE steps on (round to the first); RATE switches SYNC and LINES; DEPTH takes a hex number
@@ -32349,7 +32349,7 @@ async function modEdit(stamp){
   else if (c.x === 6){ if (L.ph === 1) delete L.ph; else L.ph = 1; }
   else { const a = await askText({title:'LFO ' + (c.y + 1) + ' DEPTH', body:'A hex value, 00–FF (now ' + hx(L.dp) + ').'}, '', 4, 'Set'); if (a == null) return;
     const m = /^\s*([0-9a-f]{1,2})\s*$/i.exec(a); if (!m) return toast('Not a hex value: 00–FF'); L.dp = parseInt(m[1], 16); }
-  saveS(); draw();
+  saveSong(); draw();
 }
 // ADD LFO… (right-click on an internal FX parameter: the FX screen's rows, the FX bar's values): adds an LFO on it and opens MOD on
 // its row; a target that has one already just opens it; a track with all eight says so.
@@ -32358,7 +32358,7 @@ function lfoAdd(id){
   let i = a.findIndex(L => L.id === id), msg = '';
   if (i < 0){
     if (a.length >= PLFO_MAX){ i = 0; msg = (t === MT ? 'The master' : 'Track ' + d2(t + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'; }
-    else { const P = perfOf(); (P.lfo[t] || (P.lfo[t] = [])).push({id, sh:0, rt:3, dp:128}); i = P.lfo[t].length - 1; saveS(); msg = 'LFO ' + (i + 1) + ' added: ' + tgtLabel(id, true) + '. SHAPE, RATE and DEPTH are on this row.'; }
+    else { const P = perfOf(); (P.lfo[t] || (P.lfo[t] = [])).push({id, sh:0, rt:3, dp:128}); i = P.lfo[t].length - 1; saveSong(); msg = 'LFO ' + (i + 1) + ' added: ' + tgtLabel(id, true) + '. SHAPE, RATE and DEPTH are on this row.'; }
   } else msg = 'That parameter already has an LFO (row ' + (i + 1) + ').';
   go('mod'); cFxT = t >= NT ? NT : t; cs.mod.y = i; cs.mod.x = 0; draw(); toast(msg, 4000);
 }
@@ -32412,7 +32412,7 @@ function after(k, v, x, y, val){
     if (k === 'fxc'){ clearTimeout(fxNeedT); if (val >= 0 && FX_NEEDS[FXC[val]]){ const t = cTrack; fxNeedT = setTimeout(() => { if (r[x] === val) fxNeed(t, FX_NEEDS[FXC[val]]); }, 900); } }   // AUTO SLOT: once it settles there, not while scrolling past
     if (k === 'fxc' || k === 'fxv') for (let m = FX0; m < RW; m += 2) if (FXC[r[m]] === 'INS' && r[m + 1] >= 16) niUp(r[m + 1]);   // an INS past 0F typed in
   }
-  saveS(); draw();
+  saveSong(); draw();
 }
 // Enter / EDIT on a phrase's volume or effect picks up what is there as the "current" values that new entries use:
 // the row's instrument always, plus the cell under the cursor (its note, volume, or effect with its value).
@@ -32450,13 +32450,13 @@ function pickUpChord(x, r, ch, say){
   if (say) chordClip(r, ch);
   toast(got.join(' · ') + (say ? ' · copied (' + pasteKey() + ' pastes them) · Enter on an empty note adds them' : '')); draw();
 }
-// Puts the picked-up chord on row y of the phrase, in its own columns (a filled column is replaced); one saveS = one undo step.
+// Puts the picked-up chord on row y of the phrase, in its own columns (a filled column is replaced); one saveSong = one undo step.
 function chordDrop(y){
   if (!lastChord) return 0; if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();   // (a phrase not written to yet: make it, as a single note's drop does)
   const p = S.phrases[cPhrase], r = p && p[y]; if (!r) return 0;
   lastChord.cols.forEach((c, i) => { r[c] = lastChord.notes[i]; });
   if (r[IC] < 0){ r[IC] = defInst(); if (!instPicked) last.inst = cInst = r[IC]; }
-  mstShareWarn(cPhrase); saveS(); if (pnoeOn) aud(r);
+  mstShareWarn(cPhrase); saveSong(); if (pnoeOn) aud(r);
   toast(`${lastChord.notes.length} notes dropped: ${chordNames(lastChord.cols.map((c, i) => [c, lastChord.notes[i]]))}`); draw();
   return lastChord.notes.length;
 }
@@ -32492,7 +32492,7 @@ function newMidiInst(){
   if (i < 0) return toast('All instruments in use: free one, or set OUTPUT to MIDI on one');
   let ch = 0; while (ch < 15 && taken.has(ch)) ch++;
   const I = S.insts[i]; moRelease(); I.mo = 1; I.mch = ch; I.mpt = 0;
-  cInst = last.inst = i; instPicked = true; saveS();
+  cInst = last.inst = i; instPicked = true; saveSong();
   if (!midi.access) { try { connectMidi(); } catch(e){} }
   go('inst'); const y = instRows().findIndex(r => r.l === 'MIDI CH'); if (y >= 0){ cs.inst.y = y; draw(); }
   toast(`Instrument ${hx(i)} sends MIDI on port ${PORTL[0]} (${portName(0)}), channel ${ch + 1}. Change MIDI CH and PORT here`, 3500);
@@ -32560,7 +32560,7 @@ function bump(d, big){
   }
   const r = rowsOf(tv)[c.y]; if (r && r.pstep && !big) return r.pstep(d);   // FX PRESET KEYS: ◀▶ on a › PRESET row steps the presets
   if (!r || !r.get) return;
-  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after(); saveS(); draw();
+  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after(); saveSong(); draw();
 }
 /* ---------- FX command picker ---------- */
 // EDIT on a phrase FX column opens a list of every command with a short note on what it does.
@@ -32670,7 +32670,7 @@ function fxpChoose(k = fxp.i){
   if (fxp.pre){ const {t, k:sl, list} = fxp.pre, p = list[k]; fxpClose(); fxp.pre = null; if (p && PumpFX.applyPreset(t, sl, p.index)) toast('Preset: ' + p.name + (p.section !== 'FACTORY' ? ' (' + p.section.toLowerCase() + ')' : '')); draw(); return; }
   if (fxp.slot >= 0) return fxsChoose(fxp.slot, k);
   const f = (fxp.list || FXLIST)[k], {x, y} = fxp; fxpClose();
-  if (f < 0){ setCell('phrase', x, y, -1); setCell('phrase', x + 1, y, -1); saveS(); draw(); return; }
+  if (f < 0){ setCell('phrase', x, y, -1); setCell('phrase', x + 1, y, -1); saveSong(); draw(); return; }
   setCell('phrase', x, y, f); after('fxc', 'phrase', x, y, f);
   toast(FXC[f] + ': ' + (FXB[FXC[f]] || ''));
 }
@@ -32678,9 +32678,9 @@ function fxpChoose(k = fxp.i){
 // before (SLOT MEMORY). Either way its controls open.
 function fxsChoose(s, k){
   const bt = fxp.bt; fxpClose(); const t = bt != null ? bt : cFxT, A = t >= NT ? S.mfx : S.tfx[t], had = A[s];
-  if (!k){ fxSwap(t, s, A, null); if (bt == null){ cFxS = s; cs.fx.y = s + 1; } fxChanged(t); saveS(); draw(); if (had) toast(`Slot ${s + 1} emptied.`); return; }
+  if (!k){ fxSwap(t, s, A, null); if (bt == null){ cFxS = s; cs.fx.y = s + 1; } fxChanged(t); saveSong(); draw(); if (had) toast(`Slot ${s + 1} emptied.`); return; }
   const type = (fxp.types && fxp.types[k]) || fxtL(t)[k - 1];
-  if (!had || had.type !== type){ fxSwap(t, s, A, type); fxChanged(t); saveS(); toast(`Slot ${s + 1}: ${TFX[type].long}` + (isPumpT(type) && t < NT ? pumpBusNote(type, S.tfx[t] && S.tfx[t][s]) : '')); }
+  if (!had || had.type !== type){ fxSwap(t, s, A, type); fxChanged(t); saveSong(); toast(`Slot ${s + 1}: ${TFX[type].long}` + (isPumpT(type) && t < NT ? pumpBusNote(type, S.tfx[t] && S.tfx[t][s]) : '')); }
   lastFxType = type; if (bt == null){ cFxS = s; cs.fx.y = FXSLOTS + 1; } draw();
 }
 // The pad's buttons while the list is open. Returns true when it used the press.
@@ -32809,7 +32809,7 @@ function editTap(enter, stamp){   // stamp: Shift+Enter, which writes the curren
   // ONE CONFIRM (27 Oct, Phase 2): a row that replaces something asks in the app's one dialog (it took a second EDIT, the
   // "Tap EDIT twice" note). A double EDIT still goes straight through (editDouble), as before.
   if (r.act){ if (r.dbl){ const nm = r.l.replace('› ', ''); askSheet({title:nm.charAt(0) + nm.slice(1).toLowerCase() + '?', body:String((r.info && r.info()) || '').replace(/\.?\s*Tap EDIT twice[^.]*\.?/, '.').replace(/ · Ctrl\/⌘\+N/, '')}, {ok:nm.charAt(0) + nm.slice(1).toLowerCase(), dblOk:true}).then(v => { if (v === true) r.act(); }); return; } return r.act(); }
-  if (r.tog){ r.set(r.get() ? 0 : 1); if (r.after) r.after(); saveS(); draw(); return; }
+  if (r.tog){ r.set(r.get() ? 0 : 1); if (r.after) r.after(); saveSong(); draw(); return; }
   if (r.tap) r.tap();
 }
 function editDouble(wasEmpty){
@@ -33125,7 +33125,7 @@ function songRowInsert(){
 // command for the same on desktop."): the row BELOW the cursor's, the cursor stays on its row. (Insert and Ctrl/⌘+Shift+Enter above put the empty row AT the cursor.)
 // Song / Arrange: a whole song row, every track and the master, with its block mutes, sections, row colours and loop mark (songRowsInsert); refused when the
 // last song row has blocks. Phrase, Pattern view and Sect: rowOp('insert') one row down, so its rules hold (the cursor's track's phrase, within its LEN: the row
-// pushed past the end goes). One saveS, so one undo step; a playing song hears it as any row edit does.
+// pushed past the end goes). One saveSong, so one undo step; a playing song hears it as any row edit does.
 function insRowBelow(){
   if (onPset()) return;
   if (tv === 'song'){
@@ -33201,7 +33201,7 @@ function del(){
     return draw();
   }
   if (tv === 'mixer'){ if (c.y === 5) return fxDelLast(onMstCell() ? NT : c.x); if (c.y === 4){ setChainOn(c.x, false); return draw(); } if (c.y === 7 && c.mx === 1) return toast('Auto master: EDIT opens it · EDIT+◀ turns it off, EDIT+▶ on'); if (c.y === 7 && c.mx === 2){ S.mout = 255; moApply(); } else if (c.y === 7){ S.master = 255; rtRoute(); } else { const m = S.mix[c.x], f = freshMix(); if (mixFv()) m.vol = TRK_UNITY; else if (c.y === 0) m.trim = f.trim; else if (c.y === 1) m.pan = f.pan; else if (c.y === 2) m.mute = false; else if (c.y === 3) m.solo = false; } mixChanged(); return draw(); }
-  const r = rowsOf(tv)[c.y]; if (r && r.get && r.d != null){ r.set(r.d); if (r.after) r.after(); saveS(); draw(); }
+  const r = rowsOf(tv)[c.y]; if (r && r.get && r.d != null){ r.set(r.d); if (r.after) r.after(); saveSong(); draw(); }
 }
 // Whole rows: clear a row, insert a blank one (rows below move down), or remove one (rows below move up).
 function rowBlank(v){ return v === 'sect' ? [-1, 0] : blankRow(); }
@@ -33242,7 +33242,7 @@ function rowOp(op){
 /* REMOVE ROWS (owner, 3 Nov: 'add a "remove" to the small control bar that "removes these rows" to selections'): the
    selected rows (or the cursor's row) go and the rows below move up. Phrase: whole lines of this phrase, within its LEN
    (as rowOp's remove); a Pattern view selection (selA.pat) does the same in every track's phrase on this song row. Sect:
-   its rows. Song: every track and the master (songRowRemove). One undo step (saveS). */
+   its rows. Song: every track and the master (songRowRemove). One undo step (saveSong). */
 function rowsRemove(){
   if (onPset()) return;
   if (tv === 'song') return songRowRemove();
@@ -33533,7 +33533,7 @@ function transposeSel(d, needSel, songOk){
     for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++){ const row = P[y]; if (!row) continue;
       for (const x of q.cols){ const v = row[x]; if (v >= 0 && v < 120){ const nv = clamp(v + d, 0, 119); if (nv !== v){ row[x] = nv; moved++; per.set(q.p, (per.get(q.p) || 0) + 1); } } } } }
   if (!moved) return toast('Nothing to transpose: no notes in ' + sc.where + '.');
-  songEdit();   // ONE undo step for all of it (saveS), the selection stays; a playing song is told as for a phrase (saveS → coreSong)
+  songEdit();   // ONE undo step for all of it (saveSong), the selection stays; a playing song is told as for a phrase (saveSong → coreSong)
   if (sc.song){ const n = per.size, el = [...per.keys()].filter(p => sc.also.has(p)).length;   // (12 Nov) the Song / Arrange: patterns, not notes, and the ones other blocks play too
     return toast(`Transposed ${n} pattern${n > 1 ? 's' : ''} ${d > 0 ? '+' : '−'}${Math.abs(d)}` + (el ? ` · ${el} ${el > 1 ? 'are' : 'is'} also used elsewhere` : ''), el ? 3000 : 1800); }
   const a = Math.abs(d);
@@ -33634,7 +33634,7 @@ const pasteKey = () => inMode === 'keys' ? MODK + '+V' : 'SHIFT+EDIT';
 // Delete on a selection: its cells cleared, the clipboard left alone (as the Song screen's Delete has done since 19 Oct).
 function clearSel(){
   const r = selRect(); let n = 0;
-  if (tv === 'phrase' && selA.pat){ for (const {p} of patParts()){ const P = S.phrases[p], L = plen(p); for (let y = r.y0; y <= Math.min(r.y1, L - 1); y++) if (P[y]) P[y].fill(-1); } saveS(); }   // TRACKER KEYS: the pattern
+  if (tv === 'phrase' && selA.pat){ for (const {p} of patParts()){ const P = S.phrases[p], L = plen(p); for (let y = r.y0; y <= Math.min(r.y1, L - 1); y++) if (P[y]) P[y].fill(-1); } saveSong(); }   // TRACKER KEYS: the pattern
   songEdit(() => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++){ setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); n++; } }, {draw:false});
   const line = !!selA.line, rows = r.y1 - r.y0 + 1; selA = null;
   toast(`Cleared ${line ? rows + ' line' + (rows > 1 ? 's' : '') : n + ' cell' + (n > 1 ? 's' : '')} · ${keyHint('mod+Z') || 'Undo'} brings ${(line ? rows : n) === 1 ? 'it' : 'them'} back`); draw();
@@ -33743,7 +33743,7 @@ function setDefLen(v){
 // On the sect screen it's the phrase on the cursor's row; elsewhere the phrase last opened.
 // The number picked also becomes the song's PATTERN LEN (owner, 23 Oct): the next new phrase starts at that size.
 function rowsId(){ if (tv === 'sect'){ const ch = S.chains[cSect], r = ch && ch[cs.sect.y]; if (r && r[0] >= 0) return r[0]; } return cPhrase; }
-function setRows(v){ const id = rowsId(), n = clamp(v, 1, PROWS); S.plen[id] = n; setDefLen(n); if (id === cPhrase){ const c = cs.phrase; if (c.y >= S.plen[id]) c.y = S.plen[id] - 1; } saveS(); draw(); }
+function setRows(v){ const id = rowsId(), n = clamp(v, 1, PROWS); S.plen[id] = n; setDefLen(n); if (id === cPhrase){ const c = cs.phrase; if (c.y >= S.plen[id]) c.y = S.plen[id] - 1; } saveSong(); draw(); }
 // Tempo and LPB in the tab bar: double-click (or double-tap) a number to type a new one; Enter or a tap away
 // sets it, Esc cancels. Ticks a step stay in Settings.
 const CLK = {bpm:{min:40, max:300, set:v => { S.bpm = v; if (tp.on && tp.seq) tp.seq.bpm = v; rtAllFx(); chainsTempo(); lkTempoOut(v); }, name:'Tempo'},   // lkTempoOut: ABLETON LINK
@@ -33756,7 +33756,7 @@ function clkEdit(b){
   let done = false;
   const fin = ok => { if (done) return; done = true;
     if (ok){ const v = parseInt(inp.value, 10);
-      if (Number.isFinite(v)){ const c = clamp(v, d.min, d.max); d.set(c); saveS(); if (c !== v) toast(`${d.name} must be from ${d.min} to ${d.max}, so it was set to ${c}`); }
+      if (Number.isFinite(v)){ const c = clamp(v, d.min, d.max); d.set(c); saveSong(); if (c !== v) toast(`${d.name} must be from ${d.min} to ${d.max}, so it was set to ${c}`); }
       else toast(`Type a number for ${d.name.toLowerCase()}.`); }
     b.textContent = ''; drawPat(); draw(); };
   inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter'){ e.preventDefault(); fin(true); } else if (e.key === 'Escape'){ e.preventDefault(); fin(false); } });
@@ -33890,7 +33890,7 @@ function tickDots(){
   if (D._k === k) return; D._k = k;
   [...D.children].forEach((e, i) => e.classList.toggle('on', i <= k));
 }
-function psetSet(x, v){ if (x === 0){ const n = clamp(v, 1, PROWS); S.plen[cPhrase] = n; setDefLen(n); } else S.plpb[cPhrase] = clamp(v, 0, 16); saveS(); draw(); }   // LEN also sets PATTERN LEN, as ROWS does
+function psetSet(x, v){ if (x === 0){ const n = clamp(v, 1, PROWS); S.plen[cPhrase] = n; setDefLen(n); } else S.plpb[cPhrase] = clamp(v, 0, 16); saveSong(); draw(); }   // LEN also sets PATTERN LEN, as ROWS does
 // Mutes or unmutes one song block (Alt-click, a long press in ARRANGE, or M on the song in KEYS mode).
 function toggleBlockMute(y, t){
   if (y < 0 || y > 255 || S.song[y][t] < 0) return toast('Nothing there to mute.');
@@ -35933,14 +35933,14 @@ let moDrag = null, moTap = {t:0, x:0};
 const moX = (d, x0, w) => d <= -60 ? x0 - 7 : d <= -48 ? x0 - 4 : x0 + (d + 48) / 48 * w;   // left of the meter is off
 const moVal = (x, x0, w) => x < x0 - 6 ? 0 : dbOut((x - x0) / Math.max(1, w) * 48 - 48);
 const moToast = () => { const v = S.mout == null ? 255 : S.mout; toast('Master OUT · ' + hx(v) + ' · ' + dB(curve(v)), 900); };
-const moReset = () => { S.mout = 255; moApply(); saveS(); cs.mixer.y = 7; cs.mixer.mx = 2; draw(); toast('Master OUT · FF · 0.0 dB'); };
+const moReset = () => { S.mout = 255; moApply(); saveSong(); cs.mixer.y = 7; cs.mixer.mx = 2; draw(); toast('Master OUT · FF · 0.0 dB'); };
 async function moType(){ const v0 = S.mout == null ? 255 : S.mout; const a = await askText({title:'Master OUT', body:'Now ' + hx(v0) + ' (' + dB(curve(v0)) + '). Type 00–FF, or a level in dB such as -6 (FF is 0 dB).'}, hx(v0), 8, 'Set');
-  if (a == null) return; const v = parseLevel(a, dbOut); if (v == null) return toast('Not a level: 00–FF or dB, such as -6'); S.mout = clamp(v, 0, 255); moApply(); saveS(); draw(); moToast(); }
+  if (a == null) return; const v = parseLevel(a, dbOut); if (v == null) return toast('Not a level: 00–FF or dB, such as -6'); S.mout = clamp(v, 0, 255); moApply(); saveSong(); draw(); moToast(); }
 function mixOutBar(){
   let host = grid.querySelector('.mohost');
   if (tv !== 'mixer' || masterEls.length !== 10){ if (host) host.remove(); return; }
   if (!host){ host = el('div', 'mfhost mohost'); host.setAttribute('aria-hidden', 'true'); const ob = el('i', 'mfbar mobar');
-    ob.dataset.wheel = ''; ob._wheel = (d, e) => { const v0 = S.mout == null ? 255 : S.mout; S.mout = clamp(v0 + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4), 0, 255); moApply(); saveS(); draw(); moToast(); };   // WHEEL FOCUS (3 Nov)
+    ob.dataset.wheel = ''; ob._wheel = (d, e) => { const v0 = S.mout == null ? 255 : S.mout; S.mout = clamp(v0 + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4), 0, 255); moApply(); saveSong(); draw(); moToast(); };   // WHEEL FOCUS (3 Nov)
     host.append(ob); grid.append(host); }
   const b = host.firstChild, g = grid.getBoundingClientRect(), ox = grid.scrollLeft - g.left - grid.clientLeft, oy = grid.scrollTop - g.top - grid.clientTop;
   const lnL = masterEls[0].closest('.ln'), lnR = masterEls[5].closest('.ln'); if (!lnL || !lnR) return;
@@ -35971,7 +35971,7 @@ grid.addEventListener('pointermove', e => {
   if (v === (S.mout == null ? 255 : S.mout)) return;
   S.mout = v; moApply(); try { if (NCON()) NC().edit(); } catch(e){} draw(); moToast();   // (the bar saves only when let go: the native engine hears each step)
 }, true);
-const moDragEnd = e => { if (!moDrag || e.pointerId !== moDrag.id) return; moDrag = null; try { grid.releasePointerCapture(e.pointerId); } catch(err){} saveS(); draw(); };
+const moDragEnd = e => { if (!moDrag || e.pointerId !== moDrag.id) return; moDrag = null; try { grid.releasePointerCapture(e.pointerId); } catch(err){} saveSong(); draw(); };
 grid.addEventListener('pointerup', moDragEnd, true); grid.addEventListener('pointercancel', moDragEnd, true);
 
 grid.addEventListener('pointerdown', e => {
@@ -36598,7 +36598,7 @@ let mwSel = 'eq', mwBand = 0, mwOpenNow = false, mwRaf = 0, mwSyncT = 0;
 let mwProto = null;   // an idle offline context whose biquads draw the EQ curve exactly as the real ones sound
 const mwP = () => mwProto || (mwProto = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 48000));
 const stageOn = k => k === 'eq' ? S.mst.eq.on : S.mst[k].on;
-function mstChanged(){ saveS(); clearTimeout(mwSyncT); mwSyncT = setTimeout(mstSync, 16); mwEqDirty = true; mwChain(); mstLabel(); }
+function mstChanged(){ saveSong(); clearTimeout(mwSyncT); mwSyncT = setTimeout(mstSync, 16); mwEqDirty = true; mwChain(); mstLabel(); }
 function mstChainTxt(){ const on = MW_STAGES.filter(([k]) => stageOn(k)).map(([, n]) => n); return on.length ? on.join(' → ') : 'nothing switched on'; }
 function mstLabel(){ const l = $('mstLbl'); if (l && S.mstPump){ l.textContent = mstOn() ? 'On: pump ' + mstPumpSlots().filter(k => S.mfx[k].on).map(k => PUMP_SHORT[TFX[S.mfx[k].type].pump] || S.mfx[k].type).join(' → ') : 'Off'; return; } if (l) l.textContent = S.mst.on ? 'On: ' + MW_STAGES.filter(([k]) => stageOn(k)).map(([, n]) => n.toLowerCase()).join(' → ') : 'Off'; }
 function openMst(stage){
@@ -36627,7 +36627,7 @@ async function mstToPump(){
   if (ok == null) return;
   MST_PUMP.forEach((k, i) => { const f = A[at + i]; if (!(f && f.type === k)) A[at + i] = freshTfx(k); A[at + i].on = true; });
   S.mst.on = false; S.mstPump = true;
-  fxChanged(NT); mstChanged(); saveS();
+  fxChanged(NT); mstChanged(); saveSong();
   closeMst(); toast('Mastering with pump: EQ → CALM → COMP → TONE → MASTER');
   setTimeout(() => openMst(), 60);
 }
@@ -36977,16 +36977,16 @@ function perfSongIn(txt){
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){} if (!ok) chainsDropFrame(); }
-  saveS();
+  saveSong();
   if (rt) rtResync({patch:true, route:true, master:true});
   draw();
 }
-function perfReloadSet(){ flushS(); reloadPt = JSON.stringify(songOut(S)); toast('Reload point set. RELOAD returns the song to this state (the kit stays).', 3000); perfDraw(); }
+function perfReloadSet(){ flushSong(); reloadPt = JSON.stringify(songOut(S)); toast('Reload point set. RELOAD returns the song to this state (the kit stays).', 3000); perfDraw(); }
 function perfReload(){ if (!reloadPt) return toast('Set a reload point first (SET).'); perfSongIn(reloadPt); perfLive.sent.clear(); perfPush(); toast('Reloaded: the song is back at the reload point · Undo brings it back', 2600); }
 let perfPart = 0;
 function partSave(k){
   const P = S.parts || (S.parts = new Array(PERF_PARTS).fill(null)), was = P[k];
-  P[k] = Object.assign({n:was && was.n ? was.n : 'Part ' + (k + 1)}, partSnap()); saveS(); perfDraw();
+  P[k] = Object.assign({n:was && was.n ? was.n : 'Part ' + (k + 1)}, partSnap()); saveSong(); perfDraw();
   toast(`Part ${k + 1} saved: instruments, mixer and effect values as they are now. PRT ${hx(k + 1)} switches to it.`, 3200);
 }
 function partLoad(k){
@@ -36994,7 +36994,7 @@ function partLoad(k){
   S.insts = JSON.parse(JSON.stringify(p.insts));
   p.mix.forEach(([vol, pan], t) => { if (S.mix[t]){ S.mix[t].vol = clamp(int(vol, 224), 0, 255); S.mix[t].pan = clamp(int(pan, 128), 0, 255); } });
   for (const key in p.fx){ const [t, s] = key.split(':').map(Number), o = p.fx[key], A = t >= MT ? S.mfx : S.tfx[t], f = A && A[s]; if (!f || f.type !== o.type) continue; for (const q of TFX[f.type].ps) if (o[q.k] != null) f[q.k] = o[q.k]; }
-  saveS(); if (rt) rtResync({}); draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
+  saveSong(); if (rt) rtResync({}); draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
 }
 // A list of choices in a sheet: groups [[name, [{l, id, sub}]]], pick(id)
 function perfPick(title, groups, pick, openFirst){
@@ -37024,13 +37024,13 @@ function sceneSheet(k = perfS().xa){
   const sh = sheetShell('ssh', 'Scenes', 'Scenes', ''), {list} = sh; sh.q.hidden = true;
   const render = () => { const P = perfS(), sc = P.sc[k]; list.replaceChildren();
     list.append(perfTabs(PERF_SCENES, k, i => (i + 1) + (P.sc[i].n ? ' ' + P.sc[i].n : '') + (Object.keys(P.sc[i].v).length ? ' •' : ''), i => { k = i; render(); }));
-    const nm = el('input'); nm.value = sc.n; nm.placeholder = 'Scene ' + (k + 1) + ' name'; nm.maxLength = 16; nm.addEventListener('change', () => { sc.n = nm.value.trim(); saveS(); render(); perfDraw(); });
+    const nm = el('input'); nm.value = sc.n; nm.placeholder = 'Scene ' + (k + 1) + ' name'; nm.maxLength = 16; nm.addEventListener('change', () => { sc.n = nm.value.trim(); saveSong(); render(); perfDraw(); });
     const ab = el('div', 'pfrow'), a = el('button', 'sm' + (P.xa === k ? ' on' : ''), 'Put on A'), b = el('button', 'sm' + (P.xb === k ? ' on' : ''), 'Put on B'); a.type = b.type = 'button';
-    a.addEventListener('click', () => { P.xa = k; saveS(); perfLive.sent.clear(); perfPush(); render(); perfDraw(); }); b.addEventListener('click', () => { P.xb = k; saveS(); perfLive.sent.clear(); perfPush(); render(); perfDraw(); });
+    a.addEventListener('click', () => { P.xa = k; saveSong(); perfLive.sent.clear(); perfPush(); render(); perfDraw(); }); b.addEventListener('click', () => { P.xb = k; saveSong(); perfLive.sent.clear(); perfPush(); render(); perfDraw(); });
     ab.append(nm, a, b); list.append(ab);
     list.append(el('p', 'note', 'A scene holds values for some targets. The crossfader morphs from scene A’s to scene B’s; a target only one of them holds morphs from the song’s own value. Moving a slider here plays it at once.'));
-    for (const id of Object.keys(sc.v)) list.append(perfRow(tgtLabel(id), sc.v[id], v => { sc.v[id] = v; saveS(); perfPush(); }, () => { delete sc.v[id]; saveS(); perfPush(); render(); }));
-    const add = el('button', 'sm', '＋ Add a target…'); add.type = 'button'; add.addEventListener('click', () => { sh.done(); tgtPicker(id => { sc.v[id] = tgtOwn(id); saveS(); sceneSheet(k); }, focusT() === MT ? 99 : focusT()); });
+    for (const id of Object.keys(sc.v)) list.append(perfRow(tgtLabel(id), sc.v[id], v => { sc.v[id] = v; saveSong(); perfPush(); }, () => { delete sc.v[id]; saveSong(); perfPush(); render(); }));
+    const add = el('button', 'sm', '＋ Add a target…'); add.type = 'button'; add.addEventListener('click', () => { sh.done(); tgtPicker(id => { sc.v[id] = tgtOwn(id); saveSong(); sceneSheet(k); }, focusT() === MT ? 99 : focusT()); });
     list.append(add); };
   render();
 }
@@ -37038,13 +37038,13 @@ function macroSheet(k = 0){
   const sh = sheetShell('ssh', 'Macros', 'Macros', ''), {list} = sh; sh.q.hidden = true;
   const render = () => { const P = perfS(), m = P.mac[k]; list.replaceChildren();
     list.append(perfTabs(PERF_MACROS, k, i => P.mac[i].n + (P.mac[i].tg.length ? ' •' : ''), i => { k = i; render(); }));
-    const nm = el('input'); nm.value = m.n; nm.maxLength = 12; nm.addEventListener('change', () => { m.n = nm.value.trim() || 'M' + (k + 1); saveS(); render(); perfDraw(); });
+    const nm = el('input'); nm.value = m.n; nm.maxLength = 12; nm.addEventListener('change', () => { m.n = nm.value.trim() || 'M' + (k + 1); saveSong(); render(); perfDraw(); });
     const r = el('div', 'pfrow'); r.append(el('span', 'pfl', 'Name'), nm); list.append(r);
-    list.append(perfRow('Starts at', m.v, v => { m.v = v; saveS(); }, null));
+    list.append(perfRow('Starts at', m.v, v => { m.v = v; saveSong(); }, null));
     list.append(el('p', 'note', 'One control moves every target below, each between its LOW and HIGH (HIGH under LOW turns it the other way). MAC ' + (k + 1) + 'Y on a row sets it (Y 0–F).'));
     m.tg.forEach((g, gi) => { const box = el('div', 'pfgrp'); box.append(el('div', 'pfgh', tgtLabel(g.id)));
-      box.append(perfRow('LOW', g.lo, v => { g.lo = v; saveS(); perfPush(); }, () => { m.tg.splice(gi, 1); saveS(); perfPush(); render(); }), perfRow('HIGH', g.hi, v => { g.hi = v; saveS(); perfPush(); }, null)); list.append(box); });
-    if (m.tg.length < 8){ const add = el('button', 'sm', '＋ Add a target…'); add.type = 'button'; add.addEventListener('click', () => { sh.done(); tgtPicker(id => { m.tg.push({id, lo:0, hi:255}); saveS(); macroSheet(k); }, focusT() === MT ? 99 : focusT()); }); list.append(add); } };
+      box.append(perfRow('LOW', g.lo, v => { g.lo = v; saveSong(); perfPush(); }, () => { m.tg.splice(gi, 1); saveSong(); perfPush(); render(); }), perfRow('HIGH', g.hi, v => { g.hi = v; saveSong(); perfPush(); }, null)); list.append(box); });
+    if (m.tg.length < 8){ const add = el('button', 'sm', '＋ Add a target…'); add.type = 'button'; add.addEventListener('click', () => { sh.done(); tgtPicker(id => { m.tg.push({id, lo:0, hi:255}); saveSong(); macroSheet(k); }, focusT() === MT ? 99 : focusT()); }); list.append(add); } };
   render();
 }
 function lockSheet(t = focusT()){
@@ -37052,18 +37052,18 @@ function lockSheet(t = focusT()){
   const render = () => { const P = perfS(), lk = P.lk[t] || [null, null, null, null]; list.replaceChildren();
     list.append(el('p', 'note', 'LK1–LK4 on this track’s rows set what each lock points at, for that note (until the next note without it), as a parameter lock on the Elektron boxes.'));
     for (let n = 0; n < 4; n++){ const r = el('div', 'pfrow'), b = el('button', 'sm', lk[n] ? tgtLabel(lk[n], true) : 'Pick a target…'); b.type = 'button';
-      b.addEventListener('click', () => { sh.done(); tgtPicker(id => { const L = P.lk[t] || (P.lk[t] = [null, null, null, null]); L[n] = id; saveS(); lockSheet(t); }, t === MT ? 99 : t); });
+      b.addEventListener('click', () => { sh.done(); tgtPicker(id => { const L = P.lk[t] || (P.lk[t] = [null, null, null, null]); L[n] = id; saveSong(); lockSheet(t); }, t === MT ? 99 : t); });
       r.append(el('span', 'pfl', 'LK' + (n + 1)), b);
-      if (lk[n]){ const x = el('button', 'sm', '✕'); x.type = 'button'; x.addEventListener('click', () => { lk[n] = null; P.lk[t] = lk; if (lk.every(v => !v)) delete P.lk[t]; saveS(); render(); }); r.append(x); }
+      if (lk[n]){ const x = el('button', 'sm', '✕'); x.type = 'button'; x.addEventListener('click', () => { lk[n] = null; P.lk[t] = lk; if (lk.every(v => !v)) delete P.lk[t]; saveSong(); render(); }); r.append(x); }
       list.append(r); }
     const L = (P.lfo[t] || [])[0]; list.append(el('h3', null, 'LFO'));   // the first of the track's LFOs; the others are left as they are
     const r = el('div', 'pfrow'), b = el('button', 'sm', L ? tgtLabel(L.id, true) : 'Pick a target…'); b.type = 'button';
-    b.addEventListener('click', () => { sh.done(); tgtPicker(id => { const a = P.lfo[t] || (P.lfo[t] = []); a[0] = Object.assign({sh:0, rt:3, dp:128}, a[0] || {}, {id}); saveS(); lockSheet(t); }, t === MT ? 99 : t); });
+    b.addEventListener('click', () => { sh.done(); tgtPicker(id => { const a = P.lfo[t] || (P.lfo[t] = []); a[0] = Object.assign({sh:0, rt:3, dp:128}, a[0] || {}, {id}); saveSong(); lockSheet(t); }, t === MT ? 99 : t); });
     r.append(el('span', 'pfl', 'TARGET'), b);
-    if (L){ const x = el('button', 'sm', '✕'); x.type = 'button'; x.addEventListener('click', () => { P.lfo[t].shift(); if (!P.lfo[t].length) delete P.lfo[t]; saveS(); render(); }); r.append(x); }
+    if (L){ const x = el('button', 'sm', '✕'); x.type = 'button'; x.addEventListener('click', () => { P.lfo[t].shift(); if (!P.lfo[t].length) delete P.lfo[t]; saveSong(); render(); }); r.append(x); }
     list.append(r);
-    if (L){ const sel = (lab, names, v, set) => { const rr = el('div', 'pfrow'), s = el('select'); names.forEach((n, i) => s.append(new Option(n, i))); s.value = v; s.addEventListener('change', () => { set(+s.value); saveS(); s.blur(); }); rr.append(el('span', 'pfl', lab), s); return rr; };
-      list.append(L.ls != null ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'SHAPE'), el('span', null, modShName(L) + ' (set on MOD)')); return rr; })() : sel('SHAPE', PLFO_SHAPES, L.sh, v => L.sh = v), (L.rm === 1 ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'RATE'), el('span', null, modRt(L) + ' (set on MOD)')); return rr; })() : sel('RATE', PLFO_RATE_ORDER.map(i => PLFO_RATE_NAMES[i]), PLFO_RATE_ORDER.indexOf(L.rt), v => L.rt = PLFO_RATE_ORDER[v])), perfRow('DEPTH', L.dp, v => { L.dp = v; saveS(); }, null));
+    if (L){ const sel = (lab, names, v, set) => { const rr = el('div', 'pfrow'), s = el('select'); names.forEach((n, i) => s.append(new Option(n, i))); s.value = v; s.addEventListener('change', () => { set(+s.value); saveSong(); s.blur(); }); rr.append(el('span', 'pfl', lab), s); return rr; };
+      list.append(L.ls != null ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'SHAPE'), el('span', null, modShName(L) + ' (set on MOD)')); return rr; })() : sel('SHAPE', PLFO_SHAPES, L.sh, v => L.sh = v), (L.rm === 1 ? (() => { const rr = el('div', 'pfrow'); rr.append(el('span', 'pfl', 'RATE'), el('span', null, modRt(L) + ' (set on MOD)')); return rr; })() : sel('RATE', PLFO_RATE_ORDER.map(i => PLFO_RATE_NAMES[i]), PLFO_RATE_ORDER.indexOf(L.rt), v => L.rt = PLFO_RATE_ORDER[v])), perfRow('DEPTH', L.dp, v => { L.dp = v; saveSong(); }, null));
       list.append(el('p', 'note', 'It moves the target around its value now (its scene or macro value, else the song’s own) while the song plays, in time with it, in renders too.')); } };
   render();
 }
@@ -37081,7 +37081,7 @@ function perfBuild(){
     btn('▶', 'Next part', () => { perfPart = (perfPart + 1) % PERF_PARTS; perfDraw(); }), btn('LOAD', 'Make this part the song’s own sound (one undo step)', () => partLoad(perfPart)), btn('SAVE', 'Keep the instruments, the mixer and the effect values as they are now in this part', () => partSave(perfPart)));
   const r2 = el('div', 'pfr'), xf = el('input'); xf.type = 'range'; xf.min = 0; xf.max = 255; xf.id = 'pfXf'; xf.title = 'Crossfader: scene A (left) to scene B (right). Double-click to center it.'; xf.setAttribute('aria-label', 'Crossfader');
   xf.addEventListener('input', () => perfSetXf(+xf.value)); xf.addEventListener('dblclick', () => perfSetXf(128));
-  const scb = (side, d) => btn(d < 0 ? '◀' : '▶', 'Scene on ' + side.toUpperCase(), () => { const P = perfS(), k = 'x' + side; P[k] = (P[k] + d + PERF_SCENES) % PERF_SCENES; saveS(); perfLive.sent.clear(); perfPush(); perfDraw(); });
+  const scb = (side, d) => btn(d < 0 ? '◀' : '▶', 'Scene on ' + side.toUpperCase(), () => { const P = perfS(), k = 'x' + side; P[k] = (P[k] + d + PERF_SCENES) % PERF_SCENES; saveSong(); perfLive.sent.clear(); perfPush(); perfDraw(); });
   r2.append(el('span', 'pfl', 'A'), scb('a', -1), Object.assign(el('span', 'pfsc'), {id:'pfA'}), scb('a', 1), xf, scb('b', -1), Object.assign(el('span', 'pfsc'), {id:'pfB'}), scb('b', 1), el('span', 'pfl', 'B'));
   const r3 = el('div', 'pfr pfmacs'); for (let i = 0; i < PERF_MACROS; i++){ const w = el('label', 'pfmac'), s = el('input'); s.type = 'range'; s.min = 0; s.max = 255; s.dataset.i = i;
     s.addEventListener('input', () => perfSetMac(i, +s.value)); s.addEventListener('dblclick', () => perfSetMac(i, perfS().mac[i].v)); w.append(s, el('span', null, '')); r3.append(w); }
@@ -37107,7 +37107,7 @@ const stVol = $('stVol'), stPan = $('stPan');
 // track's is its VOL (after chains and its FX; TRIM is the Mixer's first row), the master's is OUT (after the limiter;
 // MASTER, the drive into it, stays on the Mixer's master row and the Project screen).
 const stGet = () => dkMst() ? (S.mout == null ? 255 : S.mout) : S.mix[dkTrack()].vol;
-const stSet = v => { v = clamp(Math.round(v), 0, 255); if (dkMst()){ S.mout = v; moApply(); saveS(); } else { S.mix[dkTrack()].vol = v; mixChanged(); } deckStrip(); };
+const stSet = v => { v = clamp(Math.round(v), 0, 255); if (dkMst()){ S.mout = v; moApply(); saveSong(); } else { S.mix[dkTrack()].vol = v; mixChanged(); } deckStrip(); };
 const stPos = v => { const h = stVol.clientHeight - 16; return 8 + v / 255 * h; };
 const stReset = () => stSet(dkMst() ? 255 : TRK_UNITY);
 stVol.addEventListener('pointerdown', e => { if (e.button || ctxPress(e)) return; e.preventDefault();   // left button only (3 Nov)
@@ -38420,10 +38420,10 @@ let dkcSave = 0;
 function dkcSet(id, p, v){   // one control moved: the song's patch, the live engines and the editor, as a slider in chains would
   window.thunderChains.param(id, p, v);
   try { const a = chApi(); if (a && a.setParam) a.setParam(id, p, v); } catch(e){}
-  clearTimeout(dkcSave); dkcSave = setTimeout(saveS, 400);
+  clearTimeout(dkcSave); dkcSave = setTimeout(saveSong, 400);
 }
 function dkcDeckSet(list){   // the panel removed some controls: the patch's list, here and in the editor
-  if (!S.chainPatch) return; S.chainPatch.deck = list; saveS();
+  if (!S.chainPatch) return; S.chainPatch.deck = list; saveSong();
   try { const a = chApi(); if (a && a.deckSet) a.deckSet(list); } catch(e){}
   dkChnSig = ''; deckChains();
 }
@@ -39134,17 +39134,17 @@ function fgdMod(lab){
   const sig = 'mod|' + t + '|' + a.map(L => L.id + '.' + L.sh + '.' + L.rt + '.' + L.rm + '.' + L.ln + '.' + modShKey(L) + '.' + modRtKey(L)).join(',');
   fgdBuild(sig, () => {
     const arr = () => (S.perf && S.perf.lfo && S.perf.lfo[t]) || [];
-    const chg = () => { saveS(); fgdSig = ''; fgdKey = ''; draw(); };
+    const chg = () => { saveSong(); fgdSig = ''; fgdKey = ''; draw(); };
     a.forEach((L, i) => {
       const c = fgdCard('LFO ' + (i + 1), modShName(L) + ' · ' + modRt(L)); c.title = 'LFO ' + (i + 1) + ' · its values are editable here';
       { const x = el('button', 'fgdx', '✕'); x.type = 'button'; x.title = 'Remove LFO ' + (i + 1); x.setAttribute('aria-label', x.title);
-        x.addEventListener('click', e => { e.stopPropagation(); const A = arr(), k = A.indexOf(L); if (k < 0) return; A.splice(k, 1); if (!A.length) delete S.perf.lfo[t]; fgdSig = ''; saveS(); draw(); toast('LFO removed'); }); c.querySelector('.fgdt').append(x); }
+        x.addEventListener('click', e => { e.stopPropagation(); const A = arr(), k = A.indexOf(L); if (k < 0) return; A.splice(k, 1); if (!A.length) delete S.perf.lfo[t]; fgdSig = ''; saveSong(); draw(); toast('LFO removed'); }); c.querySelector('.fgdt').append(x); }
       const body = el('div', 'fgdps');
       body.append(fgdStep('SHAPE', () => modShName(L), d => { modShSet(L, modShIdx(L) + d); chg(); }));
       body.append(fgdStep('RATE', () => modRt(L), d => { if (L.rm === 1) L.ln = clamp((L.ln >= 1 ? L.ln : PLFO_LN_DEF) + d, 1, PLFO_LN_MAX); else L.rt = PLFO_RATE_ORDER[clamp(PLFO_RATE_ORDER.indexOf(L.rt) + d, 0, PLFO_RATE_ORDER.length - 1)]; chg(); }));
       { const r = el('div', 'fgdst'), bt = el('button', null, L.rm === 1 ? 'LINES' : 'SYNC'); bt.type = 'button'; bt.title = 'Rate in lines (follows LPB) or synced to the tempo';
         bt.addEventListener('click', () => { modRateMode(L); chg(); }); r.append(el('span', null, 'RATE BY'), bt); body.append(r); }
-      { const row = fgdSlider({l:'DEPTH', min:0, max:255, c:'int', d:128, f:v => Math.round(v / 255 * 100) + '%'}, 'dp', () => L, () => saveS(), 'm' + i); body.append(row.r); }
+      { const row = fgdSlider({l:'DEPTH', min:0, max:255, c:'int', d:128, f:v => Math.round(v / 255 * 100) + '%'}, 'dp', () => L, () => saveSong(), 'm' + i); body.append(row.r); }
       { const tb = el('button', 'fgdtg', '→ ' + (tgtParse(L.id).t === t ? tgtLabel(L.id, true) : tgtLabel(L.id))); tb.type = 'button'; tb.title = 'Pick what this LFO moves';
         tb.addEventListener('click', () => tgtPicker(id => { L.id = id; chg(); }, t === MT ? 99 : t)); body.append(tb); }
       body.addEventListener('keydown', e => e.stopPropagation());
@@ -40209,7 +40209,7 @@ function dropNote(){
   if (dropTip.ts.length < 4) return; dropTip.ts = [];
   try { if (localStorage.getItem('thunderplus-seen-droptip')) return; localStorage.setItem('thunderplus-seen-droptip', '1'); } catch(e){ return; }
   toastAct('Playback keeps dropping out. Set Audio buffer to Safest (bigger buffer)? The app reloads and keeps your project', 'Use Safest',
-    () => { aset.lat = 'playback'; aset.latPick = true; asetSave(); try { save(); } catch(e){} applyUpdate(); });
+    () => { aset.lat = 'playback'; aset.latPick = true; asetSave(); try { saveKit(); } catch(e){} applyUpdate(); });
 }
 function cpuMeter(){
   const now = performance.now(); if (now - cpu.t < 500) return; cpu.t = now;
@@ -41300,7 +41300,7 @@ async function keyType(){
   const show = x => r.fmt ? r.fmt(x) : (r.min < 0 ? sgn(x) : hx(x));
   const a = await askText({title:r.l.trim(), body:'Now ' + show(r.get()) + '. Type it as it shows, or a number from ' + r.min + ' to ' + r.max + '.'}, '', 12, 'Set'); if (a == null) return true;
   const x = fbParse(a.trim(), {min:r.min, max:r.max}, show); if (x == null) { toast('Not a value for ' + r.l.trim()); return true; }
-  r.set(clamp(x, r.min, r.max)); if (r.after) r.after(); saveS(); draw(); return true;
+  r.set(clamp(x, r.min, r.max)); if (r.after) r.after(); saveSong(); draw(); return true;
 }
 function typeOff(){ if (edBlock()) return; const c = cs[tv]; if (tv !== 'phrase' || PK[c.x] !== 'note' || c.y < 0) return; if (busTrack(cTrack)) return busSay(); slotBlock(); const x = c.x; setCell('phrase', x, c.y, OFF); const y = c.y; down1(); after('note', 'phrase', x, y, OFF); }
 function typeHex(d){
@@ -41334,9 +41334,9 @@ function typeHex(d){
     if (c.y === 7 && c.mx === 2){ S.mout = v; moApply(); } else if (c.y === 7){ S.master = v; rtRoute(); } else if (c.y === 4){ setChainOn(c.x, !!v); return; } else if (mixFv()) S.mix[c.x].vol = v; else if (c.y === 0) S.mix[c.x].trim = v; else if (c.y === 1) S.mix[c.x].pan = v; else return;   // GAIN STAGING: TRIM, OUT; the VOL fader
     if (done) hexBuf.key = ''; mixChanged(); draw(); return;
   }
-  if (tv === 'mod'){ const L = modArr()[c.y]; if (!L || c.x !== 3) return; L.dp = v; if (done) hexBuf.key = ''; saveS(); draw(); return; }   // DEPTH: type it
+  if (tv === 'mod'){ const L = modArr()[c.y]; if (!L || c.x !== 3) return; L.dp = v; if (done) hexBuf.key = ''; saveSong(); draw(); return; }   // DEPTH: type it
   const r = rowsOf(tv)[c.y]; if (!r || !r.get || r.tog) return;
-  r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); if (done) hexBuf.key = ''; saveS(); draw();
+  r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); if (done) hexBuf.key = ''; saveSong(); draw();
 }
 function typeFx(i){
   const c = cs[tv]; if (tv !== 'phrase' || kindAt(tv, c.x) !== 'fxc') return;
@@ -42002,7 +42002,7 @@ addEventListener('popstate', () => {
   if (mwOpenNow){ closeMst(); trap(); return; }   // Back closes the mastering window
   if (helpOpen()){ hideHelp(); trap(); return; }
   if (gsetOpen()){ gsetToggle(false); trap(); return; }
-  flushS(); saveCur();
+  flushSong(); saveCur();
   if (view === 'tracker'){
     if (tv === 'sect' || tv === 'phrase' || tv === 'inst') nav('left');
     else if (tv !== 'song') go(midV === 'song' || !MID.includes(midV) ? 'song' : midV);
@@ -42879,7 +42879,7 @@ const tsetLabel0 = l => { const t = l.replace(/^›\s*/, '').toLowerCase(); retu
 const tsetLabel = l => { const n = l.match(/\s(\d+)$/), k = l.replace(/\s+\d+$/, ''), m = MENU_NAMES[l] || MENU_NAMES[k]; return m ? m.replace('{n}', n ? n[1] : '') : tsetLabel0(l); };
 const tsetVal = (r, v) => { const m = MENU_VALUES[rowKey(r)], t = r.fmt ? r.fmt(v) : String(v); return m && m[t] != null ? m[t] : t; };   // a value as the menus word it
 const tsetInfo = r => { try { return typeof r.info === 'function' ? r.info(r.get ? r.get() : 0) : (r.info || ''); } catch(e){ return ''; } };
-function tsetSet(r, v){ r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); saveS(); draw(); }
+function tsetSet(r, v){ r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); saveSong(); draw(); }
 function tsetRow(r){
   const row = el('div', 'tsr'), inf = el('div', 'tsi', tsetInfo(r).replace(/\.?\s*Tap EDIT twice\.?$/, '.').replace(/^EDIT renames the song$/, ''));
   const lab = () => el('div', 'tsl', tsetLabel(r.l));
@@ -42895,7 +42895,7 @@ function tsetRow(r){
   }
   if (r.show){ // NAME
     const c = el('div', 'tsc'), inp = el('input'); inp.type = 'text'; inp.value = r.show(); inp.maxLength = 40; inp.spellcheck = false; inp.setAttribute('aria-label', tsetLabel(r.l));
-    inp.addEventListener('change', () => { S.name = inp.value.trim().slice(0, 40) || 'Song'; inp.value = S.name; saveS(); draw(); msMeta(); });
+    inp.addEventListener('change', () => { S.name = inp.value.trim().slice(0, 40) || 'Song'; inp.value = S.name; saveSong(); draw(); msMeta(); });
     c.append(inp); row.append(lab(), c, inf); return row;
   }
   if (r.ck || (r.tog && r.fmt === onOff)){
@@ -43556,7 +43556,7 @@ const hadSW = !NATIVE_SHELL && !!(navigator.serviceWorker && navigator.serviceWo
 // Samples, SoundFonts and the song live in this origin's storage; ask the browser to keep it when the device runs low
 // on space (Chrome grants this silently to an installed app) instead of evicting it like a visited site's cache.
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(e){}
-function applyUpdate(){ try { flushS(); flushKit(); saveCur(); } catch(e){ tpLog('saving before the update reload failed', e); } selfReload = true;
+function applyUpdate(){ try { flushSong(); flushKit(); saveCur(); } catch(e){ tpLog('saving before the update reload failed', e); } selfReload = true;
   // the desktop shell reloads its own window: location.reload() hits main.js's will-navigate guard, which cancels every navigation ("Apply (reload) button did nothing")
   try { if (DESK_APP && DESK_APP.reload){ DESK_APP.reload(); return; } } catch(e){ tpLog('desktop reload failed, using location.reload', e); }
   location.reload(); }
@@ -43726,7 +43726,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   coreSig(){ return new Promise(ok => { if (!core.ready) return ok(null); const f = e => { if (e.data && e.data.op === 'sig'){ core.node.port.removeEventListener('message', f); const j = JSON.stringify(S); let h = 0; for (let i = 0; i < j.length; i++) h = (h * 31 + j.charCodeAt(i)) | 0; ok({same:e.data.h === h && e.data.len === j.length, core:e.data.len, page:j.length}); } };
     core.node.port.addEventListener('message', f); corePost({op:'sig'}); setTimeout(() => ok(null), 1000); }); },
   // A few edits as the tracker makes them (a note, a phrase, a song cell, a new phrase), each saved
-  edits(){ const p = S.phrases.findIndex(Boolean); S.phrases[p][1][0] = 50; saveS(); S.song[3][2] = -1; saveS(); S.phrases.push(freshPhrase()); saveS(); S.bpm = 133; saveS(); return p; },
+  edits(){ const p = S.phrases.findIndex(Boolean); S.phrases[p][1][0] = 50; saveSong(); S.song[3][2] = -1; saveSong(); S.phrases.push(freshPhrase()); saveSong(); S.bpm = 133; saveSong(); return p; },
   // Measuring the core's costs: noSampler (the page plays every note), noWire (the core's outputs unplugged)
   coreDbg(o){ core.noWire = !!o.noWire; if (core.ready) corePost({op:'dbg', noSampler:!!o.noSampler}); },
   coreStats(){ return new Promise(ok => { if (!core.ready) return ok(null); const f = e => { if (e.data && e.data.op === 'stats'){ core.node.port.removeEventListener('message', f); ok(e.data); } };
@@ -43761,7 +43761,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
   // The FX picker's list for track t (or the master: t = NT), with groups (for picker checks).
   fxPick(t){ return fxtL(t).map(k => fxtGroup(k) + ' · ' + TFX[k].n); },
   // Put effect `type` (a TFX key, e.g. 'pstrip') in track t's first slot and send it to the live graph (for effect smoke tests).
-  fxSet(t, type){ S.tfx[t] = S.tfx[t] || []; S.tfx[t][0] = freshTfx(type); saveS(); if (rt) rtFx(t); return S.tfx[t][0].type; },
+  fxSet(t, type){ S.tfx[t] = S.tfx[t] || []; S.tfx[t][0] = freshTfx(type); saveSong(); if (rt) rtFx(t); return S.tfx[t][0].type; },
   // Every track effect: its group, factory preset count and controls (for preset work).
   fxInfo(){ return Object.keys(TFX).filter(k => !isPumpT(k)).map(k => ({k, n:TFX[k].n, long:TFX[k].long, g:fxtGroup(k), fac:(FX_FACTORY[k] || []).length, facv:(FX_FACTORY[k] || []), ps:(TFX[k].ps || []).map(p => ({k:p.k, l:p.l, min:p.min, max:p.max, d:p.d, names:p.names || null}))})); },
   // FXV on the audio thread: the core's copies of the effects' map() (TFX_MAP in core/seq-core.js) against TFX's own, on

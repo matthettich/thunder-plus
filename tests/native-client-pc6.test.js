@@ -54,7 +54,7 @@ function rig({ verdictFor = null, hold = false, caps = { nativeAudio: true, fxVa
   const r = { asks, restores, set dirty(v) { dirty = v; }, set textN(v) { textN = v; }, set answer(v) { answer = v; }, set restoreOk(v) { restoreOk = v; }, get projCalls() { return projCalls; }, sb, NC, tc, host, ck, sent, asked, log, toasts, tp, emit, beat, releases, released: false,
     get S() { return S; }, set S(v) { S = v; }, bump() { ver++; }, set pdc(v) { pdc = v; },
     msgs: (...t) => sent.filter(m => t.includes(m.t)), songLoads: () => asked.filter(m => m.t === 'song.load'), clear() { sent.length = 0; asked.length = 0; log.length = 0; },
-    // an edit as the page makes it: change S, then saveS() = bump + NC.edit()
+    // an edit as the page makes it: change S, then saveSong() = bump + NC.edit()
     edit(fn) { fn(S); ver++; NC.edit(); },
     // build 816: the first edit of a quiet spell sends the song within 20 ms; a test that looks at fx.values alone makes the song's answer come later (as it did when the song waited 120 ms)
     late() { const ask = tc.ask; tc.ask = (m, ms) => { if (m.t !== 'song.load') return ask(m, ms); asked.push(JSON.parse(JSON.stringify(m))); log.push('song.load?'); return new Promise(res => releases.push(() => res({ t: 'reply', rev: m.rev, ok: true, reasons: [], warn: [] }))); }; } };
@@ -222,6 +222,6 @@ test('PC8 item 4: a Send / Receive `lab` change is structural on the native path
   await r.ck.advance(260); assert.equal(r.songLoads().length, 1, 'the whole song goes (the core swaps it)'); assert.equal(r.songLoads()[0].S.chainPatch.modules[0].params.lab, 3);
   r.clear(); r.NC.chainParam('s1', 'gain', 0.5); r.NC.chainParam('m1', 'lab', 4); await r.ck.advance(16);
   assert.deepEqual(r.msgs('chain.edit').map(m => m.ops), [[{ op: 'param', id: 's1', name: 'gain', value: 0.5 }, { op: 'param', id: 'm1', name: 'lab', value: 4 }]], 'only send / recv `lab` is structural');
-  // a module's text (the formula / label field) is not a chain.edit op at all: the editor's TW.mod -> saveS publishes the song
+  // a module's text (the formula / label field) is not a chain.edit op at all: the editor's TW.mod -> saveSong publishes the song
   assert.ok(!/op: 'text'/.test(CLIENT));
 });

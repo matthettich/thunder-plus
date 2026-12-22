@@ -80,7 +80,7 @@ test('in a real page: LEARN pressed during playback starts at once, and a start 
 test('in a real page: after switching an old song to pump mastering, LEARN during playback listens (the 5 Dec bug)', opt, async () => {
   const { B, P, ev, learnBtn, press } = await rig();
   try {
-    await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normFxSlots([]); saveS(); draw(); return 1; })()`);
+    await ev(`(() => { S.mstPump = false; S.mst.on = true; S.mfx = normFxSlots([]); saveSong(); draw(); return 1; })()`);
     await ev(`tStart('song', {row: 0})`); await P.waitForTimeout(1200);
     ev(`mstToPump()`); await P.waitForTimeout(400); await P.locator('button', { hasText: /^Switch$/ }).first().click(); await P.waitForTimeout(400);
     await press();

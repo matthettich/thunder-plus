@@ -23,8 +23,8 @@ function rig({ cells = [], chains = {}, phrases = {}, sel = null, picks = [], cu
     selRect: () => ({ x0: Math.min(sel.x, cursor[1]), x1: Math.max(sel.x, cursor[1]), y0: Math.min(sel.y, cursor[0]), y1: Math.max(sel.y, cursor[0]) }),
     songCells: () => { const r = c.selRect(), o = []; for (let y = r.y0; y <= r.y1; y++) for (let t = r.x0; t <= r.x1; t++) o.push([y, t]); return o; },
     toast: t => log.toast.push(t), draw: () => { log.draws++; },
-    // one undo step = one snapshot of the phrases per saveS
-    saveS: () => { log.saves++; log.undo.push(JSON.stringify(c.S.phrases)); },
+    // one undo step = one snapshot of the phrases per saveSong
+    saveSong: () => { log.saves++; log.undo.push(JSON.stringify(c.S.phrases)); },
     // a stand-in for apRun: with Arrange holding the keys the handler runs as on the Song screen, the selection being Arrange's
     apAsSong: fn => { const t0 = c.tv, s0 = c.selA; c.tv = 'song'; c.selA = c.apSel; try { return fn(); } finally { c.tv = t0; c.selA = s0; } },
     apRun: (fn, a) => (c.apF && c.tv !== 'song') ? c.apAsSong(() => fn(...a)) : fn(...a) };

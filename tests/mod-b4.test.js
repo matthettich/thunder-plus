@@ -155,7 +155,7 @@ test('browser: the shape editor shows each shape\'s LS value; Add after a delete
     assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 11/); assert.match(await app(P, `document.querySelector('.lfe .lfel').textContent`), /Wobble · 11/);
     await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
     assert.deepEqual(JSON.parse(await app(P, `JSON.stringify(S.lfs.map(q => q.id))`)), [1, 2]); assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 12/);
-    await app(P, `lfsDelete(2); saveS()`); await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
+    await app(P, `lfsDelete(2); saveSong()`); await P.click('.lfe [data-lf=add]'); await P.waitForTimeout(150);
     assert.deepEqual(JSON.parse(await app(P, `JSON.stringify(S.lfs.map(q => q.id))`)), [1, 3], 'id 2 is not given out again'); assert.equal(await app(P, `S.lfsNx`), 4);
     assert.match(await app(P, `document.querySelector('.lfe .lfei').textContent`), /LS value 13/);
     await app(P, `document.querySelector('.lfe [data-lf=done]').click()`);

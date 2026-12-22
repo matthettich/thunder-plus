@@ -1,6 +1,6 @@
 // NO NOTES INTO A BUS (12 Nov, owner). The guard (busNo / busNoteNo / busRefFlush), setCell and songSet, paste, pasteMix, pastePicks and mselApply are cut out of index.html and run in a vm
 // over a small song: a bus track takes commands only. A pattern with notes is refused on a bus (and said once), a notes-only paste changes nothing, a mixed paste leaves the notes out, and a
-// refusal writes nothing (no saveS, so no undo step). The Song's Alt-drag, clones and typing go through the same guard; those hooks are checked on the source.
+// refusal writes nothing (no saveSong, so no undo step). The Song's Alt-drag, clones and typing go through the same guard; those hooks are checked on the source.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
@@ -18,7 +18,7 @@ function rig({ tv = 'phrase', clip = null, cursor = { x: 0, y: 0 } } = {}) {
   const blank = () => Array.from({ length: 32 }, () => new Array(12).fill(-1));
   const c = { setTimeout, clearTimeout, NT, MT, FX0, IC, S: { song, chains: {}, phrases: {} }, tv, clip, cTrack: BUS, cPhrase: 0, selA: null, cs: { song: cursor, phrase: cursor }, sxPicks: [], NCOL: 4,
     busPlan: () => ({ feeds: new Set([BUS]) }), isBusT: t => t === BUS, busTrack: t => t >= 0 && t < NT && t === BUS, sectsOn: false, firstPhrase: id => (c.S.chains[id] || [[-1]])[0][0], hp: n => n.toString(16).toUpperCase().padStart(2, '0'),
-    songShown: v => c.firstPhrase(v), toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => {}, edBlock: () => false, inMode: 'keys', d2: n => String(n).padStart(2, '0'),
+    songShown: v => c.firstPhrase(v), toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {}, edBlock: () => false, inMode: 'keys', d2: n => String(n).padStart(2, '0'),
     dims: v => v === 'song' ? { w: 17, h: 256 } : { w: 12, h: 32 }, kindAt: () => 'cell', getCell: (v, x, y) => v === 'song' ? c.S.song[y][x] : c.S.phrases[c.cPhrase][y][x], sxU: x => x, sxT: u => u, ntr: () => NT,
     setBlockMute: () => {}, blockMuted: () => false, bmu: () => false, selRect: () => ({ y0: 0 }), clamp: (v, a, b) => Math.max(a, Math.min(b, v)), VNAME: { phrase: 'Phrase', song: 'Song' }, MODK: '', blockMixed: () => false, mstShareWarn: () => {}, rS: n => n, mselN: () => 1, keyHint: s => s };
   c.S.phrases[0] = blank();

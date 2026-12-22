@@ -92,7 +92,7 @@ function renderRig(o = {}) {
   Object.assign(ctx, { ex: { sr: 8000, bits: 16, norm: true }, view: 'tracker', tv: 'song', selA: null, cs: { song: { x: 0, y: 40 } }, cTrack: 0, cPhrase: 0, cur: 3, stepDec: false, slotHeld: null, inAI: false, log,
     __mk: (Sx, m, q) => { log.asked.push({ part: Sx !== S, mode: m, o: copy(q) }); return (o.makeSeq || real)(Sx, m, q); },
     toast: t => log.toasts.push(t), toastErr: t => log.toasts.push('ERR ' + t), pickOut: async () => ({ dl: true }), writeOut: async (to, name, blob) => log.files.push([name, blob]), deliver: async (name, blob) => log.files.push([name, blob]),
-    Blob: class { constructor(p) { this.p = p; } }, zipBlob: f => f.map(x => [x.name, sha(x.data)]), tStop: () => log.rest.push('stop'), draw: () => log.rest.push('draw'), saveS: () => {}, idle: async () => {},
+    Blob: class { constructor(p) { this.p = p; } }, zipBlob: f => f.map(x => [x.name, sha(x.data)]), tStop: () => log.rest.push('stop'), draw: () => log.rest.push('draw'), saveSong: () => {}, idle: async () => {},
     rprog: { n: 0, open: (t, n) => log.prog.push(['open', t, n]), close: () => log.prog.push(['close']), step(i, l) { log.prog.push(['step', Math.round(i * 1000) / 1000, l, Math.round(this.n * 1000) / 1000]); }, set: f => log.prog.push(['set', Math.round(f * 1000) / 1000]), check() { if (o.cancelAt && log.prog.length >= o.cancelAt) throw new Error('render-cancelled'); } },
     rsGet: () => 4242, rsLastPut: v => log.seeds.push(v), renderNative: async () => { log.native++; return !!o.native; }, busPlan: () => o.bus || { pure: new Set(), feeds: new Map(), targets: new Map() },
     hasTailAny: A => (A || []).some(f => f && f.type === 'delay'), chainsFeed: t => !!(S.chainOn && S.chainOn[t]), padRender: async (v, sr, hold) => ({ d: new Float32Array(Math.round(sr * (0.2 + (v.name.length % 5) * 0.3 + (hold || 0) * 0.1))), d2: null }), renderGetB: () => () => null,
@@ -151,8 +151,8 @@ const sceneS = () => ({ song: [[0]], chainPatch: null, bpm: 120 });
 test('undo / redo and RELOAD: the chains patch, effects, route, mix and mastering, in that order', () => {
   for (const fn of ['undoStep', 'perfSongIn']) {
     const { log, g } = liveRig(), S = sceneS(), was = JSON.stringify(S); S.bpm = 99;
-    const f = take(Object.assign(g, { S, JSON, undoHeld: false, undoWant: false, undoQuiet: false, recTake: null, recEndTake: NOP, kitFlush: NOP, undo: { past: [{ k: 'S', j: was }], future: [], cur: JSON.stringify(S), busy: false, pend: false }, normSong: x => x, CH: {}, chApi: () => null, chainsDropFrame: NOP, saveS: NOP, draw: NOP, toast: NOP, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
-      cs: { song: { top: 0 } }, arrGrid: {}, arrRowAt: () => 0, arrRows: () => 4, arrKeepOff: 0, PumpFX: { _notifyAll: NOP }, clearTimeout: NOP, setTimeout: NOP, flushS: NOP, kitUndoReset: NOP, console }), [fn]);
+    const f = take(Object.assign(g, { S, JSON, undoHeld: false, undoWant: false, undoQuiet: false, recTake: null, recEndTake: NOP, kitFlush: NOP, undo: { past: [{ k: 'S', j: was }], future: [], cur: JSON.stringify(S), busy: false, pend: false }, normSong: x => x, CH: {}, chApi: () => null, chainsDropFrame: NOP, saveSong: NOP, draw: NOP, toast: NOP, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+      cs: { song: { top: 0 } }, arrGrid: {}, arrRowAt: () => 0, arrRows: () => 4, arrKeepOff: 0, PumpFX: { _notifyAll: NOP }, clearTimeout: NOP, setTimeout: NOP, flushSong: NOP, kitUndoReset: NOP, console }), [fn]);
     if (fn === 'undoStep') f.undoStep(-1); else f.perfSongIn(was);
     assert.equal(S.bpm, 120); assert.deepEqual(log, [...SENT, 'rtAllFx', 'rtRoute', 'applyMix', 'mstSync'], fn);
     g.rt = null; log.length = 0; if (fn === 'undoStep') f.undoStep(1); else f.perfSongIn(was); assert.deepEqual(log, [], fn + ': no engine yet');
@@ -161,7 +161,7 @@ test('undo / redo and RELOAD: the chains patch, effects, route, mix and masterin
 test('a song opened: the same without the mastering (that is asked for on its own, a moment later)', () => {
   const { log, g } = liveRig(), later = [];
   const f = take(Object.assign(g, { S: sceneS(), songRelease: NOP, tStop: NOP, lpSelClear: NOP, tp: {}, freeBt: 0, pendPlace: null, sectPicked: 0, lastChord: 0, lastOff: 0, irsAdopt: NOP, NCON: () => false, irsResolve: NOP, swingNote: NOP, scNote: NOP, projSet: NOP, resetCursors: NOP, last: {}, phraseToCursor: NOP, CH: {}, chainsDropFrame: NOP,
-    saveS: NOP, draw: NOP, toast: NOP, PumpFX: { clearLast: NOP, _notifyAll: NOP }, setTimeout: h => later.push(h) }), ['setSong']);
+    saveSong: NOP, draw: NOP, toast: NOP, PumpFX: { clearLast: NOP, _notifyAll: NOP }, setTimeout: h => later.push(h) }), ['setSong']);
   f.setSong(sceneS(), ''); assert.deepEqual(log, [...SENT, 'rtAllFx', 'rtRoute', 'applyMix']); log.length = 0; later.forEach(h => h()); assert.deepEqual(log, ['mstSync']);
 });
 function tracksRig(edit) {
@@ -175,7 +175,7 @@ test('MONO / POLY count changed: every track\'s pump effects first, no mastering
 });
 test('LOAD PART (scenes): effects and mix only: no chains patch, no rtRoute, no mastering', () => {
   const { log, g } = liveRig(), S = Object.assign(sceneS(), { mix: [{ vol: 1, pan: 1 }], tfx: [[]], mfx: [], insts: [], parts: [{ insts: [], mix: [[200, 128]], fx: {} }] });
-  const f = take(Object.assign(g, { S, clamp: (v, a, b) => Math.min(b, Math.max(a, v)), int: (v, d) => Number.isFinite(v) ? v : d, MT: 32, TFX: {}, saveS: NOP, draw: NOP, toast: NOP }), ['partLoad']);
+  const f = take(Object.assign(g, { S, clamp: (v, a, b) => Math.min(b, Math.max(a, v)), int: (v, d) => Number.isFinite(v) ? v : d, MT: 32, TFX: {}, saveSong: NOP, draw: NOP, toast: NOP }), ['partLoad']);
   f.partLoad(0); assert.equal(S.mix[0].vol, 200); assert.deepEqual(log, ['rtAllFx', 'applyMix']);
   g.rt = null; log.length = 0; f.partLoad(0); assert.deepEqual(log, []);
 });

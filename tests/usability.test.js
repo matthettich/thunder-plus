@@ -100,7 +100,7 @@ test('rows (K2, K4): Insert and Ctrl+Backspace move rows only inside the phrase\
   const mk = () => Array.from({ length: 32 }, (_, i) => 'r' + i);
   let A = mk(); const log = { clear: 0, copy: 0 };
   const c = run('var tv = "phrase", selA = null;\n' + EDIT + blk + '\nthis.rowOp = rowOp; this.set = (k, v) => { if (k === "selA") selA = v; };', {
-    onPset: () => false, cs: { phrase: { x: 0, y: 2 } }, rowsArr: () => A, plen: () => 16, cPhrase: 0, rowBlank: () => '-', down1() {}, saveS() {}, draw() {}, del() {},
+    onPset: () => false, cs: { phrase: { x: 0, y: 2 } }, rowsArr: () => A, plen: () => 16, cPhrase: 0, rowBlank: () => '-', down1() {}, saveSong() {}, draw() {}, del() {},
     clearSel: () => log.clear++, copySel: () => log.copy++ });
   c.rowOp('insert');
   assert.equal(A.length, 32, 'the phrase keeps its 32 rows (it was cut to 16)');

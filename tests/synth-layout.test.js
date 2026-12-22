@@ -22,7 +22,7 @@ test('synth layout: the folds share one saved object and are real buttons', () =
 });
 
 test('synth layout: the tuning sliders go through makeRow, the Sequence steps carry _reset', () => {
-  assert.match(src, /makeRow\(\{l:NOTE\[pc\][^\n]*\{idp:'tn', noTrack:true, on:\(\) => \{ saveS\(\); changed\(\); \}\}\)/, 'tuning rows: same handler as before');
+  assert.match(src, /makeRow\(\{l:NOTE\[pc\][^\n]*\{idp:'tn', noTrack:true, on:\(\) => \{ saveSong\(\); changed\(\); \}\}\)/, 'tuning rows: same handler as before');
   assert.doesNotMatch(src, /tuneUI/, 'the plain-input list is gone');
   assert.match(src, /inp\._reset = stepReset/, 'step sliders reset by Alt-click');
 });

@@ -1,6 +1,6 @@
 // CHORD PICK-UP (14 Nov, owner: "On a poly track, if Enter is pressed while the cursor is over a line, store all of the notes on that line"). The functions are cut out of
 // index.html and run in a vm over a small phrase: pickUp / pickUpChord / chordDrop / insertAt. On a poly track Enter / EDIT on a filled note picks up every note of the row (a note or OFF
-// in each of the four note columns) and the next Enter / EDIT on an empty note drops them in the same columns, as one saveS (one undo step). One note on the row, mono tracks,
+// in each of the four note columns) and the next Enter / EDIT on an empty note drops them in the same columns, as one saveSong (one undo step). One note on the row, mono tracks,
 // effect columns and OFF under the cursor are as before; a chord dropped on a mono track writes only the note that was under the cursor and says so. Opt-in (TP_BROWSER_TESTS=1): the same in a real page.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm'), fs = require('fs');
@@ -19,8 +19,8 @@ function rig({ poly = true, bus = false } = {}) {
     S: { phrases: [blank()], insts: Array.from({ length: 4 }, (_, i) => ({ pad: i })) }, kit: { voices: [] }, PK: ['note', 'note', 'note', 'note', 'vol', 'inst', 'fxc', 'fxv', 'fxc', 'fxv', 'fxc', 'fxv'],
     FXC: ['---', 'VOL', 'PAN'], polyView: () => poly, busTrack: () => bus, noteS: n => n === OFF ? 'OFF' : ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'][n % 12] + Math.floor(n / 12),
     hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud = (log.aud || 0) + 1; }, mstShareWarn: () => {},
-    toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => { log.draws++; },
-    setCell: (v, x, y, val) => { c.S.phrases[c.cPhrase][y][x] = val; c.saveS(); }, after: (k, v, x, y, val) => { c.setChord(null); if (val >= 0 && val !== OFF && k in c.last) c.last[k] = val; } };
+    toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => { log.draws++; },
+    setCell: (v, x, y, val) => { c.S.phrases[c.cPhrase][y][x] = val; c.saveSong(); }, after: (k, v, x, y, val) => { c.setChord(null); if (val >= 0 && val !== OFF && k in c.last) c.last[k] = val; } };
   vm.createContext(c);
   vm.runInContext(clipQuiet + '\n' + chordCode + '\n' + insertAtSrc + '\nthis.pickUp = pickUp; this.insertAt = insertAt; this.getChord = () => lastChord; this.setChord = v => { lastChord = v; }; this.rowChord = rowChord;', c);
   c.last.note = 48;
@@ -50,7 +50,7 @@ test('drop: Enter on an empty note cell of a poly row puts every note in the sam
   const R = rig(); chordRow(R.row(2)); R.pick(0, 2); const s0 = R.log.saves;
   R.drop(3, 10);   // the cursor is on an empty N4: the chord still goes in its own columns
   assert.deepEqual([...R.row(10).slice(0, 4)], [48, 52, 55, -1]); assert.equal(R.row(10)[IC], 2, 'a row with no instrument gets the default, as a single note does');
-  assert.equal(R.log.saves - s0, 1, 'one saveS = one undo step'); assert.match(R.log.toast.at(-1), /^3 notes dropped: C-4 E-4 G-4/);
+  assert.equal(R.log.saves - s0, 1, 'one saveSong = one undo step'); assert.match(R.log.toast.at(-1), /^3 notes dropped: C-4 E-4 G-4/);
   R.drop(1, 14); assert.deepEqual([...R.row(14).slice(0, 3)], [48, 52, 55], 'the chord stays current for the next drop');
 });
 test('drop: a filled column of the target is replaced, the others are left', () => {

@@ -24,7 +24,7 @@ function rig({ poly = false } = {}) {
     kindAt: (tv, x) => c.PK[x], getCell: (tv, x, y) => c.S.phrases[c.cPhrase][y][x],
     noteS: n => n === OFF ? 'OFF' : ['C-', 'C#', 'D-', 'D#', 'E-', 'F-', 'F#', 'G-', 'G#', 'A-', 'A#', 'B-'][n % 12] + Math.floor(n / 12),
     hx: n => n.toString(16).toUpperCase().padStart(2, '0'), pasteKey: () => 'Ctrl+V', defInst: () => 2, pnoeOn: false, aud: () => { log.aud++; }, mstShareWarn: () => {},
-    toast: t => log.toast.push(t), saveS: () => { log.saves++; }, draw: () => {}, fxpOpen: () => {}, newBlock: () => {}, masterDrop: () => {}, askSheet: () => {},
+    toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {}, fxpOpen: () => {}, newBlock: () => {}, masterDrop: () => {}, askSheet: () => {},
     setCell: (v, x, y, val) => { c.S.phrases[c.cPhrase][y][x] = val; }, editDouble: () => { log.dbl++; } };
   vm.createContext(c);
   vm.runInContext("let lastTap = {t:0, key:'', empty:false};\n" + clipQuiet + '\n' + afterSrc + '\n' + offCode + '\n' + insertAtSrc + '\n' + tapSrc + '\nthis.editTap = editTap; this.getOff = () => lastOff; this.getChord = () => lastChord;', c);

@@ -118,9 +118,9 @@ test('B: SYNC TO LINES sets every instrument that plays the pad, and only those;
   assert.equal(JSON.stringify(insts[1]), '{"pad":5,"sync":2,"beats":2}', 'another pad’s instrument is untouched');
   assert.equal(E.slSet(insts, 3, 0, 0, 8), 3); assert.deepEqual(insts.filter(i => i && i.pad === 3).map(i => i.sync), [0, 0, 0]);
   E.slSet(insts, 3, 4000.4, 9, 8); assert.equal(insts[0].lines, 1024); assert.equal(insts[0].sync, 1, 'a mode out of range becomes REPITCH');
-  // one undo step: the sheet applies with slSet then ONE saveS() (snap() coalesces what changes in the same turn into one step); undo restores the JSON before
+  // one undo step: the sheet applies with slSet then ONE saveSong() (snap() coalesces what changes in the same turn into one step); undo restores the JSON before
   const fn = src.match(/async function syncToLines\(pad\)\{[\s\S]*?\n\}\n/)[0];
-  assert.equal((fn.match(/saveS\(\)/g) || []).length, 2, 'one saveS() on OFF, one on Apply (never both)'); assert.equal((fn.match(/slSet\(/g) || []).length, 2);
+  assert.equal((fn.match(/saveSong\(\)/g) || []).length, 2, 'one saveSong() on OFF, one on Apply (never both)'); assert.equal((fn.match(/slSet\(/g) || []).length, 2);
   const before = JSON.stringify([{ pad: 3, sync: 0, beats: 4 }]), after = [JSON.parse(before)[0]]; E.slSet(after, 3, 24, 1, 8);
   assert.notEqual(JSON.stringify(after), before); assert.ok(!('lines' in JSON.parse(before)[0]), 'the undo snapshot has no field: restoring it removes the length');
   assert.match(fn, /toast\(slName\(r\.lines, lpb\)/, 'a toast says what was done');
