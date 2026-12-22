@@ -1418,7 +1418,7 @@ class ThunderCore extends AudioWorkletProcessor {
       let c = this.chase; this.chase = null;
       if (!(c && c.key === this.chaseKey(d))) c = {key:null, rs:d.rs, g:0, first:null, done:false, seq:makeSeq(S, d.mode || 'song', Object.assign({}, d.o || {}, {live:true}))};
       if (!c.done) this.chaseRun(c, null);
-      seq = c.seq; const first = c.first;
+      seq = c.seq; this.seq = seq; const first = c.first;   // (this.seq before the replayed fxp: a tempo-locked setting is mapped at the tempo the song resumes at)
       if (c.chc) for (const e of c.chc.values()) if (!(e.v === 2)) this.ev(Object.assign({}, e, {t:d.t0}));   // (a momentary BYP flip, 2, is not carried over: its own −1 to end it may be past)
       if (c.fxp) for (const e of c.fxp.values()) this.ev(Object.assign({}, e, {t:d.t0}));   // FXV: this player's own sum of each slot's moved settings (fxOv) starts where the page's does (the page plays the same values: the slots only it can set are its own)
       if (c.eng) for (const e of c.eng.values()) this.engEv(Object.assign({}, e, {t:d.t0}));   // the steps run silently: the live engines' state they left, now (then the step it stopped on, below)
