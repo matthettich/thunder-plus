@@ -12,7 +12,7 @@
 
    ed, what an editor gives (the seams): M (ThunderMacro), MODULES, format, leave (type -> name: stays outside a macro), doc(), store(), nodes, ws, bar, split, selected(),
    play(), picking() (Select is on), playBlocked(), setting(), h, toast, ask, showMenu, modName, plabel, portName, deckDesc, deckKeys, summaryKeys, namedFmt(fk), newId, srKey(m), learn(), learned(),
-   voices (true: this product runs modules once per held note where the patch asks for it: a badge says so), byp (false: no BYP numbers in this product), keepOrder (true: the flat lists keep their order),
+   voices(type) (only where modules run once per held note, which a badge then says: 'root', 'poly' or 'mono', the engine's own scope of that type), byp (false: no BYP numbers in this product), keepOrder (true: the flat lists keep their order),
    jackDown(e, jack), renderAll, syncCables, clearSel, setSel, fitAll, applyPan, paintByp, groupBox(g), kindWord, send: {param, params, op, deck}. */
 (function (root) {
 'use strict';
@@ -134,7 +134,7 @@ function make(ed) {
   // PER VOICE (3.9): the ids of the flat modules the engine runs once per held note: Notes In, and what can run per voice and has a cable from one that does (Graph.compile in
   // waves-worklet.js; a feedback cable does not count, and a Receive passes on what goes into its Sends). Only for the badge: the engine decides for itself.
   function perVoice(flat) {
-    const by = new Map(arr(flat.modules).map(m => [m.id, m])), scope = m => (ed.MODULES[m.type] || {}).scope, sr = m => m.type === 'send' || m.type === 'recv', out = new Map(), on = new Set();
+    const by = new Map(arr(flat.modules).map(m => [m.id, m])), scope = m => ed.voices(m.type), sr = m => m.type === 'send' || m.type === 'recv', out = new Map(), on = new Set();
     const go = (a, b) => { if (!out.has(a)) out.set(a, []); out.get(a).push(b); }; for (const c of arr(flat.cables)) if (c.fb !== true) go(c.from[0], c.to[0]);
     const recv = arr(flat.modules).filter(m => m.type === 'recv'); for (const m of arr(flat.modules)) if (m.type === 'send') { const k = ed.srKey(m); if (k) for (const q of recv) if (ed.srKey(q) === k) go(m.id, q.id); }
     const todo = arr(flat.modules).filter(m => scope(m) === 'root').map(m => m.id);

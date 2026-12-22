@@ -46,11 +46,9 @@ for (const [ed, src] of Object.entries(ED)) {
   });
 }
 
-// MACROS M3, first part: only …chains has the macro editor yet, so its hooks are read out of the comparison (…waves gets the same ones in the next part, and this goes)
-const noMacros = s => s.replace(/^.*(?:\bMX\.(?:inside|sel)\b|n\.strip).*\n/gm, '').replace(' || MX.end(id)', '').replace(/learnRef\((learn\.map\[cc\])\)/g, '$1');
 test('the two editors keep the Compact functions in step (everything but the chains-only bottom-panel dot and I/O title)', () => {
   for (const f of ['setCollapsed', 'foldLabel', 'foldToggle', 'headTap', 'buildSummary', 'paintSum', 'paintMarks', 'setLvl', 'meterSet', 'cableUse', 'stubJack', 'compactApply', 'compactAll', 'compactMidi', 'setAllCollapsed', 'jackPos'])
-    assert.equal(noMacros(fn(ED.chains, f)), fn(ED.waves, f), f + ' differs between chains and waves');
+    assert.equal(fn(ED.chains, f), fn(ED.waves, f), f + ' differs between chains and waves');
   const css = s => s.slice(s.indexOf('/* COMPACT (13 Nov'), s.indexOf('@media (pointer: coarse){ .node > header .fold{position:relative}'));
   assert.equal(css(ED.chains), css(ED.waves), 'Compact css differs');
 });

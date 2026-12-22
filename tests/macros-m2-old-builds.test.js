@@ -95,8 +95,8 @@ test('this build\'s own editors keep `macro` through open, an edit, undo and sav
     const kind = kindOf(key), was = GOLD[key], saved = [], ops = [];
     const E = editorPage(kind, { embed: { load: () => copy(was), save: d => saved.push(copy(d)), mod: o => ops.push(o), param: (id, k, v) => ops.push({ op: 'param', id, name: k, value: v }), reload() {}, deck() {}, tracks: 32, chainOn: () => [], undo() {}, canUndo: () => false, canRedo: () => false, playing: () => false } });
     assert.equal(typeof E.ev('typeof ThunderMacro'), 'string');   // (the page's script tag is not run by the stand-in page; that it is there is tested with the file)
-    // …chains draws the instances as boxes since M3 (chains/macro-ui.js): what it would hand on is the stored patch, store.out(). …waves still shows the flat copy
-    const out = P => kind === 'chains' ? copy(JSON.parse(P.ev('JSON.stringify(store.out())'))) : P.doc();
+    // the editors draw the instances as boxes since M3 (chains/macro-ui.js): what they would hand on is the stored patch, store.out()
+    const out = P => copy(JSON.parse(P.ev('JSON.stringify(store.out())')));
     assert.deepEqual(out(E).macro, was.macro, key + ': after the load'); assert.deepEqual(out(E).modules.map(m => m.id), was.modules.map(m => m.id));
     E.ev('store.snapshot(); addModule("drive", 40, 400)'); E.ev('store.dirty = true; store.save()'); E.tick(5000);
     const d = saved[saved.length - 1]; assert.ok(d, key + ': saved'); assert.deepEqual(d.macro, was.macro, key + ': after an edit and a save'); assert.equal(d.modules.length, was.modules.length + 1);
