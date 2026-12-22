@@ -118,7 +118,7 @@ const C = {
   'Arrange drag: down its own track': ['', drag([0, 1, 0, 1], 0, 7)],
   'Arrange drag: to another track': ['', drag([0, 1, 0, 1], 4, 0)],
   'Arrange drag: to a track, the block stays elsewhere': ['', drag([1, 3, 1, 3], 4, 2)],
-  'Arrange Alt-drag: to another track (shares the block)': ['', drag([0, 1, 0, 1], 4, 0, true)],
+  'Arrange Alt-drag: to another track': ['', drag([0, 1, 0, 1], 4, 0, true)],
   'Arrange Alt-drag: down its own track': ['', drag([0, 0, 0, 1], 0, 8, true)],
   'Arrange Alt-drag: over blocks': ['', drag([0, 0, 1, 1], 0, 1, true)],
   'Arrange drag: over itself': ['', drag([0, 0, 1, 1], 0, 1)],
@@ -191,6 +191,34 @@ test('songEdit: a throw goes on, what was written is saved and undoable, and the
   const p = page(); assert.throws(() => p.ev("songEdit(() => { songSet(8, 0, 0); throw new Error('x'); })"), /x/); assert.deepEqual(J(p.ev('flush(); [saves, undo.past.length, songEdN]')), [1, 1, 0]);
   p.ev('undoStep(-1)'); assert.equal(p.ev('S.song[8][0]'), -1);
 });
+// THE ARRANGE DRAG FOLLOWS UNIQUE PER TRACK (owner, 22 Dec), as copy and paste do
+const moved = (p, run) => { p.ev(run); p.ev('flush()'); return J(p.ev('said')); };
+const cellsOf = (p, list) => J(p.ev(`[${list.map(([y, t]) => `S.song[${y}][${t}]`)}]`));
+test('Arrange drag: a block used nowhere else keeps its number on another track', () => {
+  const p = page(); assert.deepEqual(moved(p, drag([2, 2, 2, 2], 4, 0)), ['Moved 1 block to track 07 · row 002']); assert.deepEqual(cellsOf(p, [[2, 2], [2, 6]]), [-1, 2]);
+  const q = page({ setup: 'S.song[3][1] = -1;' }); moved(q, drag([0, 0, 0, 1], 4, 0)); assert.deepEqual(cellsOf(q, [[0, 4], [1, 4]]), [0, 0], 'all its repeats moved together');
+});
+test('Arrange drag and Alt-drag: repeats that land on a new track share one copy, and one message says so', () => {
+  for (const copy of [false, true]){ const p = page(), said = moved(p, drag([0, 0, 0, 1], 4, 0, copy));
+    assert.deepEqual(cellsOf(p, [[0, 4], [1, 4]]), [3, 3]); assert.deepEqual(cellsOf(p, [[0, 0], [1, 0]]), copy ? [0, 0] : [-1, -1]);
+    assert.equal(p.ev('bmu(1, 4)'), true, 'the muted block stays muted');
+    assert.deepEqual(said, [`uniq: ${copy ? 'Copied' : 'Moved'} 2 blocks to track 05 · row 000 · 1 got its own copy, 004 (Settings → Editing → Unique patterns per track)`]); }
+});
+test('Arrange drag: several tracks, overlapping, each track keeps what it already held', () => {
+  const p = page(); moved(p, drag([0, 0, 1, 1], 1, 0));   // track 1 takes block 0 (it had it at row 3), track 2 takes block 1 (track 10 has it)
+  assert.deepEqual(cellsOf(p, [[0, 1], [1, 1], [0, 2], [0, 0], [1, 0]]), [0, 0, 3, -1, -1]); assert.equal(p.ev('bmu(0, 2)'), true);
+});
+test('Arrange Alt-drag down its own track: no copy, even when the source cell is written over first', () => {
+  const p = page({ setup: 'S.song[1][0] = 1;' }); moved(p, drag([0, 0, 0, 1], 0, 1, true)); assert.deepEqual(cellsOf(p, [[0, 0], [1, 0], [2, 0]]), [0, 0, 1]);
+});
+test('Arrange drag: no free block, the block moves as it is and nothing is lost', () => {
+  const p = page({ setup: 'for (let i = 0; i < NPH; i++) if (isEmptySect(S.chains[i])){ S.chains[i] = freshSect(); S.chains[i][0][0] = 0; }' });
+  assert.deepEqual(moved(p, drag([1, 3, 1, 3], 4, 2)), ['Moved 1 block to track 06 · row 005']); assert.deepEqual(cellsOf(p, [[3, 1], [5, 5]]), [-1, 0]);
+});
+test('Arrange drag: UNIQUE PER TRACK off shares, also a block the master column plays (an older song)', () => {
+  const p = page({ uniq: false, setup: 'S.song[4][4] = 5;' }); moved(p, drag([4, 4, 4, 4], 1, 0)); assert.deepEqual(cellsOf(p, [[4, 4], [4, 5]]), [-1, 5]);
+});
+
 // The rules live once: nothing else writes a cell of the open song. A new line here needs a reason.
 test('only songSet writes a song cell', () => {
   const L = require('./helpers').read('index.html').split('\n').filter(l => /\bS\.song\[[^\]]+\]\[[^\]]+\] *=[^=]/.test(l)).map(l => l.trim());

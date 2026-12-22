@@ -586,6 +586,20 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 870, mouse copy and move in Arrange follow UNIQUE PER TRACK (owner: yes, 22 Dec; branch `arr-drag-unique` into `build-870-drag`; Sonnet-built, Opus-reviewed; page only)
+- **Arrange mouse move / copy follows UNIQUE PER TRACK** (owner, 22 Dec). Before: a block dragged or Alt-dragged onto another track stayed shared. Now, as copy / paste: on a track that does not have it, it gets its own copy (new numbers); one copy for all its repeats in that drag. Down its own track, and a block used nowhere else that is moved, keep their number. No free block: the block still lands, shared (as paste). UNIQUE PER TRACK off: as before. One undo step. One message says what moved and that a copy was made.
+- Files: index.html (sxApply, songSet o.quiet), tests/song-edit.test.js, tests/fixtures/song-edit.json, tests/toast-brief.test.js. Audio thread: none. Saved shape: unchanged.
+- Proof: fixture re-recorded; only the four cross-track drag cases changed (+ rename of the "(shares the block)" case). Real-page drag in Chrome: copy made, one message, one Undo restores.
+- Owner tests (computer with mouse; UNIQUE PER TRACK on):
+- [ ] **870, computer:** Alt-drag a block to an empty slot on another track: new number, one message naming it; edit its notes, the original does not change.
+- [ ] **870, computer:** Drag (move) a block that is used only once to another track: same number.
+- [ ] **870, computer:** Drag one of several repeats to another track: it gets its own number; the others keep theirs.
+- [ ] **870, computer:** Select several repeats and drag them together to another track: they share one new number.
+- [ ] **870, computer:** Drag or Alt-drag up / down its own track: same number.
+- [ ] **870, computer:** Undo once: everything back.
+- [ ] **870, computer:** Settings → Editing → Unique patterns per track off: a drag to another track keeps the number.
+- Known: keyboard paste still makes one copy PER CELL for repeats pasted together onto a new track; the drag makes one for all. An Alt-drag that lands partly on a bus may show the bus message in place of the copy message.
+
 ### 22 Dec: build 869, FXS / FXV carry over to a start in mid-song, WEB half (owner: yes, 22 Dec; branch `fxv-chase` into `build-869-fxv`; AUDIO-THREAD code, written by Fable, reviewed by Opus 5.6)
 - **PICK UP HERE. Owner's answers, 22 Dec:** FXV / FXS from mid-song: yes, web and native (this; the native half is branch `native-fxv-chase`). Mouse copy / move in Arrange follows unique per track: yes (870). Render Part uses the song's seed and chase: yes (871). **Macros: GO**, with the design doc's recommended answers (stage M1 is branch `macros-m1`). **Song view: WAIT.**
 - **Was:** a start below the top did not take FXS (which slot and setting) or FXV (its value) from the rows above: the effect stayed at the slot's saved value until the next FXV, and an FXV that relied on an earlier FXS moved slot 1 setting 1.
