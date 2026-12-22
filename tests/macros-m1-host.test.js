@@ -35,7 +35,11 @@ test('400 random op lists with renames: a batch leaves the same patch as the edi
   for (let i = 1; i <= 400; i++){
     const list = opsWithRenames(i), start = startDoc();
     // …chains: patchOp
-    const a = copy(start), b = copy(start); for (const o of list) page.f.patchOp(a, copy(o)); page.f.patchOp(b, { op: 'batch', list: copy(list) });
+    const a = copy(start), b = copy(start);
+    // (a batch also takes 'params', which a lone patchOp has always ignored: the same values one at a time here; and it leaves out a cable edit with no ends)
+    for (const o of list) if (o && o.op === 'params'){ if (Array.isArray(o.list)) for (const q of o.list) if (Array.isArray(q)) page.f.patchOp(a, copy({ op: 'param', id: q[0], name: q[1], value: q[2] })); }
+      else if (!(o && (o.op === 'connect' || o.op === 'disconnect') && !(Array.isArray(o.a) && Array.isArray(o.b)))) page.f.patchOp(a, copy(o));
+    page.f.patchOp(b, { op: 'batch', list: copy(list) });
     assert.equal(JSON.stringify(b), JSON.stringify(a), 'chains, list ' + i);
     // …waves: wvLiveMod (strict: a malformed edit is neither applied nor forwarded)
     const run = l => { page.WV.doc = copy(start); page.WV.live = page.WV.liveOf = null; page.sent.length = page.docs.length = page.nat.length = 0; for (const o of l) page.f.wvLiveMod(copy(o)); return { doc: JSON.stringify(page.WV.live), sent: page.sent.map(s => JSON.parse(s)), nat: [...page.nat] }; };
@@ -90,6 +94,18 @@ test('thunderChains.mod with a batch: the song is changed and saved ONCE, each n
   // nothing in it: nothing saved, nothing sent
   const e = editorHost(CHAIN()); e.TC.mod({ op: 'batch', list: [] }); e.TC.mod({ op: 'batch', list: [{ op: 'batch', list: MACRO() }, null] }); e.TC.mod({ op: 'batch' });
   assert.equal(e.c.saves, 0); assert.equal(e.nodes[0].sent.length, 0); assert.equal(JSON.stringify(e.S.chainPatch), JSON.stringify(CHAIN()));
+});
+
+test('thunderChains.mod with a batch (review, 22 Dec): params entries are taken, a malformed entry stops nothing, a Track In\'s pre re-routes the bus', () => {
+  const e = editorHost(CHAIN()); let bus = 0; e.c.rt.pl.busSync = () => { bus++; };
+  e.TC.mod({ op: 'batch', list: [{ op: 'params', list: [['d', 'mix', .1], ['o', 'level', .2]] }] });
+  assert.equal(e.S.chainPatch.modules[2].params.mix, .1); assert.equal(e.S.chainPatch.modules[3].params.level, .2); assert.equal(e.c.saves, 1); assert.equal(bus, 0);
+  for (const n of e.nodes){ assert.equal(n.sent.length, 1); assert.equal(JSON.stringify(n._sent), JSON.stringify(e.S.chainPatch)); }
+  const good1 = { op: 'param', id: 'd', name: 'mix', value: .7 }, good2 = { op: 'param', id: 'i', name: 'pre', value: 1 };
+  e.TC.mod({ op: 'batch', list: [good1, { op: 'connect', a: null, b: ['o', 'in'] }, { op: 'disconnect', a: ['i', 'out'] }, good2] });
+  assert.equal(e.S.chainPatch.modules[2].params.mix, .7); assert.equal(e.S.chainPatch.modules[0].params.pre, 1); assert.equal(e.c.saves, 2); assert.equal(bus, 1);
+  assert.equal(e.S.chainPatch.cables.length, CHAIN().cables.length);
+  for (const n of e.nodes){ assert.deepEqual(n.sent[1].list, [good1, good2]); assert.equal(JSON.stringify(n._sent), JSON.stringify(e.S.chainPatch)); }
 });
 
 // ----- the page and the engines agree -----
