@@ -99,9 +99,9 @@ test('build 770: fx.state goes to host.pumpState with the key from the page\'s s
   const r2 = await up({ fxState: false }); assert.ok(!r2.handlers['fx.state']);
 });
 test('build 770, the page: PumpFX._pstAt is _pst without the node test, host.pumpState maps track 32 to the master, the release note, client ?v=26', () => {
-  assert.match(src, /_pst\(n, list\)\{ for \(let t = 0; t <= NT; t\+\+\) if \(nodeOf\(t\) === n\) this\._pstAt\(t, list\); \},/);
+  assert.match(src, /_pst\(n, list\)\{ for \(let t = 0; t <= MT; t\+\+\) if \(nodeOf\(t\) === n\) this\._pstAt\(t, list\); \},/);
   assert.match(src, /_pstAt\(t, list\)\{ for \(const \[slot, key, sk, text\] of list\)\{\n      const f = slotOf\(t, slot\); if \(!f \|\| keyOf\(slot, f\) !== key \|\| !f\.pst \|\| !\(sk in f\.pst\) \|\| f\.pst\[sk\] === text\) continue;/);
-  assert.match(src, /pumpState:\(tr, list\) => PumpFX\._pstAt\(tr >= 32 \? NT : tr, list\),/);
+  assert.match(src, /pumpState:\(tr, list\) => PumpFX\._pstAt\(tr >= 32 \? MT : tr, list\),/);
   assert.match(src, /\[770, '5 Dec', \['Native apps: what auto master LEARN heard is now saved with the song/);
   assert.ok(src.includes("s.src = 'thunder-core-client.js?v=51'") && H.read('sw.js').includes("'./thunder-core-client.js?v=51'"));
 });

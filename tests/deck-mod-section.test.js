@@ -10,7 +10,7 @@ test('a section: markup, DK_SECS, DK_FOLD, a saved fold flag that starts folded'
 test('deckMod reads the focused track\'s LFOs, builds only when open and when something changed, and goes to the MOD screen on a click', () => {
   const f = src.slice(src.indexOf('function deckMod(){'), src.indexOf('function dkModGo('));
   assert.match(f, /if \(!deck\.mod\)\{ setText\(\$\('dkModT'\), 'MOD'\); return; \}/); assert.match(f, /if \(sig === dkMd\.sig\) return/); assert.match(f, /modMix\(\[L\]/); assert.match(f, /tgtLabel\(L\.id/);
-  assert.match(src, /function dkModGo\(t\)\{ cFxT = t === MT \? NT : t; go\('mod'\); \}/); assert.match(src, /deckFx\(\); deckMod\(\); \}/);
+  assert.match(src, /function dkModGo\(t\)\{ cFxT = t; go\('mod'\); \}/); assert.match(src, /deckFx\(\); deckMod\(\); \}/);
 });
 test('the dot: only open, playing, ANIMATIONS on, LOW POWER DISPLAY off, visible; run from the frame loop beside the MOD screen\'s', () => {
   const f = src.slice(src.indexOf('function dkModTick(){'), src.indexOf('function deckDraw(){'));

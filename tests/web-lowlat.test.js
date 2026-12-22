@@ -47,7 +47,7 @@ test('the reported latency follows: pumpLatencyOf asks the wasm with the same co
   assert.ok(src.includes("if (ll) pumpMain.pump_hold(h, 3, 4, 1, ll === 2 ? 1 : 0, 0); lat = pumpMain.pump_latency(h);"));
   assert.ok(src.includes("pumpChainLatency(S.mfx, sr, true) + safeLatency(sr)) / sr"), 'live: moFxLat');
   assert.ok(src.includes("(masterFx ? pumpChainLatency(S.mfx, sr) : 0)"), 'a render: the full chain');
-  assert.ok(src.includes('pumpLatencyOf(f, ctx ? ctx.sampleRate : 48000, t >= NT)'), 'the FX screen: the master chain is live');
+  assert.ok(src.includes('pumpLatencyOf(f, ctx ? ctx.sampleRate : 48000, t >= MT)'), 'the FX screen: the master chain is live');
 });
 test('safety limiter: 1 ms live when latched, 3 ms in every render / export', () => {
   assert.ok(src.includes('const SAFE_LIM = {lim:{on:true, drive:0, ceil:-1, rel:120, look:3, tp:true}};'), 'full look-ahead stays 3');

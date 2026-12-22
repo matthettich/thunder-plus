@@ -175,13 +175,13 @@ test('lazy worklets: the gate is phones only, every loader records itself, and e
   // rtInit: computers load everything as before, phones ask per track
   const ri = cut('index.html', /function rtInit\(\)\{[\s\S]*?\n\}\n/, 'rtInit');
   assert.match(ri, /if \(wkLazy\(\)\) wkLiveEnsure\(\); else bassReady\(ctx\)/);
-  assert.match(ri, /if \(wkLazy\(\)\)\{ for \(let t = 0; t <= NT; t\+\+\) wkFxAsk\(t\); \} else rtTfxLoad\(\);/);
+  assert.match(ri, /if \(wkLazy\(\)\)\{ for \(let t = 0; t <= MT; t\+\+\) wkFxAsk\(t\); \} else rtTfxLoad\(\);/);
   assert.match(ri, /if \(!wkLazy\(\)\) rtChnLoad\(\);/);
   assert.match(ri, /if \(coreWanted\(\)\) setTimeout/);
   // effects and chains: rtFx is the one place everything passes (fxChanged, rtAllFx after a song / undo / kit, setChainOn, chainsPush, AUTO SLOT)
   assert.match(cut('index.html', /function rtFx\(t\)\{\n[^\n]*\n[^\n]*\n/, 'rtFx'), /if \(wkLazy\(\)\) wkFxAsk\(t\)/);
   assert.match(src, /function fxChanged\(t\)\{ pumpSyncT\(t\); saveSong\(\); rtFx\(t\);/);
-  assert.match(src, /function rtAllFx\(\)\{ for \(let t = 0; t <= NT; t\+\+\) rtFx\(t\); \}/);
+  assert.match(src, /function rtAllFx\(\)\{ for \(let t = 0; t <= MT; t\+\+\) rtFx\(t\); \}/);
   assert.match(src, /A\[k\] = freshTfx\(type\); fxChanged\(t\);/, 'AUTO SLOT goes through fxChanged');
   assert.match(src, /if \(!rt\.fxAsk && fxAny\(A\) && \(fxCount\(A\) > 0 \|\| sw \|\| wkFxCmds\(\)\)\) rtTfxLoad\(\);/, 'an effect that is on, or off with a command that can switch it on');
   assert.match(src, /if \(!rt\.chnAsk && t < NT && chainsFeed\(t\)\) rtChnLoad\(\);/);

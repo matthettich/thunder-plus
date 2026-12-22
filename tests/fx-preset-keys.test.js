@@ -19,7 +19,7 @@ function make() {
   const FX_FACTORY = { reverb: [['Hall', { big: 200, mix: 80 }], ['Room', { big: 40 }]] };
   const PumpFX = { presets: () => [{ index: 0, name: 'Clean', section: 'FACTORY' }, { index: 1, name: 'Wet', section: 'SOURCES' }], applyPreset: (t, k, i) => { st.pumpCalls.push([t, k, i]); S.tfx[t][k].pname = ['Clean', 'Wet'][i]; st.save(); return true; } };
   const fxp = { open: false };
-  const f = new Function('st', 'S', 'TFX', 'FX_FACTORY', 'PumpFX', 'fxp', 'clamp', 'NT', `
+  const f = new Function('st', 'S', 'TFX', 'FX_FACTORY', 'PumpFX', 'fxp', 'clamp', 'MT', `
     let apF = null, undoHeld = false, recTake = false, undoQuiet = false; const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false};
     const performance = {now: () => st.now}, setTimeout = (fn, ms) => { st.timers.push({fn, ms}); return st.timers.length; };
     const toast = m => st.toasts.push(m), draw = () => {}, fxChanged = t => saveSong(), saveSong = () => snap(), fxUserList = () => [], MODK = 'Ctrl';
