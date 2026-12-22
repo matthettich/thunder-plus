@@ -7,7 +7,7 @@ const H = require('./helpers'), X = require('./helpers/extract');
 const src = H.read('index.html');
 
 /* ---------- F2 ---------- */
-const chainsCode = X.extract('index.html', ['CHAINS_TYPES', 'normalizeChainsImport', 'importChainsFile']);
+const chainsCode = X.extract('index.html', ['CHAINS_TYPES', 'normalizeChainsImport', 'importChainsFile', 'macroLoad']);   // (macroLoad: the import hands the patch to it, macros M2; with no ThunderMacro in this scope it gives the patch back)
 function mkImport() {
   const toasts = [];
   const ctx = vm.createContext({ S: {}, CH: {}, view: 'synth', toast: m => toasts.push(m), chainsDropFrame() {}, showChains() {}, saveSong() {}, chainsReload() {}, console });

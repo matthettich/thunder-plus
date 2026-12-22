@@ -21,6 +21,7 @@ export default [
   { files: ['.lint/renderWorker__*.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.worker, WavesDSP: 'readonly', LxrCore: 'readonly', PsynCore: 'readonly',
     localStorage: 'readonly' } }, rules },
   { files: ['electron/preload.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } }, rules },   // runs in the page's renderer
+  { files: ['core/patch-macro.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { module: 'readonly', globalThis: 'readonly' } }, rules },   // pure functions, loaded by the three pages and by the tests
   { files: ['sw.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.serviceworker } }, rules },
   { files: ['electron/*.js'], ignores: ['electron/preload.js'], languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node } }, rules },
 ];

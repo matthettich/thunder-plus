@@ -4419,6 +4419,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
 <script src="waves/waves-worklet.js?v=57"></script>
+<!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
+<script src="core/patch-macro.js?v=1"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
 <script src="fm-import/fm-import.js?v=1"></script>
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
@@ -17248,7 +17250,7 @@ function kitFromJSON(j){
   // Kits from before the synth slots get the factory synths in slots 9–16.
   if (vs.length < 16){ const fs = factorySynths(); while (vs.length < 16) vs.push(fs[vs.length - NPAD]); }
   const held = Array.isArray(j.held) ? j.held.slice(0, MAXSLOT).map(x => typeof x === 'boolean' ? x : null) : undefined;
-  return {name:j.name || 'Kit', slots:kitSlots(j), held, voices:vs, waves:(j.waves && Array.isArray(j.waves.modules)) ? j.waves : undefined};
+  return {name:j.name || 'Kit', slots:kitSlots(j), held, voices:vs, waves:(j.waves && Array.isArray(j.waves.modules)) ? macroLoad(j.waves) : undefined};   // (MACROS: see macroLoad)
 }
 // Grow the kit to the slot count, keeping one-to-one parity between synth voices and tracks: creating a
 // new track instantiates its voice (a drum one-shot on mono tracks, a simple synth on poly ones).
@@ -21732,7 +21734,7 @@ async function importChainsFile(f){
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || (d.format !== 'chains.patch' && d.format !== 'waves.patch')) throw new Error('Not a chains patch');
     const info = { dropped:0 };
-    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d, info);
+    S.chainPatch = macroLoad(d.format === 'chains.patch' ? d : normalizeChainsImport(d, info));   // (MACROS: see macroLoad)
     CH.doc = S.chainPatch; chainsDropFrame();
     if (view === 'chains') showChains();
     saveSong(); chainsReload();
@@ -24220,6 +24222,18 @@ function corePatch(d){
   return o;
 }
 /* ===PATCH CORE END=== */
+/* MACROS ON LOAD (macros M2, docs/plans/MACROS-DESIGN.md 2.6): a …chains or …waves patch may hold macros: their source in patch.macro and, beside it, the flat copy that
+   every engine plays (ordinary modules and cables with '/' in their ids). The page plays the flat copy and keeps `macro` as it is through load, save, undo and
+   export. The one thing done here, wherever a patch comes in (a song, a kit, a patch file): core/patch-macro.js checks the flat copy against the source, and an
+   instance whose inside an older build or a hand edit changed becomes ordinary modules. THE SOUND WINS: values and cables stay as stored, only ids change. A patch
+   with no `macro` key is not read at all. Never throws: a patch that cannot be checked is played as it is. */
+function macroLoad(d){
+  try {
+    const M = globalThis.ThunderMacro; if (!M || !d || typeof d !== 'object' || !d.macro) return d;
+    const msg = M.say(M.migrate(d)); if (msg) setTimeout(() => { try { toast(msg, 7000); } catch(e){} }, 0);
+  } catch(e){ try { tpLog('macros: the patch could not be checked, it plays as stored', e); } catch(_){} }
+  return d;
+}
 /* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
    → a mixer → a compressor → Chain Out 4. busPlan() says which tracks feed which: for every Track In (track t), the Chain
    Out tracks its sound reaches through the patch's cables. A Chain Out on another track b makes t a source of bus b, heard
@@ -24925,7 +24939,7 @@ function normSong(j){
   S.mfx = normFxSlots(j.mfx);
   S.mstPump = !!j.mstPump;   // …PUMP MASTERING (2 Nov): this song's mastering is the pump chain in its master FX slots
   if (Array.isArray(j.chainOn)) for (let t = 0; t < NT; t++) S.chainOn[t] = !!j.chainOn[t];
-  if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = j.chainPatch;
+  if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = macroLoad(j.chainPatch);   // (MACROS: see macroLoad)
   if (Array.isArray(j.irs)) S.irs = j.irs.slice(0, 4).map(e => e && typeof e === 'object' && e.L && typeof e.L === 'object' ? {name:String(e.name || 'IR').slice(0, 40), sr:clamp(int(e.sr, 48000), 8000, 192000), len:+e.len || 0, L:e.L, R:e.R && typeof e.R === 'object' ? e.R : null} : null);
   if (Array.isArray(j.smute)) j.smute.slice(0, 256).forEach((v, i) => S.smute[i] = int(v, 0) | 0);
   if (Array.isArray(j.smuteM)){ const M = [...new Set(j.smuteM.map(v => int(v, -1)).filter(v => v >= 0 && v < 256))].sort((a, b) => a - b); if (M.length) S.smuteM = M; }   // MASTER-COLUMN BLOCK MUTES (12 Nov)
@@ -27777,7 +27791,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=872', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=873', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=57', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30779,7 +30793,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 872;
+const BUILD = 873;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42135,6 +42149,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [873, '22 Dec', ['Groundwork for macros in …chains and …waves, nothing new to see yet: the rules that turn a macro into ordinary modules, so a song with macros will also play in older builds and in the native apps.']],
   [872, '22 Dec', ['Groundwork for macros in …chains and …waves, nothing new to see yet: many patch edits can now be made as one. Fixed on the way: a setting moved by an LFO could tick when you added a module or drew a cable while the song played.']],
   [871, '22 Dec', ['Render a part now uses the song’s render seed, so the same part renders the same way twice, and song rows start with the effects, levels and chance settings the rows above left, as Render song with RENDER FROM does.']],
   [870, '22 Dec', ['Arrange: dragging a block (or Alt-dragging a copy) to another track now follows Unique patterns per track, as paste does: it gets its own number there unless nothing else uses it, and one message says so. Up or down its own track it stays the same block.']],
