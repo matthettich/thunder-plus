@@ -489,6 +489,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   .inmac .hint:not(.min), .inmac .hint{margin-left:28px}
   .mnote{padding:4px 8px; font-size:12px} .mnote .more{display:none} }
 @media (min-width:641px){ .mcrumb .bk{display:none} } @media (pointer:coarse) and (max-width:1100px){ .mcrumb .bk{display:inline-flex} }
+@media (max-width:400px){ .inmac .bar #zoomfit{display:none} .mcrumb .tb.here{padding-left:6px; padding-right:6px} .bar{gap:5px} }   /* (the name of the open macro needs the room; Fit is in the menu of the background) */
 @media (max-width:480px){ .mksheet{width:100vw; max-height:none; height:100vh; height:100dvh; border:0} }`;
   const strips = {}; let crumb = null, note = null, mk = null, chip = null, handOpen = '';
   function shell() {
@@ -525,7 +526,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
       b.addEventListener('click', last ? () => { const r = b.getBoundingClientRect(); ed.showMenu(r.left, r.bottom + 4, [...names.slice(0, -1).map((q, k) => [(k ? '' : '‹ ') + q, go(k)]), ...(ed.play() ? [] : [['Rename “' + n + '”…', () => renameMacro(d.id)]])]); } : go(i)); });
     crumb.replaceChildren(...kids);
     const n = places(d.id), size = plural(doc().modules.length, 'module') + ' · ' + arr(d.ports.in).length + ' in, ' + arr(d.ports.out).length + ' out · ' + plural(arr(d.knobs).length, 'knob');
-    note.replaceChildren(H('b', { text:'Editing ' + (d.name || 'Macro') + (n > 1 ? ': ' + n + ' places' : '') }), H('span', { class:'more', text:n > 1 ? 'Changes reach every copy.' : size }), H('span', { class:'sp' }), ...(n > 1 && !ed.play() ? [H('button', { type:'button', class:'tb small', id:'muniq', text:'Make this one unique', onclick:() => { if (!ed.playBlocked()) uniqueHere(); } })] : []));
+    note.replaceChildren(H('b', { text:'Editing ' + (d.name || 'Macro') + (n > 1 ? ': ' + n + ' places' : '') }), H('span', { class:'more', text:n > 1 ? 'Changes reach every copy.' : size }), H('span', { class:'sp' }), ...(n > 1 && !ed.play() ? [H('button', { type:'button', class:'tb small', id:'muniq', onclick:() => { if (!ed.playBlocked()) uniqueHere(); } }, 'Make ', H('span', { class:'more', text:'this one' }), ' unique')] : []));
     drawStrip('in'); drawStrip('out'); fold();
   }
   // The selection changed: is there something to make a macro from?
