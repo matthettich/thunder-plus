@@ -5805,6 +5805,7 @@ class VoicePool {
 
 /* A cable into "p:name" modulates that parameter instead of feeding an input. */
 const NO_CABLES = [];   // a module with no cable in: nothing to make per block
+const BATCH_OPS = { add:true, remove:true, connect:true, disconnect:true, param:true, params:true, text:true, rename:true };   // BATCH: the edits one batch may hold
 const isParamPort = p => typeof p === 'string' && p.startsWith('p:');
 /* FEEDBACK: a cable marked fb closes a loop. It is left out of the run order, so the module it feeds runs before the
    module it comes from and hears that module's previous block (one block late: 128 samples). What arrives through it is
@@ -5823,17 +5824,39 @@ function fbAdd(dst, b, g){
 class Graph {
   constructor(){ this.mods = new Map(); this.cables = []; this.order = []; this.inc = new Map(); this.ver = 0; }
   add(id, def, inst){ this.mods.set(id, { id, def, inst, poly:false }); this.compile(); }
-  remove(id){ this.mods.delete(id); this.cables = this.cables.filter(c => c.a[0] !== id && c.b[0] !== id); this.compile(); }
+  remove(id){ this.mods.delete(id); this.cables = this.cables.filter(c => c.a[0] !== id && c.b[0] !== id); this.keys = null; this.compile(); }
+  /* RENAME (macros M1): the module `from` becomes `to`: the same module object (definition, values, text) in the same place in the patch, its cables in their order
+     with the new id in them. So the run order and the order cables are summed in do not change. False (and nothing changed) when `from` is not there, `to` is
+     taken or `to` is not a name. The cable ends are made anew: a patch's own arrays (loadPatch keeps them) are never written to. */
+  rename(from, to){
+    if (typeof to !== 'string' || !to || from === to || !this.mods.has(from) || this.mods.has(to)) return false;
+    const mods = new Map(); for (const [k, m] of this.mods){ if (k === from){ m.id = to; mods.set(to, m); } else mods.set(k, m); }
+    this.mods = mods;
+    for (const c of this.cables){ if (c.a[0] === from) c.a = [to, c.a[1]]; if (c.b[0] === from) c.b = [to, c.b[1]]; }
+    this.keys = null; this.compile(); return true;
+  }
+  /* The cables by their four ends, while the graph is held (a patch load, a batch): connect looked through every cable for the same one, so a patch of C cables
+     cost C² on the audio thread. Made when first asked for and thrown away by whatever takes cables out; never kept past the hold. A length before each part, so
+     no two different cables share a key; an end that is not a string has no key (null: the caller searches as before). */
+  _ckey(a, b){ const a0 = a[0], a1 = a[1], b0 = b[0], b1 = b[1]; return typeof a0 === 'string' && typeof a1 === 'string' && typeof b0 === 'string' && typeof b1 === 'string' ? a0.length + ':' + a0 + a1.length + ':' + a1 + b0.length + ':' + b0 + b1 : null; }
+  _find(a, b){
+    const k = this.hold ? this._ckey(a, b) : null;
+    if (k === null) return this.cables.find(c => c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1]);
+    if (!this.keys){ this.keys = new Map(); for (const c of this.cables){ const q = this._ckey(c.a, c.b); if (q === null){ this.keys = null; return this.cables.find(c => c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1]); } this.keys.set(q, c); } }
+    return this.keys.get(k);
+  }
   connect(a, b, fb){
     if (!this.mods.has(a[0]) || !this.mods.has(b[0])) return;
     fb = fb === true;
-    const old = this.cables.find(c => c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1]);
+    const old = this._find(a, b);
     if (old){ if (!!old.fb !== fb){ old.fb = fb; this.compile(); } return; }   // the same cable again: only its feedback mark can change
-    this.cables.push(fb ? { a, b, fb:true } : { a, b }); this.compile();
+    const c = fb ? { a, b, fb:true } : { a, b }; this.cables.push(c); if (this.keys){ const k = this._ckey(a, b); if (k === null) this.keys = null; else this.keys.set(k, c); }
+    this.compile();
   }
-  disconnect(a, b){ this.cables = this.cables.filter(c => !(c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1])); this.compile(); }
+  disconnect(a, b){ this.cables = this.cables.filter(c => !(c.a[0] === a[0] && c.a[1] === a[1] && c.b[0] === b[0] && c.b[1] === b[1])); this.keys = null; this.compile(); }
   compile(){
-    if (this.hold) return;   // loadPatch compiles once at the end
+    if (this.hold){ this.dirty = true; return; }   // loadPatch and a batch compile once at the end (dirty: something asked)
+    this.dirty = false; this.keys = null;
     const indeg = new Map([...this.mods.keys()].map(k => [k, 0])), adj = new Map([...this.mods.keys()].map(k => [k, []]));
     this.inc = new Map([...this.mods.keys()].map(k => [k, []]));
     for (const c of srResolve(this.mods, this.cables)){   // SEND / RECEIVE: the cables as the engine runs them (the drawn ones when the patch has no pair)
@@ -5842,9 +5865,9 @@ class Graph {
       if (c.fb) continue;   // FEEDBACK: heard (it is in inc), but it does not decide who runs first
       adj.get(c.a[0]).push(c.b[0]); indeg.set(c.b[0], indeg.get(c.b[0]) + 1);
     }
-    const q = [...indeg].filter(([, d]) => d === 0).map(([k]) => k), order = [];
-    while (q.length){ const k = q.shift(); order.push(k); for (const n of adj.get(k)){ indeg.set(n, indeg.get(n) - 1); if (indeg.get(n) === 0) q.push(n); } }
-    for (const k of this.mods.keys()) if (!order.includes(k)) order.push(k);
+    const q = [...indeg].filter(([, d]) => d === 0).map(([k]) => k), order = [], done = new Set();   // (done: order.includes looked through the whole order for every module)
+    while (q.length){ const k = q.shift(); order.push(k); done.add(k); for (const n of adj.get(k)){ indeg.set(n, indeg.get(n) - 1); if (indeg.get(n) === 0) q.push(n); } }
+    for (const k of this.mods.keys()) if (!done.has(k)) order.push(k);
     this.order = order; this.ver++;   // (ver: what _gather checks to know the cables changed)
     // A module runs once per voice when something polyphonic (Host In, or a module fed by it) feeds it.
     for (const id of order){
@@ -5901,10 +5924,34 @@ class WavesEngine {
   connect(a, b, fb){ this.graph.connect(a, b, fb); this._sync(); }
   disconnect(a, b){ this.graph.disconnect(a, b); this._sync(); }
   setParam(id, name, v){ const m = this.graph.mods.get(id); if (m && typeof v === 'number'){ m.inst.params[name] = v; if (name === 'slot') this._cullDirty = true; if (name === 'lab' && (m.def.type === 'send' || m.def.type === 'recv')){ this.graph.compile(); this._sync(); } } }
+  /* BATCH (macros M1, docs/plans/MACROS-DESIGN.md 3.6): many edits, ONE compile. Each add, remove, connect and disconnect compiles the whole graph on the audio
+     thread; a macro put into a patch is some fifty of them. Here the graph is held while they are applied (as loadPatch does), _sync waits, and at the end the graph is
+     compiled once (only if an edit asked) and the states are matched to it once. It runs between two blocks, so the whole batch is heard as one change.
+     Only the patch edits run in a batch (BATCH_OPS: no patch, no batch inside a batch, no transport). An entry that is malformed or throws is skipped and the rest
+     still apply, as if each had come as its own message; the first error is thrown once the graph is whole again, so the processor reports it as it does for one edit.
+     The graph is never left held, and never left changed without a compile. */
+  batch(list){
+    if (!Array.isArray(list)) return;
+    const g = this.graph; let err = null;
+    g.hold = true; this._batch = true;
+    try { for (let i = 0; i < list.length; i++){ try { const m = list[i]; if (m && BATCH_OPS[m.op] === true) this.handleMessage(m); } catch (e){ if (!err) err = e; } } }
+    finally { this._batch = false; g.hold = false; g.keys = null; if (g.dirty){ g.compile(); this._sync(); } }
+    if (err) throw err;
+  }
+  /* RENAME (macros M1): a module gets a new id and keeps everything: its states (one per voice: phases, a reverb's tail), its buffers, its cables, its place.
+     Refused (nothing changes) as Graph.rename says. */
+  rename(from, to){
+    if (!this.graph.rename(from, to)) return;
+    this.graph.mods.get(to).kv = null;   // (the kept key strings of its voices, see _key)
+    for (const key of [...this._ios.keys()]) if (key.split('#')[0] === from){ const io = this._ios.get(key); this._ios.delete(key); this._ios.set(to + key.slice(from.length), io); }
+    for (const key of [...this._states.keys()]) if (key.split('#')[0] === from){ const s = this._states.get(key); this._states.delete(key); this._states.set(to + key.slice(from.length), s); }
+    this._sync();
+  }
   setParams(list){ for (const [id, name, v] of list) this.setParam(id, name, v); }
   setTransport(t){ Object.assign(this.transport, t); }
   /* Keep every module's state (oscillator phases, reverb tails) when the patch changes; only drop what no longer fits. */
   _sync(){
+    if (this._batch) return;   // (a batch matches the states once, at its end)
     this._cullDirty = true;
     for (const [key, io] of this._ios){ const id = key.split('#')[0], m = this.graph.mods.get(id); if (!m || m.poly !== io.poly) this._ios.delete(key); }
     for (const [key, s] of this._states){
@@ -5987,7 +6034,8 @@ class WavesEngine {
     // Modulation buffers live on io (io.mb, one per parameter, kept; io.mo, the set in use), so no array or object is
     // made per block: that garbage (one per modulated parameter per block) is what paused the audio thread on phones.
     if (!io.mb){ io.mb = {}; io.mo = {}; io.moVer = -1; }
-    if (io.moVer !== this.graph.cables.length){ for (const k in io.mo) delete io.mo[k]; io.moVer = this.graph.cables.length; }   // the cables changed: start the set over
+    // (a buffer that leaves the set is cleared as it goes: it was taken up again as it was, so the block after an edit added this block's modulation onto the last block's)
+    if (io.moVer !== this.graph.cables.length){ for (const k in io.mo){ io.mo[k].fill(0); delete io.mo[k]; } io.moVer = this.graph.cables.length; }   // the cables changed: start the set over
     else for (const k in io.mo) io.mo[k].fill(0);
     const N = this.voices.max;
     for (const c of this.graph.inc.get(m.id) || NO_CABLES){
@@ -6164,6 +6212,8 @@ class WavesEngine {
       case 'param': return this.setParam(m.id, m.name, m.value);
       case 'text': return this.setText(m.id, m.value);
       case 'params': return this.setParams(m.list);
+      case 'rename': return this.rename(m.from, m.to);
+      case 'batch': return this.batch(m.list);
       case 'quality': this.quality = m.value; return;
       case 'transport': return this.setTransport(m.value);
       case 'telemetry': this.telemetryOn = !!m.value; return;
@@ -6175,7 +6225,7 @@ class WavesEngine {
 }
 
 /* ── protocol ─────────────────────────────────────────────────────────────── */
-const OP = { patch:'patch', add:'add', remove:'remove', connect:'connect', disconnect:'disconnect',
+const OP = { patch:'patch', add:'add', remove:'remove', connect:'connect', disconnect:'disconnect', rename:'rename', batch:'batch',
   params:'params', quality:'quality', transport:'transport', telemetry:'telemetry',
   noteOn:'noteOn', noteOff:'noteOff', panic:'panic',
   ready:'ready', meter:'meter', shed:'shed', error:'error' };
@@ -6290,7 +6340,7 @@ class WavesLiveProc extends AudioWorkletProcessor {
       // Only the patch-editing ops; a cable or module change re-reads which modules feed this pad's Bus. The whole patch still arrives as {doc} when the app's copy and this one differ.
       if (d.ed){ try { const m = d.ed, op = m && m.op;
         if (op === 'param' || op === 'params' || op === 'text'){ this.e.handleMessage(m); this.quiet = 0; }
-        else if (op === 'add' || op === 'remove' || op === 'connect' || op === 'disconnect'){ this.e.handleMessage(m); this.e.setOnly(this.busOf()); this.quiet = 0; }
+        else if (op === 'add' || op === 'remove' || op === 'connect' || op === 'disconnect' || op === 'rename' || op === 'batch'){ this.quiet = 0; this.e.handleMessage(m); this.e.setOnly(this.busOf()); }   // (quiet first: a batch with a bad entry applies the rest and then throws)
       } catch (_) {} }
       if (d.dispose){ if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); this.dead = true; } };
   }
