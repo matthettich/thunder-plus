@@ -5030,62 +5030,6 @@ const EnvFilter = {
   }
 };
 
-
-
-
-/* Bytebeat: a pad engine around BBExpr. The formula runs at its own sample clock (Clock, 8 kHz like the originals);
-   with Pitch tracking at 100% that clock follows the pad's octave and tune, so it plays in tune-ish (Octave 2 = the
-   clock as set). Each step of the clock the formula's value becomes a sample: 8-bit (the classic: its low 8 bits,
-   0…255, around the middle), Signed 8-bit (the low byte as −128…127) or Linear (the value itself clipped to ±128, for
-   sin/tri formulas that don't wrap). a, b and c are three knobs the formula can read (0…255). Bits crushes the byte
-   further; Smoothing low-passes the stair steps; Start jumps into the formula (t starts there); Loop repeats a
-   power-of-two stretch of t (2^(n+7) steps). An amp envelope, drive, level. Above the output rate the clock's steps
-   in a sample are averaged. The formula text is not a number, so it lives on the pad (V.bbExpr) and arrives as the
-   fourth argument; a bad formula renders silence (the editor shows BBExpr.check's message). */
-class BytebeatCore {
-  static defaults(){ return {oct:2, rate:8000, track:1, a:128, b:128, c:128, mode:0, bits:8, smooth:0, start:0, loop:0, atk:1, dec:600, sus:1, rel:40, tune:0, drive:0, level:0}; }
-  static get MODES(){ return ['8-bit', 'Signed 8-bit', 'Linear']; }
-  static get DEFAULT_EXPR(){ return 't*(t>>5|t>>8)'; }
-  static smoothHz(s){ return 20000 * Math.pow(2, -7 * Math.max(0, Math.min(1, s))); }
-  static loopLen(v){ const k = Math.round(v); return k < 1 ? 0 : Math.pow(2, Math.min(13, k) + 7); }
-  // compiled formulas are kept (a few), so dragging a slider doesn't recompile the same text on every render
-  static prog(src){
-    const C = BytebeatCore._cache || (BytebeatCore._cache = new Map());
-    let p = C.get(src); if (p) return p;
-    p = BBExpr.compile(src); if (C.size >= 16) C.clear(); C.set(src, p); return p;
-  }
-  static render(o, sr, hold, extra){
-    const p = Object.assign(BytebeatCore.defaults(), o || {});
-    const src = typeof extra === 'string' && extra.trim() ? extra : BytebeatCore.DEFAULT_EXPR;
-    let P; try { P = BytebeatCore.prog(src); } catch (e){ return new Float32Array(1); }
-    const semis = 12 * (Math.round(p.oct) - 2) + (p.tune || 0), tr = Math.max(0, Math.min(1, p.track));
-    const clock = Math.max(250, Math.min(96000, Math.max(1000, Math.min(48000, p.rate)) * Math.pow(2, tr * semis / 12)));
-    const h = Math.max(0.02, hold || 1), atk = Math.max(0.0005, p.atk / 1000), dec = Math.max(0.001, p.dec / 1000), sus = Math.max(0, Math.min(1, p.sus)), rel = Math.max(0.002, p.rel / 1000);
-    const len = Math.min(12, h + rel * 5 + 0.01), N = Math.max(1, Math.ceil(len * sr)), out = new Float32Array(N);
-    const A = Math.round(Math.max(0, Math.min(255, p.a))), B = Math.round(Math.max(0, Math.min(255, p.b))), Cc = Math.round(Math.max(0, Math.min(255, p.c)));
-    const mode = Math.max(0, Math.min(2, Math.round(p.mode))), bits = Math.max(1, Math.min(8, Math.round(p.bits))), keep = ~((1 << (8 - bits)) - 1);
-    const t0 = Math.max(0, Math.min(1 << 30, Math.round(p.start))) | 0, L = BytebeatCore.loopLen(p.loop);
-    const step = clock / sr, sm = p.smooth > 0.005, g = sm ? 1 - Math.exp(-2 * Math.PI * Math.min(sr * 0.45, BytebeatCore.smoothHz(p.smooth)) / sr) : 1;
-    const dcR = 1 - 2 * Math.PI * 6 / sr, gLv = sus + (1 - sus) * Math.exp(-6.9 * Math.max(0, h - atk) / dec), s8 = P.s8;
-    let ph = 0, n = 0, held = (s8(t0, A, B, Cc, mode) & keep) / 128, s1 = 0, s2 = 0, dx = 0, dy = 0;
-    for (let i = 0; i < N; i++){
-      ph += step;
-      if (ph >= 1){
-        let acc = 0, k = 0;
-        while (ph >= 1){ ph -= 1; n++; if (L && n >= L) n -= L; acc += s8((t0 + n) | 0, A, B, Cc, mode) & keep; k++; }
-        held = acc / (k * 128);
-      }
-      let y = held;
-      if (sm){ s1 += (y - s1) * g; s2 += (s1 - s2) * g; y = s2; }
-      const o = y - dx + dcR * dy; dx = y; dy = o;   // DC blocker: an 8-bit output sits around its middle, not at 0
-      const tt = i / sr, env = tt < h ? (tt < atk ? tt / atk : sus + (1 - sus) * Math.exp(-6.9 * (tt - atk) / dec)) : gLv * Math.exp(-6.9 * (tt - h) / rel);
-      out[i] = o * env;
-    }
-    // eslint-disable-next-line no-undef -- LINT FINDING, left for review: KeysUtil is not in this worklet (nothing here calls this render)
-    return KeysUtil.finish(out, p, sr, 0.003);
-  }
-}
-
 /* ═══ Bytebeat + Chaos: shared modules for …chains / …waves (original code, Oct 2026) ═══
    BBExpr and ChaosCore are in the generated block above (from index.html's ENGINE block).
    Uses only clamp, linked, nextSeed and restarted from the block.
