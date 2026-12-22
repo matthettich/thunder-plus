@@ -706,6 +706,13 @@ Staged path: (1) the block-1 test and the flag; (2) the web engine, …chains th
 > - **MIDI maps** live on the device, so Undo cannot take them back: a moved map remembers where it was and uses the place that exists.
 > - **Detach** opens every level inside: a macro nested in the detached one becomes ordinary modules too.
 
+> **Status, 22 Dec 2026: M3, second part, is built for …waves**, with the same file and one switch for both editors (still off by default). Tests: `tests/macros-m3b.test.js` and `tests/macros-m3b-browser.test.js`. Where it differs from the text above, **the build is what holds**:
+> - **Notes In and Out stay outside a …waves macro.** Notes In is where the pad's note arrives; outside, its Pitch and Gate become jacks, so a Sequencer can play the same macro. Out's Bus is what a pad picks to play, so it belongs to the patch: two copies would add on one bus.
+> - **The badge says `poly`, not `8v` (3.9):** the number of voices differs between the editor, a live pad and a render. Its tip names what runs per voice and what is shared; the line at the bottom of the box says how many.
+> - **The flat lists keep their order in …waves** (`keepOrder`, `packDoc` in `chains/macro-ui.js`). `pack` puts generated modules last. A pad's render starts its fixed random sequence anew each time and the modules draw from it in patch order, so a macro holding a Noise rendered other noise than before. …chains cannot do the same: its BYP numbers follow the order `pack` gives.
+> - **No BYP numbers are written in …waves:** its modules have no bypass.
+> - **Two engines get each edit:** the editor's own and the pads' live nodes (`thunderWaves.mod`). A knob is one `params` a frame. The kit gets source and flat copy together, in the usual hand-off (`thunderWaves.save`), so the host needed no change.
+
 Days are working days for the lead plus agents, for web and native, with tests. They are estimates from reading the code. Each stage can ship alone.
 
 **First, from the code-quality plan:** the Stage 1 test helper for the files touched, and Stage 2 items B4 and B2 (3 to 5 days, already counted there). B2 delivers `core/patch.js` without macros. F4 (the patch's tempo overriding the song's) is already approved and independent. Stage 4 (one descriptor, one editor) is not needed first.
