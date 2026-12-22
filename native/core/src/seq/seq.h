@@ -66,6 +66,9 @@ struct SeqFx0 {
   SeqFx0() { std::memset(hasFxs, 0, sizeof hasFxs); std::memset(fxsS, 0, sizeof fxsS); std::memset(fxsP, 0, sizeof fxsP); std::memset(fxvv, 0xff, sizeof fxvv); }
 };
 struct SeqOpts {
+  // Out of line (seq.cpp), so that fx0's reference count is only ever released by the core's own code. Inline, every file that holds a SeqOpts got its own copy of shared_ptr's release; the linker
+  // may keep a copy built WITH rtti for the -fno-rtti core too, and UBSan's vptr check then reports control blocks the core made ("invalid vptr", a false positive, in 28 tests at once).
+  SeqOpts(); SeqOpts(const SeqOpts&); SeqOpts& operator=(const SeqOpts&); ~SeqOpts();
   int row = 0;                               // song: the row PLAY starts on (below the top: CHASE)
   bool hasLoop = false; int loopY0 = 0, loopY1 = 0;   // loop {y0, y1}: song rows, chain rows (sect) or steps (phrase)
   bool once = false;                         // a render: stops at the end instead of wrapping
