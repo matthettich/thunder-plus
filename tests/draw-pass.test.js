@@ -1,7 +1,7 @@
 // DRAW PASS (13 Nov 2026): the playhead's redraws. Source guards for the rules plus a small run of playLite's decisions in a sandbox.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
+const H = require('./helpers'), X = require('./helpers/extract');
 const src = H.read('index.html');
 const cut = re => { const m = src.match(re); assert.ok(m, 'not found: ' + re); return m[0]; };
 
@@ -9,7 +9,7 @@ test('busPlan is asked once per redraw: draw() and drawArr() turn the memo on, t
   assert.match(src, /busPlan = \(\(\) => \{ const raw = busPlan, m = \{on:false, v:null\}/);
   assert.match(src, /if \(!busPlan\.m\.on\)\{ busPlan\.m\.on = true; busPlan\.m\.v = null; const t0 = performance\.now\(\); try \{ return draw\(\); \} finally/);
   assert.match(src, /const was = busPlan\.m\.on; busPlan\.m\.on = true; try \{ drawArr0\(PH\); \} finally \{ if \(!was\)/);
-  const f = cut(/function busPlan\(\)\{[\s\S]*?\n\}\n/); assert.doesNotMatch(f, /\.m\b/, 'busPlan itself (copied into core/seq-core.js) must not know the memo');
+  const f = X.extract('index.html', 'busPlan'); assert.doesNotMatch(f, /\.m\b/, 'busPlan itself (copied into core/seq-core.js) must not know the memo');
 });
 test('instTracks / padUses: memo only while a redraw runs, keyed on songVer and the song; deciding callers always scan', () => {
   assert.match(src, /if \(PT === undefined && busPlan\.m\.on\)\{ const M = useM\(\)/);

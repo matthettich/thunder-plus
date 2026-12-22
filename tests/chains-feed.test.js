@@ -1,12 +1,10 @@
-// Chains rail, feed view (9 Nov): chainReach / chainFeed cut out of index.html and run in a vm.
+// Chains rail, feed view (9 Nov): chainReach / chainFeed taken out of index.html and run in a vm.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
-const H = require('./helpers');
-const src = H.read('index.html');
-function cut(re, what){ const m = src.match(re); assert.ok(m, `index.html: could not find ${what}; the code moved or changed shape, so this test needs updating`); return m[0]; }
+const H = require('./helpers'), X = require('./helpers/extract');
 
 function ctx(){
-  const blk = cut(/function srEdges\(mods, cables\)\{[\s\S]*?\n\}\n/, 'srEdges') + cut(/function chainMods\(t\)\{[\s\S]*?\n(?=\/\/ The editor's value formats)/, 'chainMods, chainReach and chainFeed');
+  const blk = X.extract('index.html', ['srEdges', 'chainMods', 'chainReach', 'chainFeed']);
   const c = vm.createContext({ Math, Set, Map, Array, Number, NT: 12,
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)), int: (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d });
   vm.runInContext(blk, c); return c;
