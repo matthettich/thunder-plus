@@ -1808,7 +1808,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top .tcpu{min-width:0; padding-inline:4px; width:46px}
 :root[data-unfold="flatgrip"] body.mob .top :is(#tClk, #tRowsBar, #tRecBar){flex:none}
 :root[data-unfold="flatgrip"] body.mob:not(.trkv) .top :is(#tTabs, #tClk, #tRowsBar, #tRecBar){display:none}   /* build 833: the tracker's tabs, tempo, rows and REC only on the Tracker screen (Synth / Chains / Waves have their own), as the folded row does */
-/* SYNTH TIDY (owner, 16 Dec, proposal A): the Synth page in two header rows, a slim scope, the first engine sliders in view, all pad rows in the dock. ufSynthMeta() moves #wMeta into .vbar. */
+/* SYNTH TIDY (owner, 16 Dec, proposal A): the Synth page in two header rows, a slim scope, the first engine sliders in view, all pad rows in the dock. */
 :root[data-unfold="flatgrip"] body.mob.synv .dock{height:calc(var(--fgph, 46px) * 3 + 2 * 5px + 12px + 1px); padding-block:6px; gap:0}
 :root[data-unfold="flatgrip"] body.mob.synv .pads{gap:5px 8px; padding-right:0}
 :root[data-unfold="flatgrip"] body.mob.synv .pad{height:var(--fgph, 46px); padding:3px 6px; font-size:var(--fs-2)}
@@ -10054,10 +10054,9 @@ flxWeb = flxReadWeb();
 const UFK = 'thunderplus-unfold-v1', mqUnfold = matchMedia('(min-width:600px) and (orientation:landscape)');
 let ufOn = (() => { try { return localStorage.getItem(UFK) === '1'; } catch(e){ return false; } })();
 const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins
-function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); ufSynthMeta(ufActive()); }
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
-function ufSynthMeta(on){ /* PAD HEADER (owner, 21 Dec): #wMeta now always sits in the waveform's top strip (.scrtop); nothing moves any more */ }
 function ufTopBar(on){
   const top = document.querySelector('.top'), sv = $('segView'), tt = $('tTabs'), ck = $('tClk'), rw = $('tRowsBar'), rb = $('tRecBar'), tpb = $('tPat'), cp = $('tCpu'), len = $('tLen'), oct = $('tOct');
   if (!top || !sv || !tt || !ck || !rw || !rb || !tpb || !cp || !len || !oct) return;
@@ -10233,7 +10232,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=50';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=51';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -11565,8 +11564,7 @@ function engineKeyOf(v){
   return 'layers';
 }
 /* The engine picker: a sheet like the preset browser (groups, search, a line about each engine) instead of the
-   grid of buttons — the list keeps growing. Set ENGINE_SHEET = false to get the grid back. */
-const ENGINE_SHEET = true;
+   grid of buttons — the list keeps growing. */
 const ENGINE_GROUPS = [
   ['Layers', [['layers', 'Layers', 'stacked oscillators, FM, noise, samples — the original pad']]],
   ['Drums', [['tone', 'Tone drum', 'tone + noise one-shot'], ['blip', 'Blip', 'tone · kick · FM · ring · noise · grain'], ['fmdrum', 'FM Drum', '3-op FM percussion, pitch and index envelopes'],
@@ -11740,7 +11738,7 @@ function bassRandom(){
   pre.addEventListener('change', () => { if (pre.value !== '') bassPreset(+pre.value); pre.value = ''; });
   $('bassRand').addEventListener('click', bassRandom);
   $('bassInit').addEventListener('click', () => bassPreset(0));
-  if (ENGINE_SHEET){
+  {
     const seg = $('vEngSeg'), b = el('button', 'sm engbtn'); b.type = 'button'; b.id = 'vEngBtn'; b.title = 'Choose the engine this pad runs'; seg.hidden = true;
     // ◀ ▶ either side step through the engines in the sheet's order (and wrap round), to audition them one after another.
     const arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => engineStep(d)); return a; };
@@ -11753,9 +11751,7 @@ function bassRandom(){
     engFit = () => { if (b.offsetParent) fit(); else engFitDue = true; };
     try { document.fonts.ready.then(engFit); } catch(e){}
     vEngUpd = () => { b.textContent = engineBtnName(engineKeyOf(V())) + ' ▾'; b.title = 'Choose the engine this pad runs' + (engineBtnName(engineKeyOf(V())) !== engineName(engineKeyOf(V())) ? ' (now: ' + engineName(engineKeyOf(V())) + ')' : ''); }; vEngUpd();
-  } else
-  vEngUpd = makeSeg($('vEngSeg'), [['layers', 'Layers'], ['bass', 'Bass'], ['vox', 'Voice'], ['blip', 'Blip'], ['acid', 'Acid'], ['mach', 'Machine'], ['tone', 'Tone drum'], ['modal', 'Modal'], ['swarm', 'Swarm'], ['drift', 'Drift'], ['piano', 'Piano'], ['ep', 'Tine EP'], ['organ', 'Organ'], ['table', 'Table'], ['breath', 'Breath'], ['strings', 'Strings'], ['fmdrum', 'FM Drum'], ['wind', 'Wind'], ['phase', 'Phase'], ['partials', 'Partials'], ['skin', 'Skin'], ['chip', 'Chip'], ['vector', 'Vector'], ['scanned', 'Scanned'], ['resynth', 'Resynth'], ['bytebeat', 'Bytebeat'], ['sf', 'SoundFont']],
-    () => engineKeyOf(V()), setEngine);
+  }
 })();
 
 /* ---------- blip engine editor ----------
@@ -14134,18 +14130,6 @@ function normPresets(j){
 }
 const SP = () => S.presets || (S.presets = {voices:[], layers:[]});
 const uniqName = (list, n) => { let k = n, i = 2; while (list.some(p => p.name === k)) k = `${n} ${i++}`; return k; };
-// Fill a preset <select>: the song's own first, then the factory ones by group.
-function fillPresetSel(sel, mine, groups, lbl){
-  sel.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = lbl; sel.append(o0);
-  const g0 = document.createElement('optgroup'); g0.label = 'This song (' + mine.length + ')';
-  mine.forEach((p, i) => { const o = document.createElement('option'); o.value = 'u' + i; o.textContent = p.name; g0.append(o); });
-  const sv = document.createElement('option'); sv.value = 'save'; sv.textContent = '＋ Save this as a preset…'; g0.append(sv);
-  if (mine.length){ const dl = document.createElement('option'); dl.value = 'del'; dl.textContent = '✕ Delete a song preset…'; g0.append(dl); }
-  sel.append(g0);
-  groups.forEach(([gn, list], gi) => { const g = document.createElement('optgroup'); g.label = gn;
-    list.forEach((it, i) => { const o = document.createElement('option'); o.value = 'f' + gi + ':' + i; o.textContent = it[0]; g.append(o); }); sel.append(g); });
-}
-function presetUI(){ /* the preset browser (presetSheet) builds its list when it opens */ }
 async function pickDel(list, what){
   return askPick({title:`Delete a ${what} preset`, body:'Tap the one to delete. It is removed from this song only.'}, list.map(p => p.name));
 }
@@ -14164,10 +14148,10 @@ async function onVoicePreset(val){
   const mine = SP().voices;
   if (val === 'save'){
     const n = await askText({title:'Save preset', body:'Saved in this project, with its samples.'}, V().name || 'Preset', 60, 'Save'); if (n == null) return;
-    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Preset'), v:voiceToJSON(V(), 'ref')}); saveS(); presetUI();
+    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Preset'), v:voiceToJSON(V(), 'ref')}); saveS();
     return toast('Saved preset “' + mine[mine.length - 1].name + '”.');
   }
-  if (val === 'del'){ const i = await pickDel(mine, 'voice'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); presetUI(); return toast('Deleted preset “' + n + '”.'); }
+  if (val === 'del'){ const i = await pickDel(mine, 'voice'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); return toast('Deleted preset “' + n + '”.'); }
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; const v = voiceFromJSON(JSON.parse(JSON.stringify(p.v))); v.name = p.name.slice(0, 24); applyVoicePreset(v); return toast('Preset: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = fvp()[g] && fvp()[g][1][i]; if (!it) return; applyVoicePreset(facVoice(it)); return toast('Preset: ' + it[0]); }
 }
@@ -14184,10 +14168,10 @@ async function onLayerPreset(val){
   const mine = SP().layers;
   if (val === 'save'){
     const n = await askText({title:'Save layer preset', body:'Saved in this project, with its sample.'}, (TYPE[Lc().type] || {name:'Layer'}).name, 60, 'Save'); if (n == null) return;
-    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Layer'), l:layerToJSON(Lc(), 'ref'), vt:V().tune || 0}); saveS(); presetUI();
+    mine.push({name:uniqName(mine, n.trim().slice(0, 60) || 'Layer'), l:layerToJSON(Lc(), 'ref'), vt:V().tune || 0}); saveS();
     return toast('Saved layer preset “' + mine[mine.length - 1].name + '”.');
   }
-  if (val === 'del'){ const i = await pickDel(mine, 'layer'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); presetUI(); return toast('Deleted layer preset “' + n + '”.'); }
+  if (val === 'del'){ const i = await pickDel(mine, 'layer'); if (i < 0) return; const n = mine.splice(i, 1)[0].name; saveS(); return toast('Deleted layer preset “' + n + '”.'); }
   if (val[0] === 'u'){ const p = mine[+val.slice(1)]; if (!p) return; applyLayerPreset(JSON.parse(JSON.stringify(p.l)), p.vt); return toast('Layer: ' + p.name); }
   if (val[0] === 'f'){ const [g, i] = val.slice(1).split(':').map(Number), it = flp()[g] && flp()[g][1][i]; if (!it) return; applyLayerPreset(Object.assign({}, it[1], {level:facLayerLevel(it[1])}), it[2]); return toast('Layer: ' + it[0]); }
 }
@@ -14286,7 +14270,7 @@ async function importPresetsFile(f){
     if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveS(); presetUI(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
+    saveS(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
@@ -14317,7 +14301,7 @@ async function fmImportFile(f, target){
     P.layers.push({name:uniqName(P.layers, (p.name || 'Patch').slice(0, 60)), l, vt:p.drum ? 0 : 24, grp:(p.group || grpDef).slice(0, 60)}); n++;
     const q = p.fam !== FMI.TARGETS[target].fam ? FMI.convert(p, FMI.TARGETS[target].fam) : p; for (const t of (q ? q.notes : p.notes)) notes.add(t);
   }
-  saveS(); presetUI();
+  saveS();
   const msg = 'Imported ' + n + ' patch' + (n === 1 ? '' : 'es') + ' from ' + f.name + ' (Presets → Layer).' + (pre.length < r.presets.length ? ' The song holds 1000 layer presets: ' + (r.presets.length - pre.length) + ' left out.' : '')
     + (r.skipped.length ? ' Skipped: ' + r.skipped.slice(0, 2).join('; ') + '.' : '') + (notes.size ? ' Note: ' + [...notes].slice(0, 2).join('; ') + '.' : '')
     + (r.format === 'MEGAfm SysEx' ? ' Not mapped: ' + FMI.MEGAFM_LOST.slice(0, 4).join(', ') + '…' : '');
@@ -14487,6 +14471,8 @@ function preLabels(){ vPreLabel(); }
 const engKindOf = v => { const k = v && v.engine; if (!k || k === 'layers') return null; if (k === 'bass' || k === 'blip' || k === 'vox') return k; return XUI[k] && XUI[k].pre && XUI[k].pre.length ? 'x' : null; };
 const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : kind === 'kit' ? 'kit' : 'engine';
 const layAt = new Map();   // pad|layer -> the layer preset it last took {key, name}
+// A replaced kit (setKit: kit, project or preset load, factory, clear, undo of a kit swap): no pad has a picked preset any more
+function forgetPresetPicks(){ preAt.clear(); layAt.clear(); engUserAt.clear(); }
 function presetCurKey(scope, kind){
   if (scope === 'pad'){ const at = preAt.get(cur + '|voice'); return at ? at.key : null; }
   if (scope === 'layer'){ const at = layAt.get(cur + '|' + (V().sel || 0)); return at ? at.key : null; }
@@ -14668,10 +14654,6 @@ const nameOf = list => v => list[Math.max(0, Math.min(list.length - 1, Math.roun
    The pad's own render (waveform, pad export, the Synth page's keys) is one note at C-4. */
 const GM_FONT = {id:'gm-fluidr3', name:'General MIDI (FluidR3 Mono)', url:'../sounds/FluidR3Mono_GM.sf3', mb:24};
 const SF = {fonts:new Map(), loading:new Map(), smp:new Map(), dec:new Map(), bufs:new Map(), list:null};
-// Generators by number (only the ones the player reads have names here).
-const SFG = {startOfs:0, endOfs:1, lsOfs:2, leOfs:3, startC:4, modEnvToPitch:7, fc:8, q:9, modEnvToFc:11, endC:12, pan:17,
-  mDelay:25, mAtk:26, mHold:27, mDec:28, mSus:29, mRel:30, mKeyHold:31, mKeyDec:32, vDelay:33, vAtk:34, vHold:35, vDec:36, vSus:37, vRel:38, vKeyHold:39, vKeyDec:40,
-  keynum:46, velocity:47, atten:48, lsC:45, coarse:51, fine:52, sampleID:53, modes:54, scale:56, excl:57, root:58};
 const SF_DEF = {8:13500, 25:-12000, 26:-12000, 27:-12000, 28:-12000, 30:-12000, 33:-12000, 34:-12000, 35:-12000, 36:-12000, 38:-12000, 46:-1, 47:-1, 56:100, 58:-1};
 // The spec's default modulators: velocity → attenuation (concave, 960 cB) and velocity → filter cutoff (−2400 cents, with
 // the 2.04 amount source: a negative velocity switch, so it only darkens soft notes). Fonts replace them by identity.
@@ -16787,19 +16769,13 @@ function buildPads(){
 }
 // DRUM NAME (owner, 1 Nov): a drum machine pad's drum (pump Strike / Boing / X0X / Life: its Drum), shown with its name
 const padDrum = v => { try { return v && typeof PsynCore !== 'undefined' && PsynCore.isKind(v.engine) && v[v.engine] ? PsynCore.drumName(v.engine, v[v.engine]) : ''; } catch(e){ return ''; } };
-/* USED ON (609, owner: "a display that lists the tracks each synth / pad is used on"): the tracks whose phrases play an instrument that sits on this slot
-   (the instrument column or INS, as IN USE on the Inst screen). One pass over the phrases, memoised on songVer and the instruments' pads, so a redraw or a
-   selection change costs nothing once it is worked out; set by refreshAll (selection) and setView (the song may have changed). */
-let padUseM = null;
+/* USED ON (609, owner: "a display that lists the tracks each synth / pad is used on"): the tracks whose phrases ON THE SONG play this slot, directly or through
+   a PERFORM part. padUseMap below is the one scan that says what uses a pad (the outline, the instrument words and this line), so they cannot disagree:
+   with a kit slot per track the track picks the pad, and a blank I column plays the instrument the phrase had last. */
 function padTracks(){
-  const sig = songVer + ':' + S.insts.map(I => I && I.pad).join(',');
-  if (padUseM && padUseM.sig === sig && padUseM.S === S) return padUseM.m;
-  const byInst = new Map(), m = new Map();
-  for (const [pid, ts] of phraseTracks()){ const p = S.phrases[pid]; if (!p) continue; const L = Math.min(plen(pid), p.length), seen = new Set();
-    for (let y = 0; y < L; y++){ const r = p[y]; if (!r) continue; if (r[IC] >= 0) seen.add(r[IC]); for (let k = FX0; k < RW; k += 2) if (FXC[r[k]] === 'INS' && r[k + 1] >= 0) seen.add(r[k + 1]); }
-    for (const i of seen){ let a = byInst.get(i); if (!a) byInst.set(i, a = new Set()); for (const t of ts) a.add(t); } }
-  S.insts.forEach((I, i) => { const a = byInst.get(i); if (!a || !I) return; let q = m.get(I.pad); if (!q) m.set(I.pad, q = new Set()); for (const t of a) q.add(t); });
-  padUseM = {sig, S, m}; return m;
+  const C = padUseMap();
+  if (!C.tracks){ C.tracks = new Map(); for (const [pad, u] of C.pads) if (u.tracks.size) C.tracks.set(pad, u.tracks); }
+  return C.tracks;
 }
 function padUsedText(i){ try { const a = padTracks().get(i); if (!a || !a.size) return 'unused'; return 'Track' + (a.size > 1 ? 's ' : ' ') + [...a].sort((x, y) => x - y).map(t => d2(t + 1) + (tName(t) ? ' ' + tName(t) : '')).join(' · '); } catch(e){ return ''; } }
 /* IN USE OUTLINE (19 Nov, owner: "lightly outline instruments that are in use in a song when viewing them on the synth page"). One pass over every phrase
@@ -16812,17 +16788,18 @@ function padUseMap(){
   const sig = songVer + ':' + (vtrk ? 1 : 0) + ':' + S.insts.map(I => I && I.pad).join(',') + ':' + (S.parts || []).map(q => q && q.insts ? q.insts.map(I => I ? I.pad : '').join(',') : '').join('|');
   if (padUseC && padUseC.sig === sig && padUseC.S === S) return padUseC;
   const pads = new Map(), insts = {on:new Map(), off:new Map()}, PT = phraseTracks(), parts = (S.parts || []).filter(q => q && Array.isArray(q.insts));
-  const slot = pad => { let u = pads.get(pad); if (!u) pads.set(pad, u = {on:new Map(), off:new Map(), part:new Set()}); return u; };
+  const slot = pad => { let u = pads.get(pad); if (!u) pads.set(pad, u = {on:new Map(), off:new Map(), part:new Set(), tracks:new Set()}); return u; };
   const add = (m, k, n) => m.set(k, (m.get(k) || 0) + n);
+  const onTracks = (u, ts) => { for (const t of ts) u.tracks.add(t); };
   S.phrases.forEach((p, pid) => {
     if (!p) return; const ts = PT.get(pid), onSong = !!ts, L = Math.min(plen(pid), p.length); let carry = 0;
     for (let y = 0; y < L; y++){ const r = p[y]; if (!r) continue;
       let n = 0; for (let c = 0; c < NCOL; c++) if (isNoteV(r[c])) n++; if (!n) continue;   // only a row with a note plays (and carries) an instrument
       let ii = r[IC] >= 0 ? r[IC] : carry; for (let m = FX0; m < RW; m += 2) if (FXC[r[m]] === 'INS' && r[m + 1] >= 0) ii = r[m + 1];
       ii = Math.min(ii, NI - 1); carry = ii; add(onSong ? insts.on : insts.off, ii, n);
-      if (vtrk){ if (onSong) for (const t of ts) add(slot(voiceForTrack(t)).on, ii, n); continue; }   // a kit slot per track: the track picks the pad, whatever the instrument
-      const I = S.insts[ii] || S.insts[0]; if (I) add(slot(I.pad)[onSong ? 'on' : 'off'], ii, n);
-      if (onSong) for (const q of parts){ const J = q.insts[ii] || q.insts[0]; if (J && J.pad >= 0 && (!I || J.pad !== I.pad)) slot(J.pad).part.add(ii); } } });
+      if (vtrk){ if (onSong) for (const t of ts){ const u = slot(voiceForTrack(t)); add(u.on, ii, n); u.tracks.add(t); } continue; }   // a kit slot per track: the track picks the pad, whatever the instrument
+      const I = S.insts[ii] || S.insts[0]; if (I){ const u = slot(I.pad); add(u[onSong ? 'on' : 'off'], ii, n); if (onSong) onTracks(u, ts); }
+      if (onSong) for (const q of parts){ const J = q.insts[ii] || q.insts[0]; if (J && J.pad >= 0 && (!I || J.pad !== I.pad)){ const u = slot(J.pad); u.part.add(ii); onTracks(u, ts); } } } });
   return padUseC = {sig, S, pads, insts};
 }
 // 0 free, 1 in use on the song (or through a PERFORM part), 2 only in phrases that are not on the song
@@ -17248,9 +17225,6 @@ function kitToJSON(noSmp){ return {app:'thunder', v:1, name:kit.name, slots:kit.
   voices:kit.voices.map(v => voiceToJSON(v, noSmp)), waves:kit.waves || undefined}; }
 // SLOTS: the kit's slot count (16 when the kit doesn't say: every kit before 20 Oct). Plain function, for start-up.
 function kitSlots(k){ const n = Math.round(+(k && k.slots) || 16); return Math.max(16, Math.min(MAXSLOT, n)); }
-// The saved kit is read at start-up, before nslots (a const further down) exists: calling it there threw, so the
-// saved kit was dropped for the factory one on every reload. Until it exists, count the kit's own voices.
-function slotsNow(){ try { return nslots(); } catch(e){ return NSLOT; } }
 function kitFromJSON(j){
   if (!j || !Array.isArray(j.voices) || j.voices.length < 1) throw new Error('Not a Thunder kit');
   const vs = j.voices.slice(0, MAXSLOT).map(voiceFromJSON); while (vs.length < NPAD) vs.push(mkVoice('Pad ' + (vs.length + 1), []));
@@ -17443,6 +17417,7 @@ function setKit(k, noUndo){
   setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.frame.remove(); WV.frame = null; } cur = 0;
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
+  forgetPresetPicks();   // the names on the Presets buttons belonged to the kit that just went
   for (let i = 0; i < nslots(); i++){ dirty[i] = true; cache[i] = null; } if (NCON()) NC().newKit(ncPadApi()); buildPads(); refreshAll(); save(); try { slotsUI(); } catch(e){} }
 // Before replacing the kit: when the current one has samples (recorded or imported) the new one doesn't, say so.
 async function kitReplaceOk(next, what){
@@ -21733,21 +21708,35 @@ async function importChainsFile(f){
   try {
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || (d.format !== 'chains.patch' && d.format !== 'waves.patch')) throw new Error('Not a chains patch');
-    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d);
+    const info = { dropped:0 };
+    S.chainPatch = d.format === 'chains.patch' ? d : normalizeChainsImport(d, info);
     CH.doc = S.chainPatch; chainsDropFrame();
     if (view === 'chains') showChains();
-    saveS(); chainsReload(); toast('Loaded “' + (d.meta && d.meta.name || f.name) + '”');
+    saveS(); chainsReload();
+    const n = info.dropped;
+    if (n) toast('Loaded “' + (d.meta && d.meta.name || f.name) + '” · left out ' + n + (n === 1 ? ' module' : ' modules') + ' that …chains doesn’t have', 5000);
+    else toast('Loaded “' + (d.meta && d.meta.name || f.name) + '”');
     return true;
   } catch(err){ toast(err.message || 'Couldn’t read that chains file.'); return false; }
 }
-/* A waves patch opened as chains: keep FX/utils/IO, drop synth-only modules, Out becomes Chain Out. */
-function normalizeChainsImport(d){
-  const keep = new Set(['trackIn','vcf','vca','mixer','eq','comp','saturation','tape','chorus','crush','delay','reverb','rings','clouds','lfo','adsr','random','atten','chainOut']);
-  const ids = new Set();
+/* A waves patch opened as chains: every module type …chains has is kept, with its cables; only types it doesn't have are
+   dropped (and counted, for the toast). Out becomes Chain Out. */
+// Every module type …chains knows: the editor (MODULES, chains/index.html) and the engine (ChainsDSP.MODULES) live where the
+// page can't read them, so the list is written out here; tests/stage0-page.test.js fails when it differs from either one.
+const CHAINS_TYPES = new Set(('beads flanger tremolo odrive folder autowah pshift ladder xmod space lofi drive air room comb transient tgate ott fshift vinyl dub cab tube envfol ' +
+  'gateex pitchfol pitchtrk slew snh quant blades meta phaser width pingpong meter limiter utility ringmod spring plate lverb ensemble math logic divider ' +
+  'euclid rect scale compare switch xfade const knob steps clock clkmul chance counter stepsw burst gatedly flipflop scope onepole allpass dcblock ' +
+  'midside dline expr dimension bbd harm blipdrum life degrade reson flex sgate retrig pdelay preverb spectral stretch convolve autotune vowel rotary ' +
+  'gdelay reverse envfilt bytebeat chaos marbles tides sdelay filter cut compressor ngate autopan pump buscomp glue send recv ptube psnap pgate pecho ' +
+  'pspring pverb pgrain pvox ptune pcrush pswirl pstutter ptwang trackIn vocoder morph vcf vca mixer smixer eq comp saturation tape chorus crush delay ' +
+  'reverb rings clouds scin sccomp scout lfo adsr random atten osc wnoise repeat resample chainOut').split(' '));
+function normalizeChainsImport(d, info){
+  const ids = new Set(), all = d.modules || [];
   d.format = 'chains.patch';
   // Out becomes Chain Out BEFORE the filter (it used to be filtered out first, so a waves patch lost its output and cables).
-  for (const m of (d.modules || [])) if (m && m.type === 'out'){ m.type = 'chainOut'; const p0 = m.params || {}; m.params = Object.assign({ track: p0.slot || 1, level:1 }, p0); delete m.params.slot; }
-  d.modules = (d.modules || []).filter(m => { const ok = m && keep.has(m.type); if (ok) ids.add(m.id); return ok; });
+  for (const m of all) if (m && m.type === 'out'){ m.type = 'chainOut'; const p0 = m.params || {}; m.params = Object.assign({ track: p0.slot || 1, level:1 }, p0); delete m.params.slot; }
+  d.modules = all.filter(m => { const ok = m && CHAINS_TYPES.has(m.type); if (ok) ids.add(m.id); return ok; });
+  if (info) info.dropped = all.filter(m => m && !CHAINS_TYPES.has(m.type)).length;
   d.cables = (d.cables || []).filter(c => c && ids.has(c.from[0]) && ids.has(c.to[0]));
   return d;
 }
@@ -23460,7 +23449,6 @@ function tfxChain(A, sr, bpm, live){   // live: the master chain going to the li
 }
 const fxCount = A => (A || []).filter(f => f && f.on).length;
 const fxAny = A => (A || []).some(f => f && TFX[f.type]);   // any slot filled, on or off (FXO can switch it on)
-const hasTail = A => (A || []).some(f => f && f.on && TAILS.has(f.type));
 const hasTailAny = A => (A || []).some(f => f && TAILS.has(f.type));
 
 const TFX_SRC = `
@@ -24707,10 +24695,6 @@ function freshSong(){
     ntr:16, smute:new Array(256).fill(0), tune:new Array(12).fill(0), mst:freshMst(), perf:freshPerf(), lfs:[], parts:new Array(PERF_PARTS).fill(null), presets:{voices:[], layers:[]}, secs:[], scale:0, sroot:0, ni:NI, sc2:1};   // secs: SONG EXTRAS section names [{y, n}]   // ntr: tracks in use (8–32, but 24 at most with a voice per track, so every track keeps its voice). smute[row]: a bit
 }
 const int = (v, d) => Number.isFinite(+v) && v !== null && v !== '' ? Math.round(+v) : d;
-// The saved song is read at start-up, before nslots (a const further down) exists. Calling it there threw, and the
-// catch around the start-up load then replaced the saved song with the demo on every reload. Until it exists,
-// allow every pad an instrument can point at (32).
-function nslotsEarly(){ try { return nslots(); } catch(e){ return 32; } }
 // Set by normSong when it converted an older song's timing (see the swing fix there); swingNote() tells the person once.
 var swingConv = null;
 function swingNote(){ if (!swingConv) return; const c = swingConv; swingConv = null;
@@ -27657,7 +27641,7 @@ let bassURL = null; const bassLoad = new WeakMap(), bassOK = new WeakSet(), bass
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=858', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=859', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=54', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -27738,7 +27722,6 @@ function liveWarm(max){ if (!rt || !ctx) return 0; if (wkLazy() && !bassLoad.has
 { const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); setTimeout(() => { try { if (!rt) rtInit(); } catch(e){ tpLog('early engine start', e); } }, 0); };
   addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); }
 function liveWarmSoon(ms){ clearTimeout(liveWarmT); liveWarmT = setTimeout(() => { liveWarmT = 0; if (!tp.on && rt) liveWarm(); }, ms || 1200); }
-const isBassPad = i => isSyn(i) && isBassV(kit.voices[i]);
 // Synth slots the tracker plays through a live engine node (bass or voice) rather than a rendered buffer.
 const isLivePad = i => isSyn(i) && (isBassV(kit.voices[i]) || isVoxV(kit.voices[i]) || liveX(kit.voices[i]) || isClV(kit.voices[i]));   // (isClV: a chip layer run live, build 852)
 const liveX = v => !!(v && XENG[v.engine] && XENG[v.engine].live);
@@ -27856,7 +27839,6 @@ function fxMove(t, from, to){
   fxChanged(t); dkFbSig = ''; draw();
   toast(`${TFX[f.type].long.split(':')[0]}: slot ${from + 1} → ${to + 1}`, 1600); return true;
 }
-function chainsFeedChanged(t){ saveS(); rtFx(t); draw(); }
 // Each enabled track gets its own Track In + Chain Out pair, wired straight through, so every track keeps
 // its own chain and toggling one never disturbs another. The pair is placed below everything already in
 // the patch (so it never overlaps); the chains editor reloads to show it when next opened.
@@ -30648,7 +30630,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 858;
+const BUILD = 859;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31853,7 +31835,7 @@ function projRows(){
     {l:'SONG MOUSE', get ck(){ return touchUi() ? 'Song: drag to select, move, copy (mouse and pen)' : 'Song: drag to select, move, copy; right-click menu'; }, get:() => SX.mouse ? 1 : 0, set:v => sxSet('mouse', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => touchUi() ? 'With a mouse or pen on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it. A finger taps and holds as usual. Off: clicks only, as before' : 'With a mouse on the Song screen: drag across empty cells to select, drag a block or the selection to move it, Alt-drag to copy it, right-click for a menu (copy, paste, clone, mute, loop, open, name a section, clear). Off: clicks only, as before'},
     {l:'SECTIONS', ck:'Show section names', get:() => SX.secs ? 1 : 0, set:v => sxSet('secs', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen. Off hides the lane; the names stay in the song'},
+      info:() => 'The SECT lane left of the row numbers names runs of rows (INTRO, DROP…): tap the + on the cursor’s row (or tap the empty lane, double-click it, right-click a block) to name the section from that row; click a name to go there; hold or right-click a name to rename, loop or remove it. The lane is only as wide as its names. Needs a wide screen and Sect screen shown (with it hidden there is no lane). Off hides the lane; the names stay in the song'},
     {l:'SECTIONS BESIDE PHRASE', ck:'Show section names in Arrange', get:() => SX.side ? 1 : 0, set:v => sxSet('side', !!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'With SECTIONS on: the SECT lane also shows in Arrange beside the phrase (it takes a little of Arrange’s width), so section names are there while you edit. Off: only on the Song screen'},
     {l:'ROW COLOR IN PATTERN', get ck(){ return touchUi() ? 'Press and hold to color song row' : 'Right-click to color song row'; }, get:() => SX.pvcol ? 1 : 0, set:v => sxSet('pvcol', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
@@ -39912,7 +39894,9 @@ async function sxSecEdit(y){
 }
 function sxSecRemove(y){ S.secs = (S.secs || []).filter(q => q.y !== y); saveS(); draw(); toast('Section removed'); }
 let sxLane = null, sxLaneKey = '';
-const sxLaneOn = () => SX.secs && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
+// (owner, 2 Dec, Fold beta 1113: "SECT is showing on the phone although it is turned off") the lane is the SECT page's companion: with Settings → SECT on HIDDEN
+// (the default) there is no lane either, so nothing called SECT shows; SECTIONS (the lane's own switch) still has to be on too.
+const sxLaneOn = () => SX.secs && sectsOn && (asongOn() ? arrEl.clientWidth >= 560 : SX.side && view === 'tracker' && document.body.classList.contains('arrvis') && arrEl.clientWidth >= 180);
 // SECTIONS LANE WIDTH: run by drawArr before it measures anything, so the columns and the boxes are laid out once at the
 // right width. The lane is as wide as its longest name needs (the label's width while there are none).
 let sxWKey = '', sxMeas = null;
@@ -41973,6 +41957,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [859, '21 Dec', ['Housekeeping, first round. IMPORT CHAINS of a …waves patch keeps every module …chains has (it kept 20 kinds and dropped the rest with their cables). The Synth page\'s "used on" line and the in-use outline now come from one scan, so they agree. The Presets button no longer shows the last project\'s preset name after a kit change. Sections off now also hides their lanes in the native apps. The older desktop shell\'s package list has the chip engines again.']],
   [858, '21 Dec', ['Fixes from a review of the last week of audio work. Live chips: OPZ chords release (they rang on, also after STOP); slides, vibrato and arpeggios on OPN2 live and OPM live stay in tune and no longer click; an OPM or OPZ patch with Noise on plays noise on every note (one voice, as the chip has one noise channel); STOP silences a live chip patch that never dies away; a held note survives a Feedback, Algorithm or 2-op / 4-op change. Idle: an effect that is still loud (a frozen reverb, a Hold, a delay kept ringing) is no longer cut after 20 seconds, only the hiss and hum effects leave behind; a pump effect played from NOTES FROM is no longer cut 10 ms into each note; Fade out when idle waits for a take, a sample audition or a preset preview to finish, and counts work in the …chains and …waves screens as input. SPACE reverb dies away at 88.2 and 96 kHz (it rang for good). A …waves pad no longer drones after a patch reload while a note is held. Preset previews play in stereo.']],
   [857, '21 Dec', ['…chains and …waves on a touch screen: a cable you have picked up stays in your hand while you pan and zoom (a Cancel chip lets go), tap any module for a list of its jacks, a one-finger drag moves a selected module from anywhere on it (an unselected one pans the view), modules are wider so sliders have more travel, new modules land in free space, Fit stops at 50%, and the Flat grip gets the one-row bar.']],
   [856, '18 Dec', ['More fixes from the code review: backups no longer go missing when two run at once; a kit loaded or undone while samples were loading no longer leaves silent pads; undo can no longer switch itself off; a failed save no longer locks the file; deleting and re-adding a SoundFont works; the desktop app asks to save again after you open …waves or …chains; the offline copy no longer stores the app once per link.']],

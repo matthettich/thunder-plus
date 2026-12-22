@@ -1183,9 +1183,7 @@ SHARED_PALETTE.push(['Voice and filters', [['autotune', 'Pitch correct'], ['vowe
 SHARED_PALETTE.find(g => g[0] === 'Effects')[1].push(['rotary', 'Rotary speaker'], ['gdelay', 'Granular delay'], ['reverse', 'Reverse echo']);
 
 /* ═══ Bytebeat + Chaos: editor entries for chains / waves (Oct 2026) ═══
-   Paste into chains/index.html inside the ===SHARED EDITOR=== block, after the Blip drum / Life additions (anywhere
-   after SHARED_FAMILY, SHARED_PORT_LABEL and SHARED_PALETTE exist; before `function mergeShared`), then run
-   tools/sync-shared.py. Parameters, inputs and outputs match modules.js exactly. BB_NAMES must list the formulas in
+   BB_NAMES must list the formulas in
    the same order as BB_LIST in the worklet; CHAOS_MODELS the same order as ChaosCore.MODELS. */
 const BB_NAMES = ['Sierpinski', 'Forty-two', 'Viznut 1', 'Viznut 2', 'Crowd', 'Arp machine', 'Bit stairs', 'Pulse chord', 'Buzz melody', 'Modulo bass',
   'Pipe drone', 'Hiss beat', 'Sine tune', 'Triangle bass', 'Glitch shuffle', 'Hash noise'];
