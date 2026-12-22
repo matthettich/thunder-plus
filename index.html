@@ -21535,11 +21535,13 @@ function wvLiveMod(m){
   if (!WV.doc || !m || typeof m.op !== 'string') return;
   // (the copy is made afresh: the patch was replaced without a hand-off (another song or kit: setKit), so the nodes that are still there may play the OLD patch: they get the whole new one first,
   // once, and the edit after it. CodeRabbit on #395: without this the edit went to the old patch and the hand-off, finding the copy equal, never reloaded them)
-  if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect')) return;   // (not a patch edit: nothing is copied or sent)
+  if (!(m.op === 'param' || m.op === 'params' || m.op === 'text' || m.op === 'add' || m.op === 'remove' || m.op === 'connect' || m.op === 'disconnect' || m.op === 'rename' || m.op === 'batch')) return;   // (not a patch edit: nothing is copied or sent)
   const fresh = !WV.live || WV.liveOf !== WV.doc, d = wvLiveDoc(); if (!d) return;
   if (fresh){ try { if (rt && rt.pl && rt.pl.wlDoc) rt.pl.wlDoc(WV.doc); } catch(e){} }
   if (!d.modules) d.modules = []; if (!d.cables) d.cables = [];
-  if (!patchApply(d, m, {strict:true, list:true, replace:true, again:'move'})) return;   // (a malformed edit: neither applied nor forwarded)
+  // BATCH (macros M1): many edits as one message: the nodes compile once for it. Only the edits the copy took go on (a malformed one is left out, as alone); none: nothing is sent.
+  if (m.op === 'batch'){ const list = patchBatch(d, m, {strict:true, list:true, replace:true, again:'move'}); if (!list || !list.length) return; m = {op:'batch', list}; }
+  else if (!patchApply(d, m, {strict:true, list:true, replace:true, again:'move'})) return;   // (a malformed edit: neither applied nor forwarded)
   if (rt && rt.pl && rt.pl.wlEd) rt.pl.wlEd(m);
   ncWavesEdit(m, d);
 }
@@ -21554,7 +21556,8 @@ function wavesChanged(edit){ if (edit) try { markChange(); } catch(e){} const ha
 // SONG TEMPO (F4): the tempo the embedded …waves / …chains editors show and (waves) play their preview at: the one playing now (a TPO command), else the song's TEMPO
 function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 120; } catch(e){ return 0; } }
 window.thunderWaves = {
-  // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect', ...}): to the live nodes at once
+  // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect' | 'rename', ...},
+  // or {op:'batch', list:[edits]}: many as one): to the live nodes at once
   mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
@@ -21653,7 +21656,7 @@ window.thunderChains = {
       patchOp(b.chn._sent, op);   // keep _sent in step so the next diff is empty
     }
   },
-  /* One structural edit (add, remove, connect, disconnect): fold it into the song's patch and push just
+  /* One structural edit (add, remove, connect, disconnect, rename; or a batch of edits): fold it into the song's patch and push just
      that op to the live engines, so a module or a cable appears under the finger. Without this the editor's
      autosave was the only route to the sound (about a second later), and a knob turned on a new module in
      the meantime was sent for an id the engine did not have yet — so it was lost until the song reloaded. */
@@ -21661,7 +21664,11 @@ window.thunderChains = {
     if (CH.dropping || !S.chainPatch || !op) return;
     idleFadeWake();
     const before = chainsAutoPairs(chainsTracks());
-    patchOp(S.chainPatch, op); CH.doc = S.chainPatch; saveSong();
+    // BATCH (macros M1): many edits as one: the song's patch takes them, is saved once, and each engine gets ONE message (it compiles once, between two blocks).
+    // What is forwarded is the list the patch took (patchBatch), so the engines and the song cannot differ; a batch with nothing in it is not sent.
+    if (op.op === 'batch'){ const list = patchBatch(S.chainPatch, op, {text:200}); if (!list || !list.length) return; op = {op:'batch', list}; }
+    else patchOp(S.chainPatch, op);
+    CH.doc = S.chainPatch; saveSong();
     if (rt && rt.pl){
       const msg = Object.assign({ target:'chains-host' }, op);
       for (const b of rt.pl.buses){
@@ -24168,8 +24175,46 @@ function patchApply(d, op, o){
       else { const c = d.cables.find(same); if (c){ if (op.fb === true) c.fb = true; else delete c.fb; return true; } }
       const c = {from:end(op.a), to:end(op.b)}; if (op.fb === true) c.fb = true; d.cables.push(c); return true; }
     case 'disconnect': if (!ends()) return false; if (d.cables) d.cables = d.cables.filter(c => !same(c)); return true;
+    case 'rename': {   // RENAME (macros M1): the module keeps its place, its cables their order (the engines do the same: Graph.rename); refused as there (taken, missing, no name)
+      if (strict && (typeof op.from !== 'string' || typeof op.to !== 'string')) return false;
+      if (typeof op.to !== 'string' || !op.to || op.from === op.to || !find(op.from) || find(op.to)) return true;
+      const nm = e => Array.isArray(e) && e[0] === op.from ? [op.to].concat(e.slice(1)) : e;
+      for (const m of d.modules) if (m.id === op.from) m.id = op.to;
+      for (const c of d.cables || []){ c.from = nm(c.from); c.to = nm(c.to); }
+      if (Array.isArray(d.deck)) for (const q of d.deck) if (q && q.id === op.from) q.id = op.to;   // (its bottom-panel controls and its group follow)
+      if (Array.isArray(d.groups)) for (const g of d.groups) if (g && Array.isArray(g.modules)) g.modules = g.modules.map(x => x === op.from ? op.to : x);
+      return true; }
+    case 'batch': return !o.inBatch && patchBatch(d, op, o) !== null;
   }
   return false;
+}
+/* BATCH (macros M1, docs/plans/MACROS-DESIGN.md 3.6): {op:'batch', list:[edits]} applied to the patch d in order. Returns the edits that were applied, each as it came
+   (the ones patchApply took: under strict a malformed one is left out; a batch inside a batch and anything that is no patch edit always are), or null when the op is
+   no batch. The caller forwards exactly that list as ONE batch, so the engines, which compile once for it, get what the patch got. */
+function patchBatch(d, op, o){
+  if (!op || op.op !== 'batch' || !Array.isArray(op.list)) return null;
+  const oo = Object.assign({}, o, {inBatch:true}), done = [];
+  for (const e of op.list) if (e && typeof e.op === 'string' && patchApply(d, e, oo)) done.push(e);
+  return done;
+}
+/* THE PATCH FOR THE AUDIO-THREAD CORE (macros M1, 3.11): the core reads S.chainPatch only for the bus plan (busPlan, chainsTracks), yet it was sent the whole
+   patch whenever it differed, which a knob drag makes it do, and unpacking that copy is the audio thread's work. corePatch(d) is the part the plan reads and no more:
+   the format; of a Track In its track and `pre`, of a Chain Out its track, of a Send / Receive its label (lab, text); of every other module its id alone; of a
+   cable its four ends (no feedback mark: the plan walks marked and plain cables alike). Order is kept, a null entry stays null. A patch the plan refuses (no
+   module list) goes as it is. tests/macros-m1-host.test.js holds the plan made from it to the plan made from the whole patch, on the page and in the core. */
+function corePatch(d){
+  if (!d || typeof d !== 'object' || !Array.isArray(d.modules) || (d.cables != null && !Array.isArray(d.cables))) return d;
+  const pick = (m, ks) => { const p = m.params; if (!p || typeof p !== 'object') return p; const q = {}; for (const k of ks) if (p[k] !== undefined) q[k] = p[k]; return q; };
+  const o = {format:d.format, modules:d.modules.map(m => {
+    if (!m || typeof m !== 'object') return m;
+    const t = m.type, x = {id:m.id};
+    if (t === 'trackIn'){ x.type = t; x.params = pick(m, ['track', 'pre']); }
+    else if (t === 'chainOut'){ x.type = t; x.params = pick(m, ['track']); }
+    else if (t === 'send' || t === 'recv'){ x.type = t; x.params = pick(m, ['lab']); if (typeof m.text === 'string') x.text = m.text; }
+    if (x.params === undefined) delete x.params;
+    return x; })};
+  if (d.cables) o.cables = d.cables.map(c => { if (!c || typeof c !== 'object') return c; const e = v => Array.isArray(v) ? v.slice(0, 2) : v, x = {}; if (c.from !== undefined) x.from = e(c.from); if (c.to !== undefined) x.to = e(c.to); return x; });
+  return o;
 }
 /* ===PATCH CORE END=== */
 /* BUS (owner, 20 Oct): a chain whose Track In is on one track and whose Chain Out goes to another is a bus: tracks 1, 2, 3
@@ -28671,7 +28716,7 @@ const ncPadApi = () => ({cache:i => slotAt(cache, i), nslots:() => nslots(), kit
    instruments…) item by item, compared as JSON here on the page. A save that changed nothing sends nothing. */
 function coreDiff(){
   const M = core.mir || (core.mir = new Map()), ops = [];
-  for (const k of Object.keys(S)){ const v = S[k];
+  for (const k of Object.keys(S)){ const v = k === 'chainPatch' ? corePatch(S[k]) : S[k];   // (chainPatch: only what the bus plan reads, so a knob in the patch sends nothing: corePatch)
     if (Array.isArray(v) && v.length > 8){ let A = M.get(k); if (!Array.isArray(A)){ A = []; M.set(k, A); }
       for (let i = 0; i < v.length; i++){ const j = JSON.stringify(v[i] === undefined ? null : v[i]); if (A[i] !== j){ A[i] = j; ops.push([k, i, v[i] === undefined ? null : v[i]]); } }
       if (A.length !== v.length){ A.length = v.length; ops.push([k, 'len', v.length]); } }
@@ -28679,8 +28724,9 @@ function coreDiff(){
   for (const k of [...M.keys()]) if (!Object.hasOwn(S, k)){ M.delete(k); ops.push([k, 'del']); }
   return ops;
 }
+const coreS = () => Object.hasOwn(S, 'chainPatch') ? Object.assign({}, S, {chainPatch:corePatch(S.chainPatch)}) : S;   // the song as the core gets it (as coreDiff sends it)
 function coreSyncAll(){ if (!core.ready) return;
-  if (!core.mir){ coreDiff(); corePost({op:'load', S, vars:coreVars()}); } else { const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); corePost({op:'vars', vars:{vtrk, NSLOT}}); } coreKit(); for (let i = 0; i < nslots(); i++) coreBuf(i); corePost({op:'lxp', st:lxp.st | 0}); coreLead(); }
+  if (!core.mir){ coreDiff(); corePost({op:'load', S:coreS(), vars:coreVars()}); } else { const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); corePost({op:'vars', vars:{vtrk, NSLOT}}); } coreKit(); for (let i = 0; i < nslots(); i++) coreBuf(i); corePost({op:'lxp', st:lxp.st | 0}); coreLead(); }
 // SCREEN OFF (6 Nov): the core's lead grows to 1.2 s in steps over about a second, not at once (a CPU spike as the screen
 // went off: a second of notes booked, and sent up to the page to build, in one go); back on, 0.25 at once
 let coreLeadT = 0;
