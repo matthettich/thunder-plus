@@ -144,3 +144,33 @@ test('folded 416x657: ⋯ menu items are finger sized and the menus fit; off lay
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
+test('narrow widths (320, 360 folded; 600, 650 unfolded): every header control, ⋯ included, stays on screen', { skip, timeout: 240000 }, async () => {
+  const t = await open(320, 700), p = t.p;
+  try {
+    for (const [w, h] of [[320, 700], [360, 780], [600, 800], [650, 800]]) {
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(900);
+      for (const js of [`setEngine('layers')`, `setEngine('LL:ym')`]) {
+        await t.app(js + '; 0'); await p.waitForTimeout(700);
+        const bad = await p.evaluate(() => [...document.querySelectorAll('.synhdr button, .synhdr #vName, .synhdr .screen, .synhdr .vcell, #strip button, #layerCard>header button, #layerCard>header select')]
+          .filter(e => e.getClientRects().length).map(e => [e.id || e.className, e.getBoundingClientRect()]).filter(([, r]) => r.left < -.5 || r.right > innerWidth + .5).map(([n, r]) => n + ' ' + Math.round(r.right)));
+        assert.deepEqual(bad, [], `${w}x${h} ${js}`);
+        assert.ok(await p.locator('#vMore').isVisible());
+      }
+      await t.app(`setEngine('layers'); 0`);
+    }
+    assert.deepEqual(t.errors(), []);
+  } finally { await t.B.close(); }
+});
+test('computer 1440 (effects in the right column) → Mobile setup → computer: the Pad fold is visible and in place each time', { skip, timeout: 180000 }, async () => {
+  const t = await open(1440, 900, { 'thunderplus-platform-v1': 'desktop' }, false), p = t.p;
+  try {
+    const st = () => p.evaluate(() => { const b = document.querySelector('.padfold'); return { prev: b.previousElementSibling.id, inMain: b.parentElement.id === 'main' || !!b.closest('#main'), seen: b.getClientRects().length > 0 && b.getBoundingClientRect().height > 20, right: document.body.classList.contains('sdesk') }; });
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await st(), { prev: 'vRows', inMain: true, seen: true, right: true }, 'computer, round ' + i);
+      await t.app(`setPlatform('mobile'); 0`); await p.waitForTimeout(900);
+      assert.deepEqual(await st(), { prev: 'fxWrap', inMain: true, seen: true, right: false }, 'Mobile, round ' + i);
+      await t.app(`setPlatform('desktop'); 0`); await p.waitForTimeout(900);
+    }
+    assert.deepEqual(t.errors(), []);
+  } finally { await t.B.close(); }
+});
