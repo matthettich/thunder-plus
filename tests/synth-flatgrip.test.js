@@ -11,7 +11,7 @@ async function open(w, h, touch, storage = st) {
   await app(B.page, "setView('synth'); 0"); await B.page.waitForTimeout(1000);
   return B;
 }
-test('843x543 touch Flat grip: two header rows, sliders in the top half, 24 pads visible, no overlap, every function present, 40 px targets', { skip, timeout: 120000 }, async () => {
+test('843x543 touch Flat grip: two header rows, sliders in the top half, two rows of pads visible (the rest scroll), no overlap, every function present, 40 px targets', { skip, timeout: 120000 }, async () => {
   const B = await open(843, 543, true);
   try {
     // the saved kit loads after boot and may switch on a slot per track (16 -> 24 pads, loadJSON): wait for the settled pad count (20 Dec: CI read 16 once)
@@ -35,7 +35,9 @@ test('843x543 touch Flat grip: two header rows, sliders in the top half, 24 pads
     for (const w of r.slot) assert.ok(w >= 40, 'SLOTS -/+ width ' + w);
     assert.ok(r.slb && r.slb.t < r.vh * 0.6, 'first slider in the top half: ' + (r.slb && r.slb.t));
     assert.equal(r.pads.length, 24);
-    for (const p of r.pads) assert.ok(p.t >= r.dock.t - 0.5 && p.b <= r.dock.b + 0.5 && p.b <= r.vh + 0.5 && p.l >= 0 && p.r <= 843, 'pad fully visible ' + JSON.stringify(p));
+    // two pad rows by default (COMPACT SYNTH HEADER, 23 Dec; it was all three): the first two are whole, the third is reached by scrolling the dock
+    for (const p of r.pads.slice(0, 16)) assert.ok(p.t >= r.dock.t - 0.5 && p.b <= r.dock.b + 0.5 && p.b <= r.vh + 0.5 && p.l >= 0 && p.r <= 843, 'pad fully visible ' + JSON.stringify(p));
+    assert.ok(r.pads[16].b > r.dock.b && await B.page.evaluate(() => { const d = document.getElementById('dock'); return d.scrollHeight > d.clientHeight; }), 'the third row scrolls');
     // the collapsed lines (scrolled to the end of the editor) never reach the dock
     const o = await B.page.evaluate(() => { const m = document.getElementById('main'); m.scrollTop = m.scrollHeight; const d = document.getElementById('dock').getBoundingClientRect();
       return [...document.querySelectorAll('.padfold, #fxWrap')].map(e => e.getBoundingClientRect()).filter(q => q.width).filter(q => q.bottom > d.top + 0.5 && q.top < d.bottom).length; });
