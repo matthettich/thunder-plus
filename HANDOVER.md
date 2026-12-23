@@ -586,13 +586,6 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
-<<<<<<< HEAD
-### 22 Dec: native, repairs after the automated review + sync of beta builds 874 to 876 (branch `native-review-fixes`; written by Opus, reviewed by Opus 5.6 as a separate session; AUDIO-THREAD code)
-- The native half of build 875: FXS / FXV from mid-song carry the last value SENT (`fxvh`) and the sweep starts apart (`SeqFx0::fxvv` / `fxsw`, read by `Seq::fxTap` as the step that reaches the row begins); a PLAY from a row with a seed runs its chase with that seed; a pad whose …waves patch was edited live keeps a voice text that a native render can use (`LiveWant::edited`, `live_voice_set_waves`).
-- **AUDIO-THREAD PATHS:** `Seq::step` (one `if (fxTap_)`, off for every playing Seq; one store at an FXV), `fresh`, `Seq::takeOver` (the tracks are 41 KB, were 24).
-- **Tests:** ctest `seq_fxv_chase`, `seq_extra` (4 new x-fxv-* parity cases), `live_chase_fx`, `live_waves_edit`; the sequencer tests under the sanitizers.
-- [ ] **Native app (Android, Mac or Windows):** the 875 test (a muted block with an FXV above the start row): the same result as on the web.
-=======
 ### 22 Dec: build 877, the review comments of PR #985 (branch `build-877-review985` into `beta`; written by Opus 5.6; editor and page code only, no audio-thread code)
 - CodeRabbit left 7 comments on #985 after it was merged. All 7 were real; the code is the web app's, so they are fixed here and reach `native` with its next sync:
   1. `chains/macro-ui.js` described definitions by recursion: a file with a very long chain of them could stop an editor from opening. Now one pass without recursion, each definition once.
@@ -604,7 +597,13 @@ RENDER SEED: done in build 824 (entry below).
   7. MIDI CC on the patch's own controls did nothing while a macro was open; both editors (`MX.rootParam`). Not for a Mixer's Inputs or a Track number: those need their own sheet.
 - [ ] **877:** Computer, a MIDI controller, Macros on: learn a knob of a macro, Open the macro, turn the controller. Pass: heard, and the dimmed slider inside moves. Go back, Detach. Pass: the controller still moves that control.
 - [ ] **877:** Computer: in …chains, change a compressor's Source to another track while the song plays. Pass: it ducks to that track at once.
->>>>>>> origin/beta
+- In `native`: synced with this build on 22 Dec (branch `sync-beta-877`; web files only, no native code).
+
+### 22 Dec: native, repairs after the automated review + sync of beta builds 874 to 876 (branch `native-review-fixes`; written by Opus, reviewed by Opus 5.6 as a separate session; AUDIO-THREAD code)
+- The native half of build 875: FXS / FXV from mid-song carry the last value SENT (`fxvh`) and the sweep starts apart (`SeqFx0::fxvv` / `fxsw`, read by `Seq::fxTap` as the step that reaches the row begins); a PLAY from a row with a seed runs its chase with that seed; a pad whose …waves patch was edited live keeps a voice text that a native render can use (`LiveWant::edited`, `live_voice_set_waves`).
+- **AUDIO-THREAD PATHS:** `Seq::step` (one `if (fxTap_)`, off for every playing Seq; one store at an FXV), `fresh`, `Seq::takeOver` (the tracks are 41 KB, were 24).
+- **Tests:** ctest `seq_fxv_chase`, `seq_extra` (4 new x-fxv-* parity cases), `live_chase_fx`, `live_waves_edit`; the sequencer tests under the sanitizers.
+- [ ] **Native app (Android, Mac or Windows):** the 875 test (a muted block with an FXV above the start row): the same result as on the web.
 
 ### 22 Dec: build 876, macros stage M3, second part: macros in the …waves editor, behind the same setting, OFF by default (owner: go on macros, 22 Dec; branch `macros-m3b` into `build-876-macros3b`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
 - **PICK UP HERE (22 Dec, 16:00 MST).** The owner's list of 22 Dec: FXS / FXV from mid-song, Arrange drag, Render Part: DONE on web (869 to 871, repaired in 875) and native (#978); macros GO: M1 web + native (#980), M2 (873), M3 …chains (874) and …waves (this). **Song view: WAIT for his word.** Native still needs: the native half of the 875 repairs (branch `native-review-fixes`) with the sync of 874 to 876.
