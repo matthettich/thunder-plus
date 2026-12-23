@@ -21,7 +21,7 @@ test('folded phone: four header rows, Pad ⋯ menu does Slots / Copy / Paste / I
     const r = await app(p, `JSON.stringify({bar:document.querySelector('.vbar').getBoundingClientRect().height, vis:['vMore','vRand','vInit','vCopy','vPaste','kSlotUp','vKit','vPre','vPlay','vAud'].map(i => !!document.getElementById(i).offsetParent)})`);
     const j = JSON.parse(r); assert.ok(j.bar < 400, 'header height ' + j.bar); assert.deepEqual(j.vis, [true, false, false, false, false, false, false, true, true, true]);
     await p.click('#vMore'); await p.waitForTimeout(300);
-    assert.deepEqual(await p.$$eval('.sxmenu button', b => b.map(x => x.textContent.replace(/\d+/, 'N'))), ['Copy pad', 'Paste pad', 'Init pad', 'Random sound', 'Slots: N · 8 more', 'Slots: N fewer', 'Slots: type a number…']);
+    assert.deepEqual(await p.$$eval('.sxmenu button', b => b.map(x => x.textContent.replace(/\d+/, 'N'))), ['One-shot', 'Held', 'Copy pad', 'Paste pad', 'Init pad', 'Random sound', 'Slots: N · 8 more', 'Slots: N fewer', 'Slots: type a number…', 'N', 'N']);   // One-shot | Held and Pad rows 1 | 2 (COMPACT SYNTH HEADER, 23 Dec)
     const n0 = await app(p, 'nslots()'); await p.locator('.sxmenu button', { hasText: '8 more' }).click(); await p.waitForTimeout(400);
     assert.equal(await app(p, 'nslots()'), n0 + 8);
     await app(p, `V().tune = 7; 0`); await p.click('#vMore'); await p.locator('.sxmenu button', { hasText: 'Init pad' }).click(); await p.waitForTimeout(400);

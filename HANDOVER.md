@@ -586,6 +586,21 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 23 Dec: build 878, compact Synth header on the phone (owner: the pad header "is taking up my whole screen on mobile"; approved layout, folded and unfolded; branch `compact-synth-header`; page only, no audio-thread code, no song-file change; written by Sonnet 5.6, `[NEEDS REVIEW]`)
+- **Scope:** the Mobile setup only (`body.mob`, Synth view). The computer's layout is pixel-identical (screenshots compared at 1440×900 and 500×900).
+- **Folded (under 600 px):** name / Play (icon) / Audition / ⋯; engine (no ◀ ▶) / ◀ Presets ▶ (the engine's name is not repeated in the label); a 60 px waveform strip with "Pad 08 · Held", length and peak on it and the meter under it; Level and Tune as fill-bar drag cells (drag, double-tap types, menu, MIDI learn); the eight layers in one row (no LAYERS line, no ticks: **On** is in the layer card); the layer card's header in one row (type, On, Load sample, Random, ⋯ = Record, Edit sample, Sync to lines, Copy, Paste, Clear, About). Header height 553–577 px → 212 px. Scrolled down, a 48 px strip stays on top (Play, small waveform, Audition).
+- **600 px and wider (Flat grip on or off):** one row (name, Play, Audition, engine, presets, Pad ⋯), then waveform + Level + Tune; Record… stays in the layer header. 336–345 px → 114 px.
+- **Pad ⋯** (both): One-shot | Held (no longer in the header) and **Pad rows** 1 | 2 (`thunderplus-padrows-v1`, default 2). The "Pad" fold (Drive, Gate, Max len, Choke) sits below Effects.
+- **Changed on purpose:** Flat grip showed 3 rows of pads (16 Dec); it now shows 2, like the rest (the pads scroll). The folded phone's Level / Tune are cells, not sliders. 480×701 with the two-line top bar shows 3 layer sliders above the pads (4 with the passport layout); 416×657 shows 2 (1 pad row gives one more).
+- **Code:** `index.html` (CSS block "COMPACT SYNTH HEADER" after "END PAD HEADER"; script block "COMPACT SYNTH HEADER" after `padFold`: `synUp`, `padShow`, `padMenuExtra`, `pinDraw`; `#synPin`, `#lMore`; `drawWave` keeps a slim wave between its readouts and the meter). Tests: new `tests/synth-compact-header.test.js`; updated header tests.
+- Owner's punch list (23 Dec):
+  - [ ] **Fold, folded, Synth page:** two header rows, the thin waveform, Level / Tune, eight layers in one row, the layer card with sliders showing above the pads. Tap the waveform: it plays.
+  - [ ] **Level and Tune:** drag sideways; double-tap types a value; a vertical swipe still scrolls the page.
+  - [ ] **Scroll down:** the small strip with Play, the wave and Audition appears; it goes away at the top.
+  - [ ] **⋯ menus:** pad ⋯ has One-shot | Held, Pad rows 1 | 2, Slots, Copy, Paste, Init, Random; the layer ⋯ has Record, Copy, Paste, Clear.
+  - [ ] **Unfold and fold while on the page:** the layout follows both ways.
+  - [ ] **Flat grip:** is 2 pad rows right there, or should it default back to 3?
+
 ### 22 Dec: build 877, the review comments of PR #985 (branch `build-877-review985` into `beta`; written by Opus 5.6; editor and page code only, no audio-thread code)
 - CodeRabbit left 7 comments on #985 after it was merged. All 7 were real; the code is the web app's, so they are fixed here and reach `native` with its next sync:
   1. `chains/macro-ui.js` described definitions by recursion: a file with a very long chain of them could stop an editor from opening. Now one pass without recursion, each definition once.

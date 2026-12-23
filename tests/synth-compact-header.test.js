@@ -128,3 +128,19 @@ test('folding, unfolding and Mobile / Desktop move things and put them back; the
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
+test('folded 416x657: ⋯ menu items are finger sized and the menus fit; off layers are not faded; an engine card’s ? is a square', { skip, timeout: 120000 }, async () => {
+  const t = await open(416, 657), p = t.p;
+  try {
+    assert.deepEqual(await p.$$eval('#strip .lcell.off', x => [...new Set(x.map(e => getComputedStyle(e).opacity))]), ['1']);
+    for (const id of ['#vMore', '#lMore']) {
+      await p.click(id); await p.waitForTimeout(300);
+      const m = await p.evaluate(() => { const e = document.querySelector('.sxmenu'), r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, scroll: getComputedStyle(e).overflowY, min: Math.min(...[...e.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)) }; });
+      assert.ok(m.min >= 39.5 && m.top >= 0 && m.bottom <= m.h && m.scroll === 'auto', id + ' ' + JSON.stringify(m));
+      await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    }
+    await t.app(`setEngine('bass'); 0`); await p.waitForTimeout(700);
+    const q = await p.locator('#bassCard .aboutbtn').boundingBox(), r = await p.locator('#bassRand').boundingBox();
+    assert.ok(Math.abs(q.width - 44) <= 1 && Math.abs(q.height - 44) <= 1 && Math.abs(q.y - r.y) <= 1, JSON.stringify([q, r]));
+    assert.deepEqual(t.errors(), []);
+  } finally { await t.B.close(); }
+});

@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 131 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 136 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,16 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 878: the phone's Synth page header is much shorter
+
+*The newest build. Phone only; the computer is unchanged.*
+
+- [ ] Phone, folded, Synth page: name / Play / Audition / ⋯, engine and presets, a thin waveform, Level and Tune boxes, the eight layers in one row, then the layer card. Pass: layer sliders show above the pads without scrolling; nothing is cut off; tapping the waveform plays. (878)
+- [ ] Phone: drag Level and Tune sideways, double-tap one to type a number, swipe up or down over them. Pass: drag changes the value, the double tap opens the box, a vertical swipe only scrolls. (878)
+- [ ] Phone, folded: scroll down. Pass: a strip with Play, the waveform and Audition stays on top, Audition matching the real one; it goes away at the top. (878)
+- [ ] Phone: the pad's ⋯: One-shot / Held, and Pad rows 1 / 2. Pass: both work, the picked pad stays in view, the choice stays after a reload. (878)
+- [ ] Phone, unfolded, Flat grip on and off: one row of controls, then the waveform with Level and Tune. Pass: Source and Pitch both show above the pads; folding and unfolding on this page switches cleanly. (878)
 
 ### New in builds 624 to 632: the folded phone's header, the MOD strip, generators' instrument, LOOP, playback keeps a selection
 
