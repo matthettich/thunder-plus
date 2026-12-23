@@ -174,3 +174,16 @@ test('computer 1440 (effects in the right column) → Mobile setup → computer:
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
+
+for (const [w, h, max] of [[480, 701, 220], [960, 690, 125]]) {
+  test(`a fresh open on Synth ${w}x${h} (the screen saved last time): the short header and Song button without a screen change first`, { skip, timeout: 120000 }, async () => {
+    process.env.PLAYWRIGHT = PW;
+    const m = await import('./sweep/ui-lib.mjs'), VK = src.match(/\bVK *= *'(thunder[^']+)'/)[1];
+    const B = await m.boot({ width: w, height: h, storage: mob({ [VK]: 'synth' }), mobile: true, dpr: 2 });
+    try {
+      const r = await B.page.evaluate(() => { const c = document.getElementById('wave'), b = c.getBoundingClientRect(); return { synv: document.body.classList.contains('synv'), hdr: document.querySelector('.synhdr').getBoundingClientRect().height,
+        song: !!document.getElementById('tSong').getClientRects().length, wave: Math.abs(c.height / c.width - b.height / b.width) }; });
+      assert.ok(r.synv); assert.ok(r.hdr > 0 && r.hdr <= max, 'header height ' + r.hdr); assert.ok(r.song, 'Song button'); assert.ok(r.wave < .02, 'the waveform is drawn at its own size');
+    } finally { await B.close(); }
+  });
+}
