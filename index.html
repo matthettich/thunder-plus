@@ -21652,7 +21652,7 @@ window.thunderChains = {
     if (before){ chainsAutoOn(before); chainsPush(); }   // a Track In / Chain Out moved: re-route the tracks either way
     if (NCON()) NC().chainParam(id, name, value);   // NATIVE CORE (PC4): one chain.edit while the native engine plays; the song carries the value too. NO return: a song that fell back plays on the page's own graph, which the lines below feed (lead's read, 25 Nov)
     if (!rt || !rt.pl) return;
-    if (name === 'src' && rt.pl.tapsSync) rt.pl.tapsSync();   // a Sidechain In switched between the bus and a track
+    if ((name === 'src' || name === 'sck') && rt.pl.tapsSync) rt.pl.tapsSync();   // a Sidechain In switched between the bus and a track, or a Source (sck) picked
     if (name === 'pre' && rt.pl.busSync){ rt.pl.busSync(); if (view === 'tracker') draw(); }   // PRE SENDS: a Track In's Bus send before / after its fader
     const msg = Object.assign({ target:'chains-host' }, op);
     for (const b of rt.pl.buses){
@@ -21666,10 +21666,15 @@ window.thunderChains = {
   params(list, macro){
     if (CH.dropping || !Array.isArray(list)) return; list = list.filter(Array.isArray); idleFadeWake();
     const d = S.chainPatch; if (!d || !Array.isArray(d.modules)) return;
+    const has = (...n) => list.some(q => n.includes(q[1])), before = has('track') ? chainsAutoTracks() : null;
     const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro; CH.moved = true;
     if (NCON()) for (const [id, name, value] of list) NC().chainParam(id, name, value);
-    if (!rt || !rt.pl) return;
+    const route = () => { if (before){ chainsAutoOn(before); chainsPush(); } };   // (as param() does for one value; after the message, so an engine that has it is not sent the same values one by one)
+    if (!rt || !rt.pl) return route();
+    if (has('src', 'sck') && rt.pl.tapsSync) rt.pl.tapsSync();
+    if (has('pre') && rt.pl.busSync){ rt.pl.busSync(); if (view === 'tracker') draw(); }
     for (const b of rt.pl.buses){ if (!b || !b.chn || !b.chn._send) continue; b.chn._send({target:'chains-host', op:'params', list}); patchOp(b.chn._sent, op); }
+    route();
   },
   /* One structural edit (add, remove, connect, disconnect, rename; or a batch of edits): fold it into the song's patch and push just
      that op to the live engines, so a module or a cable appears under the finger. Without this the editor's
@@ -27818,7 +27823,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=876', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=877', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30820,7 +30825,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 876;
+const BUILD = 877;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42179,6 +42184,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [877, '22 Dec', ['Macros, repairs after review: a MIDI knob keeps working while a macro is open and after Detach, a Send and its Receive put into two macros one after the other stay connected, and picking another sidechain Source is heard at once.']],
   [876, '22 Dec', ['Macros in …waves too, still being tested and off until you turn them on (Settings, Patch, Macros: one switch for …waves and …chains). A small “poly” mark shows when something inside runs once for every note you hold.']],
   [875, '22 Dec', ['Repairs after review: a start in mid-song no longer picks up an effect setting (FXV) from a muted block, a track that had gone quiet starts its glides fresh as it does from the top, and resuming uses the song’s tempo at that point for tempo-locked effect settings.']],
   [874, '22 Dec', ['Macros in …chains, being tested and off until you turn them on (Settings, Patch, Macros): put a few modules in one box, use the box again, open it, and change every copy at once. Make unique gives one copy its own inside; Detach turns it back into ordinary modules.']],

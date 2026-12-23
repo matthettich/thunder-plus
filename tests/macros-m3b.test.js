@@ -85,3 +85,8 @@ test('the setting: one for both editors, off by default, …chains\' own from bu
 test('both pages load the same file, and it is precached under that name', () => {
   const v = ed => H.read(ed + '/index.html').match(/<script src="[./a-z]*\/macro-ui\.js\?v=(\d+)"><\/script>/)[1]; assert.equal(v('waves'), v('chains')); assert.ok(H.read('waves/index.html').includes('src="../chains/macro-ui.js')); assert.ok(H.read('sw.js').includes("'./chains/macro-ui.js?v=" + v('waves') + "'"));
 });
+
+test('build 877: a MIDI map of a macro\'s knob answers while the macro is open, in the pads\' engine and the editor\'s own', () => {
+  const r = wavesRig(VOICE(), { own: true }), X = r.make(['f', 'r']), k = r.source().macro.defs[0].knobs.find(q => q.to[0].p === 'mix').id; r.ev(`learn.map = { 7: { id: '${X}', name: '${k}' } }; MX.open('${X}')`); r.settle();
+  r.ev('midi.onCC(7, 0)'); r.flush(); assert.ok(r.edits.length && r.sent.length, 'both engines hear it'); assert.equal(r.ev(`nodes.get('c1').m.params.mix`), 0); const d = r.stored(); flatOk(d); assert.equal(d.modules.find(m => m.id === X + '/c1').params.mix, 0); assert.equal(d.macro.inst[0].k[k], 0);
+});
