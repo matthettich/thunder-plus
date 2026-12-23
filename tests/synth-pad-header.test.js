@@ -1,6 +1,8 @@
 // PAD HEADER (owner, 21 Dec 2026): the Synth page's pad header. The pad label sits in the grey above the waveform, the level meter in the grey below it;
 // folded phone = variant A (rows under the name), Flat grip / unfolded / computer = variant B (controls left, waveform + Level / Tune right);
 // a collapsible Layers line. Browser checks opt-in: TP_BROWSER_TESTS=1.
+// COMPACT SYNTH HEADER (owner, 23 Dec): the Mobile setup lays the label and meter on the waveform's strip, has no Layers line and keeps One-shot | Held in Pad ⋯;
+// the computer keeps the layout above. The phone's own checks are in synth-compact-header.test.js.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
 const src = require('./helpers').read('index.html');
@@ -18,23 +20,34 @@ const LAYOUTS = [
   ['computer (B)', { width: 1440, height: 900 }, 'beside'],
 ];
 for (const [name, opts, where] of LAYOUTS) {
-  test(`${name}: label above the waveform, meter below it, Layers folds, header controls work`, { skip, timeout: 180000 }, async () => {
+  const phone = !!opts.mobile;
+  test(`${name}: label and meter in the waveform box, the layers, header controls work`, { skip, timeout: 180000 }, async () => {
     process.env.PLAYWRIGHT = PW; const { boot, app, takeErrors } = await import('./sweep/ui-lib.mjs'); const B = await boot(opts), p = B.page;
     try {
       await app(p, `setView('synth'); cur = 8; setEngine('layers'); { const v = kit.voices[cur]; v.name = 'OPZ glass'; v.layers[0].on = true; for (let i = 1; i < 8; i++) v.layers[i].on = false; } refreshAll(); 0`); await p.waitForTimeout(1200);
       const g = await p.evaluate(() => { const b = id => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom, w: q.width, h: q.height }; };
         return { num: b('vNum'), wave: b('wave'), meter: b('vMeter'), meta: b('wMeta'), bar: b('vRight'), hdr: document.querySelector('.vbar').getBoundingClientRect().toJSON(), inScreen: ['vNum', 'vMeter', 'wMeta'].map(i => !!document.getElementById(i).closest('.screen')), numText: document.getElementById('vNum').textContent }; });
       assert.deepEqual(g.inScreen, [true, true, true]); assert.equal(g.numText, 'Pad 08');
-      assert.ok(g.num.b <= g.wave.t + 1, 'label above the waveform: ' + g.num.b + ' vs ' + g.wave.t);
-      assert.ok(g.meta.b <= g.wave.t + 1, 'length / peak readout above the waveform too');
-      assert.ok(g.meter.t >= g.wave.b - 1 && g.meter.w > 40, 'meter below the waveform: ' + g.meter.t + ' vs ' + g.wave.b);
-      if (where === 'beside') assert.ok(g.bar.l >= g.hdr.right - 1, 'waveform column beside the controls'); else assert.ok(g.bar.t >= g.hdr.bottom - 1, 'waveform under the controls');
+      if (phone){
+        assert.ok(g.num.t >= g.wave.t - 1 && g.num.b <= g.wave.t + 20, 'label on the top of the waveform strip: ' + g.num.t + ' vs ' + g.wave.t);
+        assert.ok(g.meta.t >= g.wave.t - 1 && g.meta.b <= g.wave.t + 20, 'length / peak readout there too');
+        assert.ok(Math.abs(g.meter.b - g.wave.b) <= 2 && g.meter.h <= 5 && g.meter.w > 40, 'meter a thin line at the bottom of the strip: ' + g.meter.b + ' vs ' + g.wave.b);
+        assert.ok(g.bar.t >= g.hdr.bottom - 1, 'waveform under the controls');
+      } else {
+        assert.ok(g.num.b <= g.wave.t + 1, 'label above the waveform: ' + g.num.b + ' vs ' + g.wave.t);
+        assert.ok(g.meta.b <= g.wave.t + 1, 'length / peak readout above the waveform too');
+        assert.ok(g.meter.t >= g.wave.b - 1 && g.meter.w > 40, 'meter below the waveform: ' + g.meter.t + ' vs ' + g.wave.b);
+        if (where === 'beside') assert.ok(g.bar.l >= g.hdr.right - 1, 'waveform column beside the controls'); else assert.ok(g.bar.t >= g.hdr.bottom - 1, 'waveform under the controls');
+      }
       // Layers: one pad layer on, so it starts closed; the button opens and closes it, and the choice is kept
       const lay = () => p.evaluate(() => ({ exp: document.getElementById('layHead').getAttribute('aria-expanded'), strip: !!document.getElementById('strip').offsetParent, cnt: document.getElementById('layCnt').textContent, st: localStorage.getItem('thunderplus-layfold-v1') }));
-      let l = await lay(); assert.deepEqual([l.exp, l.strip, l.cnt], ['false', false, '1/8 on']);
-      await p.click('#layHead'); await p.waitForTimeout(200); l = await lay(); assert.deepEqual([l.exp, l.strip, l.st], ['true', true, 'open']);
-      assert.equal(await p.locator('#strip .lcell').count(), 8);
-      await p.click('#layHead'); await p.waitForTimeout(200); l = await lay(); assert.deepEqual([l.exp, l.strip, l.st], ['false', false, 'closed']);
+      let l = await lay(); assert.equal(await p.locator('#strip .lcell').count(), 8);
+      if (phone){ assert.deepEqual([l.strip, l.cnt], [true, '1/8 on']); assert.equal(await p.locator('#layHead').isVisible(), false); }
+      else {
+        assert.deepEqual([l.exp, l.strip, l.cnt], ['false', false, '1/8 on']);
+        await p.click('#layHead'); await p.waitForTimeout(200); l = await lay(); assert.deepEqual([l.exp, l.strip, l.st], ['true', true, 'open']);
+        await p.click('#layHead'); await p.waitForTimeout(200); l = await lay(); assert.deepEqual([l.exp, l.strip, l.st], ['false', false, 'closed']);
+      }
       // controls: name, Presets (+ ◀ ▶), Pad ⋯, engine picker, This pad, Play, Audition
       await p.fill('#vName', 'Glass 2'); await p.waitForTimeout(200); assert.equal(await app(p, 'V().name'), 'Glass 2');
       const t0 = await app(p, `$('vPre').textContent`); assert.match(t0, /^[^:]+: /);
@@ -42,9 +55,11 @@ for (const [name, opts, where] of LAYOUTS) {
       await p.locator('.vprestep .engstep').nth(0).click(); await p.waitForTimeout(300);
       await p.click('#vPre'); await p.waitForTimeout(500); assert.ok(await p.locator('.pbs').count() >= 1, 'Presets opens the browser'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
       await p.click('#vEngBtn'); await p.waitForTimeout(500); assert.ok(await p.locator('.pbs[aria-label=Engine]').count() === 1, 'engine picker opens'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-      await p.click('#vMore'); await p.waitForTimeout(300); assert.deepEqual(await p.$$eval('.sxmenu button', b => b.map(x => x.textContent.replace(/\d+/, 'N'))), ['Copy pad', 'Paste pad', 'Init pad', 'Random sound', 'Slots: N · 8 more', 'Slots: N fewer', 'Slots: type a number…']);
+      const items = ['Copy pad', 'Paste pad', 'Init pad', 'Random sound', 'Slots: N · 8 more', 'Slots: N fewer', 'Slots: type a number…'];
+      await p.click('#vMore'); await p.waitForTimeout(300); assert.deepEqual(await p.$$eval('.sxmenu > button', b => b.map(x => x.textContent.replace(/\d+/, 'N'))), items);
+      assert.equal(await p.locator('.sxmenu .sxseg button').count(), phone ? 4 : 0);
       await p.locator('.sxmenu button', { hasText: 'Init pad' }).click(); await p.waitForTimeout(400);
-      const k0 = await app(p, `isSyn(cur)`); await p.locator('#vKindSeg button:not(.on)').first().click(); await p.waitForTimeout(300); assert.notEqual(await app(p, `isSyn(cur)`), k0, 'One-shot / Held switches');
+      const k0 = await app(p, `isSyn(cur)`); if (phone){ await p.click('#vMore'); await p.waitForTimeout(200); await p.locator('.sxmenu .sxseg button', { hasText: k0 ? 'One-shot' : 'Held' }).click(); } else await p.locator('#vKindSeg button:not(.on)').first().click(); await p.waitForTimeout(300); assert.notEqual(await app(p, `isSyn(cur)`), k0, 'One-shot / Held switches');
       const aud = await p.getAttribute('#vAud', 'aria-pressed'); await p.click('#vAud'); await p.waitForTimeout(200); assert.notEqual(await p.getAttribute('#vAud', 'aria-pressed'), aud);
       await p.click('#vPlay'); await p.waitForTimeout(300);
       assert.deepEqual(takeErrors(B.errors), []);

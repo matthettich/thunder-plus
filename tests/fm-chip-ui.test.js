@@ -118,9 +118,10 @@ test('the long description is hidden until the ? button is pressed; the licence 
   try {
     for (const [sc, credit] of [['L:ym-opm', /BSD-3-Clause/], ['L:nkopm', /LGPL-2\.1\+/], ['L:nkopn2', /LGPL-2\.1\+/], ['L:ym-opl', /BSD-3-Clause/]]) {
       await B.app(`engineShortcut('${sc}'); 0`); await B.page.waitForTimeout(700);
-      const h = await B.page.evaluate(() => ({ shown: [...document.querySelectorAll('#layerCard .sec:not([hidden]) .note')].filter(n => n.offsetParent && n.textContent.trim().length > 90).length, btn: !!document.getElementById('lAbout').offsetParent }));
-      assert.equal(h.shown, 0, sc + ': no long note on the card'); assert.ok(h.btn, sc + ': ? button');
-      await B.page.click('#lAbout'); await B.page.waitForSelector('.ask .askmsg');
+      const h = await B.page.evaluate(() => ({ shown: [...document.querySelectorAll('#layerCard .sec:not([hidden]) .note')].filter(n => n.offsetParent && n.textContent.trim().length > 90).length, btn: !!document.getElementById('lMore').offsetParent }));
+      assert.equal(h.shown, 0, sc + ': no long note on the card'); assert.ok(h.btn, sc + ': layer ⋯ button');
+      // the Mobile setup's one-row layer header (build 878): "?" is in the layer's ⋯ as "About this engine…"
+      await B.page.click('#lMore'); await B.page.locator('.sxmenu button', { hasText: 'About this engine' }).click(); await B.page.waitForSelector('.ask .askmsg');
       const t = await B.page.evaluate(() => document.querySelector('.ask .askmsg').textContent); assert.match(t, credit, sc); assert.ok(t.length > 200);
       await B.page.keyboard.press('Escape'); await B.page.waitForTimeout(100); assert.equal(await B.page.evaluate(() => document.querySelectorAll('.ask').length), 0);
     }
