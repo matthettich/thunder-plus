@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/sample_b64.h"
 #include "engine/engine_json.h"
 #include "engine/padfx.h"
 #include "engine/xeng_util.h"
@@ -226,7 +227,10 @@ bool xeng_voice_from_json(XengVoice& V, Json v, Json fx) {
       auto take = [&](const Json& li, std::vector<float>& out, double& osr) {
         if (!(li.isNum() && li.asNum() >= 0 && li.asNum() == std::floor(li.asNum()) && li.asNum() < (double)L.size())) return;
         const Json sm = L.at((size_t)li.asNum()).get("sample"), d = sm.arr("data");
-        if (sm.isObj() && d.size() > 0) { out.resize(d.size()); for (size_t i = 0; i < d.size(); i++) out[i] = (float)d.at(i).asNum(); osr = sm.num("sr", 0); }
+        if (sm.isObj() && d.size() > 0) { out.resize(d.size()); for (size_t i = 0; i < d.size(); i++) out[i] = (float)d.at(i).asNum(); osr = sm.num("sr", 0); return; }
+        SavedSample s;   // a saved project's own form (b64; the plugins take the left channel, as fileOf's sm.data)
+        if (const char* e = saved_sample_read(sm, s)) V.psynFileErr = e;
+        else if (!s.l.empty()) { out = std::move(s.l); osr = s.sr; }
       };
       if (K->type == 11) take(v.get("frzL"), V.psynFile, V.psynFileSr);
       else {
