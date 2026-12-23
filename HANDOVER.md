@@ -586,7 +586,7 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
-### 23 Dec: build 878, compact Synth header on the phone (owner: the pad header "is taking up my whole screen on mobile"; approved layout, folded and unfolded; branch `compact-synth-header`; page only, no audio-thread code, no song-file change; written by Sonnet 5.6, `[NEEDS REVIEW]`)
+### 23 Dec: build 878, compact Synth header on the phone (owner: the pad header "is taking up my whole screen on mobile"; approved layout, folded and unfolded; branch `compact-synth-header`; page only, no audio-thread code, no song-file change; written by Sonnet 5.6, reviewed by Opus 5.6)
 - **Scope:** the Mobile setup only (`body.mob`, Synth view). The computer's layout is pixel-identical (screenshots compared at 1440×900 and 500×900).
 - **Folded (under 600 px):** name / Play (icon) / Audition / ⋯; engine (no ◀ ▶) / ◀ Presets ▶ (the engine's name is not repeated in the label); a 60 px waveform strip with "Pad 08 · Held", length and peak on it and the meter under it; Level and Tune as fill-bar drag cells (drag, double-tap types, menu, MIDI learn); the eight layers in one row (no LAYERS line, no ticks: **On** is in the layer card); the layer card's header in one row (type, On, Load sample, Random, ⋯ = Record, Edit sample, Sync to lines, Copy, Paste, Clear, About). Header height 553–577 px → 212 px. Scrolled down, a 48 px strip stays on top (Play, small waveform, Audition).
 - **600 px and wider (Flat grip on or off):** one row (name, Play, Audition, engine, presets, Pad ⋯), then waveform + Level + Tune; Record… stays in the layer header. 336–345 px → 114 px.
