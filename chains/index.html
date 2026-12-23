@@ -5967,7 +5967,7 @@ midi = new ChainsMidi({
       learnText.textContent = 'CC ' + r.learned + ' now controls ' + lbl + '. Click another slider to map it.';
       document.querySelectorAll('.armed').forEach(x => x.classList.remove('armed'));
       markMapped();
-    } else if (r.applied && MX.inside){ if (MX.rootParam(r.id, r.name, r.value)) store.touch(); }
+    } else if (r.applied && MX.inside){ if (MX.rootParam(r.id, r.name, r.value)){ const m = MX.rootMod(r.id); if (m && m.pre && !PRE_SKIP.has(r.name)) m.preEd = 1; store.touch(); } }
     else if (r.applied){ const n = nodes.get(r.id); if (n) setParam(n, r.name, r.value); }
   },
   onTransport: t => { if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(t.tempo * 10) / 10 }); },

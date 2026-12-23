@@ -21669,11 +21669,12 @@ window.thunderChains = {
     const has = (...n) => list.some(q => n.includes(q[1])), before = has('track') ? chainsAutoTracks() : null;
     const op = {op:'batch', list:[{op:'params', list}]}; patchOp(d, op); if (macro && d.macro) d.macro = macro; CH.moved = true;
     if (NCON()) for (const [id, name, value] of list) NC().chainParam(id, name, value);
-    if (before){ chainsAutoOn(before); chainsPush(); }   // (the routing that param() brings up to date for one value)
-    if (!rt || !rt.pl) return;
+    const route = () => { if (before){ chainsAutoOn(before); chainsPush(); } };   // (as param() does for one value; after the message, so an engine that has it is not sent the same values one by one)
+    if (!rt || !rt.pl) return route();
     if (has('src', 'sck') && rt.pl.tapsSync) rt.pl.tapsSync();
     if (has('pre') && rt.pl.busSync){ rt.pl.busSync(); if (view === 'tracker') draw(); }
     for (const b of rt.pl.buses){ if (!b || !b.chn || !b.chn._send) continue; b.chn._send({target:'chains-host', op:'params', list}); patchOp(b.chn._sent, op); }
+    route();
   },
   /* One structural edit (add, remove, connect, disconnect, rename; or a batch of edits): fold it into the song's patch and push just
      that op to the live engines, so a module or a cable appears under the finger. Without this the editor's

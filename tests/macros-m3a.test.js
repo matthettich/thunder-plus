@@ -154,11 +154,11 @@ test('MIDI while a macro is open: a knob of the macro and a control beside it st
   r.ev('midi.onCC(7, 127)'); assert.deepEqual(r.edits.map(e => [e.op, e.list]), [['params', [[X + '/c0', 'mix', 1]]]]); assert.equal(r.ev(`nodes.get('c0').m.params.mix`), 1); flatOk(r); inSync(r);
   r.settle(); r.ev('midi.onCC(8, 0)'); assert.equal(r.edits.length, 1); assert.deepEqual([r.edits[0].id, r.edits[0].name, r.edits[0].value], ['dl', 'regen', r.ev(`MODULES.delay.params.regen[1]`)]); inSync(r);
   r.settle(); r.ev('midi.onCC(9, 90)'); assert.deepEqual(r.edits, [], 'not a track'); assert.equal(r.ev('MX.inside'), true); r.tick(1500); assert.equal(r.source().macro.inst[0].k[k], 1);
-  r.ev('MX.back()'); assert.equal(r.ev(`nodes.get('${X}').m.params['${k}']`), 1); assert.equal(r.ev(`nodes.get('dl').m.params.regen`), r.ev(`MODULES.delay.params.regen[1]`)); flatOk(r);
+  r.ev(`MX.rootMod('dl').pre = 'Slap'; midi.onCC(8, 64)`); assert.equal(r.ev(`MX.rootMod('dl').preEd`), 1, 'its preset says it was changed'); r.ev('midi.onCC(8, 0)'); r.ev('MX.back()'); assert.equal(r.ev(`nodes.get('${X}').m.params['${k}']`), 1); assert.equal(r.ev(`nodes.get('dl').m.params.regen`), r.ev(`MODULES.delay.params.regen[1]`)); flatOk(r);
 });
 
 test('a Source picked by one param or in a params batch brings the taps up to date, after the song has it; so do pre and track', () => {
   const r = rig(patch([mod('g', 'ngate', 300, 0, { sck: 0 })], [cab('i.out', 'g.in'), cab('g.out', 'o.in')])), log = [], pl = r.c.rt.pl; pl.tapsSync = () => log.push('taps ' + r.S.chainPatch.modules.find(m => m.id === 'g').params.sck); pl.busSync = () => log.push('bus'); r.c.chainsAutoOn = () => log.push('auto');
   r.TC.param('g', 'sck', 9); r.TC.params([['g', 'sck', 10], ['g', 'thresh', -30]]); assert.deepEqual(log.splice(0), ['taps 9', 'taps 10']); r.TC.params([['g', 'thresh', -20]]); assert.deepEqual(log.splice(0), [], 'nothing else asks for it');
-  r.TC.params([['i', 'pre', 1]]); assert.deepEqual(log.splice(0), ['bus']); r.TC.params([['o', 'track', 2]]); assert.deepEqual(log.splice(0), ['auto']); inSync(r);
+  r.TC.params([['i', 'pre', 1]]); assert.deepEqual(log.splice(0), ['bus']); r.settle(); r.TC.params([['o', 'track', 2], ['g', 'thresh', -10]]); assert.deepEqual(log.splice(0), ['auto']); assert.deepEqual(r.edits.map(e => e.op), ['params'], 'one message, not each value again'); inSync(r);
 });
