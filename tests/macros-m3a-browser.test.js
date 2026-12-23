@@ -15,6 +15,7 @@ test('macros in the …chains editor, in Chrome', { skip: !process.env.TP_BROWSE
   const { chromium } = await import(PW);
   const srv = http.createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; fs.readFile(path.join(H.ROOT, path.normalize(p)), (e, d) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(p)] || 'application/octet-stream' }); r.end(d); }); });
   await new Promise(ok => srv.listen(0, ok));
+  t.after(() => { srv.closeAllConnections(); srv.close(); });   // (before Chrome starts: a launch that fails must not leave the server, and the test, running)
   const b = await chromium.launch({ executablePath: ['/usr/bin/google-chrome'].find(f => fs.existsSync(f)), args: ['--autoplay-policy=no-user-gesture-required'] });
   const app = async ({ size = [1440, 900], touch = false, skin = 'idmpg', patch = PATCH(), setting = true } = {}) => {
     const c = await b.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 }), page = await c.newPage(), errs = []; page.on('pageerror', e => errs.push(e.message));
@@ -90,5 +91,5 @@ test('macros in the …chains editor, in Chrome', { skip: !process.env.TP_BROWSE
       await A.tap(await A.has('#mback') ? '#mback' : '#mcrumb .up'); assert.equal(await A.txt('#mnote'), null);
       await into(X); await fr.evaluate(id => { document.querySelector(`.node[data-id="${id}"]`).style.zIndex = 99999; }, X); await A.tap(`.node[data-id="${X}"] > header .x`); assert.match(await A.txt('.dlg'), /Remove “Dub throw”/); await A.tap('.dlg .dlgbtns .tb.on'); await A.page.waitForTimeout(250); s = await A.song(); assert.equal(s.macro.inst.length, 1); assert.ok(!s.modules.some(m => m.id.startsWith(X + '/'))); ok(s, 'removed'); assert.deepEqual(A.errs, []); await A.c.close();
     });
-  } finally { await b.close(); srv.close(); }
+  } finally { await b.close(); }
 });
