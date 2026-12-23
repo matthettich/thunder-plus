@@ -1913,6 +1913,126 @@ html body .vright #vRows{order:0!important}
   html body .vright #vRows{padding:0!important; margin:0!important} html body .vright .row{grid-template-columns:3.2em minmax(0,1fr) 4.5em!important}
 }
 /* END PAD HEADER */
+/* COMPACT SYNTH HEADER (owner, 23 Dec: the pad header took the whole screen on the phone). Mobile setup only (body.mob, Synth view): the desktop layout is untouched.
+   Folded (under 600 px): name / Play / Audition / ⋯; engine / ◀ Presets ▶; a 60 px waveform strip with its readouts on it; Level and Tune as fill-bar drag cells; the eight layers in one row;
+   the layer card's header in one row (the rest in its ⋯). Scrolled down, a 48 px strip (#synPin) keeps Play, the wave and Audition. 600 px and wider: one control row, then waveform + Level + Tune.
+   Same elements and handlers, only placed; synUp() moves the "Pad" fold below the engine card and puts it back. To undo: this block and the COMPACT SYNTH HEADER script. */
+#lMore, #synPin{display:none}
+.sxmenu .sxseg{display:flex; align-items:center; border-bottom:1px solid var(--line)} .sxmenu .sxseg:last-child{border-bottom:0; border-top:1px solid var(--line)}
+.sxmenu .sxseg>span{flex:1 1 auto; padding-left:12px; color:var(--muted); font-size:var(--fs-3)}
+.sxmenu .sxseg button{flex:1 1 0; justify-content:center; min-height:44px} .sxmenu .sxseg>span~button{flex:0 0 56px; border-left:1px solid var(--line)}
+.sxmenu .sxseg button.on{background:var(--ink); color:var(--inv)}
+html body.mob.synv .main > section.band.voice.synhdr{display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:6px 16px 0; border-bottom:0}
+html body.mob.synv .vbar{gap:6px; padding:0; margin:0; width:100%}
+html body.mob.synv .vbar :is(#vName,#vPlay,#vAud,#vMore){height:44px!important; min-height:44px!important}
+html body.mob.synv .vbar :is(.engbtn,.presel,.vprestep .engstep){height:44px!important; min-height:44px!important}
+html body.mob.synv .vbar #vEngine .engstep, html body.mob.synv .vbar #vKindSeg{display:none!important}
+html body.mob.synv .vbar .vprestep .engstep{min-width:44px; flex:none}
+html body.mob.synv .vbar #vEngine .engbtn{border:1px solid var(--line)}
+html body.mob.synv .vbar .vprestep .presel{text-align:left; padding-inline:10px; font-size:var(--fs-4)}
+html body.mob.synv #vPre .plab .psc{display:none} html body.mob.synv #vPre .plab .pnm{margin-left:-1ch}
+html body.mob.synv .vright{margin:0; display:flex; gap:6px; padding:0}
+html body.mob.synv .vright .screen{position:relative; box-sizing:border-box; min-width:0; overflow:hidden; padding:0}
+html body.mob.synv .vright .wave{display:block; width:100%; height:100%!important; margin:0; border:0}
+html body.mob.synv .screen .scrtop{position:absolute; left:10px; right:10px; top:2px; padding:0; gap:8px; z-index:1; pointer-events:none}
+html body.mob.synv .screen .scrtop #vNum{font-size:var(--fs-2); line-height:14px; white-space:nowrap}
+html body.mob.synv .screen .scrtop #vNum[data-kind]::after{content:" · " attr(data-kind)}
+html body.mob.synv .screen .scrtop .wmeta{flex-wrap:nowrap; overflow:hidden; white-space:nowrap; gap:0 5px; font-size:var(--fs-2); line-height:14px}
+html body.mob.synv .screen .scrtop .wmeta span:nth-child(3){display:inline} html body.mob.synv .screen .scrtop .wmeta span.tapx{display:none}
+html body.mob.synv .screen .scrtop .wmeta span+span::before{content:"· "}
+html body.mob.synv .screen .scrbot{position:absolute; left:0; right:0; bottom:0; padding:0; pointer-events:none; line-height:0}
+html body.mob.synv .screen .scrbot .vmeter{height:4px; border:0}
+html body.mob.synv .vright #vRows{display:flex!important; gap:6px; margin:0!important; padding:0!important; min-width:0}
+html body.mob.synv .vright .row.vcell{flex:1 1 0; min-width:0; position:relative; display:flex; align-items:center; justify-content:space-between; gap:6px; box-sizing:border-box; height:40px; min-height:40px; margin:0; padding:0 10px; border:1px solid var(--line); cursor:ew-resize; font-size:var(--fs-3);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--acc) 75%, transparent) var(--p,0%), transparent var(--p,0%)), var(--panel2)}
+html body.mob.synv .vright .row.vcell label{color:var(--ink); pointer-events:none}
+html body.mob.synv .vright .row.vcell output{color:var(--ink); font-weight:700; pointer-events:none; background:none}
+html body.mob.synv .vright .row.vcell output input{pointer-events:auto; position:relative; z-index:2; width:8ch}
+html body.mob.synv .vright .row.vcell input[type=range]{position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize}
+html body.mob.synv .vright .row.vcell:focus-within{outline:2px solid var(--ink); outline-offset:-2px}
+html body.mob.synv.mlearn .vright .row.vcell{outline:1.5px dashed var(--muted); outline-offset:1px} html body.mob.synv.mlearn .vright .row.vcell.mtarget{outline:3px solid var(--pl); outline-offset:1px}
+/* the eight layers: one row */
+html body.mob.synv #layersBand{padding:6px 16px 0; margin:0; border:0; background:none}
+html body.mob.synv #layHead{display:none}
+html body.mob.synv #strip{display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; margin:0; padding:0}
+html body.mob.synv #strip .lcell{box-sizing:border-box; height:44px; min-height:44px; min-width:0; padding:0 1px; border-width:2px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; text-align:center; line-height:1.2; box-shadow:none}
+html body.mob.synv #strip .lcell.off{border:1px solid var(--muted)}
+html body.mob.synv #strip .lcell.off.sel{border:2px solid var(--ink)}
+html body.mob.synv #strip .lcell :is(.tog,.lv){display:none}
+html body.mob.synv #strip .lcell .l1{justify-content:center}
+html body.mob.synv #strip .lcell .tn{max-width:100%; font-size:var(--fs-2); letter-spacing:-.02em}
+/* the layer card: a one-row header, the rest in its ⋯ */
+html body.mob.synv #layerWrap{padding:6px 16px}
+html body.mob.synv #layerCard{border-width:2px}
+html body.mob.synv #layerCard>header{display:flex; flex-wrap:nowrap; align-items:stretch; gap:0; padding:0; border-bottom-width:1px}
+html body.mob.synv #layerCard>header>:is(#lTitle,#lFam,#clTag,.sp,.aboutbtn){display:none}
+html body.mob.synv #layerCard>header .acts{display:contents}
+html body.mob.synv #layerCard>header .acts>button{display:none}
+html body.mob.synv #layerCard>header :is(#lOn,.pickbtn,#bLoad,#lRand,#lMore,.clgrp button){box-sizing:border-box; height:43px; min-height:43px; margin:0; border:0; border-radius:0; border-right:1px solid var(--line); box-shadow:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+html body.mob.synv #layerCard>header>.pkw{display:flex; flex:0 1 108px; min-width:0; margin:0}
+html body.mob.synv #layerCard>header>.pkw>.pickbtn{flex:1 1 0; width:100%; min-width:0; max-width:none; padding:0 8px}
+html body.mob.synv #layerCard>header>#lOn{flex:none; width:48px; min-width:48px; padding:0}
+html body.mob.synv #layerCard>header .acts>:is(#bLoad,#lRand):not([hidden]){display:block; flex:1 1 auto; min-width:0; padding:0 6px}
+html body.mob.synv #layerCard>header .acts>#lRand{flex:0 1 76px}
+html body.mob.synv #layerCard>header .acts>#lMore{display:block; flex:0 0 44px; width:44px; margin-left:auto; border-right:0; padding:0; font-weight:700}
+html body.mob.synv #layerCard>header.clh{flex-wrap:wrap}
+html body.mob.synv #layerCard>header.clh .clgrp:not([hidden]){display:flex; order:9; flex:1 1 100%; border-top:1px solid var(--line)}
+html body.mob.synv #layerCard>header.clh .clgrp>.pkw{flex:1 1 0; display:flex; min-width:0} html body.mob.synv #layerCard>header.clh .clgrp .pickbtn{flex:1 1 0; max-width:none; min-width:0}
+html body.mob.synv #layerCard>header.clh .clgrp>button{flex:none; width:44px}
+@media (max-width:600px){ html body.mob.synv #secTabs{box-sizing:content-box; height:40px; margin:0; border:0; border-bottom:1px solid var(--line)}
+  html body.mob.synv #secTabs:not([hidden]){display:flex; flex-wrap:nowrap} html body.mob.synv #secTabs button{box-sizing:border-box; min-height:40px; min-width:0} }
+@media (max-width:599px){ html body.mob.synv #layerCard .secs.tabbed{padding-block:0 4px} html body.mob.synv #layerCard .secs.tabbed>.sec{padding-block:0} html body.mob.synv #layerCard .secs.tabbed>.sec>h3{display:none} }
+/* the "Pad" fold, below the engine card */
+html body.mob.synv .main > .padfold{order:0; flex:none; margin:0 16px 6px}
+html body.mob.synv .main > :is(#fxWrap,#sndWrap){order:0}
+@media (max-width:599px){
+  html body.mob.synv .vbar{grid-template-columns:116px minmax(0,1fr) 56px 88px 44px!important}
+  html body.mob.synv .vbar #vName{grid-column:1/3!important; grid-row:1!important}
+  html body.mob.synv .vbar #vPlay{grid-column:3!important; grid-row:1!important; font-size:0; padding:0}
+  html body.mob.synv .vbar #vPlay .ic{width:14px; height:14px}
+  html body.mob.synv .vbar #vAud{grid-column:4!important; grid-row:1!important; padding:0; font-size:var(--fs-3)}
+  html body.mob.synv .vbar #vMore{grid-column:5!important; grid-row:1!important; padding:0; font-weight:700}
+  html body.mob.synv .vbar #vEngine > .enggrp{grid-column:1!important; grid-row:2!important}
+  html body.mob.synv .vbar .vact > .vprestep{grid-column:2/6!important; grid-row:2!important}
+  html body.mob.synv .vright{flex-direction:column}
+  html body.mob.synv .vright .screen{flex:none; height:60px; margin:0 -16px!important; border:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+  html body.mob.synv .screen .scrtop{left:16px; right:16px}
+  html body.mob.synv .screen .scrtop .wmeta span:is(.use,.inuse){display:none}
+  html body.mob.synv #strip .lcell .l1 b{font-size:var(--fs-3)}
+  html body.mob.synv #synPin{display:block; position:sticky; top:0; z-index:20; flex:none; order:-10; height:0; overflow:visible}
+  #synPin .pinbar{display:none; position:absolute; left:0; right:0; top:0; height:48px; box-sizing:border-box; background:var(--panel2); border-bottom:1px solid var(--line)}
+  #synPin.on .pinbar{display:flex}
+  #synPin button{flex:none; box-sizing:border-box; height:47px; min-height:47px; margin:0; border:0; border-radius:0; padding:0}
+  #synPin #pinPlay{width:56px; border-right:1px solid var(--line); display:flex; align-items:center; justify-content:center} #synPin #pinPlay .ic{width:14px; height:14px; fill:currentColor}
+  #synPin #pinAud{width:92px; border-left:1px solid var(--line); font-weight:700}
+  #synPin .pinwave{position:relative; flex:1 1 0; min-width:0; overflow:hidden}
+  #synPin canvas{display:block; width:100%; height:47px}
+  #synPin .pinname{position:absolute; left:8px; top:2px; max-width:calc(100% - 16px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:var(--fs-2); font-weight:700; line-height:14px; pointer-events:none}
+  html body.mob.synv[data-padrows="1"] .dock{height:calc(46px + 24px + 1px)}
+}
+@media (min-width:600px){
+  html body.mob.synv .main > section.band.voice.synhdr{gap:8px}
+  html body.mob.synv .vbar{grid-template-columns:minmax(90px,190px) 76px 92px minmax(88px,130px) minmax(180px,1fr) 70px!important; gap:8px}
+  html body.mob.synv .vbar #vName{grid-column:1!important; grid-row:1!important}
+  html body.mob.synv .vbar #vPlay{grid-column:2!important; grid-row:1!important; padding:0 4px; font-size:var(--fs-4)}
+  html body.mob.synv .vbar #vAud{grid-column:3!important; grid-row:1!important; padding:0 4px; font-size:var(--fs-3)}
+  html body.mob.synv .vbar #vEngine > .enggrp{grid-column:4!important; grid-row:1!important}
+  html body.mob.synv .vbar .vact > .vprestep{grid-column:5!important; grid-row:1!important}
+  html body.mob.synv .vbar #vMore{grid-column:6!important; grid-row:1!important; padding:0 4px}
+  html body.mob.synv .vright{flex-direction:row; align-items:stretch; gap:8px}
+  html body.mob.synv .vright .screen{flex:1 1 0; height:56px; border:1px solid var(--line)}
+  html body.mob.synv .vright #vRows{flex:0 1 348px; gap:8px}
+  html body.mob.synv .vright .row.vcell{height:56px}
+  html body.mob.synv #layersBand{padding-top:8px}
+  html body.mob.synv #strip{gap:6px}
+  html body.mob.synv #strip .lcell{flex-direction:row; justify-content:flex-start; gap:6px; padding:0 6px; text-align:left}
+  html body.mob.synv #layerCard>header .acts>#bRecSmp:not([hidden]){display:block; flex:1 1 auto; min-width:0; padding:0 6px; box-sizing:border-box; height:44px; min-height:44px; margin:0; border:0; border-right:1px solid var(--line); border-radius:0}
+  html body.mob.synv #layerCard>header>.pkw{flex:0 1 150px}
+  html body.mob.synv[data-padrows="1"] .dock{height:calc(70px + 24px + 1px)}
+}
+:root[data-unfold="flatgrip"] body.mob.synv .dock{height:calc(var(--fgph, 46px) * 2 + 5px + 12px + 1px)}
+:root[data-unfold="flatgrip"] body.mob.synv[data-padrows="1"] .dock{height:calc(var(--fgph, 46px) + 12px + 1px)}
+/* END COMPACT SYNTH HEADER */
 /* PASSPORT FOLDABLE LAYOUT (owner, 14 Dec: passport foldable layout for the Z Fold 8 cover screen; the switch and the condition are `ppActive()`: setting on, Mobile setup, under 600 px). Every rule is under
    :root[data-layout="passport"], so with the setting off, unfolded or on desktop none of it applies. Only the skin's own variables, no colours, no rounded corners. The pad (keypad) keeps its layout and size on purpose
    (owner, 14 Dec: the keys must stay where two thumbs reach them); it is already full width and ~70 px tall on this screen. */
@@ -3753,6 +3873,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 
 <div class="main" id="main">
 
+  <div id="synPin"><div class="pinbar"><button type="button" id="pinPlay" aria-label="Play this pad"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></button><div class="pinwave"><canvas id="pinCv" aria-hidden="true"></canvas><span class="pinname" id="pinName"></span></div><button type="button" id="pinAud" aria-pressed="true" title="Audition: play this pad after each change you make to it">Audition</button></div></div>
+
   <section class="band grey" id="pMaster" hidden>
     <div class="bar"><span class="ttl">Master</span><span class="lbl" id="mstLbl">Off</span></div>
     <div class="pbody">
@@ -4009,6 +4131,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <button class="sm" id="lCopy">Copy</button>
         <button class="sm" id="lPaste">Paste</button>
         <button class="sm" id="lClear">Clear</button>
+        <button type="button" class="sm" id="lMore" aria-haspopup="menu" aria-label="Layer menu" title="Record, Copy, Paste, Clear and more">⋯</button>
       </div>
     </header>
     <div class="sectabs" id="secTabs" role="tablist" aria-label="Layer sections" hidden></div>
@@ -10115,6 +10238,7 @@ function setPlatform(p){
 function applyPlatform(){
   const m = isMobile();
   document.body.classList.toggle('mob', m);
+  if (synUp) synUp();   // COMPACT SYNTH HEADER (unset until that block has run)
   // MOBILE TOP LINES: LEFT (the song time) sits in the top bar, left of File, in the Mobile setup; back under the tabs on desktop.
   { const len = $('tLen'), fw = $('bFile') && $('bFile').closest('.setwrap'), rb = $('tRecBar');
     const fold = m && !mqUnfolded.matches;   /* folded phone (builds 631 / 636): see below; unfolded Mobile and desktop as before */
@@ -10488,7 +10612,7 @@ function audFire(){
   try { playFresh(i); if (playOnRender.has(i)) audWait.add(i); } catch(e){}
 }
 function audSet(on){ audOn = !!on; if (!audOn) audDrop(); try { localStorage.setItem(AUD_K, audOn ? '1' : '0'); } catch(e){} audUpd(); }
-function audUpd(){ const b = $('vAud'); if (!b) return; b.classList.toggle('on', audOn); b.setAttribute('aria-pressed', audOn ? 'true' : 'false'); }
+function audUpd(){ for (const b of [$('vAud'), $('pinAud')]) if (b){ b.classList.toggle('on', audOn); b.setAttribute('aria-pressed', audOn ? 'true' : 'false'); } }
 // The pad on screen: drawn now from what there is, brought up to date in the background.
 function showCur(){ if (PW.ready && (stale(cur) || slotAt(pend, cur))){ bgRender(cur); drawWave(); } else { ensure(cur); drawWave(); } }   // bgRender does nothing while a job is out
 
@@ -11056,6 +11180,53 @@ function padSum(){ try { const v = V(); padFold.sum('Drive ' + VP.drive.f(v.driv
 for (const k of ['level','tune','drive','gate','len']) { const r = makeRow(VP[k], k, V, {idp:'v'}); (k === 'level' || k === 'tune' ? $('vRows') : padFold.body).append(r.r); vRows.push(r);
   if (k !== 'level' && k !== 'tune'){ const rf = r.refresh; r.refresh = function(){ rf.call(this); padSum(); }; r.inp.addEventListener('input', padSum); } }   // refresh: a reset, a typed value, a new pad; input: the slider, and a MIDI knob
 $('vRows').after(padFold.box);   // (a sibling, not a grid item: a full-width item would keep every auto-fit column open)
+/* ===== COMPACT SYNTH HEADER (owner, 23 Dec; the CSS block of the same name): the phone's Synth page ===== */
+// Level and Tune: a fill bar (--p) behind each row; the phone's CSS draws the row as a drag cell, the slider itself lies over it unseen.
+for (const id of ['r_vlevel', 'r_vtune']){ const inp = $(id), r = inp.closest('.row'), row = inp._row, rf = row.refresh; let moved = 0, tap = null;
+  const fill = () => r.style.setProperty('--p', (inp.value / 10) + '%');
+  r.classList.add('vcell'); row.refresh = function(){ rf.call(this); fill(); }; inp.addEventListener('input', () => { moved = performance.now(); fill(); });
+  // double-tap anywhere on the cell types a value (a drag is not a tap)
+  r.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || !isMobile() || e.target.closest('input[type=text]')) return; const t = performance.now(); if (t - moved < 300){ tap = null; return; }
+    if (tap && t - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30){ tap = null; rowTypeBox(row, {}); } else tap = {t, x:e.clientX, y:e.clientY}; }); }
+// Pad rows: how many rows of the pad dock the phone shows (per device); the selected pad is kept in view.
+const PADROWS_KEY = 'thunderplus-padrows-v1';
+let padRows = (() => { try { return localStorage.getItem(PADROWS_KEY) === '1' ? 1 : 2; } catch(e){ return 2; } })();
+function padShow(){
+  if (!isMobile() || view !== 'synth') return; const pe = padEls[cur], dock = $('dock'); if (!pe || !dock.clientHeight) return;
+  const p = pe.p.getBoundingClientRect(), d = dock.getBoundingClientRect(), edge = parseFloat(getComputedStyle(dock).paddingTop) || 0;
+  if (p.top < d.top + 1) dock.scrollTop += p.top - d.top - edge; else if (p.bottom > d.bottom) dock.scrollTop += p.bottom - d.bottom + Math.min(edge, d.height - p.height - edge);
+}
+function padRowsSet(n){ padRows = n; try { localStorage.setItem(PADROWS_KEY, String(n)); } catch(e){ tpLog('pad rows setting not saved', e); } document.body.dataset.padrows = n; padShow(); }
+function padMenuExtra(){
+  const m = sxMenuEl; if (!m) return;
+  const seg = (label, opts, on, pick, dis) => { const d = el('div', 'sxseg'); d.setAttribute('role', 'group'); if (label) d.append(el('span', null, label));
+    for (const [v, t] of opts){ const b = el('button', v === on ? 'on' : '', t); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(v === on)); b.disabled = !!dis; b.addEventListener('click', () => { sxMenuClose(); pick(v); }); d.append(b); }
+    return d; };
+  m.querySelector('.sxmt').after(seg('', [[false, 'One-shot'], [true, 'Held']], isSyn(cur), v => { if (v !== isSyn(cur)) setSlotKind(cur, v); }, vtrk));
+  m.append(seg('Pad rows', [[1, '1'], [2, '2']], padRows, padRowsSet));
+  m._fit();
+}
+// The pinned strip: shown when the header has scrolled away; its wave is a copy of the drawn one, made only then and when it redraws.
+var pinOn = false;   // var: drawWave() can run before this line
+function pinDraw(){
+  if (!pinOn) return; const src = $('wave'), cv = $('pinCv'), w = cv.clientWidth, h = cv.clientHeight; $('pinName').textContent = $('vNum').textContent + ' · ' + (V().name || '');
+  if (!w || !h || !src.width || !src.clientHeight) return; const dpr = window.devicePixelRatio || 1, k = src.height / src.clientHeight, top = src.clientHeight < 64 ? 14 : 0, cut = src.clientHeight < 64 ? 4 : 0;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); const g = cv.getContext('2d'); g.fillStyle = cssv('--screen'); g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(src, 0, top * k, src.width, src.height - (top + cut) * k, 0, 12 * dpr, cv.width, cv.height - 14 * dpr);
+}
+function pinSet(on){ if (on === pinOn) return; pinOn = on; $('synPin').classList.toggle('on', on); pinDraw(); }
+try { new IntersectionObserver(es => { const e = es[es.length - 1]; pinSet(!e.isIntersecting && !!e.rootBounds && e.boundingClientRect.height > 0 && e.boundingClientRect.bottom <= e.rootBounds.top + 1); }, {root:$('main')}).observe($('vRight')); } catch(e){}
+$('pinPlay').addEventListener('click', () => play(cur));
+$('pinAud').addEventListener('click', () => audSet(!audOn));
+$('vName').addEventListener('input', () => pinDraw());
+// Mobile / Desktop, folded / unfolded: what moves or is renamed, and back again.
+var synUp = () => {
+  const m = isMobile(), fold = m && !mqUnfolded.matches, box = padFold.box, more = $('vMore'), pl = $('vPlay');
+  if (m){ if (box.parentNode !== $('main')) $('fxWrap').after(box); } else if (box.previousElementSibling !== $('vRows')) $('vRows').after(box);
+  more.textContent = fold ? '⋯' : 'Pad ⋯'; if (fold) more.setAttribute('aria-label', 'Pad menu'); else more.removeAttribute('aria-label');
+  if (m) pl.setAttribute('aria-label', 'Play this pad'); else pl.removeAttribute('aria-label');
+  document.body.dataset.padrows = padRows; layHeadUpd();
+};
 const chokeRow = el('div', 'segrow'); chokeRow.append(el('span', null, 'Choke')); const chokeSeg = el('div', 'seg'); chokeRow.append(chokeSeg); padFold.body.append(chokeRow);
 // FIX (27 Oct, audit B1): these, a new kit (setKit), the slot changes (kitStep) and waves edits (wavesChanged) now mark the
 // project unsaved, as every other edit does; "Save changes?" missed them and the project file kept the old kit.
@@ -11127,6 +11298,7 @@ function slotsUI(){
   $('vKindSeg').querySelectorAll('button').forEach(x => x.disabled = vtrk);   // a voice per track: drums on mono tracks, synths on poly ones
   $('kSlotDn').disabled = vtrk || NSLOT <= 16; $('kSlotUp').disabled = vtrk || NSLOT >= MAXSLOT;
   b.title = vtrk ? 'A kit slot per track is on (Settings → Kit): a slot for every track' : `The kit has ${NSLOT} slots (16 to ${MAXSLOT}). Tap to type a number`;
+  $('vNum').dataset.kind = isSyn(cur) ? 'Held' : 'One-shot';   // the phone's waveform strip says it (CSS)
   updKind(); $('vKindLbl').textContent = isSyn(cur) ? 'sounds until note-off' : 'plays its whole sound';
 }
 $('kSlotDn').addEventListener('click', () => setSlots(Math.ceil(NSLOT / 8) * 8 - 8));
@@ -11153,6 +11325,11 @@ $('lRand').addEventListener('click', () => { randLayer(Lc()); refreshLayer(); ch
 $('lCopy').addEventListener('click', () => { clipLayer = JSON.stringify(layerToJSON(Lc())); toast('Copied layer ' + (V().sel + 1)); });
 $('lPaste').addEventListener('click', () => { if (!clipLayer) return toast('Copy a layer first'); V().layers[V().sel] = layerFromJSON(JSON.parse(clipLayer)); refreshLayer(); changed(); });
 $('lClear').addEventListener('click', () => { V().layers[V().sel] = freshLayer(); refreshLayer(); changed(); });
+// The phone's layer ⋯ (COMPACT SYNTH HEADER): what the one-row header has no room for; each item clicks the real (hidden) button.
+$('lMore').addEventListener('click', () => { const r = $('lMore').getBoundingClientRect(), it = (id, l) => { const b = $(id); return b && !b.hidden ? [{l, f:() => b.click(), off:!!b.disabled}] : []; };
+  sxMenu(r.right - 240, r.bottom + 4, 'LAYER ' + (V().sel + 1) + ($('lFam').textContent ? ' · ' + $('lFam').textContent.toUpperCase() : '') + ($('clTag').hidden ? '' : ' · LIVE'), [
+    ...(mqUnfolded.matches ? [] : it('bRecSmp', 'Record…')), ...it('bEditSmp', 'Edit sample…'), ...it('bSyncLines', 'Sync to lines…'),
+    ...it('lCopy', 'Copy layer'), ...it('lPaste', 'Paste layer'), ...it('lClear', 'Clear layer'), ...it('lAbout', 'About this engine…')]); });
 
 const secs = $('secs');
 function section(title, keys, extra){
@@ -14648,7 +14825,8 @@ function presetSheet(kind0, follow){
   // "Pad ⋯" (folded phone header): the pad's housekeeping buttons in the app's one menu; each item clicks the real (hidden) button.
   $('vMore').addEventListener('click', () => { const r = $('vMore').getBoundingClientRect(), hit = id => () => $(id).click(), off = id => !!$(id).disabled;
     sxMenu(r.right - 220, r.bottom + 4, 'THIS PAD', [{l:'Copy pad', f:hit('vCopy')}, {l:'Paste pad', f:hit('vPaste'), off:off('vPaste')}, {l:'Init pad', f:hit('vInit')}, {l:'Random sound', f:hit('vRand')},
-      {l:'Slots: ' + (typeof vtrk !== 'undefined' && vtrk ? nslots() : NSLOT) + ' · 8 more', f:hit('kSlotUp'), off:off('kSlotUp')}, {l:'Slots: 8 fewer', f:hit('kSlotDn'), off:off('kSlotDn')}, {l:'Slots: type a number…', f:hit('kSlotN'), off:off('kSlotN')}]); });
+      {l:'Slots: ' + (typeof vtrk !== 'undefined' && vtrk ? nslots() : NSLOT) + ' · 8 more', f:hit('kSlotUp'), off:off('kSlotUp')}, {l:'Slots: 8 fewer', f:hit('kSlotDn'), off:off('kSlotDn')}, {l:'Slots: type a number…', f:hit('kSlotN'), off:off('kSlotN')}]);
+    if (isMobile()) padMenuExtra(); });
   // ◀ ▶ beside the one Presets button (owner, 19 Dec): they step the least-impact kind of preset without opening the browser (presetStep).
   { const vp = $('vPre'), arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => presetStep(d)); return a; };
     const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous preset'), vp, arr(1, '▶', 'Next preset')); }
@@ -16744,7 +16922,7 @@ const LAYFK = 'thunderplus-layfold-v1';
 const layOpen = () => { let o = null; try { o = localStorage.getItem(LAYFK); } catch(e){ tpLog('layers fold setting not read', e); } if (o === 'open' || o === 'closed') return o === 'open'; return V().layers.filter(l => l.on).length > 1; };
 function layHeadUpd(){ const h = $('layHead'); if (!h) return; const v = V(), n = v.layers.filter(l => l.on).length, o = layOpen(), T = TYPE[(v.layers[v.sel] || v.layers[0]).type];
   h.setAttribute('aria-expanded', o); h.firstElementChild.textContent = o ? '▾' : '▸'; $('layCnt').textContent = n + '/' + v.layers.length + ' on';
-  $('layNm').textContent = o ? 'tap a layer to edit, tick to turn on' : '· ' + (T ? T.name : ''); $('strip').hidden = !o; }
+  $('layNm').textContent = o ? 'tap a layer to edit, tick to turn on' : '· ' + (T ? T.name : ''); $('strip').hidden = !o && !isMobile(); }   // the phone shows the eight layers in one row, without the fold line (COMPACT SYNTH HEADER)
 $('layHead').addEventListener('click', () => { try { localStorage.setItem(LAYFK, layOpen() ? 'closed' : 'open'); } catch(e){ tpLog('layers fold setting not saved', e); } layHeadUpd(); });
 // The screens' pastels (Song, Sect, Phrase, Inst, Mixer, FX, Project): the colourful boxes at the bottom.
 const BOXPAL = ['#dbe6f8', '#e9e0f8', '#d8f0e2', '#fbe2d2', '#f6edc8', '#f8dce8', '#d5eef2'], BOXGREEN = '#d8f0e2';
@@ -16859,7 +17037,7 @@ function renderPads(){
   });
 }
 function flash(i){ audioWake = performance.now(); const p = padEls[i].p; p.classList.add('hit'); setTimeout(() => p.classList.remove('hit'), 90); }
-function select(i){ if (i === cur) return; audDrop(); cur = i; refreshAll(); }   // audDrop: an audition waiting on the pad before must not play this one
+function select(i){ if (i === cur) return; audDrop(); cur = i; refreshAll(); padShow(); }   // audDrop: an audition waiting on the pad before must not play this one
 const padHeld = [];
 function padPress(i, held){
   // select first: a pad that fails to sound (no audio yet, a render error) is still picked for editing
@@ -16951,27 +17129,29 @@ function drawWave(){
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const c = cache[cur], meta = $('wMeta');
   // IN USE (31 Oct): which tracks play this pad's sound (through which instruments)
-  const inUse = () => { try { const u = padUses(cur), k = padUseText(cur), st = padUseState(cur), sp = el('span', st === 1 ? 'inuse' : null, padUseShort(cur));
+  const inUse = () => { try { const u = padUses(cur), k = padUseText(cur), st = padUseState(cur), sp = el('span', st === 1 ? 'use inuse' : 'use', padUseShort(cur));
     sp.title = (k ? k + '. ' : 'No instrument in the song plays this pad. ') + (u.length ? 'This sound plays on ' + u.map(x => 'track ' + trkList(x.tracks) + ' through instrument ' + hx(x.i)).join(', ') + '. Changing it changes it there.' : ''); meta.append(sp); } catch(e){} };
   g.fillStyle = cssv('--screen'); g.fillRect(0, 0, w, h);
   // STALE WAVE (13 Nov): a pad with no render yet left the pad before's time, peak and "in use" under an empty box
-  if (!c){ meta.innerHTML = ''; meta.append(el('span', null, 'rendering…')); inUse(); return; }
-  const d = c.data, mid = h / 2, E = waveEnv(c), pk = E.pk;
+  if (!c){ meta.innerHTML = ''; meta.append(el('span', null, 'rendering…')); inUse(); pinDraw(); return; }
+  // a slim strip (the phone's, COMPACT SYNTH HEADER) has its readouts on top and the meter below: the wave keeps to the middle
+  const slim = h < 64, top = slim ? 14 : 0, hh = slim ? h - 18 : h, amp = hh / 2 - (slim ? 0 : 8);
+  const d = c.data, mid = top + hh / 2, E = waveEnv(c), pk = E.pk;
   g.fillStyle = cssv('--screen-line'); g.fillRect(0, mid, w, 1);
   g.fillStyle = cssv('--screen-ink');
   const per = WENV / w;
   for (let x = 0; x < w; x++){
     let mn = 0, mx = 0; const s = Math.floor(x * per), e = Math.min(WENV, Math.floor((x + 1) * per) + 1);
     for (let k = s; k < e; k++){ if (E.mn[k] < mn) mn = E.mn[k]; if (E.mx[k] > mx) mx = E.mx[k]; }
-    const y1 = mid - Math.min(1, mx) * (mid - 8), y2 = mid - Math.max(-1, mn) * (mid - 8);
+    const y1 = mid - Math.min(1, mx) * amp, y2 = mid - Math.max(-1, mn) * amp;
     g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
   }
   const db = pk > 0 ? 20 * Math.log10(pk) : -Infinity;
   meta.innerHTML = '';
   meta.append(el('span', null, (d.length / c.sr).toFixed(3) + ' s'), el('span', null, 'peak ' + (isFinite(db) ? db.toFixed(1) + ' dB' : 'silent')));
   if (pk > 1) meta.append(el('span', 'ov', 'over 0 dB, normalized on export'));
-  meta.append(el('span', null, (touchUi() ? 'tap' : 'click') + ' to play'));
-  inUse();
+  meta.append(el('span', 'tapx', (touchUi() ? 'tap' : 'click') + ' to play'));
+  inUse(); pinDraw();
 }
 window.addEventListener('resize', () => drawWave());
 
