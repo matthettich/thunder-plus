@@ -592,7 +592,7 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <!-- PATCH MACROS: the same file the app loads (ThunderMacro, macros M2), and the macro editor both patch editors share (ThunderMacroUI, M3). -->
 <script src="../core/patch-macro.js?v=2"></script>
-<script src="./macro-ui.js?v=2"></script>
+<script src="./macro-ui.js?v=4"></script>
 <script type="module">
 /* ═══ chains ═══
    A patch page like waves (the Patch page of Seeds, Minimal skin): module list on the
@@ -5558,8 +5558,8 @@ function renderBackups(){
 }
 // MACROS (being tested): the setting shows Make macro. A patch that already has macros is drawn and kept as macros either way.
 const macrosBox = document.getElementById('setmacros');
-function setMacros(on){ settings.macros = on; saveSettings(); macrosBox.checked = on; MX.chrome(); MX.sel(); const ov = document.getElementById('helpov'); if (ov) ov.remove(); }
-macrosBox.checked = !!settings.macros; macrosBox.addEventListener('change', () => setMacros(macrosBox.checked));
+function setMacros(on, heard){ settings.macros = on; if (!heard) ThunderMacroUI.setting(EMBED, on); macrosBox.checked = on; MX.chrome(); MX.sel(); const ov = document.getElementById('helpov'); if (ov) ov.remove(); }
+settings.macros = ThunderMacroUI.setting(EMBED); macrosBox.checked = settings.macros; macrosBox.addEventListener('change', () => setMacros(macrosBox.checked)); ThunderMacroUI.onSetting(EMBED, on => setMacros(on, true));   // (one switch for both editors)
 const hint = document.getElementById('hint'), tipsBox = document.getElementById('settips');
 hint.hidden = settings.tips === false; tipsBox.checked = settings.tips !== false;
 tipsBox.addEventListener('change', () => { settings.tips = tipsBox.checked; saveSettings(); hint.hidden = !settings.tips; });
