@@ -94,5 +94,13 @@ int main() {
       mask[k] = H.h->fxBank_->ov_[0][0].mask; val[k] = H.h->fxBank_->ov_[0][0].v[1]; }
     CHECK(mask[0] == 2u, "E: from row 0 the FXV moves the slot's second setting (mask %u)", mask[0]);
     CHECK(mask[1] == 2u && val[1] == val[0], "E: PLAY from row 2: the FXV of row 0 is in force (mask %u, value %g, from the top %g)", mask[1], val[1], val[0]); }
+  { // F (review of #980): a seeded play rolls the chances of the rows above as a play from the top with that seed: FXV 80 with CHA (2) 80 on row 0's first step
+    std::string text = songText(-1, -1); const std::string plain = "[-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]", cmd = "[60,-1,-1,-1,-1,0,44,18,45,128,2,128]"; const size_t at = text.find(plain); if (at != std::string::npos) text.replace(at, plain.size(), cmd);
+    int ran = 0, differ = 0;
+    for (uint32_t seed = 1; seed <= 8; seed++) { unsigned mask[2] = {0, 0};
+      for (int k = 0; k < 2; k++) { Host H(opts(THUNDER_LIVE_F_EFFECTS)); if (!H.h) return 1; int64_t fr; mk(H, fr); CHECK(H.song(text) == 0, "F: song"); H.run(Q, Q, fr);
+        thunder_live_play_opts po = playOpts(THUNDER_LIVE_NOW); po.row = k ? 2 : 0; po.has_seed = 1; po.seed = seed; CHECK(H->play(po) == 0, "F: play"); H.run((int64_t)Q * 8, Q, fr); mask[k] = H.h->fxBank_->ov_[0][0].mask; }
+      ran += mask[0] != 0; differ += mask[0] != mask[1]; }
+    CHECK(ran > 0 && ran < 8, "F: the chance falls both ways over the seeds (%d of 8)", ran); CHECK(differ == 0, "F: PLAY from row 2 has the FXV exactly when a play from the top has it (%d seeds differ)", differ); }
   std::printf("%d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }

@@ -507,7 +507,7 @@ class LiveHost {
   size_t fontBytes_ = 0, liveBytesTotal_ = 0;        // the rest of the budget besides PadsHost's buffers (liveBytesTotal_: the nodes of the pool last built)
   // LIVE ENGINES (padLive): the control side's wanted live pads; the rebuilt pool goes to the audio side through livePend_ (exchange both sides: each pointer has ONE owner at any time), the pool it
   // replaced comes back through liveBack_ (audio stores only when it is empty; collect() exchanges it out and frees it). liveAdopted_: pools adopted (stats / tests).
-  struct LiveWant { int kind = 0; uint64_t mask = 0; std::vector<uint8_t> json; LivePadConfig cfg; };
+  struct LiveWant { int kind = 0; uint64_t mask = 0; std::vector<uint8_t> json; LivePadConfig cfg; bool edited = false; };   // edited: wavesEdit changed cfg.wavesDoc since pad_live gave `json` (whose "waves" is the patch before)
   std::unique_ptr<LiveWant> liveWant_[kRenderPads];
   std::atomic<LivePool*> livePend_{nullptr}, liveBack_{nullptr};
   std::atomic<uint32_t> liveAdopted_{0};

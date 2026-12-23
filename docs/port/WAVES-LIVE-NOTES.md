@@ -48,7 +48,8 @@ The page: the waves screen sends each edit to its own engine and, through `wvLiv
 - A pool offered and not adopted yet (a rebuild while playing) is rebuilt from the edited patch; the edit messages carry the pool count of the pool in use, so the rebuilt one skips them.
 
 **Macros M1 (22 Dec 2026): `batch` and `rename`.** `rename` is structural. A `batch` that holds only `param` / `params` entries is a parameter edit: the values go to the running nodes in place, as in one `params`, and the
-`doc` the page sends with every batch is not read. Any other patch edit in the list makes the whole batch one structural edit (one swap). `live_waves_edit_read` (render/live_cfg.h) decides this for the core AND for the
+`doc` the page sends with every batch is not read. Two exceptions, both structural: a batch (or a lone `param` / `params`) that names `lab`, and a batch of more than `THUNDER_LIVE_WAVES_EDIT_OPS` usable values; they
+read `doc` and put new runners in, so the running state is not kept. Any other patch edit in the list makes the whole batch one structural edit (one swap). `live_waves_edit_read` (render/live_cfg.h) decides this for the core AND for the
 shells' stored kit text (`kitWithWavesEdit`): read differently, the two patch texts would differ and the next pad_live would rebuild the pool. A structural batch or a rename still starts the whole patch fresh with the 5 ms
 crossfade (the page keeps the state of what the edit does not touch).
 

@@ -200,6 +200,21 @@ test('a knob move (3.4): the source and the flat copy change in one call, the li
   for (const m of doc.modules) for (const k in m.params) assert.equal(run.E.graph.mods.get(m.id).inst.params[k], m.params[k], m.id + ' ' + k);
 });
 
+test('diff: a value that is gone from the next patch (a knob taken away) goes back to its default, as when that patch is loaded (review of #980)', () => {
+  const mk = knobs => ({ format: 'chains.patch', version: 2, st2: true, ti2: true, modules: [{ id: 'i', type: 'trackIn', params: { track: 1 }, pos: [0, 0] }, { id: 'o', type: 'chainOut', params: { track: 1 }, pos: [9, 0] }], cables: [], groups: [],
+    macro: { v: 1, xv: 1, inst: [{ id: 'xA', ref: 'd1' }], cables: [{ from: ['i', 'out'], to: ['xA', 'in'] }, { from: ['xA', 'out'], to: ['o', 'in'] }],
+      defs: [{ id: 'd1', name: 'F', modules: [{ id: 'c0', type: 'filter', params: {} }], cables: [], ports: { in: [{ id: 'in', to: [['c0', 'in']] }], out: [{ id: 'out', to: [['c0', 'out']] }] }, knobs }] } });
+  const a = TM.pack(mk([{ id: 'k1', n: 'Tone', r: [20, 20000, 1], dv: 500, to: [{ id: 'c0', p: 'cutoff', same: 1, t: [20, 20000, 1] }] }])).doc, b = TM.pack(mk([])).doc;
+  assert.equal(a.modules[2].params.cutoff, 500); assert.ok(!('cutoff' in b.modules[2].params));
+  assert.deepEqual(TM.diff(a, b, T()), [{ op: 'param', id: 'xA/c0', name: 'cutoff', value: T().filter.params.cutoff[0] }], 'one edit: the filter keeps its state');
+  assert.deepEqual(TM.diff(a, b).map(o => o.op), ['remove', 'add', 'connect', 'connect'], 'no table: the module is made again');
+  for (const t of [T(), undefined]){   // the engine, edited, holds what a fresh load of b holds
+    const E = K.render('chains', a, 1).E; E.handleMessage({ op: 'batch', list: copy(TM.diff(a, b, t)) }); const F = K.render('chains', b, 1).E;
+    assert.deepEqual(copy(E.graph.mods.get('xA/c0').inst.params), copy(F.graph.mods.get('xA/c0').inst.params)); assert.equal(E.graph.cables.length, F.graph.cables.length); }
+  const c = copy(a); c.modules[2].params.cutoff = T().filter.params.cutoff[0]; assert.deepEqual(TM.diff(c, b, T()), [], 'it was the default: nothing to send');
+  const u = copy(b); u.modules[2].params.nosuch = 3; assert.deepEqual(TM.diff(u, b, T()), [], 'a name the type does not have: no engine reads it');
+});
+
 test('diff: the page\'s chnDiff, edit for edit, whenever no module changes its type; a changed type is remove, add and its cables again (chnDiff sent nothing)', () => {
   let n = 0;
   for (let s = 1; s <= 200; s++){ const a = TM.pack(K.randomSource(s)).doc, b = TM.pack(K.randomSource(s + (s % 3 ? 1 : 0))).doc; if (s % 4 === 0) delete b.st2;

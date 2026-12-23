@@ -27,7 +27,7 @@ test('two Knobs get two entries; existing deck entries are kept', () => {
 });
 test('the hook is in addItem only (not addModule, load or paste), for the knob type; removal already drops deck entries', () => {
   const add = pick(/function addItem\(type, x, y\)\{[\s\S]*?\n\}\n/);
-  assert.match(add, /type === 'knob'\) knobToDeck\(m\)/);
+  assert.match(add, /type === 'knob' && !MX\.inside\) knobToDeck\(m\)/);
   assert.doesNotMatch(pick(/function addModule\(type, x, y, params\)\{[\s\S]*?\n\}\n/), /knobToDeck/);
   assert.doesNotMatch(pick(/function pasteGraph\(graph, pos\)\{[\s\S]*?\n\}\n/), /knobToDeck/);
   assert.match(pick(/function removeModule\(id\)\{[\s\S]*?\n/ ) + src.match(/function removeModule[\s\S]{0,300}/)[0], /doc\.deck = doc\.deck\.filter\(d => d\.id !== id\)/);

@@ -586,6 +586,44 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: native, repairs after the automated review + sync of beta builds 874 to 876 (branch `native-review-fixes`; written by Opus, reviewed by Opus 5.6 as a separate session; AUDIO-THREAD code)
+- The native half of build 875: FXS / FXV from mid-song carry the last value SENT (`fxvh`) and the sweep starts apart (`SeqFx0::fxvv` / `fxsw`, read by `Seq::fxTap` as the step that reaches the row begins); a PLAY from a row with a seed runs its chase with that seed; a pad whose …waves patch was edited live keeps a voice text that a native render can use (`LiveWant::edited`, `live_voice_set_waves`).
+- **AUDIO-THREAD PATHS:** `Seq::step` (one `if (fxTap_)`, off for every playing Seq; one store at an FXV), `fresh`, `Seq::takeOver` (the tracks are 41 KB, were 24).
+- **Tests:** ctest `seq_fxv_chase`, `seq_extra` (4 new x-fxv-* parity cases), `live_chase_fx`, `live_waves_edit`; the sequencer tests under the sanitizers.
+- [ ] **Native app (Android, Mac or Windows):** the 875 test (a muted block with an FXV above the start row): the same result as on the web.
+
+### 22 Dec: build 876, macros stage M3, second part: macros in the …waves editor, behind the same setting, OFF by default (owner: go on macros, 22 Dec; branch `macros-m3b` into `build-876-macros3b`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
+- **PICK UP HERE (22 Dec, 16:00 MST).** The owner's list of 22 Dec: FXS / FXV from mid-song, Arrange drag, Render Part: DONE on web (869 to 871, repaired in 875) and native (#978); macros GO: M1 web + native (#980), M2 (873), M3 …chains (874) and …waves (this). **Song view: WAIT for his word.** Native still needs: the native half of the 875 repairs (branch `native-review-fixes`) with the sync of 874 to 876.
+- **Waiting on the owner, do not start without his yes:** (1) RESUME plays older chased commands after its replay's newer ones (869 entry); (2) native keeps an FXV value over STOP (`FxBank::ov_`); (3) a …chains slider drag in a patch without macros makes no undo step (875 entry); (4) a numbered native Mac release.
+- **Next in macros:** M3c copy and paste between patches and polish; M4 library, modulated knobs, Follow KN, Bypass (not in …waves when a shared module sits inside); M5 native proof, then the setting can go on by default.
+- **What changed.**
+- …waves has everything …chains got in 874: Make macro, the box, Open, In / Out strips, edit once for all copies, Make unique, Detach, undo / redo, save and reload. Same file, chains/macro-ui.js (now ?v=2).
+- One switch for both editors (Settings, Patch, "Macros (being tested)" on either screen; stored as 'macros'). What 874 stored for …chains counts until the switch is used again.
+- Notes In and Out stay outside a …waves macro; their cables become jacks.
+- A small "poly" badge when something inside runs once per held note; its tip says what does and what is shared, the bottom line how many (for touch).
+- The tick boxes in the Make macro window look like the app's own.
+- On a phone the Make macro button, the strips and the cable line stand above the on-screen keys.
+- Found and fixed on the way: a macro holding a Noise RENDERED other noise than before (the modules had moved in the list). In …waves the flat copy keeps the list order.
+- **Found, NOT fixed (not macros):** on the app page two wavesLiveRender calls of the same untouched patch differ slightly (peaks 0.43 to 0.46), though the comment at wavesPre says renders come out the same. In a fresh engine they are identical. Cause not looked for; the DSP's memory living on between renders is a guess.
+- **Files.** chains/macro-ui.js, waves/index.html, chains/index.html (switch, ?v=2), index.html (one comment), sw.js (the file's ?v=2), docs/plans/MACROS-DESIGN.md, tests (macros-m3b, macros-m3b-browser, helpers/macro-editor; …waves exceptions removed from wc-compact, wc-signals, macros-m2-old-builds).
+- **Audio-thread paths:** none.
+- Owner's tests:
+- [ ] **876:** Computer, Chrome: Settings, Patch, Macros on (…waves screen). Hold a note on a …waves pad, Shift-click a VCF and a Reverb, Make macro, Make. Pass: one box with a double pink top and "poly"; the held note does not change or click.
+- [ ] **876:** Computer: Ctrl+D on the box, cable the copy, Open one, move a slider that is not dimmed. Pass: "2 places", and both copies change.
+- [ ] **876:** Computer: turn a knob on the box while the song plays the pad. Pass: heard at once, no click, no cut note.
+- [ ] **876:** Computer: Make this one unique, change it, go back, Detach, then Undo all the way and Redo all the way. Pass: every step comes back.
+- [ ] **876:** Computer: save the kit, load it, copy the pad to another pad. Pass: macros are still boxes; both pads sound the same.
+- [ ] **876:** Phone, folded and open: ..., Select, tap two modules, Make macro (above the keys), Make; hold the box, Duplicate; Open; tap an output jack, tap New jack. Pass: nothing hidden behind the keys, all reachable with a thumb.
+- [ ] **876:** Switch off, a kit without macros. Pass: …waves looks and works as before.
+
+### 22 Dec: build 875, repairs after the automated review of 869 to 873 (branch `review-fixes` into `build-875-review`; written by Opus, reviewed by Opus 5.6 as a separate session; AUDIO-THREAD code)
+- **FXS / FXV from mid-song (869):** two things are now carried apart: the last value SENT for each slot and setting (`fxvh`; a muted block's FXV is not sent), and the sweep starts (`fxvv`; a track that wakes after a gap, or a JMP, starts them afresh). Read as the step that reaches the row begins (`api.fxTap`). Played from the top no event changes. CORE_REV zm9xj5.
+- **RESUME:** the resumed sequencer is in place before the replayed FXV are mapped, so a tempo-locked setting uses the tempo at that point (was the song's saved tempo).
+- **Macros (872, 873):** a chain of nested definitions of any length is refused without recursion; nested instances are counted before they are made (a small file could still ask for millions of empty ones); a value that a removed knob alone had set goes back to its default; an entry of a `params` edit that is no list stops nothing; no module id may have a `#`.
+- **AUDIO-THREAD PATHS:** `core/seq-core.js` `makeSeq` (FXV, `fxTap`), `core/core-processor.js` PLAY, `setParams` and `Graph.rename` in both worklets (`?v=67` / `?v=58`).
+- **From the 869 work, found, NOT fixed:** a start in mid-song does not carry the sweep start of TVL / TPN, nor MAC / XFD / PRT / LK / LD state. **Waiting on the owner:** RESUME plays the chased commands of the rows above after its own replay's newer ones (869 entry); native keeps an FXV value over STOP; in …chains inside the app a slider drag in a patch without macros makes no undo step (measured; fix: `CH.moved = true` always in `thunderChains.param`).
+- [ ] **875, computer or Fold:** row 1 FXV 20 on a track, row 2 the same track's block MUTED with FXV E0 in it, row 3 notes without FXV. Play from row 3: the effect is at 20, as from the top.
+
 ### 22 Dec: native, macros stage M1 + sync of beta builds 872 and 873 (owner: go on macros, 22 Dec; branch `native-macros1`; written and reviewed by Opus 5.6, two separate agents)
 - What changed. Nothing new to see: native is ready for macro edits from the waves screen.
 - `waves.edit` takes `batch` (many edits heard as one) and `rename`. A batch of knob values alone changes the running notes in place; any other batch, and a rename, swaps the patch once with the 5 ms crossfade (the patch's sounds start fresh, as every structural edit does on native).
@@ -600,6 +638,23 @@ RENDER SEED: done in build 824 (entry below).
 - [ ] **native, macros M1:** Windows PC, desktop app: the same two. Pass: the same.
 - [ ] **native, macros M1:** Phone, native app: open a song with …chains where an LFO moves a knob. Pass: sounds as in the last build.
 - **AUDIO-THREAD PATH:** `PatchImpl::gather` in `native/core/src/waves/graph.h` (the modulation buffer is cleared when the cables changed too).
+### 22 Dec: build 874, macros stage M3, first part: macros in the …chains editor, behind a setting that is OFF (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` section 5; branch `macros-m3a` into `build-874-macros3a`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
+- **Next in macros:** M3b the …waves editor (same `chains/macro-ui.js`), M3c copy / paste between patches and polish, then M4 library and modulated knobs, M5 native proof. The setting stays off by default until M5.
+- **What changed.**
+- New shared file `chains/macro-ui.js` (`ThunderMacroUI`), loaded by …chains, precached (`?v=1`). Make macro (top bar, menu, chip in Select on a phone), the box, Open with breadcrumb and In / Out strips, edit once for all copies, Make unique, Detach, Duplicate, delete, rename, jacks and knobs added inside, undo / redo, save and reload.
+- Setting: Patch tab of the settings menu while …chains shows, "Macros (being tested)"; on its own page, Settings. It shows Make macro; a patch that already has macros is always drawn as macros.
+- Host: `thunderChains.params(list, macro)` (new), `mod(op, after)`, `param()` on a macro's knob; a macro's knob in the bottom panel; `patchKey` ignores the view inside a macro. Two small hooks in the SHARED EDITOR block (textHook, escHook), so waves/index.html changed by sync-shared.
+- **Found, NOT fixed (not macros):** in …chains inside the app, a slider drag in a patch without macros is no undo step (measured: 0 steps, Undo leaves the value). `param()` puts the value in S.chainPatch, so the later save compares equal and `undoQuiet` drops the step. Fix: set `CH.moved = true` in `param()` always, not only when `d.macro`.
+- **Files.** chains/macro-ui.js, chains/index.html, waves/index.html (shared block), index.html, sw.js, eslint.config.mjs, tools/lint.mjs, docs/plans/MACROS-DESIGN.md, tests (macros-m3a, macros-m3a-browser, helpers/macro-editor, helpers/editor-page; text pins in 6 older tests).
+- **Audio-thread paths:** none.
+- Owner's tests:
+- [ ] **874:** Computer, Chrome: Settings, Patch, Macros on. In …chains Shift-click a delay and a reverb while the song plays, Make macro, Make. Pass: one box with a double pink top; the sound does not change or click.
+- [ ] **874:** Computer: Ctrl+D on the box, move the copy, Open one, turn a slider that is not dimmed. Pass: "2 places", and both copies have the new value.
+- [ ] **874:** Computer: Make this one unique, change a slider, go back, Detach. Pass: the other copy did not change; Detach leaves the modules in a group; the sound goes on.
+- [ ] **874:** Computer: Undo all the way back, Redo all the way. Pass: every step comes back, nothing is lost.
+- [ ] **874:** Phone, folded and open: ..., Select, tap two modules, Make macro at the bottom, Make; hold the box, Duplicate; Open; tap an output jack, tap New jack on the right. Pass: all reachable with a thumb, nothing cut off.
+- [ ] **874:** Phone: save the project, close the app, open it again. Pass: the macros are still boxes; no message about an older version.
+- [ ] **874:** Setting off, a song without macros. Pass: …chains looks and works as before.
 
 ### 22 Dec: build 873, macros stage M2, the expander (owner: go on macros, 22 Dec; `docs/plans/MACROS-DESIGN.md` sections 2 and 3; branch `macros-m2` into `build-873-macros2`; written by Fable, reviewed by Opus 5.6; no audio-thread code, no screens)
 - **What changed**.
@@ -674,7 +729,7 @@ RENDER SEED: done in build 824 (entry below).
 - Known: keyboard paste still makes one copy PER CELL for repeats pasted together onto a new track; the drag makes one for all. An Alt-drag that lands partly on a bus may show the bus message in place of the copy message.
 
 ### 22 Dec: build 869, FXS / FXV carry over to a start in mid-song, WEB half (owner: yes, 22 Dec; branch `fxv-chase` into `build-869-fxv`; AUDIO-THREAD code, written by Fable, reviewed by Opus 5.6)
-- **PICK UP HERE. Owner's answers, 22 Dec:** FXV / FXS from mid-song: yes, web and native (this; the native half is branch `native-fxv-chase`). Mouse copy / move in Arrange follows unique per track: yes (870). Render Part uses the song's seed and chase: yes (871). **Macros: GO**, with the design doc's recommended answers (stage M1 is branch `macros-m1`). **Song view: WAIT.**
+- **At this build. Owner's answers, 22 Dec:** FXV / FXS from mid-song: yes, web and native (this; the native half is branch `native-fxv-chase`). Mouse copy / move in Arrange follows unique per track: yes (870). Render Part uses the song's seed and chase: yes (871). **Macros: GO**, with the design doc's recommended answers (stage M1 is branch `macros-m1`). **Song view: WAIT.**
 - **Was:** a start below the top did not take FXS (which slot and setting) or FXV (its value) from the rows above: the effect stayed at the slot's saved value until the next FXV, and an FXV that relied on an earlier FXS moved slot 1 setting 1.
 - **Fix:** the silent CHASE run hands over its sequencer's state (`api.fxOut()`: per track the FXS selection and the last FXV of each slot and setting) to the sequencer that starts at the row (`o.fx0`, or `fxIn` in `renderPipe`). That one starts with the selection and the sweep starts, and its first step sends each value ahead of its own events. RESUME and the hand-over between page and audio thread keep the last `fxp` of their replay (`chaseK`; `chaseRun` in the core). LFO and scene moves are not carried (they run on by themselves). Played from the top no event changes. CORE_REV 1e2bir8.
 - **AUDIO-THREAD PATHS:** `core/seq-core.js` `makeSeq` (one `if (fx0)` at a step; the list is sent once, on the first), `core/core-processor.js` `chaseRun` and the PLAY after it.

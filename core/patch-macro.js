@@ -15,7 +15,7 @@
                             kept, the instance becomes ordinary modules). In place. null when the patch has no macros (and then nothing at all is touched).
      knob / bypass          one knob move or bypass switch: the source and the flat copy change in the same call; returns [[id, name, value]] for one 'params' edit.
      fan(src, inst, k, v)   that list without changing anything.
-     diff(a, b)             engine edits from one stored patch to the next (the page's chnDiff, with a change of type as remove + add).
+     diff(a, b, table)      engine edits from one stored patch to the next (the page's chnDiff, with a change of type as remove + add).
      fbFix(cables)          the editors' feedback marks, here for the flat list.  bnMap(doc, table): the engine's BYP numbers.  check(src, o): what pack would refuse.
 
    The module table (o.table, verify's table) is the editor's or the engine's MODULES: type -> {inputs, outputs, params:{name:[default, min, max, step]}}. */
@@ -117,22 +117,27 @@ function expand1(macro) {
     if (defs.has(d.id)) { out.errs.push({ code:'dupdef', def:d.id }); continue; } defs.set(d.id, d); }
   // A definition is usable when it is well formed, everything it nests is, and its nesting ends within the limit. (height: 1 = no macro inside)
   const state = new Map();
-  const defState = (id, stack) => {
-    if (state.has(id)) return state.get(id);
-    const d = defs.get(id); let st = { ok:true, h:1, n:0 };
-    if (!d) st = { ok:false, code:'ref' };
-    else if (stack.includes(id)) return { ok:false, code:'cycle' };   // (not kept: the definitions on the stack get it as they finish)
-    else if (!Array.isArray(d.modules)) st = { ok:false, code:'def' };
-    else { const seen = new Set();
-      for (const m of d.modules) {
-        if (!isObj(m) || !okLocal(m.id) || typeof m.type !== 'string' || seen.has(m.id.toLowerCase())) { st = { ok:false, code:'def' }; break; }
-        seen.add(m.id.toLowerCase());
-        if (m.type === 'macro') { const c = defState(m.ref, stack.concat(id)); if (!c.ok) { st = { ok:false, code:c.code }; break; } if (c.h + 1 > st.h) st.h = c.h + 1; st.n += c.n; } else st.n++;
+  // k: the instances one of it makes, itself included (a chain of definitions with no module in them is made of nothing else). No recursion: a file can hold a chain of any length.
+  const known = id => {   // the answer for `id` if there is one now, null when its modules have to be read first
+    if (state.has(id)) return state.get(id); const d = defs.get(id); if (d && Array.isArray(d.modules)) return null;
+    const st = { ok:false, code:d ? 'def' : 'ref' }; state.set(id, st); return st; };
+  const defState = id => {
+    const now = known(id); if (now) return now;
+    const on = new Set([id]), at = [], open = d => at.push({ id:d, mods:defs.get(d).modules, i:0, seen:new Set(), st:{ ok:true, h:1, n:0, k:1 } }); open(id);
+    while (at.length) {
+      const f = at[at.length - 1]; let down;
+      for (; f.i < f.mods.length; f.i++) { const m = f.mods[f.i];
+        if (!isObj(m) || !okLocal(m.id) || typeof m.type !== 'string' || f.seen.has(m.id.toLowerCase())) { f.st = { ok:false, code:'def' }; break; }
+        if (m.type === 'macro') { const c = on.has(m.ref) ? { ok:false, code:'cycle' } : known(m.ref); if (!c) { down = m.ref; break; }   // (read that one first, then this module again)
+          if (!c.ok) { f.st = { ok:false, code:c.code }; break; } if (c.h + 1 > f.st.h) f.st.h = c.h + 1; f.st.n += c.n; f.st.k += c.k; } else f.st.n++;
+        f.seen.add(m.id.toLowerCase());
       }
-      if (st.ok && st.h > LIMITS.depth) st = { ok:false, code:'depth' };
-      else if (st.ok && st.n > LIMITS.hard) st = { ok:false, code:'huge' };
+      if (down !== undefined) { on.add(down); open(down); continue; }
+      if (f.st.ok && f.st.h > LIMITS.depth) f.st = { ok:false, code:'depth' };
+      else if (f.st.ok && (f.st.n > LIMITS.hard || f.st.k > LIMITS.hard)) f.st = { ok:false, code:'huge' };
+      state.set(f.id, f.st); on.delete(f.id); at.pop();
     }
-    state.set(id, st); return st;
+    return state.get(id);
   };
   // Policy, once per definition in use
   const told = new Set();
@@ -186,13 +191,13 @@ function expand1(macro) {
     }
     return n;
   };
-  const seenInst = new Set();
+  const seenInst = new Set(); let made = 0;   // made: instances so far, nested ones too
   for (const I of arr(macro.inst)) {
     if (!isObj(I) || !okName(I.id)) { out.bad.push({ inst:isObj(I) ? I.id : undefined, code:'name' }); continue; }
     if (seenInst.has(I.id.toLowerCase())) { out.bad.push({ inst:I.id, code:'dup' }); continue; }   // (case: a private label is not case sensitive)
     seenInst.add(I.id.toLowerCase()); instIds.add(I.id);
-    const st = defState(I.ref, []); if (!st.ok) { out.bad.push({ inst:I.id, code:st.code }); continue; }
-    if (out.modules.length + st.n > LIMITS.hard) { out.bad.push({ inst:I.id, code:'huge' }); continue; }
+    const st = defState(I.ref); if (!st.ok) { out.bad.push({ inst:I.id, code:st.code }); continue; }
+    if (out.modules.length + st.n > LIMITS.hard || made + st.k > LIMITS.hard) { out.bad.push({ inst:I.id, code:'huge' }); continue; } made += st.k;
     const n = build(defs.get(I.ref), I.id, I, posOf(I.pos), null);
     n.inst = I; roots.set(I.id, n); for (const f of n.all) out.modules.push(f);   // (helpers are put in after their instance below: the list is rebuilt)
   }
@@ -524,12 +529,17 @@ function knob(doc, instId, knobId, v) { return knobOf(doc, instId, knobId) ? app
 function bypass(doc, instId, on) { return applyTune(doc, retune(doc, instId, I => { I.byp = on ? 1 : 0; return I; })); }
 
 /* ── diff (3.1): the engine edits that turn the stored patch a into b: the page's chnDiff, and the same list as it gives whenever no module changes its type.
-   A module whose type changed is removed first and added again, and every cable on it connected again (chnDiff sent nothing: the old module ran on). ── */
-function diff(prev, next) {
+   A module whose type changed is removed first and added again, and every cable on it connected again (chnDiff sent nothing: the old module ran on).
+   A value b no longer has (a macro's knob was taken away: it alone wrote it) goes back to its type's default, as when b is loaded: with the module table one param edit;
+   where the default is not known, the module is made again as for a type (not a 'patch' edit: a batch takes none, and it would reset every module). ── */
+function diff(prev, next, table) {
   if (!next) return [];
   if (!prev || prev.format !== 'chains.patch' && prev.format !== 'waves.patch' || prev.format !== next.format || !Array.isArray(prev.modules) || !prev.st2 !== !next.st2 || !prev.ti2 !== !next.ti2) return [{ op:'patch', value:next }];
   const ops = [], pm = new Map(arr(prev.modules).map(m => [m.id, m])), nm = new Map(arr(next.modules).map(m => [m.id, m])), swap = new Set();
-  for (const [id, m] of nm) { const q = pm.get(id); if (q && q.type !== m.type) swap.add(id); }
+  const defOf = m => table && table[m.type], dflt = (m, k) => { const d = defOf(m), q = d && d.params && d.params[k]; return k === '_byp' ? 0 : Array.isArray(q) && num(q[0]) ? q[0] : null; };
+  // (a name the type does not have is read by no engine: it can go without a word)
+  const lost = (q, m) => Object.keys(q.params || {}).filter(k => !(k in (m.params || {})) && (k[0] === '_' || !defOf(m) || k in (defOf(m).params || {})));
+  for (const [id, m] of nm) { const q = pm.get(id); if (q && (q.type !== m.type || lost(q, m).some(k => dflt(m, k) === null))) swap.add(id); }
   for (const id of swap) ops.push({ op:'remove', id });
   for (const [id, m] of nm) if (!pm.has(id) || swap.has(id)) { const o = { op:'add', id, type:m.type, params:clone(m.params), pos:clone(m.pos) }; if (typeof m.text === 'string') o.text = m.text.slice(0, 200); ops.push(o); }
   for (const id of pm.keys()) if (!nm.has(id)) ops.push({ op:'remove', id });
@@ -537,6 +547,7 @@ function diff(prev, next) {
     const q = pm.get(id); if (!q || swap.has(id)) continue;
     const a = q.params || {}, b = m.params || {};
     for (const k in b) if (b[k] !== a[k]) ops.push({ op:'param', id, name:k, value:b[k] });
+    for (const k of lost(q, m)) if (a[k] !== dflt(m, k)) ops.push({ op:'param', id, name:k, value:dflt(m, k) });
     const ta = typeof q.text === 'string' ? q.text.slice(0, 200) : undefined, tb = typeof m.text === 'string' ? m.text.slice(0, 200) : undefined;
     if (ta !== tb) ops.push({ op:'text', id, value:tb !== undefined ? tb : 'a * k1' });
   }

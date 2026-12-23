@@ -27,7 +27,7 @@ static int g_checks = 0, g_fail = 0;
 constexpr int FXS = 44, FXV = 45, SWP = 94, NTH = 10, JMP = 74, MTC = 32;
 struct Cmd { int track, row, line, c1, v1, c2, v2; };   // up to two commands on one phrase line
 // `rows` song rows; each track of `tracks` (32: the master column) has its own 4-step phrase on every row, a note on its first step
-static std::string songText(int rows, const std::vector<int>& tracks, const std::vector<Cmd>& cmds) {
+static std::string songText(int rows, const std::vector<int>& tracks, const std::vector<Cmd>& cmds, const std::vector<std::pair<int, int>>& gaps = {}, const std::vector<std::pair<int, int>>& mutes = {}) {   // gaps / mutes: (track, row)
   std::string song = "[", chains = "[", phrases = "[", plen = "["; int id = 0;
   std::vector<std::vector<int>> cell((size_t)rows, std::vector<int>(33, -1));
   for (int t : tracks) for (int y = 0; y < rows; y++) {
@@ -38,8 +38,11 @@ static std::string songText(int rows, const std::vector<int>& tracks, const std:
       for (int k = 0; k < 6; k++) phrases += "," + std::to_string(f[k]);
       phrases += "]"; }
     phrases += "]"; chains += std::string(id ? "," : "") + "[[" + std::to_string(id) + ",0]]"; plen += std::string(id ? "," : "") + "4"; id++; }
+  for (const auto& g : gaps) cell[(size_t)g.second][(size_t)g.first] = -1;
+  std::vector<int> mu((size_t)rows, 0); for (const auto& m : mutes) mu[(size_t)m.second] |= 1 << m.first;
+  std::string smute = "["; for (int y = 0; y < rows; y++) smute += (y ? "," : "") + std::to_string(mu[(size_t)y]);
   for (int y = 0; y < rows; y++) { song += y ? ",[" : "["; for (int t = 0; t < 33; t++) song += (t ? "," : "") + std::to_string(cell[(size_t)y][(size_t)t]); song += "]"; }
-  return "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":8,\"song\":" + song + "],\"chains\":" + chains + "],\"plen\":" + plen + "],\"phrases\":" + phrases + "]}";
+  return "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":8,\"song\":" + song + "],\"chains\":" + chains + "],\"plen\":" + plen + "],\"smute\":" + smute + "],\"phrases\":" + phrases + "]}";
 }
 static std::shared_ptr<const Song> load(const std::string& text) {
   auto s = std::make_shared<Song>(); JsonError je; if (!s->load(text.data(), text.size(), &je)) { std::printf("FAIL: the song does not load: %s\n", je.msg ? je.msg : "?"); g_fail++; return nullptr; }
@@ -74,6 +77,16 @@ static void yardstick(const Song& S, int row, const char* what) {
   for (size_t i = 0; i < B.stepT.size(); i++) for (double d : {0.0, 0.03, 0.06, 0.1}) if (stateAt(B.fxp, B.stepT[i] + d) != stateAt(A.fxp, t0 + B.stepT[i] + d)) bad++;
   CHECK(bad == 0, "%s, row %d: the effect settings are where a play from the top has them (%d probes differ)", what, row, bad);
   CHECK(A.dropped == 0 && B.dropped == 0, "%s: no event dropped", what);
+}
+
+// ... and the very events after the hand-over's own (review of #980: the value sent and the sweep start are carried apart)
+static void events(const Song& S, int row, const char* what) {
+  yardstick(S, row, what); SeqVars vars; Seq top(S, vars, SeqMode::Song, opts(0)); std::shared_ptr<SeqFx0> fx; const Run A = drive(top), B = mid(S, row, &fx);
+  size_t i0 = 0; while (i0 < A.stepRow.size() && A.stepRow[i0] < row) i0++; if (i0 >= A.stepT.size()) return; const double t0 = A.stepT[i0]; size_t nc = 0;
+  if (fx->any) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) nc += fx->fxvv[t][s][p] >= 0;
+  std::vector<Ev> want, got; for (const Ev& e : A.fxp) if (e.t >= t0 - 1e-9) want.push_back(e); for (size_t i = nc; i < B.fxp.size(); i++) got.push_back(B.fxp[i]);
+  bool eq = want.size() == got.size(); for (size_t i = 0; eq && i < got.size(); i++) eq = std::fabs(want[i].t - t0 - got[i].t) < 1e-9 && want[i].track == got[i].track && want[i].slot == got[i].slot && want[i].pi == got[i].pi && want[i].v == got[i].v;
+  CHECK(eq, "%s, row %d: the FXV events after the hand-over are those of a play from the top (%zu, %zu)", what, row, got.size(), want.size());
 }
 
 int main() {
@@ -128,5 +141,14 @@ int main() {
     CHECK(c->seq->takeOver(*b->seq), "E: takeOver after it"); k = c->seq->step(evs.data(), 4096, st.get()); n = 0; for (int i = 0; i < k; i++) if (evs[(size_t)i].type == SEV_FXP) n++;
     CHECK(n == 0, "E: ... and it is not sent twice (%d)", n);
     const Run rest = drive(*c->seq); CHECK(rest.fxp.size() == 1 && rest.fxp[0].slot == 1 && rest.fxp[0].pi == 2 && rest.fxp[0].v == 0xC0, "E: the selection went on through both"); }
+  { // F: a muted block's FXV is not sent, so it is not carried over as a value; it moves the sweep start. A track that woke after a gap, and a JMP, have no sweep start; the value stays
+    const Cmd c0 = {1, 0, 0, FXV, 0x20, -1, -1}, c1 = {1, 1, 0, FXV, 0xE0, -1, -1}, sw2 = {1, 2, 0, SWP, 0, FXV, 0xA0}, sw3 = {1, 3, 0, SWP, 0, FXV, 0xA0}, n2 = {1, 2, 1, FXV, 0x60, -1, -1}, jmp = {MTC, 1, 1, JMP, 3, -1, -1};
+    struct Case { const char* what; std::vector<int> tracks; std::vector<Cmd> cmds; std::vector<std::pair<int, int>> gaps, mutes; int row; };
+    const std::vector<Case> cs = {{"F muted", {1}, {c0, c1}, {}, {{1, 1}}, 2}, {"F muted, a sweep on the start row", {1}, {c0, c1, sw2}, {}, {{1, 1}}, 2}, {"F only a muted FXV", {1}, {c1, sw3}, {}, {{1, 1}}, 2},
+      {"F wakes on the start row", {1, 2}, {c0, sw2}, {{1, 1}}, {}, 2}, {"F woke on a row with no command", {1, 2}, {c0, sw3}, {{1, 1}}, {}, 3}, {"F wakes on the start row, sweeps later", {1, 2}, {c0, sw3}, {{1, 1}}, {}, 2},
+      {"F silent on the start row", {1, 2}, {c0, sw3}, {{1, 1}, {1, 2}}, {}, 2}, {"F a new sweep start after it woke", {1, 2}, {c0, n2, sw3}, {{1, 1}}, {}, 3}, {"F a JMP to the start row", {1, 2, MTC}, {c0, sw3, jmp}, {}, {}, 3}};
+    for (const Case& c : cs) { auto S = load(songText(6, c.tracks, c.cmds, c.gaps, c.mutes)); if (!S) return 1; events(*S, c.row, c.what); }
+    auto M = load(songText(6, {1}, {c0, c1}, {}, {{1, 1}})); if (!M) return 1; std::shared_ptr<SeqFx0> fx; mid(*M, 2, &fx);
+    CHECK(fx->fxvv[1][0][0] == 0x20 && fx->fxsw[1][0][0] == 0xE0, "F: the value sent 20, the sweep start E0 (%d, %d)", fx->fxvv[1][0][0], fx->fxsw[1][0][0]); }
   std::printf("%d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }
