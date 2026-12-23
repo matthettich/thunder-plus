@@ -24,7 +24,7 @@ test('head script runs: skin id and base land on <html>, class added, a bad valu
   const b = run({ 'thunderplus-skin-v1': 'x;y', 'thunderplus-skinbg-v1': 'red;}' }); assert.equal(b.attrs['data-skin'], undefined); assert.equal(b.props['--bootbg'], undefined); assert.ok(b.cls.has('booting'));
 });
 test('the app removes booting after applying the skin and restoring the saved view', () => {
-  const v = src.indexOf("const v = localStorage.getItem(VK); if (v !== 'synth') setView("), r = src.indexOf("classList.remove('booting');   // bootDone");
+  const v = src.indexOf("const v = localStorage.getItem(VK); setView("), r = src.indexOf("classList.remove('booting');   // bootDone");
   assert.ok(v > 0 && r > v, 'removal comes after the saved view is restored'); assert.ok(src.indexOf('applySkin(skin);') < r);
   assert.match(src, /localStorage\.setItem\('thunderplus-skinbg-v1', bg\)/); assert.match(src, /localStorage\.setItem\('thunderplus-skinbase-v1'/);
 });
