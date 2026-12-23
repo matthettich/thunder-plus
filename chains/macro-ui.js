@@ -67,9 +67,7 @@ function make(ed) {
   const modOf = id => doc().modules.find(m => m.id === id);
 
   /* ── descriptions: what MODULES says about each macro ── */
-  function describe(d, busy = new Set()) {
-    if (busy.has(d.id)) return; busy.add(d.id);
-    for (const m of arr(d.modules)) if (m.type === 'macro') { const q = defOf(m.ref); if (q) describe(q, busy); }
+  function describe(d) {
     const P = d.ports || {}, o = { label:d.name || 'Macro', scope:'mono', macro:d.id, inputs:{}, outputs:{}, plabels:{}, params:{}, ui:{}, key:arr(d.knobs).slice(0, 3).map(k => k.id) };
     if (num(d.w)) o.w = d.w;
     for (const p of arr(P.in)) { o.inputs[p.id] = p.kind || 'audio'; o.plabels[p.id] = p.n || p.id; }
@@ -86,7 +84,11 @@ function make(ed) {
   }
   function describeAll() {
     for (const t of S.types) delete ed.MODULES[t]; S.types.clear(); if (!S.on) return;
-    for (const d of defs()) describe(d);
+    // What a macro nests is described before it (its knobs read theirs). Each definition once, and no recursion: a file can hold a chain of any length
+    const by = new Map(), seen = new Set(); for (const d of defs()) if (d && !by.has(d.id)) by.set(d.id, d);
+    for (const r of by.values()) { if (seen.has(r.id)) continue; seen.add(r.id); const at = [{ d:r, i:0 }];
+      while (at.length) { const f = at[at.length - 1], L = arr(f.d.modules); let q = null; while (f.i < L.length && !q) { const m = L[f.i++], x = m && m.type === 'macro' && by.get(m.ref); if (x && !seen.has(x.id)) q = x; }
+        if (q) { seen.add(q.id); at.push({ d:q, i:0 }); } else { describe(f.d); at.pop(); } } }
     // MISSING: an instance whose definition is not in the patch keeps its cables on a box that says so, and makes no sound
     const all = sheets(); for (const [mods, cables] of all) for (const m of mods) if ((isMac(m.type) || m.type === 'macro') && !defOf(isMac(m.type) ? refOf(m) : m.ref)) {
       const t = isMac(m.type) ? m.type : PRE + m.ref, o = ed.MODULES[t] || { label:'Missing macro', scope:'mono', macro:'', missing:true, inputs:{}, outputs:{}, plabels:{}, params:{}, ui:{}, key:[], about:'The inside of this macro is not in the patch, so it does nothing. Its cables are kept.' };
@@ -243,7 +245,18 @@ function make(ed) {
   function mirror(id, key, v) {
     if (!S.on) return; if (inside()) { const m = S.root.modules.find(x => x.id === id); if (m && m.params) m.params[key] = v; }
     const m = (inside() ? S.root.modules : doc().modules).find(x => x.id === id); if (m && isMac(m.type)) M.knob(S.flat, id, key, v); else { const f = S.flat.modules.find(x => x.id === id); if (f) (f.params = f.params || {})[key] = v; }
+    shown();
+  }
+  function shown() {   // (inside a macro: its driven controls show what the knobs give them now)
     if (inside()) { drive(curDef()); for (const [k] of S.driven) { const i = k.indexOf('\n'), n = ed.nodes.get(k.slice(0, i)), c = n && n.ctl[k.slice(i + 1)]; if (c) c.show(); } }
+  }
+  // A control of the patch's own sheet moved while a macro is open (MIDI learn maps those only): its module has no box on the screen. Heard at once, and the open sheet follows
+  function rootParam(id, key, v) {
+    flush(); if (!S.on || !inside()) return false; const m = S.root.modules.find(x => x.id === id); if (!m) return false;
+    (m.params = m.params || {})[key] = v;
+    if (isMac(m.type)) { const L = M.knob(S.flat, id, key, v); if (!L) { edit(); return true; } if (L.length) ed.send.params(L, clone(S.flat.macro)); }
+    else { const f = S.flat.modules.find(x => x.id === id); if (f) (f.params = f.params || {})[key] = v; ed.send.param(id, key, v); if (key === 'lab' && ed.voices) { survey(); badges(); } }
+    shown(); return true;
   }
   const rootMod = id => S.on ? (inside() ? S.root.modules : doc().modules).find(x => x.id === id) : null;
 
@@ -304,7 +317,9 @@ function make(ed) {
     if (!mods.length) return { err:left.length ? [...new Set(left.map(m => ed.leave[m.type] || 'A module this version does not know'))].join(' and ') + ' can’t go inside a macro. Pick other modules too.' : 'Pick one or more modules first.' };
     const one = mods.length === 1, P = { mods, left, jacks:[], knobs:[], name:freeName(one ? ed.modName(mods[0]) : 'My macro') }, def = m => ed.MODULES[m.type], nm = (m, s) => one ? s : ed.modName(m) + ' ' + s;
     // a Send and its Receive that are parted keep their label for the whole patch (3.8); inside another macro there is no such label
-    P.shared = mods.filter(m => (m.type === 'send' || m.type === 'recv') && ed.srKey(m) && d.modules.some(x => !inn.has(x.id) && (x.type === 'send' || x.type === 'recv') && ed.srKey(x) === ed.srKey(m))).map(m => m.id);
+    // (on the patch's own sheet also one that is inside a macro already and kept its label there; the flat copy has the label each one really has, a private one is never the same)
+    const sr = x => x.type === 'send' || x.type === 'recv', far = S.on && !inside() ? arr(S.flat.modules).filter(x => sr(x) && x.id.includes('/')) : [];
+    P.shared = mods.filter(m => sr(m) && ed.srKey(m) && (d.modules.some(x => !inn.has(x.id) && sr(x) && ed.srKey(x) === ed.srKey(m)) || far.some(x => ed.srKey(x) === ed.srKey(m)))).map(m => m.id);
     if (P.shared.length && inside()) return { err:'A Send and its Receive have to stay together here. Pick both, or neither.' };
     const kc = new Map();   // cables from outside into an inner slider
     for (const m of mods) for (const side of ['in', 'out']) { const io = side === 'in' ? def(m).inputs : def(m).outputs, row = [];
@@ -372,7 +387,9 @@ function make(ed) {
     const d = doc();
     if (arr(d.deck).some(q => gone.has(q.id))) d.deck = d.deck.map(q => { if (!gone.has(q.id)) return q; const t = find(q.id, q.p), m = t && modOf(t.id); return m ? ed.deckDesc(m, t.p) : null; }).filter(Boolean);
     const L = ed.learn(); if (!L) return; let any = false;
-    for (const cc in L.map) { const q = ed.learned(L.map[cc]); if (!q || !gone.has(q.id)) continue; const t = find(q.id, q.name); if (t) { L.map[cc] = { id:t.id, name:t.p, was:{ id:q.id, name:q.name } }; any = true; } }
+    // The place in use is the first one in the map's history that is on the sheet or is just going (it has left the sheet by now, so ed.learned would pass over it). The history goes along, its last 8 places
+    const keep = (q, n) => q && n ? Object.assign({ id:q.id, name:q.name }, q.was && n > 1 ? { was:keep(q.was, n - 1) } : {}) : undefined;
+    for (const cc in L.map) { let q = L.map[cc]; for (let i = 0; q && i < 9 && !gone.has(q.id); i++) q = modOf(q.id) ? null : q.was; if (!q || !gone.has(q.id)) continue; const t = find(q.id, q.name); if (t) { L.map[cc] = { id:t.id, name:t.p, was:keep(q, 8) }; any = true; } }
     if (any) L._save();
   }
 
@@ -404,7 +421,9 @@ function make(ed) {
     d.groups = arr(U.groups).map(g => { const mine = arr(g.modules).some(x => nid.has(x)); g.modules = arr(g.modules).map(x => nid.has(x) ? nid.get(x) : x); if (mine) { g.collapsed = false; if (!root) g.id = ed.newId('g'); } return g; });
     for (const g of d.groups) if (arr(g.modules).includes(id)) g.modules = g.modules.filter(x => x !== id).concat(made.map(x => x.id));
     const tgt = new Map(); for (const k of arr(D.knobs)) { const t = arr(k.to)[0]; if (t && arr(k.to).length === 1) { for (const [n, o] of old) if (o === t.id) tgt.set(k.id, { id:n, p:t.p }); } }
-    if (root) repoint(new Set([id]), (i, p) => tgt.get(p) || null);
+    // (a knob that moves a knob of a macro inside: that one came apart as well, so on to the control it stood for)
+    const under = (d, kid, pre, n) => { const k = d && arr(d.knobs).find(x => x.id === kid), t = k && arr(k.to).length === 1 && +k.to[0].same >= .5 ? k.to[0] : null, x = t && arr(d.modules).find(y => y.id === t.id); return !x || n > 8 ? null : x.type === 'macro' ? under(defOf(x.ref), t.p, pre + x.id + '/', n + 1) : { at:pre + x.id, p:t.p }; };
+    if (root) repoint(new Set([id]), (i, p) => { if (tgt.has(p)) return tgt.get(p); const u = under(D, p, '', 0); if (u) for (const [n, o] of old) if (o === u.at) return { id:n, p:u.p }; return null; });
     else { for (const k of arr(curDef().knobs)) k.to = arr(k.to).map(t => { if (t.id !== id) return t; const g = tgt.get(t.p); S.driven.delete(id + '\n' + t.p); if (!g) return null; S.driven.set(g.id + '\n' + g.p, (made.find(x => x.id === g.id) || { params:{} }).params[g.p]); return Object.assign({}, t, g); }).filter(Boolean); curDef().knobs = curDef().knobs.filter(k => k.to.length); }
     // a label that was private gets its own letter back when nothing else in the patch uses it
     for (const x of made) if (x.type === 'send' || x.type === 'recv') { const w = wasIn.get(old.get(x.id)); if (!w || x.text === w.text && x.params.lab === (w.params || {}).lab) continue; const k = ed.srKey(w); if (!k || d.modules.concat(S.flat.modules).some(y => !ids.has(y.id) && y.id !== id && (y.type === 'send' || y.type === 'recv') && ed.srKey(y) === k)) continue;
@@ -629,7 +648,7 @@ body.inmac{grid-template-rows:auto auto minmax(0,1fr)}
   function reveal(id) { const r = String(id).split('/')[0]; if (S.on && inside()) enter([]); return r; }
 
   addEventListener('resize', () => { if (inside()) fold(); });
-  return { get on() { return S.on; }, get inside() { return S.on && inside(); }, get flat() { return S.flat; }, get path() { return S.path; }, isMac, adopt, edit, commit:() => commit(), flush, stored, source:() => clone(source()), param, mirror, rootMod, open, back, enter, modId, canAdd, stamp,
+  return { get on() { return S.on; }, get inside() { return S.on && inside(); }, get flat() { return S.flat; }, get path() { return S.path; }, isMac, adopt, edit, commit:() => commit(), flush, stored, source:() => clone(source()), param, mirror, rootParam, rootMod, open, back, enter, modId, canAdd, stamp,
     plan, create, ask, unique, uniqueHere, detach, renameMacro, addKnob, dropKnob, driver, ends, place, end:id => S.on && inside() ? id === IN ? strips.in : id === OUT ? strips.out : null : null,
     endKind:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.kind : null; }, endName:(id, port) => { const d = curDef(), p = d && arr(d.ports[id === IN ? 'in' : 'out']).find(q => q.id === port); return p ? p.n : 'New jack'; }, isEnd,
     cable, chrome, sel, side, head, dress, menu, bgMenu, telIds, telMods, telJacks, local, bnMap, bnUsed, reveal, places };

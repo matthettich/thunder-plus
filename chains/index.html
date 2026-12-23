@@ -592,7 +592,7 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
 <!-- PATCH MACROS: the same file the app loads (ThunderMacro, macros M2), and the macro editor both patch editors share (ThunderMacroUI, M3). -->
 <script src="../core/patch-macro.js?v=2"></script>
-<script src="./macro-ui.js?v=4"></script>
+<script src="./macro-ui.js?v=5"></script>
 <script type="module">
 /* ═══ chains ═══
    A patch page like waves (the Patch page of Seeds, Minimal skin): module list on the
@@ -2991,7 +2991,7 @@ class PatchStore {
 /* ---------- MIDI learn: CC → slider ---------- */
 const LEARN_KEY = KP + 'midi';
 // MACROS: making a macro moves a control onto it, and Undo moves it back; the map (kept on this device, not in the patch) remembers both places and uses the one that is there
-const learnRef = t => { for (let i = 0; t && t.was && i < 8 && !(modById(t.id) || MX.rootMod(t.id)); i++) t = t.was; return t; };
+const learnRef = t => { for (let i = 0; t && t.was && i < 8 && !(MX.on ? MX.rootMod(t.id) : modById(t.id)); i++) t = t.was; return t; };
 class MidiLearn {
   constructor(getRange){
     try { this.map = JSON.parse(localStorage.getItem(LEARN_KEY)) || {}; } catch (e) { this.map = {}; }
@@ -5906,7 +5906,11 @@ store.onRestore = () => { normalize(doc); MX.adopt(true); clearSel(); renderAll(
 // and the editor doesn't save until an edit. Without this a freshly-opened song had no patch,
 // so toggling CHN did nothing until you happened to change something.
 if (EMBED){ try { TW.save(JSON.parse(JSON.stringify(store.out()))); } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved)', e); } }
-learn = new MidiLearn((id, name) => { const n = nodes.get(id); return n && n.ctl[name] ? n.ctl[name].range : null; });
+learn = new MidiLearn((id, name) => {
+  if (MX.inside){   // MACROS: the map is of the patch's own controls, and those have no box while a macro is open (a module in there can even have the same id)
+    const m = MX.rootMod(id), sp = m && !['chans', 'track'].includes(name) && MODULES[m.type] && MODULES[m.type].params[name], ch = sp && choicesOf(m.type, name);
+    return !sp ? null : ch ? { min:ch[0][0], max:ch[ch.length - 1][0], step:1 } : { min:sp[1], max:sp[2], step:sp[3] }; }   // (a Mixer's Inputs takes cables out and a Track moves its pair: only on their own sheet)
+  const n = nodes.get(id); return n && n.ctl[name] ? n.ctl[name].range : null; });
 renderAll(); MX.chrome(); newerNotice(doc);
 requestAnimationFrame(() => openView());   // T1: a small screen opens readable; a wide one fits a new patch (as before) and keeps a saved view
 
@@ -5963,7 +5967,8 @@ midi = new ChainsMidi({
       learnText.textContent = 'CC ' + r.learned + ' now controls ' + lbl + '. Click another slider to map it.';
       document.querySelectorAll('.armed').forEach(x => x.classList.remove('armed'));
       markMapped();
-    } else if (r.applied){ const n = nodes.get(r.id); if (n) setParam(n, r.name, r.value); }
+    } else if (r.applied && MX.inside){ if (MX.rootParam(r.id, r.name, r.value)) store.touch(); }
+    else if (r.applied){ const n = nodes.get(r.id); if (n) setParam(n, r.name, r.value); }
   },
   onTransport: t => { if (t.tempo && bridge) bridge.setTransport({ tempo: Math.round(t.tempo * 10) / 10 }); },
   onDevices: list => {

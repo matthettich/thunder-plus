@@ -586,6 +586,18 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 22 Dec: build 877, the review comments of PR #985 (branch `build-877-review985` into `beta`; written by Opus 5.6; editor and page code only, no audio-thread code)
+- CodeRabbit left 7 comments on #985 after it was merged. All 7 were real; the code is the web app's, so they are fixed here and reach `native` with its next sync:
+  1. `chains/macro-ui.js` described definitions by recursion: a file with a very long chain of them could stop an editor from opening. Now one pass without recursion, each definition once.
+  2. Make macro on a Send, then on its Receive (or the other way round): the second did not see the first inside its box, its label became private and the route broke.
+  3. A MIDI map was lost by Detach and by putting a macro in another macro. Found with it: detaching a macro that holds a macro lost the maps and the bottom-panel controls of the inner one's knobs.
+  4. `thunderChains.param` / `params`: a changed Source (`sck`) did not bring the sidechain taps up to date; `params` also left out what `param` does for `src`, `pre` and `track`.
+  5. The two browser tests close their server also when Chrome does not start.
+  6. The “same module object” check in `tests/macros-m3a.test.js` read a map that does not exist and checked nothing; it reads `graph.mods` now (and passes).
+  7. MIDI CC on the patch's own controls did nothing while a macro was open; both editors (`MX.rootParam`). Not for a Mixer's Inputs or a Track number: those need their own sheet.
+- [ ] **877:** Computer, a MIDI controller, Macros on: learn a knob of a macro, Open the macro, turn the controller. Pass: heard, and the dimmed slider inside moves. Go back, Detach. Pass: the controller still moves that control.
+- [ ] **877:** Computer: in …chains, change a compressor's Source to another track while the song plays. Pass: it ducks to that track at once.
+
 ### 22 Dec: build 876, macros stage M3, second part: macros in the …waves editor, behind the same setting, OFF by default (owner: go on macros, 22 Dec; branch `macros-m3b` into `build-876-macros3b`; written by Opus, reviewed by Opus 5.6 as a separate session; no audio-thread code)
 - **PICK UP HERE (22 Dec, 16:00 MST).** The owner's list of 22 Dec: FXS / FXV from mid-song, Arrange drag, Render Part: DONE on web (869 to 871, repaired in 875) and native (#978); macros GO: M1 web + native (#980), M2 (873), M3 …chains (874) and …waves (this). **Song view: WAIT for his word.** Native still needs: the native half of the 875 repairs (branch `native-review-fixes`) with the sync of 874 to 876.
 - **Waiting on the owner, do not start without his yes:** (1) RESUME plays older chased commands after its replay's newer ones (869 entry); (2) native keeps an FXV value over STOP (`FxBank::ov_`); (3) a …chains slider drag in a patch without macros makes no undo step (875 entry); (4) a numbered native Mac release.

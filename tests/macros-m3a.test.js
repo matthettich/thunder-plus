@@ -51,9 +51,9 @@ test('one edit inside reaches both copies, as one message, and no other module l
   const r = rig(RING()), X = r.make(['rv', 'eq']); r.ev(`setSel('${X}', true); copySel(true); pasteClip(); MX.flush()`); const Y = r.box(1); assert.notEqual(X, Y); r.play(10);
   assert.equal(r.ev(`MX.open('${X}')`), true); assert.deepEqual(r.source(), r.source());
   r.settle(); r.ev(`setParam(nodes.get('c1'), 'bass', .8); MX.flush()`); assert.deepEqual(commitMsgs(r), ['params'], 'a value: no batch'); assert.deepEqual(r.edits[0].list, [[X + '/c1', 'bass', .8], [Y + '/c1', 'bass', .8]]); flatOk(r); inSync(r);
-  const g = r.E.graph, state = new Map([...g.nodes || g.modules || []].map(x => Array.isArray(x) ? x : [x.id, x]));
+  const state = new Map(r.E.graph.mods); assert.ok(state.has(X + '/c0') && state.has(Y + '/c1'), 'the engine has both copies');
   r.settle(); r.ev(`addModule('width', 700, 0); MX.flush()`); assert.deepEqual(commitMsgs(r), ['batch']); assert.equal(r.edits[0].list.filter(e => e.op === 'add').length, 2, 'one in each copy');
-  for (const [id, x] of state) { const n = [...g.nodes || g.modules].map(q => Array.isArray(q) ? q : [q.id, q]).find(q => q[0] === id); assert.ok(n && n[1] === x, id + ' is the same object'); }
+  for (const [id, x] of state) { assert.ok(r.E.graph.mods.get(id) === x, id + ' is the same object'); }
   assert.match(r.ev(`document.getElementById('mnote').textContent`), /Editing My macro: 2 places/);
   r.ev('MX.uniqueHere()'); assert.equal(r.ev(`document.querySelector('#mcrumb .here').textContent`), 'My macro 2'); r.settle(); r.ev(`setParam(nodes.get('c1'), 'bass', .1); MX.flush()`); assert.deepEqual(r.edits[0].list, [[X + '/c1', 'bass', .1]], 'only this copy now'); flatOk(r);
 });
@@ -124,4 +124,41 @@ test('an instance whose definition is gone is kept as a box that says so; a late
 
 test('the file is loaded by the page and precached under the same name', () => {
   const v = H.read('chains/index.html').match(/<script src="\.\/macro-ui\.js\?v=(\d+)"><\/script>/); assert.ok(v); assert.ok(H.read('sw.js').includes("'./chains/macro-ui.js?v=" + v[1] + "'"));
+});
+
+/* ── build 877: the review of PR #985 ── */
+test('a patch with a chain of 20,000 definitions opens: they are described without recursion, each after what it holds, and a macro that works still does', () => {
+  const r = rig(RING()), X = r.make(['rv', 'eq']); r.tick(1500); const s = r.song(), n = 20000;
+  for (let i = 0; i < n; i++) s.macro.defs.push({ id: 'z' + i, uid: 'u' + i, rev: 1, name: 'Z' + i, next: 1, modules: i < n - 1 ? [{ id: 'c0', type: 'macro', ref: 'z' + (i + 1), pos: [0, 0] }] : [], cables: [], ports: { in: [], out: [] }, knobs: [] });
+  s.macro.defs.push({ id: 'y0', uid: 'y', rev: 1, name: 'Y', next: 1, modules: [{ id: 'c0', type: 'macro', ref: 'y0', pos: [0, 0] }], cables: [], ports: { in: [], out: [] }, knobs: [] });   // (and one that holds itself)
+  const q = rig(s); assert.equal(q.ev('MX.on'), true); assert.equal(q.ev(`MODULES['macro:z0'].label + MODULES['macro:z${n - 1}'].label + MODULES['macro:y0'].label`), 'Z0Z' + (n - 1) + 'Y'); assert.ok(q.ev(`nodes.has('${X}')`)); flatOk(q);
+});
+
+test('a Send and its Receive captured one after the other keep their label, whichever goes first and also when the box is in the second macro', () => {
+  const P = () => patch([mod('sn', 'send', 300, 0, { lab: 1 }), mod('rc', 'recv', 600, 0, { lab: 1 }), mod('eq', 'eq', 900, 0)], [cab('i.out', 'sn.in'), cab('rc.out', 'eq.in'), cab('eq.out', 'o.in')]);
+  const off = `for (const k of P.knobs) k.on = false`, labels = r => r.song().modules.filter(m => m.type === 'send' || m.type === 'recv').map(m => r.ev(`srKeyOf(${JSON.stringify(m)})`));
+  const want = play(engineOf(P()), 60); assert.ok(new Set(want).size > 5, 'it sounds');
+  for (const [a, b] of [['sn', 'rc'], ['rc', 'sn']]) { const r = rig(P()); r.make([a], off); r.make([b], off); assert.equal(new Set(labels(r)).size, 1, a + ' first'); flatOk(r); inSync(r); assert.deepEqual(play(engineOf(r.song()), 60), want, a + ' first: the route is heard'); }
+  const r = rig(P()), X = r.make(['sn'], off); r.make([X, 'rc'], off); assert.equal(new Set(labels(r)).size, 1, 'nested'); assert.deepEqual(play(engineOf(r.song()), 60), want);
+});
+
+test('a MIDI map goes along when its macro is detached or put in another macro, and through every Undo and Redo', () => {
+  const r = rig(RING()); r.ev(`learn.map = { 7: { id: 'rv', name: 'mix' } }`); const at = () => JSON.parse(r.ev('JSON.stringify(learnRef(learn.map[7]))')), ok = why => { const q = at(); assert.ok(r.ev(`!!modById('${q.id}') && '${q.name}' in modById('${q.id}').params`), why + ': ' + q.id + ' ' + q.name); return q.id; };
+  const X = r.make(['rv', 'eq']); assert.equal(ok('made'), X); const Y = r.make([X]); assert.equal(ok('in another'), Y); r.ev(`MX.detach('${Y}')`); const m = ok('detached, the one inside too'); assert.equal(r.ev(`modById('${m}').type`), 'reverb'); assert.equal(at().name, 'mix');
+  for (const why of ['undo 1', 'undo 2', 'undo 3']) { r.ev('undo()'); ok(why); } assert.equal(at().id, 'rv'); for (const why of ['redo 1', 'redo 2', 'redo 3']) { r.ev('redo()'); ok(why); } assert.equal(at().id, m);
+  for (let i = 0; i < 12; i++) { const Z = r.make([at().id]); r.ev(`MX.detach('${Z}')`); ok('again ' + i); } let n = 0; for (let q = JSON.parse(r.ev('JSON.stringify(learn.map[7])')); q; q = q.was) n++; assert.ok(n <= 9, 'the history does not grow without end');
+});
+
+test('MIDI while a macro is open: a knob of the macro and a control beside it still answer, in the song and in the engine; the open sheet shows it', () => {
+  const r = rig(RING()), X = r.make(['rv', 'eq']), k = r.source().macro.defs[0].knobs.find(q => q.to[0].p === 'mix').id; r.ev(`learn.map = { 7: { id: '${X}', name: '${k}' }, 8: { id: 'dl', name: 'regen' }, 9: { id: 'i', name: 'track' } }; MX.open('${X}')`); r.settle();
+  r.ev('midi.onCC(7, 127)'); assert.deepEqual(r.edits.map(e => [e.op, e.list]), [['params', [[X + '/c0', 'mix', 1]]]]); assert.equal(r.ev(`nodes.get('c0').m.params.mix`), 1); flatOk(r); inSync(r);
+  r.settle(); r.ev('midi.onCC(8, 0)'); assert.equal(r.edits.length, 1); assert.deepEqual([r.edits[0].id, r.edits[0].name, r.edits[0].value], ['dl', 'regen', r.ev(`MODULES.delay.params.regen[1]`)]); inSync(r);
+  r.settle(); r.ev('midi.onCC(9, 90)'); assert.deepEqual(r.edits, [], 'not a track'); assert.equal(r.ev('MX.inside'), true); r.tick(1500); assert.equal(r.source().macro.inst[0].k[k], 1);
+  r.ev('MX.back()'); assert.equal(r.ev(`nodes.get('${X}').m.params['${k}']`), 1); assert.equal(r.ev(`nodes.get('dl').m.params.regen`), r.ev(`MODULES.delay.params.regen[1]`)); flatOk(r);
+});
+
+test('a Source picked by one param or in a params batch brings the taps up to date, after the song has it; so do pre and track', () => {
+  const r = rig(patch([mod('g', 'ngate', 300, 0, { sck: 0 })], [cab('i.out', 'g.in'), cab('g.out', 'o.in')])), log = [], pl = r.c.rt.pl; pl.tapsSync = () => log.push('taps ' + r.S.chainPatch.modules.find(m => m.id === 'g').params.sck); pl.busSync = () => log.push('bus'); r.c.chainsAutoOn = () => log.push('auto');
+  r.TC.param('g', 'sck', 9); r.TC.params([['g', 'sck', 10], ['g', 'thresh', -30]]); assert.deepEqual(log.splice(0), ['taps 9', 'taps 10']); r.TC.params([['g', 'thresh', -20]]); assert.deepEqual(log.splice(0), [], 'nothing else asks for it');
+  r.TC.params([['i', 'pre', 1]]); assert.deepEqual(log.splice(0), ['bus']); r.TC.params([['o', 'track', 2]]); assert.deepEqual(log.splice(0), ['auto']); inSync(r);
 });
