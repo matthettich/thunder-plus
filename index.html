@@ -1928,7 +1928,7 @@ html body.mob.synv .vbar :is(#vName,#vPlay,#vAud,#vMore){height:44px!important; 
 html body.mob.synv .vbar :is(.engbtn,.presel,.vprestep .engstep){height:44px!important; min-height:44px!important}
 html body.mob.synv .vbar #vEngine .engstep, html body.mob.synv .vbar #vKindSeg{display:none!important}
 html body.mob.synv .vbar .vprestep .engstep{min-width:44px; flex:none}
-html body.mob.synv .vbar #vEngine .engbtn{border:1px solid var(--line)}
+html body.mob.synv .vbar #vEngine .engbtn{display:block; border:1px solid var(--line); padding-inline:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 html body.mob.synv .vbar .vprestep .presel{text-align:left; padding-inline:10px; font-size:var(--fs-4)}
 html body.mob.synv #vPre .plab .psc{display:none} html body.mob.synv #vPre .plab .pnm{margin-left:-1ch}
 html body.mob.synv .vright{margin:0; display:flex; gap:6px; padding:0}
@@ -1940,6 +1940,7 @@ html body.mob.synv .screen .scrtop #vNum[data-kind]::after{content:" · " attr(d
 html body.mob.synv .screen .scrtop .wmeta{flex-wrap:nowrap; overflow:hidden; white-space:nowrap; gap:0 5px; font-size:var(--fs-2); line-height:14px}
 html body.mob.synv .screen .scrtop .wmeta span:nth-child(3){display:inline} html body.mob.synv .screen .scrtop .wmeta span.tapx{display:none}
 html body.mob.synv .screen .scrtop .wmeta span+span::before{content:"· "}
+html body.mob.synv .screen .scrtop .wmeta span{flex:none} html body.mob.synv .screen .scrtop .wmeta span.use{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis}
 html body.mob.synv .screen .scrbot{position:absolute; left:0; right:0; bottom:0; padding:0; pointer-events:none; line-height:0}
 html body.mob.synv .screen .scrbot .vmeter{height:4px; border:0}
 html body.mob.synv .vright #vRows{display:flex!important; gap:6px; margin:0!important; padding:0!important; min-width:0}
@@ -1963,6 +1964,8 @@ html body.mob.synv #strip .lcell .l1{justify-content:center}
 html body.mob.synv #strip .lcell .tn{max-width:100%; font-size:var(--fs-2); letter-spacing:-.02em}
 /* the layer card: a one-row header, the rest in its ⋯ */
 html body.mob.synv #layerWrap{padding:6px 16px}
+html body.mob.synv .main > :is(#bassWrap,#blipWrap,#xWrap,#voxWrap,#fxWrap,#voiceWrap){padding-inline:16px}
+html body.mob.synv .main > :is(#bassWrap,#blipWrap,#xWrap,#voxWrap){padding-block:6px}
 html body.mob.synv #layerCard{border-width:2px}
 html body.mob.synv #layerCard>header{display:flex; flex-wrap:nowrap; align-items:stretch; gap:0; padding:0; border-bottom-width:1px}
 html body.mob.synv #layerCard>header>:is(#lTitle,#lFam,#clTag,.sp,.aboutbtn){display:none}
@@ -1979,8 +1982,8 @@ html body.mob.synv #layerCard>header.clh{flex-wrap:wrap}
 html body.mob.synv #layerCard>header.clh .clgrp:not([hidden]){display:flex; order:9; flex:1 1 100%; border-top:1px solid var(--line)}
 html body.mob.synv #layerCard>header.clh .clgrp>.pkw{flex:1 1 0; display:flex; min-width:0} html body.mob.synv #layerCard>header.clh .clgrp .pickbtn{flex:1 1 0; max-width:none; min-width:0}
 html body.mob.synv #layerCard>header.clh .clgrp>button{flex:none; width:44px}
-@media (max-width:600px){ html body.mob.synv #secTabs{box-sizing:content-box; height:40px; margin:0; border:0; border-bottom:1px solid var(--line)}
-  html body.mob.synv #secTabs:not([hidden]){display:flex; flex-wrap:nowrap} html body.mob.synv #secTabs button{box-sizing:border-box; min-height:40px; min-width:0} }
+@media (max-width:600px){ html body.mob.synv #secTabs{margin:0; border:0; border-bottom:1px solid var(--line)}
+  html body.mob.synv #secTabs:not([hidden]){display:flex} html body.mob.synv #secTabs button{box-sizing:border-box; min-height:40px; min-width:0} }
 @media (max-width:599px){ html body.mob.synv #layerCard .secs.tabbed{padding-block:0 4px} html body.mob.synv #layerCard .secs.tabbed>.sec{padding-block:0} html body.mob.synv #layerCard .secs.tabbed>.sec>h3{display:none} }
 /* the "Pad" fold, below the engine card */
 html body.mob.synv .main > .padfold{order:0; flex:none; margin:0 16px 6px}
@@ -2005,10 +2008,17 @@ html body.mob.synv .main > :is(#fxWrap,#sndWrap){order:0}
   #synPin button{flex:none; box-sizing:border-box; height:47px; min-height:47px; margin:0; border:0; border-radius:0; padding:0}
   #synPin #pinPlay{width:56px; border-right:1px solid var(--line); display:flex; align-items:center; justify-content:center} #synPin #pinPlay .ic{width:14px; height:14px; fill:currentColor}
   #synPin #pinAud{width:92px; border-left:1px solid var(--line); font-weight:700}
+  html body.mob.synv #synPin #pinAud.on{background:var(--acc)!important; color:var(--acc-on)!important}
   #synPin .pinwave{position:relative; flex:1 1 0; min-width:0; overflow:hidden}
   #synPin canvas{display:block; width:100%; height:47px}
   #synPin .pinname{position:absolute; left:8px; top:2px; max-width:calc(100% - 16px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:var(--fs-2); font-weight:700; line-height:14px; pointer-events:none}
   html body.mob.synv[data-padrows="1"] .dock{height:calc(46px + 24px + 1px)}
+}
+@media (max-width:420px){
+  html body.mob.synv #layerCard>header>.pkw{flex-basis:88px}
+  html body.mob.synv #layerCard>header>#lOn, html body.mob.synv #layerCard>header .acts>#lMore{width:40px; min-width:40px; flex-basis:40px}
+  html body.mob.synv #layerCard>header :is(#bLoad,#lRand,.pickbtn){padding-inline:3px; font-size:var(--fs-3); letter-spacing:-.02em}
+  html body.mob.synv #layerCard>header .acts>#lRand{flex-basis:64px}
 }
 @media (min-width:600px){
   html body.mob.synv .main > section.band.voice.synhdr{gap:8px}
@@ -2021,7 +2031,7 @@ html body.mob.synv .main > :is(#fxWrap,#sndWrap){order:0}
   html body.mob.synv .vbar #vMore{grid-column:6!important; grid-row:1!important; padding:0 4px}
   html body.mob.synv .vright{flex-direction:row; align-items:stretch; gap:8px}
   html body.mob.synv .vright .screen{flex:1 1 0; height:56px; border:1px solid var(--line)}
-  html body.mob.synv .vright #vRows{flex:0 1 348px; gap:8px}
+  html body.mob.synv .vright #vRows{flex:0 1 min(348px, 40%); gap:8px}
   html body.mob.synv .vright .row.vcell{height:56px}
   html body.mob.synv #layersBand{padding-top:8px}
   html body.mob.synv #strip{gap:6px}
