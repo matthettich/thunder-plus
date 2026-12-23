@@ -540,6 +540,9 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
         <div class="setsub" id="setmidiinfo">Notes and CC from this controller play and control waves.</div>
       </div>
       <div class="setsec">
+        <label class="setrow"><input type="checkbox" id="setmacros"><span><b>Macros (being tested)</b><br><span class="setsub">Put a few modules in one box and use it again. Off until it is finished.</span></span></label>
+      </div>
+      <div class="setsec">
         <div class="sethead">Backups</div>
         <div class="bklist" id="bklist"></div>
         <div class="setsub">Earlier versions of your patch, saved automatically. Restoring can be undone.</div>
@@ -585,8 +588,9 @@ document.addEventListener('contextmenu', e => { if (e.cancelable && !(e.target.c
 </div>
 <div class="learnbar" id="learnbar" hidden><span id="learntext"></span><button class="tb" id="learndone">Done</button></div>
 <div class="ctxmenu" id="ctxmenu" hidden role="menu"></div>
-<!-- PATCH MACROS (macros M2): the same file the app loads (ThunderMacro). Nothing here calls it yet: the macro editor is stage M3. -->
+<!-- PATCH MACROS: the same file the app loads (ThunderMacro, macros M2), and the macro editor both patch editors share (ThunderMacroUI, M3). -->
 <script src="../core/patch-macro.js?v=2"></script>
+<script src="../chains/macro-ui.js?v=4"></script>
 <script type="module">
 /* ═══ waves ═══
    The patch page works like the Patch page of Seeds (Minimal skin): module list on the
@@ -2841,17 +2845,18 @@ const saveSettings = () => { try { localStorage.setItem(SETKEY, JSON.stringify(s
 const STORE_KEY = KP + 'patch', BAK_KEY = KP + 'backups', MAX_BAK = 10;
 class PatchStore {
   constructor(doc){ this.doc = doc; this.onRestore = function(){}; this.undo = []; this.redo = []; this._timer = 0; this.dirty = false; }
+  out(){ return MX.on ? MX.stored() : this.doc; }   // MACROS: what is kept is the stored patch (source and flat copy), not the open sheet
   /* Call before changing the patch: the current state becomes one Undo step. */
   snapshot(){
     // ONE UNDO (Thunder Plus, 27 Oct, Phase 2): inside Thunder Plus the song's undo is the history, and it takes a step on
     // each hand-off; an edit still waiting for its autosave goes now, so it stays a step of its own.
     if (EMBED && this.dirty){ clearTimeout(this._timer); this.save(); }
-    this.undo.push(JSON.stringify(this.doc));
+    this.undo.push(JSON.stringify(this.out()));
     if (this.undo.length > 60) this.undo.shift();
     this.redo.length = 0; this._schedule();
   }
-  back(){ if (!this.undo.length) return false; this.redo.push(JSON.stringify(this.doc)); this._restore(this.undo.pop()); return true; }
-  forward(){ if (!this.redo.length) return false; this.undo.push(JSON.stringify(this.doc)); this._restore(this.redo.pop()); return true; }
+  back(){ if (!this.undo.length) return false; this.redo.push(JSON.stringify(this.out())); this._restore(this.undo.pop()); return true; }
+  forward(){ if (!this.redo.length) return false; this.undo.push(JSON.stringify(this.out())); this._restore(this.redo.pop()); return true; }
   _restore(json){ const d = JSON.parse(json); for (const k of Object.keys(this.doc)) if (!(k in d)) delete this.doc[k]; Object.assign(this.doc, d); this.onRestore(this.doc); this._schedule(); }
   touch(){ this._schedule(); }
   _schedule(){ this.dirty = true; clearTimeout(this._timer); this._timer = setTimeout(() => this.save(), 1200); }
@@ -2864,13 +2869,13 @@ class PatchStore {
         if (!last || Date.now() - last.t > 60000){ baks.push({ t: Date.now(), p: prev }); while (baks.length > MAX_BAK) baks.shift(); localStorage.setItem(BAK_KEY, JSON.stringify(baks)); }
       }
       this.doc.meta.modified = Math.floor(Date.now() / 1000);
-      localStorage.setItem(STORE_KEY, JSON.stringify(this.doc));
+      localStorage.setItem(STORE_KEY, JSON.stringify(this.out()));
       if (!EMBED) this.dirty = false;   // on its own, this copy is the only one
     } catch (e) {}
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
-    if (EMBED){ try { if (typeof hostEd === 'function') hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.doc))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+    if (EMBED){ try { if (typeof hostEd === 'function') hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.out()))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
@@ -2881,7 +2886,7 @@ class PatchStore {
   }
   static backups(){ try { return JSON.parse(localStorage.getItem(BAK_KEY) || '[]'); } catch (e) { return []; } }
   exportTo(name){
-    const blob = new Blob([JSON.stringify(this.doc, null, 2)], { type:'application/json' });
+    const blob = new Blob([JSON.stringify(this.out(), null, 2)], { type:'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = (name || this.doc.meta.name || 'patch').replace(/[\\/:*?"<>|]+/g, '') + '.waves.json';
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -2909,6 +2914,8 @@ class PatchStore {
 
 /* ---------- MIDI learn: CC → slider ---------- */
 const LEARN_KEY = KP + 'midi';
+// MACROS: making a macro moves a control onto it, and Undo moves it back; the map (kept on this device, not in the patch) remembers both places and uses the one that is there
+const learnRef = t => { for (let i = 0; t && t.was && i < 8 && !(modById(t.id) || MX.rootMod(t.id)); i++) t = t.was; return t; };
 class MidiLearn {
   constructor(getRange){
     try { this.map = JSON.parse(localStorage.getItem(LEARN_KEY)) || {}; } catch (e) { this.map = {}; }
@@ -2916,21 +2923,21 @@ class MidiLearn {
   }
   _save(){ try { localStorage.setItem(LEARN_KEY, JSON.stringify(this.map)); } catch (e) {} }
   arm(ref){ this.armed = ref; }
-  clear(ref){ for (const cc in this.map) if (this.map[cc].id === ref.id && this.map[cc].name === ref.name) delete this.map[cc]; this._save(); }
+  clear(ref){ for (const cc in this.map) if (learnRef(this.map[cc]).id === ref.id && learnRef(this.map[cc]).name === ref.name) delete this.map[cc]; this._save(); }
   handle(cc, value){
     if (this.on && this.armed){
-      for (const k in this.map) if (this.map[k].id === this.armed.id && this.map[k].name === this.armed.name) delete this.map[k];
+      for (const k in this.map) if (learnRef(this.map[k]).id === this.armed.id && learnRef(this.map[k]).name === this.armed.name) delete this.map[k];
       this.map[cc] = { id:this.armed.id, name:this.armed.name };
       const ref = this.armed; this.armed = null; this._save();
       return { learned:cc, ref };
     }
-    const t = this.map[cc]; if (!t) return {};
+    const t = learnRef(this.map[cc]); if (!t) return {};
     const r = this.getRange(t.id, t.name); if (!r) return {};
     let v = r.min + (value / 127) * (r.max - r.min);
     if (r.step) v = Math.round((v - r.min) / r.step) * r.step + r.min;
     return { applied:true, id:t.id, name:t.name, value:+v.toFixed(6) };
   }
-  ccFor(id, name){ for (const cc in this.map) if (this.map[cc].id === id && this.map[cc].name === name) return +cc; return null; }
+  ccFor(id, name){ for (const cc in this.map) if (learnRef(this.map[cc]).id === id && learnRef(this.map[cc]).name === name) return +cc; return null; }
 }
 
 class WavesMidi {
@@ -3095,6 +3102,38 @@ function portName(type, port, dir){
   if (d && d.plabels && d.plabels[port]) return d.plabels[port];   // a module's own jack names (Mid / side)
   return io && (port + 'R') in io ? base + ' L' : base;
 }
+/* MACROS (stage M3; chains/macro-ui.js says how it works): everything this editor gives the shared macro editor. While MX.on is false (no macros in the patch) the
+   editor below runs exactly as it did; `send` is the only place where a patch with macros reaches the sound. */
+const MX_LEARN = 'MIDI learn works on the macro’s own knobs. Go back to the patch and pick one there.';
+// How the app shows one control (name, range, choices, how the value reads), kept with a macro's knob: as in …chains, whose bottom panel uses it too
+const DECK_FMT = new Map([[pct, 'pct'], [spct, 'spct'], [secs, 'secs'], [hz, 'hz'], [khz, 'khz'], [cents, 'cents'], [semis, 'semis'], [wet, 'wet'], [whole, 'whole'], [db, 'db'], [times, 'times']]);
+function deckDesc(m, key){
+  const def = MODULES[m.type], sp = def.params[key], ch = choicesOf(m.type, key), f = fmtOf(m.type, key);
+  const d = { id:m.id, p:key, ml:m.label || def.label, l:plabel(m.type, key), r:[sp[1], sp[2], sp[3]], dv:sp[0] };
+  if (ch) d.o = ch.map(([v, t]) => [v, t]);
+  else { const k = DECK_FMT.get(f); if (k) d.fk = k; else d.ft = Array.from({ length:33 }, (_, i) => { try { return String(f(sp[1] + (sp[2] - sp[1]) * i / 32)); } catch (e){ return ''; } }); }
+  return d;
+}
+const deckKeys = m => Object.keys(defOf(m.type).params).filter(k => !(defOf(m.type).ui[k] || {}).hide && !(defOf(m.type).ui[k] || {}).fixed && mixShown(m, k));
+/* What stays on the patch's own sheet. Notes In: it is where the pad's (or the keyboard's) note arrives, once per patch; outside, its Pitch and Gate become jacks, so the same macro can also be
+   played by a Sequencer. Out: its Bus is what a pad (and a waves layer) picks to play, so it belongs to the patch and not to every copy: two copies would add on one bus, and changing the bus
+   inside would move them all. (…chains keeps Track In and Chain Out out for the same two reasons.) */
+// What the engine can run once per held note (scope 'poly' in waves-worklet.js), for the badge on a macro. The small utilities both editors share say 'mono' in their entries above, …chains' answer
+const PER_VOICE = new Set('rect scale compare switch xfade const knob clkmul chance counter stepsw burst gatedly flipflop onepole allpass dcblock midside dline expr'.split(' '));
+const MX = ThunderMacroUI.make({ M:ThunderMacro, MODULES, format:'waves.patch', leave:{ hostIn:'Notes In', out:'Out' }, voices:t => PER_VOICE.has(t) ? 'poly' : (MODULES[t] || {}).scope, byp:false, keepOrder:true, doc:() => doc, store:() => store, nodes, ws,
+  bar:document.querySelector('.bar'), split:document.getElementById('split'), selected:() => selected, play:() => playMode, picking:() => selMode, playBlocked, setting:() => !!settings.macros, h, toast:(...a) => toast(...a), ask:askDialog, showMenu:(...a) => showMenu(...a),
+  modName, plabel, portName:(...a) => portName(...a), deckDesc, deckKeys, summaryKeys, namedFmt:k => { for (const [f, n] of DECK_FMT) if (n === k) return f; return null; }, newId, srKey:srKeyOf, learn:() => learn, learned:t => learnRef(t), kind:k => KIND[k] || 'mod', kindWord:KIND_WORD, finger:e => fingerNow(e),
+  jackDown:(e, j) => onJackDown(e, j), renderAll:() => renderAll(), syncCables:() => syncCableEls(), clearSel:() => clearSel(), setSel:(id, on) => setSel(id, on), fitAll:z => fitAll(z), paintByp(){}, addItem:(t, x, y) => addItem(t, x, y),
+  groupBox:g => { const b = groupBounds(g); if (b){ g.bounds = b; renderGroups(); } },
+  // Two engines play this patch: this editor's own (bridge) and, inside Thunder Plus, the pads' live nodes (hostEd, wvLiveMod). Both get the same edit. A knob goes as values only, one 'params' a
+  // frame (native takes that at once; a batch there restarts the notes). The kit gets source and flat copy together, in the hand-off (store.save).
+  send:{
+    param(id, key, v){ if (bridge) bridge.setParam(id, key, v); hostEd.param(id, key, v); },
+    params(list){ for (const [id, key, v] of list){ if (bridge) bridge.setParam(id, key, v); hostEd.param(id, key, v); } },
+    op(op){ if (bridge){ bridge.flush(); bridge._send(JSON.parse(JSON.stringify(op))); } hostEd(JSON.parse(JSON.stringify(op))); },
+    deck(){}   // (no bottom panel here)
+  } });
+textHook = () => MX.on && (MX.edit(), true); escHook = () => MX.inside && !selCable && MX.back();
 function makeJack(n, port, kind, dir, small){
   const j = h('span', {class: small ? 'jack small' : 'jack', 'data-id': n.m.id, 'data-port': port, 'data-dir': dir, 'data-kind': kind, role:'img', 'aria-label': (dir === 'in' ? 'Input ' : 'Output ') + (small ? plabel(n.m.type, port.slice(2)) + ' modulation' : portName(n.m.type, port, dir)),
     title: small ? plabel(n.m.type, port.slice(2)) + ' modulation: ' + KIND_WORD[kind] + ' input' : portName(n.m.type, port, dir) + ': ' + KIND_WORD[kind] + (dir === 'in' ? ' input' : ' output')});
@@ -3114,8 +3153,8 @@ function portEl(n, port, kind, dir){
 }
 function setParam(n, key, v, fromUser){
   n.m.params[key] = v;
-  if (bridge) bridge.setParam(n.m.id, key, v);
-  hostEd.param(n.m.id, key, v);
+  if (MX.on) MX.param(n.m.id, key, v);   // MACROS: a macro's knob, or a control of the open macro in every copy
+  else { if (bridge) bridge.setParam(n.m.id, key, v); hostEd.param(n.m.id, key, v); }
   if (key === 'chans' && MIXT.has(n.m.type)){ mixResize(n); return; }
   const c = n.ctl[key]; if (c && !fromUser) c.show();
   if (key === 'lab' && (n.m.type === 'send' || n.m.type === 'recv')){ try { paintSr(); paintXc(); } catch (e) {} }   // SEND / RECEIVE: the chips, the status lines and the cross-chain marks follow the label
@@ -3296,7 +3335,7 @@ function buildNode(m){
   });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) fold.addEventListener(t, () => clearTimeout(fold._lpt));
   n.foldBtn = fold;
-  const head = h('header', {title:'Double-click to collapse or expand'}, fold, h('span', {class:'t', text: title}), mhelpBtn(m.type, title),
+  const head = h('header', {title:'Double-click to collapse or expand'}, fold, h('span', {class:'t', text: title}), ...MX.head(m), mhelpBtn(m.type, title),
     h('button', {class:'x', 'aria-label':'Remove ' + title, title:'Remove', text:'×', onclick: ev => { if (playBlocked()) return; if (ev && (ev.pointerType === 'touch' || ev.pointerType === 'pen')) askRemove(m.id, title); else { store.snapshot(); removeModule(m.id); } }}));   // T5 (13 Nov): a finger asks first (a thumb lands on the close button too easily); a mouse removes at once, Undo brings it back
   for (const k in def.params) if (m.params[k] == null) m.params[k] = def.params[k][0];
   const ins = Object.keys(def.inputs).filter(p => mixShown(m, p)), outs = Object.keys(def.outputs);
@@ -3374,6 +3413,7 @@ function buildNode(m){
   world.append(n.el);
   if (m.collapsed) compactFit(n);   // (needs the module on the page to measure)
   nodes.set(m.id, n);
+  if (MX.on) MX.dress(n);
   return n;
 }
 /* ----- COMPACT: how a collapsed module looks (owner audit, 13 Nov: C1 to C9) -----
@@ -3554,7 +3594,7 @@ function compactAll(){
   for (const n of nodes.values()) if (n.m.collapsed) compactApply(n, U.get(n.m.id));
 }
 function compactMidi(){
-  const cnt = new Map(); if (learn) for (const cc in learn.map){ const t = learn.map[cc]; if (t) cnt.set(t.id, (cnt.get(t.id) || 0) + 1); }
+  const cnt = new Map(); if (learn) for (const cc in learn.map){ const t = learnRef(learn.map[cc]); if (t) cnt.set(t.id, (cnt.get(t.id) || 0) + 1); }
   for (const n of nodes.values()){ const c = cnt.get(n.m.id) | 0; if (n.nMidi !== c){ n.nMidi = c; paintMarks(n); } }
 }
 // COLLAPSE ALL / EXPAND ALL (C4): one undo step; the module menu, the background menu and Alt+C.
@@ -3600,23 +3640,24 @@ function renderAll(){
 function addModule(type, x, y, params){
   const def = MODULES[type]; if (!def) return null;
   const p = {}; for (const k in def.params) p[k] = def.params[k][0];
-  const m = { id:newId(), type, scope:def.scope, pos:[x, y], collapsed:false, params:Object.assign(p, params || {}) };
+  const m = { id:MX.modId(type), type, scope:def.scope, pos:[x, y], collapsed:false, params:Object.assign(p, params || {}) };
   if (def.text === true) m.text = EXPR_DEFAULT;   // TEXT: a new Expression says its formula in the patch
   doc.modules.push(m);
-  if (bridge) bridge.addModule(m.id, type, { params:m.params, pos:m.pos, text:m.text });
-  hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type, params:m.params, pos:m.pos });
+  if (MX.on) MX.edit();
+  else if (bridge) bridge.addModule(m.id, type, { params:m.params, pos:m.pos, text:m.text });
+  if (!MX.on) hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type, params:m.params, pos:m.pos });
   buildNode(m); store.touch();
   return m;
 }
 function removeModule(id){
   const n = nodes.get(id);
-  for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
+  if (MX.on) MX.edit();
+  else for (const c of doc.cables.filter(c => c.from[0] === id || c.to[0] === id)) { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   doc.cables = doc.cables.filter(c => c.from[0] !== id && c.to[0] !== id);
   doc.modules = doc.modules.filter(m => m.id !== id);
   for (const g of doc.groups) g.modules = (g.modules || []).filter(x => x !== id);
   const gBefore = doc.groups.length; doc.groups = doc.groups.filter(g => (g.modules || []).length);   // M6: a group with no modules left goes
-  if (bridge) bridge.removeModule(id);
-  hostEd({ op:'remove', id });
+  if (!MX.on){ if (bridge) bridge.removeModule(id); hostEd({ op:'remove', id }); }
   normFeedback();   // FEEDBACK: a loop through this module is gone, so the mark on the cable that closed it goes too
   if (n){ n.el.remove(); const t = n.head && n.head.querySelector('.t'); if (t) titleFit.drop(t); } nodes.delete(id); selected.delete(id);
   if (doc.groups.length !== gBefore) renderGroups(); else groupsFollow();
@@ -3671,6 +3712,8 @@ function addAtCenter(type){
 }
 function addItem(type, x, y){
   if (playBlocked()) return;
+  if (type.startsWith('c:')){ const cu = doc.custom.find(c => c.id === type.slice(2)); if (cu && !MX.canAdd(cu.graph.modules.map(q => q.type))) return; }
+  else if (!MX.canAdd([type])) return;
   x = snapV(x); y = snapV(y);   // M11: a new module lands on the grid
   store.snapshot();
   if (type.startsWith('c:')){ const ids = addCustom(type.slice(2), [x, y]); clearSel(); ids.forEach(id => setSel(id, true)); afterAdd(ids); return; }
@@ -3742,6 +3785,7 @@ function selectCable(c){
 }
 // A module is selected: the cables that do not touch it step back (set on a selection change, never per frame).
 function paintRel(){
+  MX.sel();
   relDirty = false; const any = selected.size > 0;
   for (const [c, el] of cableEls){ const dim = any && !selected.has(c.from[0]) && !selected.has(c.to[0]); if (el.dim !== dim){ el.dim = dim; el.g.classList.toggle('dim', dim); } }
 }
@@ -3755,6 +3799,7 @@ window.addEventListener('keydown', e => {
   store.snapshot(); disconnect(c); toast('Cable removed');
 });
 function cableKind(c){
+  if (MX.inside && (MX.isEnd(c.from[0]) || MX.isEnd(c.to[0]))){ const e = MX.isEnd(c.from[0]) ? c.from : c.to, k = MX.endKind(e[0], e[1]); if (k) return KIND[k] || 'mod'; }
   const src = modById(c.from[0]); let k = src && MODULES[src.type] && MODULES[src.type].outputs[c.from[1]];
   if (src && !MODULES[src.type]){ const d = modById(c.to[0]); k = d && defOf(d.type).inputs[c.to[1]]; }   // (out of a placeholder: what the input it goes to takes)
   return KIND[k] || 'mod';
@@ -3800,12 +3845,13 @@ function syncCableEls(){
   compactAll(); secMarks(); groupBlocks(); markScene();
 }
 function jackPos(id, dir, port, wr){
-  const n = nodes.get(id); if (!n) return null;
+  const n = nodes.get(id) || MX.end(id); if (!n) return null;
   if (n.gcol) return gcolPos(n, dir, port, wr);   // M6: in a collapsed group, the block's edge
   const el = n.jacks[dir + ':' + port];
   if (!el) return null;
   const z = view().zoom;
   let r = el.getBoundingClientRect();
+  if (n.strip){ const s = n.el.getBoundingClientRect(), q = r.height ? r : s; return { x:((dir === 'in' ? s.left : s.right) - wr.left) / z, y:(q.top + q.height / 2 - wr.top) / z }; }   // MACROS: the edge strips of an open macro: at the strip's border, beside the jack
   // COMPACT: a collapsed module hides its slider jacks, so a modulation cable ends on that parameter's stub (its name beside it).
   if (!r.width && dir === 'in' && n.stubs && port.startsWith('p:') && n.stubs[port.slice(2)]) r = n.stubs[port.slice(2)].getBoundingClientRect();
   // A port that is hidden anyway (no cable should be on it): the title bar's edge, left for an input and right for an output.
@@ -3970,31 +4016,36 @@ function fbFix(cables){
 function reaches(a, b){ return fbReach(doc.cables, a, b); }
 // Tell the engine a cable's mark (connecting a cable again with another mark only changes its mark).
 function fbSend(c){
+  if (MX.on){ MX.edit(); return; }
   if (bridge) bridge.connect(c.from, c.to, c.fb === true);
   hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to });
 }
-function normFeedback(){ const ch = fbFix(doc.cables); for (const c of ch) fbSend(c); return ch; }
+function normFeedback(){ if (MX.on) return [];   // MACROS: the marks are worked out on the flat patch (MX.commit)
+  const ch = fbFix(doc.cables); for (const c of ch) fbSend(c); return ch; }
 let fbToldOnce = false;
 function fbToast(){ if (fbToldOnce) toast('Feedback cable.'); else { fbToldOnce = true; toast('Feedback cable: it arrives one block late (about 3 ms).', 4200); } }
 function connect(from, to, pts, snap){
   if (unkAt(from[0]) || unkAt(to[0])){ toast(UNK_CABLE); return false; }
-  const loop = from[0] === to[0] || reaches(to[0], from[0]);   // FEEDBACK: a cable that would close a loop is allowed, and marked
+  if (!MX.ends(from, to)) return false;
+  let loop = !MX.on && (from[0] === to[0] || reaches(to[0], from[0]));   // FEEDBACK: a cable that would close a loop is allowed, and marked
   // M3 SUMMING (14 Nov, audit M3): a second cable into an input ADDS to the first: the engines already sum every cable into an input (_gather), so nothing is
   // replaced any more. Only an exact copy of a cable is refused (the engine drops it anyway). To replace one, drag the old cable off first.
   if (doc.cables.some(q => q.from[0] === from[0] && q.from[1] === from[1] && q.to[0] === to[0] && q.to[1] === to[1])){ toast('Those two are already connected.'); return false; }
   const had = intoCount(to[0], to[1]);
   if (snap) store.snapshot();
+  if (MX.on) MX.place(from, to);   // (the “New jack” of a strip becomes one)
   const c = { from, to, bend:0 }; if (pts && pts.length) c.pts = pts; if (loop) c.fb = true;
   doc.cables.push(c);
-  if (bridge) bridge.connect(from, to, loop);
-  hostEd(loop === true ? { op:'connect', a:from, b:to, fb:true } : { op:'connect', a:from, b:to });
+  if (MX.on){ if (!MX.commit()) return false; loop = c.fb === true; }
+  else { if (bridge) bridge.connect(from, to, loop); hostEd(loop === true ? { op:'connect', a:from, b:to, fb:true } : { op:'connect', a:from, b:to }); }
   syncCableEls(); store.touch();
   if (loop) fbToast(); else if (had) toast('Two cables feed this input and add together. Undo removes the new one; drag the old one off to replace it.', 4200);
   return true;
 }
 function disconnect(c, quiet){
   doc.cables = doc.cables.filter(x => x !== c);
-  { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
+  if (MX.on) MX.edit();
+  else { if (bridge) bridge.disconnect(c.from, c.to); hostEd({ op:'disconnect', a:c.from, b:c.to }); }
   normFeedback();   // FEEDBACK: a loop this cable was part of may be gone: its closing cable loses the mark
   if (!quiet){ syncCableEls(); store.touch(); }
 }
@@ -4026,8 +4077,8 @@ function showArmChip(){
     c.querySelector('.cccancel').addEventListener('click', e => { e.stopPropagation(); if (drag && drag.cancel) drag.cancel(); });
     ws.append(c);
   }
-  const d = drag, n = d && nodes.get(d.anchor.id);
-  c.querySelector('.cct').textContent = n ? 'Patching from ' + modName(n.m) + ' · ' + jackLabel(n.m.type, d.anchor.dir, d.anchor.port) : 'Patching';
+  const d = drag, n = d && nodes.get(d.anchor.id), end = d && MX.end(d.anchor.id);
+  c.querySelector('.cct').textContent = n ? 'Patching from ' + modName(n.m) + ' · ' + jackLabel(n.m.type, d.anchor.dir, d.anchor.port) : end ? 'Patching from ' + MX.endName(d.anchor.id, d.anchor.port) : 'Patching';
   c.hidden = false; document.body.classList.add('armed');
 }
 function hideArmChip(){ const c = document.getElementById('cablechip'); if (c) c.hidden = true; document.body.classList.remove('armed'); }
@@ -4095,7 +4146,7 @@ function onJackDown(e, jack){
     if (ex){ if (intoCount(anchor.id, anchor.port) > 1) toast('This input has ' + intoCount(anchor.id, anchor.port) + ' cables: you picked up the newest.'); store.snapshot(); snapped = true; disconnect(ex); anchor = { id: ex.from[0], port: ex.from[1], dir:'out', kind: cableKind(ex) }; }
   }
   const el = cableGroup(anchor.kind); el.g.style.opacity = .8; svg.append(el.g);
-  drag = { anchor, el, x: e.clientX, y: e.clientY, pts: [] };
+  drag = { anchor, el, x: e.clientX, y: e.clientY, pts: [] }; MX.cable(anchor.dir);
   const gt = { n:0, multi:false, moved:false, sx:0, sy:0 };   // TOUCH: what the fingers do while the cable stays armed (a pan or a pinch keeps it)
   const gdown = ev => { if (ev.pointerType === 'mouse' || !drag || !drag.armed) return; if (gt.n === 0){ gt.multi = false; gt.moved = false; gt.sx = ev.clientX; gt.sy = ev.clientY; } gt.n++; if (gt.n > 1) gt.multi = true; };
   window.addEventListener('pointerdown', gdown, true);
@@ -4163,7 +4214,7 @@ function onJackDown(e, jack){
       if (tt.dir === d.anchor.dir){ if (snapped) toast('Cable removed'); return; }
       const out = d.anchor.dir === 'out' ? d.anchor : tt, inp = d.anchor.dir === 'out' ? tt : d.anchor;
       connect([out.id, out.port], [inp.id, inp.port], d.anchor.dir === 'out' ? d.pts : d.pts.slice().reverse(), !snapped);   // (the undo step is taken inside, once the cable is accepted: a refused one leaves none)
-    } finally { compactHold = false; compactAll(); }
+    } finally { MX.cable(false); compactHold = false; compactAll(); }
   };
   drag.cancel = () => up({ type:'pointercancel', manual:true });
   drag.pick = j => up({ type:'pickjack', jack:j, manual:true });
@@ -4342,18 +4393,19 @@ zoomVal.addEventListener('click', () => {
   ed.addEventListener('blur', () => fin(true));
 });
 document.getElementById('zoomfit').addEventListener('click', () => fitAll());
-function fitAll(){
+function fitAll(maxZ = 1.5){
   const list = [...nodes.values()];
   if (!list.length || !ws.clientWidth) return;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of list){ x0 = Math.min(x0, n.m.pos[0]); y0 = Math.min(y0, n.m.pos[1]); x1 = Math.max(x1, n.m.pos[0] + n.el.offsetWidth); y1 = Math.max(y1, n.m.pos[1] + n.el.offsetHeight); }
   for (const g of doc.groups){ x0 = Math.min(x0, g.bounds[0]); y0 = Math.min(y0, g.bounds[1]); x1 = Math.max(x1, g.bounds[0] + g.bounds[2]); y1 = Math.max(y1, g.bounds[1] + g.bounds[3]); }
   const hb = document.getElementById('hint'), pad = 40, hintH = hb && !hb.hidden && !matchMedia('(pointer: coarse)').matches ? Math.max(0, ws.getBoundingClientRect().bottom - hb.getBoundingClientRect().top + 8) : 0;   // the tip box sits bottom-left on a mouse: leave room under the patch for it
-  const W = ws.clientWidth - pad * 2, H = ws.clientHeight - pad - Math.max(pad, hintH), v = view();
+  const px = pad + MX.side();   // (inside a macro its In and Out strips stand at the sides)
+  const W = ws.clientWidth - px * 2, H = ws.clientHeight - pad - Math.max(pad, hintH), v = view();
   const floor = isCoarse() ? FIT_TOUCH_MIN : FIT_MIN;   // (21 Dec, owner: on a finger Fit stops at 50%: a jack at 25% is 5 px; the rest of the patch is panned to)
-  v.zoom = Math.max(floor, Math.min(1.5, W / (x1 - x0), H / (y1 - y0)));   // FIT_MIN: Fit shows the whole patch even where that is below the 25% zoom floor (a long patch on a phone)
+  v.zoom = Math.max(floor, Math.min(maxZ, W / (x1 - x0), H / (y1 - y0)));   // FIT_MIN: Fit shows the whole patch even where that is below the 25% zoom floor (a long patch on a phone)
   const cw = (x1 - x0) * v.zoom, chh = (y1 - y0) * v.zoom, ox = floor === FIT_TOUCH_MIN && cw > W ? 0 : (W - cw) / 2, oy = floor === FIT_TOUCH_MIN && chh > H ? 0 : (H - chh) / 2;
-  v.x = pad + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
+  v.x = px + ox - x0 * v.zoom; v.y = pad + oy - y0 * v.zoom;
   applyPan(); store.touch();
 }
 /* T1 (13 Nov, audit T1): A PATCH OPENS READABLE ON A SMALL SCREEN. Fitting a patch of eight or more modules into a 306 px phone screen
@@ -4575,12 +4627,13 @@ function captureCustom(name, ids){
 function pasteGraph(graph, pos){
   const idmap = new Map(), ids = [];
   for (const cm of graph.modules){
-    const unk = !MODULES[cm.type], m = unk ? Object.assign(JSON.parse(JSON.stringify(cm)), { id:newId(), pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]] })   // UNKNOWN MODULES: a copy as it is
-      : Object.assign(JSON.parse(JSON.stringify(cm)), { id:newId(), scope:cm.scope || MODULES[cm.type].scope, pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]], collapsed:!!cm.collapsed, params:Object.assign({}, cm.params) });
+    const unk = !MODULES[cm.type], m = unk ? Object.assign(JSON.parse(JSON.stringify(cm)), { id:MX.modId(cm.type), pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]] })   // UNKNOWN MODULES: a copy as it is
+      : Object.assign(JSON.parse(JSON.stringify(cm)), { id:MX.modId(cm.type), scope:cm.scope || MODULES[cm.type].scope, pos:[pos[0] + cm.pos[0], pos[1] + cm.pos[1]], collapsed:!!cm.collapsed, params:Object.assign({}, cm.params) });
+    if (m._i && m._i.x) delete m._i.x.bn;   // MACROS: a copy does not take its original's tracker numbers
     textFix(m);   // TEXT: the copy keeps the formula (cut to 200; dropped from a module that takes none)
     idmap.set(cm.id, m.id); doc.modules.push(m);
-    if (bridge) bridge.addModule(m.id, m.type, { params:m.params, pos:m.pos, text:m.text });
-    hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos });
+    if (MX.on) MX.edit(); else if (bridge) bridge.addModule(m.id, m.type, { params:m.params, pos:m.pos, text:m.text });
+    if (!MX.on) hostEd(typeof m.text === 'string' ? { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos, text:m.text } : { op:'add', id:m.id, type:m.type, params:m.params, pos:m.pos });
     buildNode(m); ids.push(m.id);
   }
   const pasted = [];
@@ -4590,8 +4643,8 @@ function pasteGraph(graph, pos){
     const c = { ...cabExtra(cc), from, to, bend:0 }; if (cc.pts) c.pts = cc.pts.map(p => [p[0] + pos[0], p[1] + pos[1]]); if (cc.fb === true) c.fb = true;   // FEEDBACK: the mark travels with the copy
     doc.cables.push(c); pasted.push(c);
   }
-  const fbChg = fbFix(doc.cables);   // FEEDBACK: marks that do not fit the pasted cables (a copy of a loop's other half, an old custom module) are put right before the engine hears them
-  for (const c of pasted){ if (bridge) bridge.connect(c.from, c.to, c.fb === true); hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to }); }
+  const fbChg = MX.on ? [] : fbFix(doc.cables);   // FEEDBACK: marks that do not fit the pasted cables (a copy of a loop's other half, an old custom module) are put right before the engine hears them
+  if (!MX.on) for (const c of pasted){ if (bridge) bridge.connect(c.from, c.to, c.fb === true); hostEd(c.fb === true ? { op:'connect', a:c.from, b:c.to, fb:true } : { op:'connect', a:c.from, b:c.to }); }
   for (const c of fbChg) if (!pasted.includes(c)) fbSend(c);
   syncCableEls(); store.touch();
   return ids;
@@ -4614,14 +4667,14 @@ function copySel(quiet){
   const picked = doc.modules.filter(m => selected.has(m.id)); if (!picked.length) return false;
   const ox = Math.min(...picked.map(m => m.pos[0])), oy = Math.min(...picked.map(m => m.pos[1]));
   const ids = new Set(picked.map(m => m.id));
-  clip = { ox, oy, graph:{
-    modules: picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) })),
+  clip = { ox, oy, macros:MX.stamp(picked.map(m => m.type)), graph:{
+    modules: picked.map(m => !MODULES[m.type] ? Object.assign(JSON.parse(JSON.stringify(m)), { pos:[m.pos[0] - ox, m.pos[1] - oy] }) : ({ id:m.id, type:m.type, scope:m.scope, pos:[m.pos[0] - ox, m.pos[1] - oy], collapsed:!!m.collapsed, ...(m.collapsed && m.view === 'mini' ? { view:'mini' } : {}), ...(m._i ? { _i:JSON.parse(JSON.stringify(m._i)), ...(m.label ? { label:m.label } : {}) } : {}), ...(m.open ? { open:m.open } : {}), params:Object.assign({}, m.params), ...(typeof m.text === 'string' ? { text:m.text } : {}) })),
     cables: doc.cables.filter(c => ids.has(c.from[0]) && ids.has(c.to[0])).map(c => ({ ...cabExtra(c), from:c.from.slice(), to:c.to.slice(), pts:c.pts && c.pts.map(p => [p[0] - ox, p[1] - oy]), ...(c.fb === true ? { fb:true } : {}) })) } };
   if (!quiet) toast(picked.length === 1 ? 'Copied 1 module.' : 'Copied ' + picked.length + ' modules.');
   return true;
 }
 function pasteClip(){
-  if (!clip) return;
+  if (!clip || !MX.canAdd(clip.graph.modules.map(m => m.type), clip.macros)) return;
   store.snapshot();
   clip.ox += 40; clip.oy += 40;
   const ids = pasteGraph(clip.graph, [clip.ox, clip.oy]);
@@ -4703,15 +4756,16 @@ function ctxMenu(target, x, y, o = {}){
   const sel = [...selected], n = sel.length, items = [];
   if (id && nodes.has(id)){   // D1 (14 Nov; T6, T9 for a finger): on a slider, the value menu first (Reset, Type a value, MIDI learn), a right-click as well as a long press
     const nd = nodes.get(id), row = target.closest('.row[data-key]'), key = row && row.dataset.id === id ? row.dataset.key : null, c = key && nd.ctl[key];
-    if (c && c.reset){ const lab = plabel(nd.m.type, key); items.push(['§' + lab], ['Reset to default', () => c.reset()], ['Type a value…', () => c.typeBox()], ['MIDI learn this slider', () => { if (!learn.on) setLearn(true); armLearn(nd, key, row); }]); }
+    if (c && c.reset){ const lab = plabel(nd.m.type, key); items.push(['§' + lab], ['Reset to default', () => c.reset()], ['Type a value…', () => c.typeBox()], ['MIDI learn this slider', () => { if (MX.inside){ toast(MX_LEARN); return; } if (!learn.on) setLearn(true); armLearn(nd, key, row); }]); }
   }
+  if (id) items.push(...MX.menu(sel, id, (row => row && row.dataset.id === id ? row.dataset.key : null)(target.closest('.row[data-key]'))));   // MACROS
   if (o.touch && !id) items.push(['Add a module here… (A)', () => quickAddAt(x, y)]);   // T8: quick add (a double-click with a mouse)
   const these = n === 1 ? 'this module' : 'these ' + n + ' modules';
-  if (n) items.push(['Make custom module from ' + these + '…', async () => {
+  if (n && !sel.some(x => MX.isMac(nodes.get(x) && nodes.get(x).m.type))) items.push(['Make custom module from ' + these + '…', async () => {
     const nm = await askDialog('Custom module name', { input:'My voice', ok:'Make it' }); if (!nm || !nm.trim()) return;
     const def = captureCustom(nm.trim(), sel); if (def) toast('“' + def.name + '” added under Custom');
   }]);
-  if (n === 1 && !unkAt(sel[0])) items.push(['Rename module… (Enter)', () => renameModule(sel[0])]);
+  if (n === 1 && !unkAt(sel[0])) items.push([MX.isMac(nodes.get(sel[0]) && nodes.get(sel[0]).m.type) ? 'Name only this copy… (Enter)' : 'Rename module… (Enter)', () => renameModule(sel[0])]);
   if (n === 1 && nodes.get(sel[0])) items.push(['About this module', () => { const q = nodes.get(sel[0]); if (q) mhelpShow(q.head, q.m.type, q.title, true); }]);   // (narrow and Mini modules have no ? button)
   if (n) items.push(['Group ' + (n === 1 ? 'module' : n + ' modules') + ' (' + MOD + '+G)', () => groupSel()], ['Zoom to ' + these + ' (Shift+F)', () => zoomToSel()]);
   if (n >= 2) items.push(['Align left edges', () => alignSel('left')], ['Align right edges', () => alignSel('right')], ['Align tops', () => alignSel('top')], ['Align bottoms', () => alignSel('bottom')]);
@@ -4730,6 +4784,7 @@ function ctxMenu(target, x, y, o = {}){
     if (all.length > all.filter(x => viewOf(x.m) === 'mini').length) items.push(['Mini all modules (Alt+Shift+C)', () => { const k = setAllMini(); toast('Mini: ' + k + (k === 1 ? ' module' : ' modules') + ' · ' + MOD + '+Z undoes it'); }]);
     if (shut) items.push(['Expand all modules' + (open ? '' : ' (Alt+C)'), () => say(setAllCollapsed(false), false)]);
   }
+  if (!id) items.push(...MX.bgMenu(x, y, worldPt({ clientX:x, clientY:y })));
   if (!id) items.push(['Add a comment here', () => addNote(...worldPt({ clientX:x, clientY:y }))], ['Fit all modules (F)', () => fitAll()], ['Tidy up (by signal flow)', () => tidy()], ['Snap to grid: ' + (snapOn ? 'on (turn off)' : 'off (turn on)'), () => { snapOn = !snapOn; settings.snap = snapOn; saveSettings(); toast(snapOn ? 'Snap to grid on: modules land on a 10 px grid.' : 'Snap to grid off.'); }]);
   if (!id) items.push(['Patch background color…', () => pickPatchBg()]);
   if (!id && doc.view.bg) items.push(['Reset background color', () => { store.snapshot(); delete doc.view.bg; ws.style.backgroundColor = ''; store.touch(); }]);
@@ -4938,7 +4993,7 @@ const canRedo = () => sharedUndo() ? !!(TW.canRedo && TW.canRedo()) : !!store.re
 function newPatch(){
   store.snapshot();
   const b = blankDoc(); for (const k of Object.keys(doc)) delete doc[k]; Object.assign(doc, b);
-  clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); store.touch(); if (EMBED) flushToHost();   // (a whole new patch: handed over now, the live pads reload it)
+  MX.adopt(); clearSel(); renderAll(); if (bridge) bridge.loadPatch(store.out()); store.touch(); if (EMBED) flushToHost();   // (a whole new patch: handed over now, the live pads reload it)
   toast('New empty patch · ' + MOD + '+Z brings the old one back');
 }
 const fileLoad = document.getElementById('fileload');
@@ -4986,17 +5041,19 @@ const pnameEl = document.getElementById('pname');
         const sel = document.getElementById('setmidiin');
         const midiDevices = sel ? Array.from(sel.options).map(o => ({ id:o.value, name:o.textContent })) : [];
         return { quality: doc.quality || 'full', tempo:hostTempo() || (doc.transport && doc.transport.tempo) || 120, tempoHost: !!hostTempo(),   // (tempoHost: the song's tempo, shown read-only)
-          tips: settings.tips !== false, midi: sel ? sel.value : 'all', midiDevices,
+          tips: settings.tips !== false, macros: !!settings.macros, midi: sel ? sel.value : 'all', midiDevices,
           voices: (doc.voice && doc.voice.maxVoices) || 8, keys: !!keysBox.checked };   // U2 (13 Nov): the Settings menu is hidden when embedded, so the app's Patch tab shows Voices and On-screen keys too
       },
       setPatchSetting(k, v){
         if (k === 'quality'){ doc.quality = v; const q = document.getElementById('setquality'); if (q) q.value = v; if (bridge) bridge.setQuality(v); store.touch(); }
         else if (k === 'tempo'){ if (hostTempo()) return; const n = clamp(parseFloat(v) || 120, 20, 300); if (!doc.transport) doc.transport = {}; doc.transport.tempo = n; const t = document.getElementById('settempo'); if (t) t.value = n; if (bridge) bridge.setTransport({ tempo:n }); store.touch(); }
         else if (k === 'tips'){ settings.tips = !!v; saveSettings(); const h = document.getElementById('hint'); if (h) h.hidden = !v; const b = document.getElementById('settips'); if (b) b.checked = !!v; }
+        else if (k === 'macros') setMacros(!!v);
         else if (k === 'midi'){ if (midi) midi.selected = v; const s = document.getElementById('setmidiin'); if (s) s.value = v; }
         else if (k === 'voices'){ const nv = clamp(Math.round(+v) || 8, 1, 16); vSel.value = String(nv); vSel.dispatchEvent(new Event('change')); }   // (U2: the same path as the Settings menu's Voices)
         else if (k === 'keys'){ keysBox.checked = !!v; keysBox.dispatchEvent(new Event('change')); }   // (U2: the same path as the Settings menu's On-screen keys)
       },
+      back(){ return MX.back(); },   // MACROS: out of an open macro (for a back key or gesture of the app); false on the patch's own sheet
       backups(){ return PatchStore.backups().slice().reverse().map((b, i) => { let n = 'Untitled'; try { n = (JSON.parse(b.p).meta || {}).name || n; } catch(e){} return { i, t:b.t, name:n }; }); },
       restoreBackup(i){ const all = PatchStore.backups(), b = all[all.length - 1 - i]; if (!b) return; store.snapshot(); store._restore(JSON.stringify(normalize(JSON.parse(b.p)))); toast('Restored a backup.'); }
     };
@@ -5038,6 +5095,10 @@ function renderBackups(){
     return h('div', {class:'bkrow'}, h('span', {text: fmt(b.t) + info}), r);
   }) : [h('span', {class:'setsub', text:'Backups appear here while you work.'})]));
 }
+// MACROS (being tested): the setting shows Make macro. A patch that already has macros is drawn and kept as macros either way.
+const macrosBox = document.getElementById('setmacros');
+function setMacros(on, heard){ settings.macros = on; if (!heard) ThunderMacroUI.setting(EMBED, on); macrosBox.checked = on; MX.chrome(); MX.sel(); const ov = document.getElementById('helpov'); if (ov) ov.remove(); }
+settings.macros = ThunderMacroUI.setting(EMBED); macrosBox.checked = settings.macros; macrosBox.addEventListener('change', () => setMacros(macrosBox.checked)); ThunderMacroUI.onSetting(EMBED, on => setMacros(on, true));   // (one switch for both editors)
 const hint = document.getElementById('hint'), tipsBox = document.getElementById('settips');
 hint.hidden = settings.tips === false; tipsBox.checked = settings.tips !== false;
 tipsBox.addEventListener('change', () => { settings.tips = tipsBox.checked; saveSettings(); hint.hidden = !settings.tips; });
@@ -5106,6 +5167,7 @@ function helpDoc(){
     ['Clocks and triggers', 'Clocks and rhythm in the Modules list has the pulse tools. Clock makes the pulses and Steps plays a row of values; both follow the song’s tempo, and Reset restarts them. Clock divider and Clock multiplier slow a clock down or speed it up (×3 for triplets). Counter counts pulses, and its Step output is a staircase. Chance gate lets pulses through by chance (the same Seed gives the same pattern every time), Burst turns one pulse into a quick roll, Gate delay moves a gate later for a flam, Flip-flop turns a pulse into on and off, and Step switch passes four sounds in turn.'],
     ['Seeing signals', 'Meter (in Mix and level in the Modules list) shows how loud a sound is and Scope draws a signal as it moves, with a sound or an LFO patched into A and a second signal such as an envelope into B so you can watch them together, Trigger on Rising to hold a steady wave still and Freeze to keep the picture, and both only work while this editor is open.'],
     ['Building blocks', 'Building blocks in the Modules list are the small parts bigger effects are made of, each one channel (patch two for stereo). One-pole filter is the gentlest tone control, and it smooths a control signal. Allpass turns the phase (four in a row, mixed with the dry sound, make a phaser) or, in Echo, makes the short echoes a reverb is built from. Delay line is a bare delay from one sample to two seconds with exact feedback of its own: short it rings at a pitch (a comb, a plucked string), long it echoes, and you mix it with the dry sound yourself. DC blocker takes a steady offset out of a signal. Mid / side splits left and right into centre and width, so you can treat them differently, and puts them back.'],
+    ...(settings.macros || MX.on ? [['Macros', 'A macro is a few modules in one box, with only the jacks and knobs you choose. Pick the modules (Shift-click, or Select on a touch screen) and choose Make macro in the top bar or the menu. The sound stays the same. Duplicate the box and both copies share one inside: Open goes in, and a change there reaches every copy. The number on the title says how many copies there are. Make unique gives one copy an inside of its own; Detach turns a box back into ordinary modules. Inside, the In and Out edges hold the macro’s jacks: join a jack of a module to New jack to add one, and click a jack’s name to rename, move or remove it. To add a knob, right-click a slider (or hold a finger on it) and choose Show as a knob. Esc or the arrow in the top bar goes back. A Send and Receive inside a macro only hear each other inside the same copy, unless you mark them Shared with the patch. Notes In and Out stay outside. “poly” on a box says that something inside runs once for every note you hold; a module inside that does not depend on the notes is shared by all of them, as outside a macro. Macros are being tested: Settings switches Make macro on.']] : []),
     ['Expression', 'Expression (in Control utilities in the Modules list) is a module you type into: a line of maths whose answer is the sound, worked out one sample at a time. Names: a and b are its two audio inputs, c and d its two control inputs, k1 and k2 its two sliders, t the seconds since the song started (or since the module was made), y this module’s own output one sample ago (so one line can be a filter or a counter), rnd a new random number from −1 to 1 every sample, and pi and sr (the sample rate). Operators: + − * / % ^ < <= > >= == != && || ! and a ? b : c. Functions: sin cos tan tanh abs sqrt exp log floor ceil round sign fract, min max pow mod, clip(x, low, high), mix(a, b, amount), and tri saw sq (waves from −1 to 1 that repeat every 1, so saw(220 * t) is a 220 Hz saw). The result is held between −4 and 4. What you type is only ever read as maths, never run as a program, and a formula that cannot be read gives silence and a short message under the field saying where. 200 characters at most. Enter or tapping away applies it and Escape puts back the last one; Examples fills the field with a working formula (a soft clipper, a ring modulator, a bit crusher, a sample and hold). The ? on the module’s title bar also lists worked examples to copy: a sine, saw, triangle and square, a pitch from K1 and a smooth glide, FM, a chord, tremolo, a low-pass filter, a wavefolder and noise.'],
     ['Polyphony', 'Notes In runs once for every voice, and so does anything it feeds; everything else (effects, LFOs, Out) runs once. Put effects after the voices, before Out.'],
     ['Moving around', 'Scroll with two fingers or turn the mouse wheel to pan (Shift+wheel sideways); with a mouse a middle-button drag pans too, and on a touch screen dragging the background does. Rest the pointer on a slider for a moment (it gets an outline) and the wheel changes that slider instead, Shift+wheel in fine steps. Pinch or Ctrl/⌘+wheel zooms; the zoom buttons are in the top bar (click the percentage to type one, Fit shows everything).'],
@@ -5171,6 +5233,7 @@ const meterBars = [];
 /* Jack meters: [id, 'in'|'out', port, peak] from the engine, each one falling back smoothly when it goes quiet. */
 let jackSeen = 0;
 function paintJacks(list){
+  if (MX.on && list) list = MX.telJacks(list);
   if (list){ jackSeen = Date.now(); for (const [id, dir, port, v] of list){ const n = nodes.get(id), q = n && n.pms && n.pms[dir + ':' + port]; if (q && v > q.v) q.v = v; } }
   if (hovCable) cabText();   // M8: the hovered cable's readout, from the same telemetry (before the meters fall back)
   for (const n of nodes.values()){
@@ -5195,7 +5258,7 @@ function onMeter(m){
   el.title = m.load < .5 ? 'Plenty of room' : m.load <= .8 ? 'Getting busy' : 'Overloaded: voices will drop. Try Draft quality or fewer voices.';
   document.getElementById('vcount').textContent = m.active + ' voice' + (m.active === 1 ? '' : 's');
   for (let k = 0; k < BUS_COUNT; k++){ busPeaks[k] = m.buses[k] || 0; meterBars[k].style.transform = 'scaleX(' + Math.min(1, busPeaks[k]) + ')'; }
-  paintMods(m.mods || []); paintShows(m.shows); if (m.jacks) paintJacks(m.jacks);
+  paintMods(m.mods || []); paintShows(MX.telIds(m.shows)); if (m.jacks) paintJacks(m.jacks);
   if (m.wasm && (m.wasm.dsp !== WASM_OK.dsp || m.wasm.tfx !== WASM_OK.tfx)){ WASM_OK = m.wasm; for (const n of nodes.values()) paintNote(n); }
   for (const n of nodes.values()) if (n.meter) meterSet(n, busPeaks[(n.m.params.slot | 0) - 1] || 0);
 }
@@ -5206,6 +5269,7 @@ function onMeter(m){
    chains in Thunder Plus before a track runs through it). */
 let modded = new Map(), modSeen = 0;
 function paintMods(list){
+  if (MX.on) list = MX.telMods(list);
   const now = new Map(), dirty = new Set();
   const paint = (id, k, v) => {
     const n = nodes.get(id), c = n && n.ctl[k]; if (!c || !c.row) return;
@@ -5250,6 +5314,7 @@ function setLearn(on){
 }
 function armLearn(n, key, el){
   if (!learn || !learn.on) return;
+  if (MX.inside){ learnText.textContent = MX_LEARN; return; }
   document.querySelectorAll('.armed').forEach(x => x.classList.remove('armed'));
   learn.arm({ id:n.m.id, name:key }); el.classList.add('armed');
   learnText.textContent = 'Now move a knob or fader on your controller. Press Delete to clear this mapping.';
@@ -5259,7 +5324,7 @@ function markMapped(){
   document.querySelectorAll('.row.sl.mapped').forEach(x => { x.classList.remove('mapped'); x.removeAttribute('title'); });
   if (!learn) return;
   for (const cc in learn.map){
-    const t = learn.map[cc], el = document.querySelector('.row.sl[data-id="' + t.id + '"][data-key="' + t.name + '"]');
+    const t = learnRef(learn.map[cc]), el = document.querySelector('.row.sl[data-id="' + t.id + '"][data-key="' + t.name + '"]');
     if (el){ el.classList.add('mapped'); el.title = 'CC ' + cc; }
   }
 }
@@ -5330,7 +5395,7 @@ const modeBtns = { play: document.getElementById('modeplay'), edit: document.get
 function setMode(play, quiet){
   play = !!play;
   if (play && !quiet && !playMode) { /* entering Play */ }
-  playMode = play; document.body.classList.toggle('play', play);
+  playMode = play; document.body.classList.toggle('play', play); MX.chrome();
   for (const k in modeBtns){ const on = (k === 'play') === play; modeBtns[k].classList.toggle('on', on); modeBtns[k].setAttribute('aria-pressed', String(on)); }
   if (play){
     setSelMode(false, true); hideMenu(); clearSel(); clearCableSel(); lpCancel();
@@ -5349,7 +5414,7 @@ window.addEventListener('keydown', e => {
 const selBtn = document.getElementById('selbtn');
 function setSelMode(on, quiet){
   on = !!on && !playMode; selMode = on; document.body.classList.toggle('selmode', on);
-  selBtn.classList.toggle('on', on); selBtn.setAttribute('aria-pressed', String(on));
+  selBtn.classList.toggle('on', on); selBtn.setAttribute('aria-pressed', String(on)); MX.sel();
   if (!quiet) toast(on ? 'Select: tap modules, or drag a box. Hold a module for Group, Copy, Delete.' : 'Select off');
 }
 selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!selMode); });
@@ -5390,13 +5455,13 @@ if (EMBED){
 setMode(settings.mode === 'play', true);   // (remembered per editor, in its settings; Edit when nothing is stored)
 
 /* ═══════════════ start ═══════════════ */
-doc = normalize(PatchStore.open() || starterDoc());
+doc = normalize(PatchStore.open() || starterDoc()); MX.adopt();
 const viewWasNarrow = !!(doc.view && doc.view.nw);   // (T1: read before the first draw, which stamps the view)
 const firstRun = !PatchStore.open();
 store = new PatchStore(doc);
-store.onRestore = () => { normalize(doc); clearSel(); renderAll(); if (bridge) bridge.loadPatch(doc); newerNotice(doc); };
+store.onRestore = () => { normalize(doc); MX.adopt(true); clearSel(); renderAll(); if (bridge) bridge.loadPatch(store.out()); newerNotice(doc); };
 learn = new MidiLearn((id, name) => { const n = nodes.get(id); return n && n.ctl[name] ? n.ctl[name].range : null; });
-renderAll(); newerNotice(doc);
+renderAll(); MX.chrome(); newerNotice(doc);
 requestAnimationFrame(() => openView());   // T1: a small screen opens readable; a wide one fits a new patch (as before) and keeps a saved view
 
 function loop(){
@@ -5434,7 +5499,7 @@ function wireBridge(b){
   b.on('meter', onMeter);
   b.on('shed', s => toast(s.recovered ? 'CPU is free: ' + s.voices + ' voices, ' + s.quality + ' quality' : s.step === 3 ? 'CPU is overloaded: notes were cut' : 'CPU is busy: ' + s.voices + ' voices' + (s.quality === 'draft' ? ', draft quality' : '')));
   b.on('error', e => toast(e.message));
-  b.loadPatch(doc);
+  b.loadPatch(store.out());
   if (doc.quality) b.setQuality(doc.quality);
 }
 function startEngine(maxVoices){
