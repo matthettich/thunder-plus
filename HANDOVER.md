@@ -588,6 +588,7 @@ RENDER SEED: done in build 824 (entry below).
 
 ### 23 Dec: build 879, the compact Synth header at a fresh start (owner's screenshot: build 878 opened on Synth showed the old tall header; written by Opus 5.6; page only)
 - **Cause:** at start the saved screen was applied with `setView` only when it was not Synth, so `body.synv` (every compact rule hangs on it) and the Song button were missing until the first screen change. The tests all called `setView('synth')` first. **Fix:** the start always calls `setView`. Test: "a fresh open on Synth" in `tests/synth-compact-header.test.js`.
+- In `native`: builds 878 and 879 synced on 23 Dec (branch `sync-beta-879`; web files only, no native code); Android release dispatched after the merge (owner asked for a test build).
   - [ ] **Fold, folded and unfolded:** leave the app on the Synth page, close it fully, open it: the short header is there at once.
 
 ### 23 Dec: build 878, compact Synth header on the phone (owner: the pad header "is taking up my whole screen on mobile"; approved layout, folded and unfolded; branch `compact-synth-header`; page only, no audio-thread code, no song-file change; written by Sonnet 5.6, reviewed by Opus 5.6)
