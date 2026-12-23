@@ -172,6 +172,11 @@ typedef struct thunder_render_stats {
   int32_t stretch_refused;          /* stretched buffers not made (THUNDER_RENDER_MAX_PAD_BYTES, more than 64 keys) */
 } thunder_render_stats;
 
+/* The page's effect parameter table as static, NUL-terminated JSON {"vtrk":false,"TFX":{..}} (no NSLOT: it stays at its default), for a host that has no page to ask coreVars():
+   pass it as opts.vars_json (vars_bytes = its strlen) so that the song's macros, LFOs, scenes, locks
+   and PERFORM parts that move an effect control find it (without the table they are ignored; FXS / FXV on wasm and module effects work without it). Generated from index.html (tools/tfx-vars-gen.mjs). Never NULL; the caller does not free it. */
+const char* thunder_default_vars_json(void);
+
 /* Parses the song and builds the renderer. song: the app's song JSON (a .thunder file's bytes or a song message), not NUL-terminated, copied.
    NULL and writes `err` (NUL-terminated, truncated to errCap; err may be NULL, errCap 0) on failure. */
 thunder_render* thunder_render_create(const uint8_t* song, size_t song_bytes, const thunder_render_opts* opts, char* err, size_t err_cap);
