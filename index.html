@@ -2338,6 +2338,7 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
    10 to 16 long tasks per 10 s, Phrase 21 to 41 -> 1 to 8, Song 10 -> 0 to 2. */
 .tagrid{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:3px 0 8px; touch-action:pan-y; isolation:isolate}
 .tagrid .ar{margin-bottom:2px}
+.tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
 .tagrid b.afh{isolation:isolate}
 .tagrid b>.afl{position:absolute; inset:0; transform-origin:50% 0; background:var(--ar-pl-ink); opacity:.3; z-index:-1; pointer-events:none}   /* PLAYING BLOCK FILL: behind the number, ticks and stripes */
 /* EVERY 4 ROWS (owner, 2 Nov): a thin ink line, with even room above and below, over rows 4, 8, 12… so the song reads
@@ -18789,6 +18790,27 @@ function anFillRows(hear){
 /* The playhead's rows have arrived (frame()): the only clock the Arrange animations have. */
 function anRows(hear){
   if (anOn('fill')) anFillRows(hear); else if (anFill.length) anFill.forEach((f, t) => anFillDrop(t));
+}
+/* MUTE SHUTTER: asked only when Arrange's blocks are rebuilt (a mute always rebuilds them): what is heard now against the last rebuild; each cell that changed is wiped, left
+   to right going quiet, right to left coming back. At most 40 cells, from the top row shown. */
+var anMu = null;
+function anMuteCheck(NA){
+  const top = arrV.top || 0, y0 = Math.max(0, top - 8), y1 = Math.min(arrGrid.children.length, top + 48), aud = [], bm = new Set();
+  for (let t = 0; t < NA; t++) aud[t] = audible(t);
+  for (let y = y0; y < y1; y++) for (let t = 0; t <= MT; t++) if (S.song[y][t] >= 0 && (t === MT ? masterBlockMuted(S, y) : blockMuted(S, y, t))) bm.add(y * 64 + t);
+  const was = anMu; anMu = {S, NA, aud, bm, y0, y1};
+  if (!was || was.S !== S || was.NA !== NA || !anOn('mute')) return;
+  const cells = [];
+  for (let k = 0; k < y1 - y0 && cells.length < 40; k++){ const y = top + k < y1 ? top + k : y0 + (top + k - y1);   // the rows shown first
+    for (let t = 0; t <= MT && cells.length < 40; t++){
+      if (!(S.song[y][t] >= 0)) continue;
+      const trk = t < NA && aud[t] !== was.aud[t], blk = y >= was.y0 && y < was.y1 && bm.has(y * 64 + t) !== was.bm.has(y * 64 + t);
+      if (trk || blk) cells.push([y, t, trk ? !aud[t] : bm.has(y * 64 + t)]); } }
+  for (const [y, t, off] of cells){
+    const b = arrGrid.children[y] && arrGrid.children[y].querySelector(`b[data-t="${t}"]`); if (!b) continue;
+    const i = document.createElement('i'); i.className = 'ash'; b.append(i);
+    i.animate([{transform:`translateX(${off ? -101 : 101}%)`}, {transform:`translateX(${off ? 101 : -101}%)`}], {duration:150, easing:'linear', fill:'both'}).onfinish = () => i.remove();
+  }
 }
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
@@ -39876,6 +39898,7 @@ function drawArr0(PH){
   if (sig !== arrSig){
     arrSig = sig; arrGrid.innerHTML = h; $('tArrTh').innerHTML = th; $('tArrGp').innerHTML = gp;
     arrLit = [];
+    if (anSwOn('mute')) anMuteCheck(NA); else anMu = null;
   }
   arrFastKey = fkey; arrFastN = N; arrFastR = lastR;
   }
