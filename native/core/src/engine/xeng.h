@@ -135,6 +135,7 @@ struct XengVoice {
   // `psynLive` the key is a live twin (it renders as its rendered twin, but the page gives a live engine no pad effects: engFx), `psynFile` the File source's sound (slot 0: FREEZE's V.layers[V.frzL].sample, ZIP's / PRISM's A / BREAK's V.layers[V.fileL[twin][0]].sample; `psynFileSr` its rate; empty = none)
   // and `psynFileB` / `psynFileBSr` PRISM's File B (V.layers[V.fileL.pprism[1]].sample). Web build 791: pump-synth-engine.js FILE_SPEC / PsynCore.fileOf.
   PsynPad psyn; bool psynLive = false; std::vector<float> psynFile; double psynFileSr = 0; std::vector<float> psynFileB; double psynFileBSr = 0;
+  const char* psynFileErr = nullptr;   // why a File sound saved as b64 was refused (sample_b64.h); null: none was
   double level = 0, tune = 0, drive = 0, len = 4, tail = 2, gate = 200;
   EngFx fx[kEngFx]; int nFx = 0;
 };

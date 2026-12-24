@@ -10,6 +10,7 @@
 
 #include "engine/engine.h"
 #include "engine/engine_json.h"
+#include "engine/sample_b64.h"
 #include "engine/xeng.h"
 #include "render/live_cfg.h"   // n1/waves-live-edits: live_waves_set_params
 #include "rt/json.h"
@@ -297,6 +298,29 @@ bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, doub
   return true;
 }
 
+// SAMPLE LAYERS (sample, grains, pwm): the sound saved in the kit, decoded and attached as the page's smpFromJSON gives it to renderVoice. The layers point into `smp`, which must outlive the render.
+// A sample that is refused, or is only a reference, leaves its layer without one (silent; pwm: the built-in cymbal) and a note. -> true: some sounding layer is stereo (renderVoice's test for .r).
+bool attachSamples(thunder::EngVoice& V, thunder::Json layers, std::vector<thunder::SavedSample>& smp, const char* tag, PadSet* out) {
+  using namespace thunder;
+  bool stereo = false; size_t total = 0;
+  smp.resize(layers.size());   // (at most kEngLayers: eng_voice_from_json has refused more)
+  for (size_t i = 0; i < layers.size(); i++) {
+    EngLayer& L = V.layers[i];
+    if (!(L.on && L.level > 0 && (L.type == LType::Sample || L.type == LType::Grains || L.type == LType::Pwm))) continue;
+    const Json sm = layers.at(i).get("sample");
+    SavedSample& s = smp[i];
+    const char* e = saved_sample_read(sm, s);
+    // one pad holds at most one longest stereo sample's worth, however many layers carry it
+    if (!e && (total += s.l.size() + s.r.size()) > 2 * kMaxSampleFrames) { s = SavedSample(); e = "too long"; }
+    if (!e && s.l.empty() && sm.isObj() && !sm.str("ref").empty()) e = "kept by reference only, not in the file";
+    if (e) { out->notes.push_back(std::string(tag) + ": layer " + std::to_string(i + 1) + " sample refused (" + e + ")"); continue; }
+    if (s.l.empty()) continue;
+    L.u23.smp = s.l.data(); L.u23.smpLen = s.l.size(); L.u23.smpSr = s.sr;
+    if (!s.r.empty()) stereo = true;
+  }
+  return stereo;
+}
+
 // Voice i of the kit: its live-engine entry (out->live) and its rendered twin (out->pads), or a note and a count in out->skipped.
 void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   using namespace thunder;
@@ -327,7 +351,9 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   size_t n = 0; int st = kEngUnsupported; bool stereo = false;
   std::vector<float>& buf = c.buf;
   *c.xv = XengVoice();
-  if (xeng_voice_from_json(*c.xv, v, v.arr("fx"))) {
+  const bool isXeng = xeng_voice_from_json(*c.xv, v, v.arr("fx"));
+  if (c.xv->psynFileErr) out->notes.push_back(std::string(tag) + ": File sound refused (" + c.xv->psynFileErr + ")");
+  if (isXeng) {
     const size_t bound = xeng_render_bound(*c.xv, o);
     if (bound) {
       buf.assign(bound, 0.f);
@@ -338,8 +364,20 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
     *c.ev = EngVoice();
     if (eng_voice_from_json(*c.ev, v, v.arr("layers"), v.arr("fx"))) {
       double hold = o.hold; eng_env_lines_fit(*c.ev, &hold, o.bpm, c.lpb > 0 ? c.lpb : 4); o.hold = hold;
+      std::vector<SavedSample> smp;
+      const bool two = attachSamples(*c.ev, v.arr("layers"), smp, tag, out);
       const size_t bound = eng_render_bound(*c.ev, o);
       if (bound) { buf.assign(bound, 0.f); st = eng_render_voice(*c.ev, o, buf.data(), buf.size(), &n); }
+      if (two && st == kEngOk && n <= buf.size()) {   // STEREO SAMPLES (index.html renderVoice): the voice again with each right channel in place of the left; the shorter side is zero-padded
+        for (size_t k = 0; k < smp.size(); k++) if (!smp[k].r.empty()) { c.ev->layers[k].u23.smp = smp[k].r.data(); c.ev->layers[k].u23.smpLen = smp[k].r.size(); }
+        const size_t boundR = eng_render_bound(*c.ev, o); size_t nR = 0;
+        c.bufR.assign(boundR, 0.f); st = boundR ? eng_render_voice(*c.ev, o, c.bufR.data(), c.bufR.size(), &nR) : kEngUnsupported;
+        if (st == kEngOk && nR <= c.bufR.size()) {
+          const size_t m = n > nR ? n : nR;
+          buf.resize(n); buf.resize(m, 0.f); c.bufR.resize(nR); c.bufR.resize(m, 0.f);
+          n = m; stereo = true;
+        } else if (st == kEngOk) st = kEngUnsupported;
+      }
     }
   }
   if (st != kEngOk || n == 0 || n > buf.size()) { out->skipped++; out->notes.push_back(std::string(tag) + ": not rendered by the core (status " + std::to_string(st) + ")"); return; }
