@@ -52,7 +52,7 @@ test('idle fade: a note, a knob, Start and Continue are input', () => {
 /* ---------- the hand-over from the audio-thread sequencer ---------- */
 function failRig() {
   const toasts = [];
-  const c = vm.createContext({ core: {}, tp: { pos: [], mode: 'song' }, MT: 8, tStop() {}, tStart() {}, coreDrop() {}, tpLog() {}, pbLog() {}, toast: m => toasts.push(m),
+  const c = vm.createContext({ core: {}, tp: { pos: [], mode: 'song' }, MT: 8, posNow: () => c.tp.pos, tStop() {}, tStart() {}, coreDrop() {}, tpLog() {}, pbLog() {}, toast: m => toasts.push(m),
     ctx: { state: 'running', currentTime: 0 }, performance: { now: () => c.now * 1000 }, coreWanted: () => false, coreLoad() {} });
   c.now = 0;
   vm.runInContext(cut(/function coreFail\(self\)\{[\s\S]*?toast\([^\n]*5000\); \}/) + '\n' + cut(/const CORE_BAD_MAX = 3, CORE_OK_N = 5;\nfunction coreHealStep[\s\S]*?\nfunction coreHeal\(\)\{[\s\S]*?coreLoad\(\); \} catch\(e\)\{\} \}/), c);
