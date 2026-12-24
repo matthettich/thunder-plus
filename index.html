@@ -1035,6 +1035,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs.pbdock .pbox{pointer-events:auto}
 .pbs.pbsheet .pbox{width:100%; height:50vh; height:50dvh; max-height:50%; border-width:1px 0 0; box-shadow:0 -4px 18px rgba(0,0,0,.3)}
 /* (build 883, owner: "preset picker only shows 2 presets on unfolded") From 600 px wide the sheet goes up to just under the Synth page's Play / Audition row, and the presets sit in two columns. */
+@media (max-width:599.9px){ .pbs.pbsheet .pbox{height:max(calc(100vh - 210px), 50vh); height:max(calc(100dvh - 210px), 50dvh); max-height:100%} }   /* folded: under the Play / Audition and engine rows */
 @media (min-width:600px){ .pbs.pbsheet .pbox{height:max(calc(100vh - 124px), min(100vh, 420px)); height:max(calc(100dvh - 124px), min(100dvh, 420px)); max-height:100%}
   .pbs.pbsheet .plist{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:max-content; align-content:start} .pbs.pbsheet .plist > :not(.pit){grid-column:1 / -1} }
 .pbs.pbside{justify-content:flex-end; align-items:stretch; padding-top:52px}
@@ -4586,7 +4587,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=58"></script>
+<script src="waves/waves-worklet.js?v=59"></script>
 <!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
 <script src="core/patch-macro.js?v=2"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
@@ -10549,7 +10550,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=58', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=59', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -24324,7 +24325,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=67')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=68')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -28080,9 +28081,9 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=882', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=883', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=59', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -31085,7 +31086,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 882;
+const BUILD = 883;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42582,6 +42583,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [883, '23 Dec', ['Phone: the preset list is much taller and unfolded has two columns; choosing an engine starts ◀ ▶ at that engine’s presets. The FM engines show one operator in the same boxes as all of them, with a smaller diagram in the skin’s colour.',
+    'Phone: typing a tempo no longer switches the unfolded layout, Auto Master fits the screen and closing it no longer presses REC, and the Arrange cursor is easier to see. Settings, Quick has Mono tracks and Poly tracks.',
+    'Sound: Clouds no longer drops the level (+9 dB: songs that use it get louder, so check their mix), pitch delay is even left and right, the reverb preset Dark wash is brighter, and pump synths start 6 dB louder on a new pad. An effect’s preset name stays, with a *, when you change a knob. Granular delay is listed with the granular effects.']],
   [882, '23 Dec', ['Pattern view: a selection can span tracks. With SEL on, move or tap into another track (with a mouse: drag, or Shift-click); copy, cut, paste, clear and transpose take all of it. SEL stays on when you change pattern: the same rows and tracks, in the new one.']],
   [881, '23 Dec', ['Phone, unfolded with Flat grip: moving and editing on Phrase, Pattern and the Mixer is smooth again (it had been choppy since build 856).',
     'Notes entered over an empty Arrange cell make their pattern after the app was closed and reopened too.',
@@ -44374,7 +44378,7 @@ if ((!window.thunderDesktop || window.thunderDesktop.sweep === true) && new URLS
      is the shared window kit (sets PumpFX.openHook); multiband.js what BAND, WIDE and HEAT share (load it before them);
      one file per plugin (docs/PUMP-FX.md, "The pop-up kit"). A type without a file says its window comes later. Add new
      ones here, in sw.js FILES, with ?v= like these. -->
-<script src="pump/ui/kit.js?v=13"></script>
+<script src="pump/ui/kit.js?v=14"></script>
 <script src="pump/ui/eq.js?v=2"></script>
 <script src="pump/ui/comp.js?v=1"></script>
 <script src="pump/ui/limit.js?v=1"></script>
