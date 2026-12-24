@@ -58,15 +58,36 @@ for (const [w, h] of [[475, 694], [416, 657]]) {
     try {
       await t.app(`kit.voices[3].name = 'Hat closed'; kit.voices[4].name = 'Extraordinarily'; renderPads(); 0`); await p.waitForTimeout(300);
       const m = await p.evaluate(() => ({ pads: [3, 4].map(i => { const e = document.querySelectorAll('.pad')[i], n = e.querySelector('.pn'); return { h: Math.round(e.getBoundingClientRect().height), lines: Math.round(n.clientHeight / parseFloat(getComputedStyle(n).lineHeight)), inside: n.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom, cut: n.scrollWidth > n.clientWidth }; }),
-        btn: ['xRand', 'xInit'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().height)),
+        btn: ['xRand', 'xInit'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return r.width >= 39.5 && r.height >= 39.5; }),
         rows: [...document.querySelectorAll('#xSecs input[type=range]')].filter(i => i.closest('.row').getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top + .5).length,
         step: [...document.querySelectorAll('.stlab')].filter(e => e.getClientRects().length).length }));
       assert.deepEqual(m.pads.map(x => [x.h, x.lines, x.inside]), [[46, 2, true], [46, 1, true]], JSON.stringify(m.pads));
       assert.equal(m.pads[1].cut, true, 'one long word still ends in …');
-      assert.deepEqual(m.btn, [40, 40]); assert.equal(m.step, 0);
+      assert.deepEqual(m.btn, [true, true], 'Random and Init are at least 40 x 40'); assert.equal(m.step, 0);
       if (w === 475) assert.ok(m.rows >= 6, 'Tone rows above the pads: ' + m.rows);
       assert.equal(await p.getAttribute('#vPre', 'aria-label'), 'Preset: Presets…');
       assert.deepEqual(t.errors(), []);
     } finally { await t.B.close(); }
   });
 }
+test('SoundFont: the panel redraw keeps Random focused, so Enter works again and again', { skip, timeout: 180000 }, async () => {
+  const t = await open({ width: 1440, height: 900, storage: {} }), p = t.p;
+  try {
+    await t.app(`setEngine('sf'); refreshAll(); 0`);
+    await p.waitForFunction(() => { const e = document.querySelector('#sfBox [aria-label="SoundFont preset"]'); return !!e && e.options.length > 1; }, null, { timeout: 90000 });
+    await p.waitForTimeout(1000);
+    await p.focus('#xRand');
+    const names = [await t.app(`V().name`)];
+    for (const [i, at] of [0.11, 0.37, 0.63].entries()) {
+      await p.evaluate(() => { document.querySelector('#sfBox>h3').dataset.old = '1'; });
+      await p.evaluate(v => { window.__rnd = Math.random; Math.random = () => v; }, at);
+      await p.keyboard.press('Enter');
+      await p.evaluate(() => { Math.random = window.__rnd; });
+      await p.waitForFunction(() => { const h = document.querySelector('#sfBox>h3'); return !!h && !h.dataset.old; }, null, { timeout: 30000 });
+      assert.equal(await p.evaluate(() => document.activeElement && document.activeElement.id), 'xRand', 'focus after Enter ' + (i + 1));
+      names.push(await t.app(`V().name`));
+    }
+    assert.equal(new Set(names.slice(1)).size, 3, 'three randoms: ' + names);
+    assert.deepEqual(t.errors(), []);
+  } finally { await t.B.close(); }
+});

@@ -9,6 +9,50 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 894: the Shape panel (Tone drum only)
+
+- Step 5 of the design build. **Tone drum only: the owner judges it before any other engine gets one.** Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
+- The decay and bend-time handles sit where the sound has fallen to 37 %, which is what those settings mean in this engine.
+- Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
+- The handles are for pointer and finger; the sliders are the keyboard and screen-reader path.
+- Tests: `tests/synth-shape.test.js`.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a Tone drum pad (00 Kick): drag the decay handle with Audition on. Pass: it gets longer or shorter as you drag, and one Undo puts it back. (894)
+  - [ ] Same pad: drag the top pink handle up and down, and the lower pink one sideways. Pass: the pitch drop changes the way it is drawn. (894)
+  - [ ] Unfolded phone: swipe up from the Shape, away from a handle. Pass: the page scrolls and nothing changes. (894)
+  - [ ] Your verdict: is the Shape panel worth having on other engines, and which first? (894)
+
+### Build 893: the Synth page on the computer
+
+- Step 4 of the design build. `synUp` places the header's elements and the Pad fold for the computer (moved, never copied; Tab follows the screen) and puts them back for the phone. CSS "COMPUTER SYNTH", never `body.mob`. A comment in `.vright` marks where step 5's Shape panel goes.
+- Sliders go in two columns when each keeps 280 px, so between 1100 and about 1200 px wide they are one column; the words Engine and Preset are hidden from 1100 to 1199 px.
+- Click & dirt keeps its own heading in the left column (the mockup ran it across the bottom).
+- Tests: `tests/synth-computer-layout.test.js`; `synth-compact-header` and `synth-pad-header` pin the new order.
+- Owner's punch list:
+  - [ ] Computer, Synth: look over the new order at your usual window size. Pass: nothing is cut off, and stepping presets moves nothing. (893)
+  - [ ] Computer, Synth: press Tab from the pad's name. Pass: it goes left to right along the first row, then the second. (893)
+  - [ ] Computer, Synth: open the Pad line under the sliders. Pass: Drive, Gate, Max length and Choke are there and work. (893)
+
+### Build 892: the Synth page on the unfolded phone
+
+- Step 3 of the design build. `ufSynBar` moves #vName, #vPlay, #vAud and #vMore into `.top` on the Synth screen in Flat grip and back on leaving (the same elements, no copies); called by `applyUnfold` and `setView`. CSS "UNFOLDED SYNTH". The waveform sits beside Level over Tune; step 5 puts the Shape panel in its box.
+- Slider rows are 35 px there (40 elsewhere on touch), as in the mockup. Folded: no layout change; at 416x657 five sliders show, not six.
+- Tests: `tests/synth-unfolded.test.js`; `synth-compact-header` expects the new Flat grip header.
+- Owner's punch list:
+  - [ ] Unfolded phone (Flat grip), Synth: scroll the sliders down. Pass: the name, Play, Audition and Pad menu stay in the top bar. (892)
+  - [ ] Unfolded phone: go to Tracker and back, fold and unfold. Pass: the four controls move with the Synth page and none is missing or doubled. (892)
+  - [ ] Unfolded phone: drag a few sliders. Pass: the slightly closer rows are still easy to hit. (892)
+
+### Build 891: the playback report covers hand-played sound (Mac app silence)
+
+- Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
+- `sndProbe` (Synth page Play) logs render, pad bus and master levels, the last 150 ms of each, the clock and the limiter's state, with a verdict. Reads analysers that already exist; nothing in the sound changes. `sndInput` logs which input opened and its settings; each take logs its peak. Tests: `tests/hand-sound-report.test.js`.
+- **The Mac app gets this only after `beta` is synced into `native`.**
+- Suspects: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
+- Owner's punch list:
+  - [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
+  - [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
+
 ### Build 890: Synth labels and headers
 
 - Step 2 of the design build. (889 is left for STEM, PR #1008.) Tone drum rows carry a short label `s` for display only; `l` stays the full name for MIDI learn, menus, tooltips, `rowLabel` and screen readers.
@@ -17,7 +61,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Tests: `tests/synth-labels-headers.test.js`; `synth-compact-header` now pins the ? at 40 px beside the heading (was 44 in the old header).
 - Owner's punch list:
   - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
-  - [ ] Any device: Random and Init beside the first heading change the engine only; the pad's name and effects stay. (890)
+  - [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
   - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
 
 ### Build 888: square sliders
