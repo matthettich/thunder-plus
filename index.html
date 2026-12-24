@@ -6151,7 +6151,7 @@ const MODFX = {
     ['balance', 'Balance', 'lin', -1, 1, 0, v => Math.abs(v) < 0.02 ? 'Even' : (v < 0 ? 'Drum ' : 'Horn ') + Math.round(Math.abs(v) * 100) + '%'],
     ['spread', 'Mic spread', 'lin', 0, 1, 0.8, v => Math.round(v * 100) + '%'],
     ['mix', 'Mix', 'lin', 0, 1, 1, v => Math.round(v * 100) + '% wet']]},
-  gdelay:{name:'Granular delay', short:'GRDL', long:'Granular delay: an echo made of grains, with pitch, spray, reverse, stereo spread, feedback and freeze (Thunder original)', tail:true, pad:true, track:true, group:'Delays', credit:'Thunder original', ps:[
+  gdelay:{name:'Granular delay', short:'GRDL', long:'Granular delay: an echo made of grains, with pitch, spray, reverse, stereo spread, feedback and freeze (Thunder original)', tail:true, pad:true, track:true, group:'Spectral and granular', credit:'Thunder original', ps:[
     ['time', 'Time', 'log', 0.02, 2, 0.3, v => v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2) + ' s'],
     ['sync', 'Sync', 'opt', 0, 1, 0, ['Off', 'To tempo']],
     ['div', 'Division', 'opt', 0, 6, 4, ['1/16', '1/8T', '1/8', '1/4T', '1/4', '1/2', '1 bar']],
@@ -38144,6 +38144,7 @@ function fxAnimKind(f){
   const k = f && f.type, D = TFX[k]; if (!D || isFxDyn(k)) return '';
   const g = fxtGroup(k), pk = D.pump || '';
   if (g === 'Reverbs') return 'room';
+  if (k === 'gdelay') return 'echo';   // (23 Dec) listed with the granular effects, drawn as the delay it is
   if (g === 'Spectral and granular' || pk === 'grain') return 'grains';
   if (/^(crush|degrade|lofi|vsamp|pcrush)$/.test(k)) return 'steps';
   if (k === 'vinyl') return 'vinyl';
