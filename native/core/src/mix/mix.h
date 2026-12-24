@@ -154,6 +154,8 @@ class Mixer {
   bool event(const SeqEvent& e);                           // mixEv: tvl, tva, tpn, mvol, mout. true: taken
   bool set(const MixSet& c);                               // false: not a thing this mixer has (a bad track, Send)
   void songLanesReset();
+  // TRACKS MOVED (web 884): each track's song lanes (TVL / TPN levels) go from number from[t] to t. Audio thread; fixed stack, no allocation.
+  void moveLanes(const int* from);
   // THE BEAT CLOCK (mix/beat.h): 'beat' events (event()) ramp it; stop it with clockStop at PLAY / STOP; render() fills it each block.
   void clockStop(double at) { clk_.stop(at); }
   BeatClock& clock() { return clk_; }

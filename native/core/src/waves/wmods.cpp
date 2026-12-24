@@ -777,6 +777,7 @@ class Eff : public WModule {
     for (int i = 0; i < n; i++) { const double a = L0[i], b = R0[i], dn = (i & 1) ? 1e-18 : -1e-18; L_[i] = (float)((a > -8 && a < 8 ? a : 0) + dn); R_[i] = (float)((b > -8 && b < 8 ? b : 0) + dn); }
     { FxState st(host_); fx_->process(L_, R_, n); }
     for (int i = 0; i < n; i++) { const float l = L_[i], r = R_[i]; if (!(l > -8.f && l < 8.f)) L_[i] = 0.f; if (!(r > -8.f && r < 8.f)) R_[i] = 0.f; }   // tfx_process's cleaning
+    if (id_ == 1) for (int i = 0; i < n; i++) { L_[i] = (float)((double)L_[i] * 2.828427); R_[i] = (float)((double)R_[i] * 2.828427); }   // CLOUDS MAKE-UP (+9.03 dB), as fxhost.cpp's and the web worklets' effect()
     if (wm >= 0) { double rv[2]; rvMix(wm, rv); for (int i = 0; i < n; i++) { io.out[0][i] = (float)((double)L0[i] * rv[0] + (double)L_[i] * rv[1]); io.out[1][i] = (float)((double)R0[i] * rv[0] + (double)R_[i] * rv[1]); } return; }
     for (int i = 0; i < n; i++) { io.out[0][i] = L_[i]; io.out[1][i] = R_[i]; }
 #endif

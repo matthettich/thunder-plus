@@ -208,6 +208,7 @@ function effect(type, id, params, map, cost, wetAt){
       const L2 = st.L, R2 = st.R;
       let bad = false; for (let i = 0; i < ctx.block; i++){ const a = L2[i], b = R2[i]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
       if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, id === 20 ? Math.min(ctx.sr, 48000) : ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
+      if (id === 1) for (let i = 0; i < ctx.block; i++){ L2[i] *= 2.828427; R2[i] *= 2.828427; }   // CLOUDS MAKE-UP (+9.03 dB), as the tracker's slotRun: the module's code puts out its dry at -9 dB
       if (wm >= 0){ const [dg, wg] = rvMix(wm, RVO), oL = io.out.out, oR = io.out.outR; for (let i = 0; i < ctx.block; i++){ oL[i] = L0[i] * dg + L2[i] * wg; oR[i] = R0[i] * dg + R2[i] * wg; } return; }
       cpTo(io.out.out, 0, L2, 0, ctx.block); cpTo(io.out.outR, 0, R2, 0, ctx.block);
     }
@@ -671,8 +672,9 @@ const PshiftFx = effect('pshift', 17, { semis:[7,-24,24,1], win:[80,10,300,1], s
 const LadderFx = effect('ladder', 18, { cut:[1200,30,16000,1], res:[0.6,0,1.8,.01], drive:[1,0,4,.01], mode:[0,0,5,1], mix:[1,0,1,.01] },
   p => [p.cut, p.res, p.drive, p.mode | 0, p.mix], 0.6);
 /* Cross-mod, based on Mutable Instruments Warps (MIT). */
-const XmodFx = effect('xmod', 19, { alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], carrier:[3,0,3,1], note:[48,24,96,1], clvl:[0.8,0,1,.01], mlvl:[0.8,0,1,.01], mix:[1,0,1,.01] },
+const XmodFx = effect('xmod', 19, { alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], carrier:[3,0,3,1], note:[48,24,96,1], clvl:[0.3,0,1,.01], mlvl:[0.3,0,1,.01], mix:[1,0,1,.01] },
   p => [p.alg, p.timbre, p.clvl, p.mlvl, p.carrier | 0, p.note | 0, p.mix], 1.2);
+XmodFx.was = { clvl:0.8, mlvl:0.8 };   // the old defaults: a patch saved without them loads as it sounded
 /* Space reverb, based on Cloud Seed (Ghost Note Audio) (MIT). */
 // Size exactly 1 (the line at the end of its shrunk buffer) never decays: it sits at 5× the input for good.
 const SPACE_SIZE_MAX = 0.90;
@@ -2484,7 +2486,7 @@ class PitchFxCore {
       const ra = mode === 2 ? Math.pow(2, (PitchFxCore.ARP[this.step] + p.pitch - 12) / 12) : r1;
       for (let ch = 0; ch < 2; ch++){
         const buf = this.dl[ch], x = ch ? Rb[i] : Lb[i];
-        let rp = this.dw - (mode === 4 ? (this.rev * 2 % tBase) : this.tsm) - (ch ? sr * 0.0007 : 0);
+        let rp = this.dw - (mode === 4 ? (this.rev * 2 % tBase) : this.tsm);   // the same delay both sides: a 0.7 ms later right side pulled the echo left and, read between samples, took ~2.4 dB of its highs
         while (rp < 0) rp += D; const j = Math.floor(rp), f = rp - j, a = buf[j % D], b = buf[(j + 1) % D];
         let y = a + (b - a) * f;
         if (mode === 4 && p.pitch !== 0) y = this.shift(this.sh[ch], y, r1, win);
@@ -6174,7 +6176,7 @@ class ChainsEngine {
     const def = MODULES[type]; if (!def) return;
     if (this.graph.mods.has(id)) this.removeModule(id);
     const params = {};
-    for (const [k, v] of Object.entries(def.params)) params[k] = (o.params && typeof o.params[k] === 'number') ? o.params[k] : v[0];
+    for (const [k, v] of Object.entries(def.params)) params[k] = (o.params && typeof o.params[k] === 'number') ? o.params[k] : def.was && k in def.was ? def.was[k] : v[0];
     for (const k of ['_byp', '_bn']) if (o.params && typeof o.params[k] === 'number') params[k] = o.params[k];   // BYPASS
     if (def.params.sck && !(o.params && typeof o.params.sck === 'number')) params.sck = sckFrom(type, o.params);   // SOURCE: an older patch
     const inst = { scope:def.scope, pos:o.pos || [0, 0], params };

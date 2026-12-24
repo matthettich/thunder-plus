@@ -10,7 +10,7 @@
 namespace thunder {
 
 FxBank::FxBank(double sr) : sr_(sr) {
-  for (int t = 0; t <= kSongNT; t++) h_[t].reset(new FxHost(sr));
+  for (int t = 0; t <= kSongNT; t++) { own_[t].reset(new FxHost(sr)); h_[t] = ctl_[t] = own_[t].get(); }
   for (int t = 0; t <= kSongNT; t++) for (int k = 0; k < kFxSlots; k++) ov_[t][k].mask = 0;
   int id[kSongNT]; for (int t = 0; t < kSongNT; t++) id[t] = t;
   for (int t = 0; t <= kSongNT; t++) h_[t]->setTapMap(id, kSongNT);   // FX SIDECHAIN SOURCES: channel t of the taps is track t (sources())
@@ -36,6 +36,18 @@ void FxBank::commitLive(int track, FxPlan* p, Mixer& m, double now) {
   keys_[track] = p->keyTracks(); m.setFxTaps(keyMask());   // FX SIDECHAIN SOURCES: this host's picks from now on
   if (track < kSongNT) m.setFx(track, h_[track]->running() ? &FxBank::hook : nullptr, this);   // SWAP FADE: on while slots retired by this commit still fade out
   if (h_[track]->slotCount() > 0) flush(track, now);
+}
+void FxBank::moveCtl(const int* from) {
+  FxHost* was[kSongNT + 1]; for (int t = 0; t <= kSongNT; t++) was[t] = ctl_[t];
+  for (int t = 0; t < kSongNT; t++) ctl_[t] = was[from[t]];
+}
+void FxBank::moveAudio(const int* from, Mixer& m) {
+  FxHost* was[kSongNT + 1]; uint32_t keys[kSongNT + 1]; for (int t = 0; t <= kSongNT; t++) { was[t] = h_[t]; keys[t] = keys_[t]; }
+  int to[kSongNT + 1]; for (int t = 0; t <= kSongNT; t++) to[t] = t;
+  for (int t = 0; t < kSongNT; t++) { h_[t] = was[from[t]]; keys_[t] = keys[from[t]]; to[from[t]] = t; }
+  for (int i = 0; i < nPend_; i++) if (pend_[i].track >= 0 && pend_[i].track < kSongNT) pend_[i].track = to[pend_[i].track];
+  for (int t = 0; t < kSongNT; t++) m.setFx(t, h_[t]->running() ? &FxBank::hook : nullptr, this);
+  m.setFxTaps(keyMask());
 }
 void FxBank::hook(void* user, int track, float* L, float* R, int frames, double t0, const MixFeed*, int) {
   FxBank* b = (FxBank*)user; if (track < 0 || track > kSongNT) return;

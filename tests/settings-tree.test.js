@@ -21,7 +21,7 @@ test('every key a sheet, skip, loose or App list names is a projRows row (the Sk
 });
 test('the sheets are Song, Editing and Screen, and the quick rows are in sheets', () => {
   assert.deepEqual(Object.values(T.SHEETS).map(K => K.title), ['Song', 'Editing', 'Screen']);
-  assert.deepEqual([...T.SHEET_QUICK], ['TEXT SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP']);
+  assert.deepEqual([...T.SHEET_QUICK], ['TEXT SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'MONO TRACKS', 'POLY TRACKS']);
   for (const k of T.SHEET_QUICK) assert.ok(sheetKeys.includes(k), k);
   for (const k of ['COMMANDS', 'COMMAND BAR', 'MIXER SIZE']) assert.ok(!T.SHEET_QUICK.includes(k), k + ' left the quick list');
 });

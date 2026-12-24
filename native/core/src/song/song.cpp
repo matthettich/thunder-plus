@@ -227,6 +227,13 @@ bool Song::load(const char* text, size_t len, JsonError* err, bool pageS) {
     if (okm) { const int c = clampI(m, 1, ntr - 1); if (c != (ntr + 1) / 2) nmono = c; }
     if (okh) hmono = clampI(h, 0, kSongNT - ntr);
   }
+  { // S.tid: a permutation of the track numbers, else ignored
+    static_assert(kSongNT == 32, "tid[] holds one entry a track");
+    hasTid = false; const Json J = S.get("tid");
+    if (J.isArr() && J.size() == (size_t)kSongNT) { uint32_t seen = 0; bool ok = true;
+      for (int t = 0; t < kSongNT && ok; t++) { const int v = jsInt(J.at((size_t)t), -1); if (v < 0 || v >= kSongNT || (seen >> v & 1u)) ok = false; else { seen |= 1u << v; tid[t] = (uint8_t)v; } }
+      hasTid = ok; }
+  }
   { const Json J = S.get("tune"); for (int k = 0; k < 12; k++) { double x = J.isArr() ? jsPlus(J.at((size_t)k)) : kNaN; if (!std::isfinite(x)) x = 0; tune[k] = x < -100 ? -100 : x > 100 ? 100 : x; } }
   ni = cInt(S.get("ni"), 16, 16, kNI);
 

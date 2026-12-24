@@ -153,6 +153,7 @@ struct PlayPlan {
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
+  uint64_t ord = 0;                                  // the play snapshot's ordinal: a track move published before it is committed before its plans, one published after it, after
   int link = 0; double linkBeat = 0;                 // n1/link-engine: 0 a play as before; 1 a play made while Link follow is on (tryStartPlay books it on Link's grid when Link is live); 2 a peer's start (linkService): the song's first beat on Link beat linkBeat
   int countIn = 0;                                   // REC-NATIVE: count-in beats (0 .. 8, checked by play()): the song starts this many beats after t0, which gets the first count-in click (tryStartPlay)
   uint64_t cfgOrd = 0;                               // P3: the control side's ordinal of this play's master / PDC configuration; a pdc_set / master_config published later has a higher one and wins (one counter, `cfgOrd_`)
@@ -194,6 +195,7 @@ class LiveHost {
   // collect(): thunder_live_collect. songSlot_.collect() (snap.h:24), padsHost_->collect() (pads_snap.h), pops playBack_ / fxBack_ and deletes them, empties the retired-song list of the midi handle through its own control
   // calls (a later thunder_midi_* control call does that: midi_api.cpp reap()). Returns the objects freed.
   int collect();
+  int fxOutstanding() const { return fxOut_; }     // CONTROL (tests): effect plans handed to the audio side and not yet collected
 
   // ======================================================================================================================================================================================================
   // CONTROL: song
@@ -487,6 +489,7 @@ class LiveHost {
   struct PpSlot { int16_t kind = 0, n = 0; bool locked = false; uint8_t nfix = 0; int16_t fixI[4] = {0}; float fixV[4] = {0}; };   // locked: the slot rides in the song (fx_pump_live_locked); fix*: the planned values of the indices that do (fx_pump_live_fixed)
   PpSlot ppKind_[kSongNT + 1][kFxSlots];
   void ppNote(int track, const FxPlan* p);
+  void moveCtlTables(const int* from);               // CONTROL: the tracks moved (from[t] = the old number of the track at t)
   LiveFxValues fxvScratch_;                          // PP AUDIO: the record being applied (a member: 1.2 KB stays off the audio stack)
   PdcSlot ctlPdc_[kSongNT][kFxSlots]; int ctlPdcN_[kSongNT] = {0};   // P3: the pump slots of each track's LAST PLANNED chain (what pdc_plan reads; FxPlan::entry, not the audio thread's chain_)
   void (*testCmdSeam_)(void*) = nullptr; void* testCmdSeamUser_ = nullptr;
@@ -603,6 +606,18 @@ class LiveHost {
   PadsHost* padsHost_ = nullptr;                     // PadsHost::publish / collect: control; beginQuantum: audio (pads_snap.h): its own atomics (board_) and SnapSlot
   // ---- AUDIO -> CONTROL ----
   Spsc<PlayPlan*, 8> playBack_;                      // spent PlayPlans (audio pushes, control pops in collect)
+  // TRACKS MOVED (web 884): a song publish whose MONO / POLY counts changed also moves the effect hosts (FxBank::moveAudio) and may renumber sidechain keys (fresh plans, which reuse the effects). Offered BEFORE
+  // the snapshot (so it is visible whenever the snapshot is), taken by the audio side and done in the quantum that adopts that snapshot. Plans return one by one through fxBack_; the box through moveBack_.
+  struct TrackMove { uint64_t ord = 0; TrackMove* prev = nullptr; int from[kSongNT + 1] = {0}; FxPlan* fx[kSongNT + 1] = {nullptr}; };   // prev: an older move the audio side never took (done first)
+  static void dropMove(TrackMove* m);                 // CONTROL / teardown: frees a box and what it holds
+  std::atomic<TrackMove*> moveBox_{nullptr}; TrackMove* moveHeld_ = nullptr;   // moveHeld_: AUDIO ONLY, taken but its snapshot not adopted yet
+  Spsc<TrackMove*, 128> moveBack_;                    // (a chain is bounded by fxOut_ <= 64: only a move that holds plans is kept beside a newer one)
+  bool fxDirty_[kSongNT + 1] = {false};              // CONTROL: the track's effects were sent by message since the last song publish / play (a move replans it even if the two songs agree)
+  uint64_t lastPlayOrd_ = 0;                         // CONTROL: PlayPlan::ord of the last play
+  void commitMoves(uint64_t upto, int64_t qStart);   // AUDIO: the held moves with ord <= upto, oldest first
+  void commitMove(TrackMove* m, int64_t qStart);      // AUDIO: one box
+  void takeMove();                                    // AUDIO: the offered box in front of the held chain
+  void tracksMoved(const uint8_t* was, int64_t qStart);   // AUDIO: the adopted song has other tracks at these numbers than `was`
   Spsc<FxPlan*, 64> fxBack_;                         // committed FxPlans (their `retired_` objects go with them)
   Spsc<ChainsPlan*, 4> chBack_;                      // committed ChainsPlans of a ChainsCommit command (a play's plan comes back inside its PlayPlan): ONE plan is in flight, so room is guaranteed. Pushed after the commit (release), popped by collect() before the settle (acquire)
   // ---- AUDIO -> CONSUMER ----

@@ -128,3 +128,15 @@ test('the long description is hidden until the ? button is pressed; the licence 
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
+
+// (23 Dec) ONE OP uses the ALL OPS drag cells; the diagram is compact and coloured from the skin's accent
+for (const [w, h, max] of [[960, 690, 120], [480, 701, 90]]) test(`one operator in the same cells, diagram no taller than ${max} px at ${w}x${h}`, { skip, timeout: 120000 }, async () => {
+  const B = await open(w, h);
+  try {
+    await B.app("engineShortcut('L:nkopm'); 0"); await B.page.waitForTimeout(500);
+    const r = await B.page.evaluate(() => { const g = [...document.querySelectorAll('#layerCard .fmgrid')].find(e => e.offsetParent); return { one: g.classList.contains('one'), ops: [...new Set([...g.querySelectorAll('.fmc:not([hidden])')].map(c => c.dataset.op))].join(), cells: g.querySelectorAll('.fmc:not([hidden])').length,
+      svg: g.closest('.sec').querySelector('svg.fmd').getBoundingClientRect().height, over: document.getElementById('main').scrollWidth - document.getElementById('main').clientWidth }; });
+    assert.deepEqual([r.one, r.ops, r.cells, r.over], [true, '1', 11, 0]); assert.ok(r.svg <= max + .5, 'diagram ' + r.svg);
+    assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
+});

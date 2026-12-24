@@ -32,9 +32,29 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 882: select across tracks
+### New in build 885: animations while playing, each with a switch
 
 *The newest build.*
+
+- [ ] Phone, unfolded, both layouts, a song playing. Pass: blocks fill top to bottom in time and moving on Phrase stays smooth. If it stutters, switch the animations off one at a time (Settings → Screen → Animations) and say which one did it. (885)
+- [ ] Phone: mute a track, loop a few rows, play a track that feeds a bus, play a pad on the Synth page. Pass: each animation shows, and does not with its switch off. (885)
+
+### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
+
+- [ ] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884)
+- [ ] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884)
+- [ ] Ears: Clouds in …chains on and off keeps its level; a new Cross-mod does not jump in level; an old song with Cross-mod sounds as before. (884)
+- [ ] Android app: the text is the same size as in the web beta, whatever the phone's font size. (884)
+
+### New in build 883: presets, tempo box, Auto Master, levels
+
+- [ ] Phone, unfolded: Synth, open Presets. Pass: ten or more rows show; after choosing another engine, ◀ ▶ step through that engine's presets. (883)
+- [ ] Phone, unfolded, both layouts, also held upright: tap BPM and type a tempo. Pass: the layout and colours stay and the tempo changes. (883)
+- [ ] Phone, unfolded: open and close Auto Master. Pass: nothing is cut off and REC is never armed. (883)
+- [ ] Ears: Clouds on and off; pitch delay; reverb preset Dark wash at 100% wet; a new pump synth pad. Pass: Clouds keeps the level, the delay sits in the middle, Dark wash is heard, the pump pad is about as loud as others. (883)
+- [ ] Phone: the Arrange cursor is easy to find, and Settings → Quick changes the mono and poly track counts. (883)
+
+### New in build 882: select across tracks
 
 - [ ] Phone, unfolded, Pattern view: SEL, then move past the track's edge or tap another track; COPY; go to another song row; PST. Pass: whole tracks are selected and land in the new pattern. (882)
 - [ ] Phone: with SEL on, tap another Arrange block. Pass: the same rows and tracks are selected in the new pattern; SEL turns it off. (882)

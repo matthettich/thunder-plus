@@ -153,7 +153,7 @@ void PitchFxCore::process(float* Lb, float* Rb, int n, const PfDp& p) {
     const double ra = mode == 2 ? js_pow(2, (kArp[step_] + p.pitch - 12) / 12) : r1;
     for (int ch = 0; ch < 2; ch++) {
       float* buf = dl_[ch].get(); const double x = ch ? Rb[i] : Lb[i];
-      double rp = dw_ - (mode == 4 ? std::fmod(rev_ * 2, tBase) : tsm_) - (ch ? sr * 0.0007 : 0);
+      double rp = dw_ - (mode == 4 ? std::fmod(rev_ * 2, tBase) : tsm_);
       while (rp < 0) rp += D; const double j = std::floor(rp), f = rp - j, a = rdf(buf, D, std::fmod(j, D)), b = rdf(buf, D, std::fmod(j + 1, D));
       double y = a + (b - a) * f;
       if (mode == 4 && p.pitch != 0) y = shift(sh_[ch], y, r1, win);

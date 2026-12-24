@@ -37,6 +37,8 @@ class Auto {
 
   Auto(AutoEv* storage, int capacity, double v) : v0(v), ev_(storage), cap_(capacity - kSlack) {}
   void reset(double v) { v0 = v; n_ = 0; }
+  // Takes over another list of the same capacity (a track's lanes moving to another number): plain copies.
+  void copyFrom(const Auto& o) { v0 = o.v0; dropped = o.dropped; n_ = o.n_ < cap_ + kSlack ? o.n_ : cap_ + kSlack; for (int i = 0; i < n_; i++) ev_[i] = o.ev_[i]; }
 
   bool set(double v, double t) { AutoEv e; e.k = 0; e.t = t; e.v = v; return ins(e); }
   bool lin(double v, double t) { AutoEv e; e.k = 1; e.t = t; e.v = v; return ins(e); }

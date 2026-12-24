@@ -144,18 +144,18 @@ int main(int argc, char** argv) {
     if (std::getenv("PADFX_OUT")) { std::ofstream o(std::string(std::getenv("PADFX_OUT")) + "/" + G.name + ".got.f32", std::ios::binary); o.write((const char*)got.data(), got.size() * 4); }
     const double db = same ? -999 : 10 * std::log10(e2 / std::max(r2, 1e-30));
     const bool hashOk = fnv(want.data(), want.size()) == G.hash && (int)want.size() == G.floats;
-    const double gate = std::strstr(G.name, "pshift") ? -70.0 : !std::strcmp(G.name, "pad_three") ? -80.0 : -100.0;   // the pitch shifter's two crossfaded taps: tfx.wasm is built with -ffast-math, the host without (test_fx.cpp: e_pshift_def -68.5 dB there); -85.7 / -75.0 measured here. pad_three: odrive -> plate -> tape, the tape stage amplifies the odrive's last-bit difference (each alone: <= -138 dB): -84.8 measured
+    const double gate = std::strstr(G.name, "pshift") ? -70.0 : !std::strcmp(G.name, "pad_three") ? -80.0 : !std::strcmp(G.name, "rv_noseg_xmod_carrier") ? -97.0 : -100.0;   // the pitch shifter's two crossfaded taps: tfx.wasm is built with -ffast-math, the host without (test_fx.cpp: e_pshift_def -68.5 dB there); -85.7 / -75.0 measured here. pad_three: odrive -> plate -> tape, the tape stage amplifies the odrive's last-bit difference (each alone: <= -138 dB): -84.8 measured   // (rv_noseg_xmod_carrier: -99.2 at the Cross-mod levels of 0.3, the same -ffast-math difference)
     double maxe = 0; for (size_t i = 0; i < got.size(); i++) maxe = std::max(maxe, std::fabs((double)got[i] - (double)want[i]));
     // Clouds hands its output over as int16 (the page's own wasm is built with -ffast-math, this host strict): a sample may land on the neighbouring step, on either channel, and the page's
     // mean of the two and its resample from 32 kHz leave at most 1.5 steps (test_fx.cpp's e_clouds_alt rule, one step per channel). Rings: fast-math rounding in a resonator bank, -88 dB measured.
     const bool clouds = std::strstr(G.name, "clouds") != nullptr;
-    const bool pass = (clouds ? maxe <= 1.6 / 32768.0 : db <= ((std::strstr(G.name, "rings") ? -80.0 : std::strstr(G.name, "beads_media") ? -50.0 : gate))) && hashOk;
+    const bool pass = (clouds ? maxe <= 1.6 * 2.828427 / 32768.0 : db <= ((std::strstr(G.name, "rings") ? -80.0 : std::strstr(G.name, "beads_media") ? -50.0 : gate))) && hashOk;
     if (same) exact++; else if (db > worst) { worst = db; worstName = G.name; }
     char b[24]; if (same) std::snprintf(b, sizeof b, "exact"); else std::snprintf(b, sizeof b, "%.1f dB", db);
     std::printf("%-26s %-10s%s%s\n", G.name, b, hashOk ? "" : "  [committed hash disagrees with the reference run]", pass ? "" : "  FAIL");
     if (!pass) fails++;
   }
-  std::printf("padfx: %d cases skipped (no effects library), %d cases run, %d bit-exact, worst %s (%s), %d failed (gate -100 dB RMS; pshift -70, rings and pad_three -80, Beads media 0 (Dirty tape) -50 (measured -58); clouds 1.6 int16 steps)\n", skipped, ran, exact, worst < -900 ? "exact" : (std::to_string(worst) + " dB").c_str(), worstName.c_str(), fails);
+  std::printf("padfx: %d cases skipped (no effects library), %d cases run, %d bit-exact, worst %s (%s), %d failed (gate -100 dB RMS; pshift -70, rings and pad_three -80, Beads media 0 (Dirty tape) -50 (measured -58); clouds 1.6 int16 steps before its 2.828427 make-up gain)\n", skipped, ran, exact, worst < -900 ? "exact" : (std::to_string(worst) + " dB").c_str(), worstName.c_str(), fails);
   fails += fuzz();
   fails += trackBeads();
   return fails ? 1 : 0;

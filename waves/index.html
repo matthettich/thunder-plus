@@ -722,7 +722,7 @@ const SHARED_MODULES = {
     ui:{ semis:{l:'Pitch', f:v => (v > 0 ? '+' : '') + v + ' st'}, win:{l:'Window', f:v => Math.round(v) + ' ms'}, spray:{l:'Spray', f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', f:v => Math.round(v * 100) + '%'} } },
   ladder:{ label:'Ladder filter', fx:true, params:{ cut:[1200,30,16000,1], res:[0.6,0,1.8,.01], drive:[1,0,4,.01], mode:[0,0,5,1], mix:[1,0,1,.01] },
     ui:{ cut:{l:'Cutoff', f:v => (v < 10 ? v.toFixed(2) : Math.round(v)) + ' Hz'}, res:{l:'Resonance', f:v => v.toFixed(2)}, drive:{l:'Drive', f:v => v.toFixed(2)}, mode:{l:'Mode', c:opts(['LP 24', 'LP 12', 'BP 24', 'BP 12', 'HP 24', 'HP 12'])}, mix:{l:'Mix', f:v => Math.round(v * 100) + '%'} } },
-  xmod:{ label:'Cross-mod', fx:true, params:{ alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], carrier:[3,0,3,1], note:[48,24,96,1], clvl:[0.8,0,1,.01], mlvl:[0.8,0,1,.01], mix:[1,0,1,.01] },
+  xmod:{ label:'Cross-mod', fx:true, was:{ clvl:0.8, mlvl:0.8 }, params:{ alg:[0.3,0,1,.01], timbre:[0.5,0,1,.01], carrier:[3,0,3,1], note:[48,24,96,1], clvl:[0.3,0,1,.01], mlvl:[0.3,0,1,.01], mix:[1,0,1,.01] },
     ui:{ alg:{l:'Algorithm', f:v => ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]}, timbre:{l:'Timbre', f:v => Math.round(v * 100) + '%'}, carrier:{l:'Carrier', c:opts(['Input R', 'Sine', 'Triangle', 'Saw'])}, note:{l:'Note', f:v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1)}, clvl:{l:'Carrier lvl', f:v => Math.round(v * 100) + '%'}, mlvl:{l:'Input lvl', f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', f:v => Math.round(v * 100) + '%'} } },
   space:{ label:'Space reverb', fx:true, params:{ size:[0.5,0,1,.01], decay:[0.55,0,1,.01], diff:[0.7,0,1,.01], mod:[0.4,0,1,.01], tone:[0.6,0,1,.01], lowcut:[0.2,0,1,.01], pre:[0.1,0,1,.01], mix:[0.35,0,1,.01] },
     ui:{ size:{l:'Size', f:v => Math.round(v * 100) + '%'}, decay:{l:'Decay', f:v => Math.round(v * 100) + '%'}, diff:{l:'Diffusion', f:v => Math.round(v * 100) + '%'}, mod:{l:'Modulation', f:v => Math.round(v * 100) + '%'}, tone:{l:'Tone', f:v => Math.round(v * 100) + '%'}, lowcut:{l:'Low cut', f:v => Math.round(v * 100) + '%'}, pre:{l:'Pre-delay', f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', f:v => Math.round(v * 100) + '%'} } },
@@ -1403,11 +1403,11 @@ const PAL_LAYOUT = [
   ['Building blocks', '#5f8f6f', ['onepole', 'allpass', 'dline', 'dcblock', 'midside']],
   ['Drive and lo-fi', '#d23c3c', ['saturation', 'odrive', 'drive', 'tube', 'folder', 'cab', 'crush', 'lofi', 'degrade', 'tape', 'vinyl', 'dub']],
   ['Modulation effects', '#c04ab8', ['chorus', 'ensemble', 'dimension', 'flanger', 'phaser', 'tremolo', 'autopan', 'rotary', 'ringmod', 'xmod', 'fshift', 'meta']],
-  ['Delays', '#3a8ee0', ['sdelay', 'delay', 'pingpong', 'bbd', 'gdelay', 'pdelay', 'reverse']],
+  ['Delays', '#3a8ee0', ['sdelay', 'delay', 'pingpong', 'bbd', 'pdelay', 'reverse']],
   ['Reverbs', '#4a55c8', ['reverb', 'room', 'plate', 'lverb', 'spring', 'space', 'preverb', 'convolve']],
   ['Resonators', '#8a9a1a', ['comb', 'reson', 'rings']],
   ['Pitch and voice', '#e0609a', ['pshift', 'harm', 'autotune', 'vocoder']],
-  ['Granular and spectral', '#9a6ad6', ['clouds', 'beads', 'spectral', 'stretch', 'morph']],
+  ['Granular and spectral', '#9a6ad6', ['clouds', 'beads', 'gdelay', 'spectral', 'stretch', 'morph']],
   ['Rhythmic effects', '#d9b30f', ['pump', 'tgate', 'sgate', 'repeat', 'retrig', 'flex']],
   ['§Control'],
   ['Notes and MIDI', '#a0703a', ['hostIn', 'seq']],
@@ -2995,7 +2995,7 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=58';
+    const url = opts.url || './waves-worklet.js?v=60';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
@@ -3337,7 +3337,7 @@ function buildNode(m){
   n.foldBtn = fold;
   const head = h('header', {title:'Double-click to collapse or expand'}, fold, h('span', {class:'t', text: title}), ...MX.head(m), mhelpBtn(m.type, title),
     h('button', {class:'x', 'aria-label':'Remove ' + title, title:'Remove', text:'×', onclick: ev => { if (playBlocked()) return; if (ev && (ev.pointerType === 'touch' || ev.pointerType === 'pen')) askRemove(m.id, title); else { store.snapshot(); removeModule(m.id); } }}));   // T5 (13 Nov): a finger asks first (a thumb lands on the close button too easily); a mouse removes at once, Undo brings it back
-  for (const k in def.params) if (m.params[k] == null) m.params[k] = def.params[k][0];
+  for (const k in def.params) if (m.params[k] == null) m.params[k] = def.was && k in def.was ? def.was[k] : def.params[k][0];   // (was: the old default, for a patch saved without the value)
   const ins = Object.keys(def.inputs).filter(p => mixShown(m, p)), outs = Object.keys(def.outputs);
   const ports = (ins.length || outs.length || Object.keys(def.params).length) ? h('div', {class:'ports' + (ins.length || outs.length ? '' : ' synth')},
     (n.insEl = h('div', {class:'ins'}, ins.map(p => portEl(n, p, def.inputs[p], 'in')))),
@@ -3346,7 +3346,7 @@ function buildNode(m){
   const kids = [];
   const rowEls = new Map();
   for (const k in def.params){
-    if (m.params[k] == null) m.params[k] = def.params[k][0];
+    if (m.params[k] == null) m.params[k] = def.was && k in def.was ? def.was[k] : def.params[k][0];
     if ((def.ui[k] || {}).hide) continue;   // edited by the module's own display (bars, a grid)
     if (!mixShown(m, k)) continue;          // a mixer channel above its Inputs
     const ch = choicesOf(m.type, k);

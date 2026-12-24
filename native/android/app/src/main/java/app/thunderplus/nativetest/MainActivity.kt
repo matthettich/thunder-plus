@@ -70,6 +70,7 @@ class MainActivity : Activity() {
         webView.settings.domStorageEnabled = true
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.allowFileAccess = false
+        webView.settings.textZoom = 100   // the page has its own Text size; the phone's font-size setting enlarged it a second time (owner, 23 Dec)
         val loader = WebViewAssetLoader.Builder().setDomain("appassets.androidplatform.net").addPathHandler("/", MimeAssets(this)).build()
         bridge = Bridge(this, webView)
         webView.webViewClient = object : WebViewClient() {

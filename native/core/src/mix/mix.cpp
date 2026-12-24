@@ -275,6 +275,16 @@ void Mixer::apply() {
 }
 void Mixer::songLanesReset() { for (int t = 0; t < kMixTracks; t++) { S_[t].hasMg = S_[t].hasMp = false; S_[t].mg.reset(1); S_[t].mp.reset(0); } hasMm_ = hasMo_ = false; mm_.reset(0); mo2_.reset(0); }
 
+void Mixer::moveLanes(const int* from) {
+  uint64_t done = 0;
+  for (int s = 0; s < kNT; s++) {   // cycle by cycle, with one strip's lanes held aside
+    if ((done >> s & 1u) || from[s] == s) continue;
+    const bool hg = S_[s].hasMg, hp = S_[s].hasMp; decltype(Strip::mg) g(1); decltype(Strip::mp) p(0); g.copyFrom(S_[s].mg); p.copyFrom(S_[s].mp);
+    int t = s;
+    for (;;) { done |= 1ull << t; const int f = from[t]; if (f == s) break; S_[t].hasMg = S_[f].hasMg; S_[t].hasMp = S_[f].hasMp; S_[t].mg.copyFrom(S_[f].mg); S_[t].mp.copyFrom(S_[f].mp); t = f; }
+    S_[t].hasMg = hg; S_[t].hasMp = hp; S_[t].mg.copyFrom(g); S_[t].mp.copyFrom(p);
+  }
+}
 void Mixer::setPlan(const BusPlan& plan) { plan_ = plan; rebuild(); }
 void Mixer::setChain(int t, MixInsertFn fn, void* user) { if (t < 0 || t >= kNT) return; chn_[t].fn = fn; chn_[t].user = user; rebuild(); }
 void Mixer::setFx(int t, MixInsertFn fn, void* user) { if (t < 0 || t >= kMixTracks) return; fx_[t].fn = fn; fx_[t].user = user; }

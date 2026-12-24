@@ -6,7 +6,7 @@
 const acorn = require('acorn');
 const { page } = require('./song-edit');
 const REAL = `draw keyCoDraw viewSync arrV move moveFx pCols songEndKey songToTop songJump songViewRows optDir phraseGrid shiftAltArrow songGridDir otherPatStep PATSTEP_V padArrStep followPhraseBlock phraseBlockAt phShown phShownGo
-playhead litRows gridLit arrHostSync arrHostSeen focusT asongOn followPlay posLive fpHome fpMem curKey arrFollowPage arrPageTop arrAheadFor arrAhead ARR_KEEP arrWrapRow handsOn markHands FOLLOW_HOLD ARR_IDLE
+playhead litRows gridLit arrHostSync arrHostSeen focusT asongOn followPlay posLive posNow noteStep fpHome fpMem curKey arrFollowPage arrPageTop arrAheadFor arrAhead ARR_KEEP arrWrapRow handsOn markHands FOLLOW_HOLD ARR_IDLE
 arrHandT arrActT arrTouchT workT navT arrKeepOff arrLastY arrLookY arrKeepRow apTop apFocus apFollow apKey apAsSong apRun apBack apArrOk apStripOk apOk apAfterDraw apOn apPin apSel apSong apIn apWent apLastKey apHost apHold apDirty apReady apF
 arrBack arrSnap arrSnapPut arrBackLive arrBackGo arrKeyToggle arrAlign arrRowAt arrRowTop arrRowH arrRows arrIgnore arrUserT arrCursorMoved arrCurToPlay pvArrToPlay curToPlay stopToPlayhead saveCur loadCur resetCursors CUK VIEWS MID midV
 pvLines pvLinesIn pvLineRow pvShowSync pvAlign pvHas pvPend pvSectRow pvPhraseIn pvBlock pvUses pvUsesLast pvNotes pvSongNotes pvColsOf pvW pvNear pvOrder pvSongUsed pvUsedMemo pvNextTrack pvMoveX pvTab pvGo pvRow pvFollow pvLay pvMap pvLit pvPlayMark

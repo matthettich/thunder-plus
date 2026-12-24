@@ -260,6 +260,7 @@ bool runClouds(const EngFx& f, const float* a, size_t n, double sr, std::vector<
   }
   const std::vector<float> back = resampleJs(wet.data(), wet.size(), 32000, sr);
   out.assign(n, 0.0f); std::memcpy(out.data(), back.data(), sizeof(float) * std::min(n, back.size()));
+  for (size_t i = 0; i < n; i++) out[i] = fl((double)out[i] * 2.828427);   // CLOUDS MAKE-UP, as the track effect's (slotRun)
   return true;
 }
 #endif

@@ -67,6 +67,9 @@ struct Song {
   int nmono = 0;                // 0: the half rule (the mono half gets the extra track); else the song's own count
   int hmono = -1;               // -1: absent (a song from before the field)
   bool limiter = true, mstPump = false;
+  uint8_t tid[32] = {0};        // S.tid (web 884): which track is at each number; the identity when the song has none. Read through tidAt()
+  bool hasTid = false;
+  int tidAt(int t) const { return hasTid && t >= 0 && t < 32 ? tid[t] : t; }
 
   // tables
   std::vector<int16_t> song;                 // kSongRows x kSongCols: chain index per track (and the master column), -1 empty

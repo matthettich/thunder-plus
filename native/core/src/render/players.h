@@ -57,6 +57,8 @@ class Players {
   // RESET TRACK (web #251: the core's message {op:'stp', track, t}): this track's voices in BOTH pools let go as STOP lets them go (a voice booked to start later never sounds). Not the sequencer's STP
   // command (that is dispatch(SEV_STP), stop = false). Control / audio thread between blocks, as dispatch(); allocation-free. The pump NOTES FROM routing (the page's pmNotes) has no native counterpart yet.
   void stopTrack(int track, double t) { pool_.stopTrack(track, t); sfpool_.stopTrack(track, t); live_->stopTrack(track, t); if (tail_) tail_->stopTrack(track, t); }
+  // TRACKS MOVED (web 884): sampler and SoundFont voices go to their track's new number. The live engines' nodes are built per track and cannot move: what they hold on a moved number is let go.
+  void moveTracks(const int* from, double t) { pool_.moveTracks(from); sfpool_.moveTracks(from); for (int k = 0; k < kVoiceTracks; k++) if (from[k] != k) { live_->stopTrack(k, t); if (tail_) tail_->stopTrack(k, t); } }
   // The quantum's clocks, then its voices added into the mixer's per-track inputs.
   void setTime(double t0, int64_t frame0);
   void render(float* const* inL, float* const* inR, int frames, double t0, int64_t frame0);

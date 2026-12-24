@@ -297,7 +297,9 @@ class PatchImpl {
     auto m = std::make_unique<ModNode>(); m->id = sid; m->wi = wi; m->def = tab->def(type); m->weight = weightOf(*wi);
     m->base.resize((size_t)wi->np); m->rawP = rawParams && !heldInRange(wi->type);
     const Json ps = o.obj("params");
-    for (int k = 0; k < wi->np; k++) { Json v = ps.get(wi->params[k].name); m->base[(size_t)k] = v.isNum() ? v.asNum() : wi->params[k].def; }
+    for (int k = 0; k < wi->np; k++) { Json v = ps.get(wi->params[k].name); m->base[(size_t)k] = v.isNum() ? v.asNum() : wi->params[k].def;
+      // the JS's XmodFx.was: a Cross-mod saved without its levels keeps the old default (0.8)
+      if (!v.isNum() && !std::strcmp(wi->type, "xmod") && (!std::strcmp(wi->params[k].name, "clvl") || !std::strcmp(wi->params[k].name, "mlvl"))) m->base[(size_t)k] = 0.8; }
     repin(*m);
     if (wi->flags & kWF_Text) { Json t = o.get("text"); if (t.isStr()) { m->text.resize(kMaxText); const int n = toU16(t.asStr(), m->text.data(), kMaxText); m->text.resize((size_t)n); m->textLen = n; } }
     if (wi->flags & kWF_Tail) { m->tailT = wparam(*wi, "time"); m->tailF = wparam(*wi, "fine"); m->tailD = wparam(*wi, "depth"); }

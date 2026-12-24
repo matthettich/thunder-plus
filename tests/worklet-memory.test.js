@@ -16,6 +16,9 @@ const H = require('./helpers');
 const BASE = '90ab6b8';
 let old = null;
 try { old = execFileSync('git', ['show', BASE + ':index.html'], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { old = null; }
+// Build 883 (deliberate): the pitch delay's right side is no longer 0.7 ms later than its left. The old builds are compared with that one term taken out.
+const EVEN = t => t && t.split(' - (ch ? sr * 0.0007 : 0)').join('');
+old = EVEN(old);
 // (11 Nov, build 563) Vox REL fix: the 'end' segment keeps its voicing. The old build gets that one line too, so the comparison still guards everything else.
 if (old) old = old.replace("case 'end': this.envT = 0; break;", "case 'end': this.envT = 0; t.av = this.k.av; break;");
 
@@ -96,8 +99,10 @@ test('PitchFxCore (reverb shimmer modes, every delay mode) renders bit-identical
 
 /* ================= second pass: against build 562 (commit b0cb7cc) ================= */
 const BASE2 = 'b0cb7cc', fs = require('node:fs');
-const show2 = f => { try { return execFileSync('git', ['show', BASE2 + ':' + f], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return null; } };
-const OLD = { chains: show2('chains/chains-worklet.js'), waves: show2('waves/waves-worklet.js'), psyn: show2('pump/synth/pump-synth-worklet.js'), core: show2('core/seq-core.js'), html: show2('index.html') };
+const show2 = f => { try { return EVEN(execFileSync('git', ['show', BASE2 + ':' + f], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { return null; } };
+// Build 884 (deliberate): Clouds in …chains / …waves is made up by 2 * sqrt(2). The old builds get that one line too.
+const CLOUDS = t => t && t.replace('      if (wm >= 0){ const [dg, wg] = rvMix(wm)', '      if (id === 1) for (let i = 0; i < ctx.block; i++){ L2[i] *= 2.828427; R2[i] *= 2.828427; }\n$&');
+const OLD = { chains: CLOUDS(show2('chains/chains-worklet.js')), waves: CLOUDS(show2('waves/waves-worklet.js')), psyn: show2('pump/synth/pump-synth-worklet.js'), core: show2('core/seq-core.js'), html: show2('index.html') };
 const skip2 = !OLD.chains && !OLD.waves && !OLD.psyn && !OLD.core && !OLD.html && 'git history for ' + BASE2 + ' not available';
 const TFXWASM = new Uint8Array(fs.readFileSync(path.join(H.ROOT, 'chains/dsp/tfx.wasm')));
 const PUMPWASM = new Uint8Array(fs.readFileSync(path.join(H.ROOT, 'pump/pump.wasm')));

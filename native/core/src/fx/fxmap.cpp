@@ -31,6 +31,7 @@ double fx_norm_value(Json v, int id, int i) {
   // a new slot carries the control's default, ON FLX / ON GAT (1).
   if (((id == 95 && i == FXP_flex_wait) || (id == 94 && i == FXP_sgate_wait)) && (v.missing() || v.isNull())) return 0;
   const FxParamDef& P = defOf(id)->ps[i]; double x = P.d;
+  if (id == 19 && (i == FXP_xmod_clvl || i == FXP_xmod_mlvl)) x = 204;   // normTfx's `was`: a Cross-mod saved without a level keeps the old default (a new one has P.d)
   if (v.isNum()) { const double n = v.asNum(); if (std::isfinite(n)) x = js_round(n); }
   else if (v.isBool()) x = v.asBool() ? 1 : 0;
   else if (v.isStr()) { std::string_view s = v.asStr(); while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\n')) s.remove_prefix(1); while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\n')) s.remove_suffix(1);

@@ -541,19 +541,22 @@ Seq::~Seq() = default;
 // tables (33 tracks, 4 x 33 PERFORM numbers, the sent arrays: one entry per target id of the old Seq, at most kSeqMaxIds).
 bool Seq::takeOver(const Seq& old) {
   if (&old == this || old.sess_ != sess_ || old.ids_.size() > ids_.size()) return false;
-  for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[t];
+  // TRACKS MOVED (web 884, index.html moveTracks): from[t] is the number the track now at t had; the identity unless the MONO / POLY counts changed (S.tid). Everything kept per track goes with it.
+  int from[kSeqTracks]; for (int t = 0; t < kSeqTracks; t++) from[t] = t;
+  for (int t = 0; t < kSongNT; t++) for (int u = 0; u < kSongNT; u++) if (old.S_.tidAt(u) == S_.tidAt(t)) { from[t] = u; break; }
+  for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[from[t]];
+  for (int t = 0; t < kSongNT; t++) if (from[t] != t) tr_[t].eng = 1;   // the player's engine targets are by number: a moved track sends its own again (index.html T.eng '')
   fx0Pending_ = old.fx0Pending_; fxGen_ = old.fxGen_;   // CHASE of FXS / FXV: an edit before the first step leaves the carried-over values still to send (fx0_ is the session's, the same)
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
-  for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
+  for (size_t t = 0; t < (size_t)kSeqTracks; t++) for (size_t i = 0; i < (size_t)kLfN; i++) lfS_[t * kLfN + i] = old.lfS_[(size_t)from[t] * kLfN + i];   // MOD build 2: the LFOs' trigger / depth state goes on
   time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
   mrand_ = old.mrand_; seeded_ = old.seeded_; rbase_ = old.rbase_; hasRbase_ = old.hasRbase_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
   hasGscl_ = old.hasGscl_; gsclScale_ = old.gsclScale_; gsclRoot_ = old.gsclRoot_;
   hasLoop_ = old.hasLoop_; loopY0_ = old.loopY0_; loopY1_ = old.loopY1_;
   pfXf_ = old.pfXf_; pfFill_ = old.pfFill_; pfPart_ = old.pfPart_; perfFirst_ = old.perfFirst_;
-  std::memcpy(pnoHas_, old.pnoHas_, sizeof pnoHas_); std::memcpy(pno_, old.pno_, sizeof pno_);
-  std::memcpy(trGen_, old.trGen_, sizeof trGen_); std::memcpy(trC1Gen_, old.trC1Gen_, sizeof trC1Gen_);
+  for (int t = 0; t < kSeqTracks; t++) { std::memcpy(pnoHas_[t], old.pnoHas_[from[t]], sizeof pnoHas_[t]); std::memcpy(pno_[t], old.pno_[from[t]], sizeof pno_[t]); trGen_[t] = old.trGen_[from[t]]; trC1Gen_[t] = old.trC1Gen_[from[t]]; }
   badSets_ = old.badSets_; chopped_ = old.chopped_; chopSkipped_ = old.chopSkipped_; chopNoHits_ = old.chopNoHits_; chopStretched_ = old.chopStretched_; dropped_ = old.dropped_; maxEvs_ = old.maxEvs_; maxArp_ = old.maxArp_;
   // what the JS computes once, at PLAY (ruling 1): the idle-LFO set and the INS clamp stay the PLAY's (the bus set does not: see rebus below)
   // WEB-FOLLOW (web api.rebus, 20 Nov): the NOTES of a track that became a bus (or stopped being one) follow the NEW plan from the next row, so busT_ is the one this Seq built from its own song,
