@@ -2451,7 +2451,7 @@ function alignSel(kind){
   else if (kind === 'bottom'){ const y = Math.max(...ns.map(n => n.m.pos[1] + H(n))); for (const n of ns) set(n, n.m.pos[0], y - H(n)); }
   else if (kind === 'dist-h'){ const s = ns.slice().sort((a, b) => a.m.pos[0] - b.m.pos[0]), x0 = s[0].m.pos[0], x1 = s[s.length - 1].m.pos[0] + W(s[s.length - 1]), gap = (x1 - x0 - s.reduce((t, n) => t + W(n), 0)) / (s.length - 1); let x = x0; for (const n of s){ set(n, x, n.m.pos[1]); x += W(n) + gap; } }
   else if (kind === 'dist-v'){ const s = ns.slice().sort((a, b) => a.m.pos[1] - b.m.pos[1]), y0 = s[0].m.pos[1], y1 = s[s.length - 1].m.pos[1] + H(s[s.length - 1]), gap = (y1 - y0 - s.reduce((t, n) => t + H(n), 0)) / (s.length - 1); let y = y0; for (const n of s){ set(n, n.m.pos[0], y); y += H(n) + gap; } }
-  groupsFollow(ns.map(n => n.m.id)); reSquare(sq); markScene(); store.touch(); return true;
+  reSquare(sq); groupsFollow(ns.map(n => n.m.id)); markScene(); store.touch(); return true;
 }
 // TIDY UP (M11): modules in columns by signal flow (a module sits one column right of the furthest module that feeds it; its column is ordered by where its
 // inputs are), unpatched modules in a last column, all on the grid. Groups are kept: each group's box is drawn again around its modules. One undo step.
@@ -2586,7 +2586,7 @@ window.addEventListener('keydown', e => {
     if (now - nudgeAt > 800) store.snapshot(); nudgeAt = now;
     const sq = squareWatch(selected);
     for (const id of selected){ const n = nodes.get(id); if (!n) continue; n.m.pos = [n.m.pos[0] + dx, n.m.pos[1] + dy]; n.el.style.left = n.m.pos[0] + 'px'; n.el.style.top = n.m.pos[1] + 'px'; }
-    groupsFollow([...selected]); reSquare(sq); markScene(); store.touch(); return;
+    reSquare(sq); groupsFollow([...selected]); markScene(); store.touch(); return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.repeat && selected.size === 1 && !playMode && !(t && t.closest && t.closest('button, a, summary')) && ctx.hidden){ e.preventDefault(); renameModule([...selected][0]); return; }
 });
