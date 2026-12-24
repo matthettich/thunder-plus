@@ -31,7 +31,7 @@
           the step is dispatched (mixer, beat clock, effects, Players): the order of render.cpp:106-108. NEW against the renderer: the runner, hold, the HELD and ENDED
           reports, the optional step dump.
        6. MIDI END. midi_end(midi, t0, seq time, seq tempo, seq alive) (midi_host.h:22). Unconditional.
-       7. SONG OVER. Once, when the sequencer has ended: Players::songOver(seq time); the host stops MIDI 0.3 s later (see MIDI).
+       7. SONG OVER. Once, when the sequencer has ended: Players::songOver(seq end time: the last step's start plus its line); the host stops MIDI 0.3 s later (see MIDI).
        8. SOUND. players.render into the mixer's inputs, mixer.render (tracks, effects, master chain), the meters.
        9. AFTER THE BLOCK. Post the events (clock, position, meters, state ...), publish the statistics. The host then drains MIDI records and, in a shell that runs
           the core's own MIDI pump, calls thunder_midiout_clock_map (midiport.h:119: AFTER the block).

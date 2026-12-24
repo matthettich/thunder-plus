@@ -175,6 +175,8 @@ class Seq {
   void setLoop(bool has, int y0, int y1);   // api.setLoop; the rows are clamped to the mode's range (N1 review C2)
   int loopMax() const { return mode_ == SeqMode::Song ? 255 : mode_ == SeqMode::Sect ? 15 : 31; }   // the last row / chain row / step a loop can name
   double time() const { return time_; }      // api.time: when the next step is due
+  // The end of the last step played: its start plus its line, the latest of all (the page's walkSong: `w.end`). Once the song is over, time() is that last step's START and this is its end.
+  double endTime() const { return end_ > time_ ? end_ : time_; }
   double bpm() const { return bpm_; }
   // ---- the clock, as the JS api's writable members (SEQ-LIVE-DESIGN A1). Audio thread; no allocation, no lock. ----------------
   // setTime: `seq.time = t0` (core-processor play, :422). Before the first step() the base is unset and step() takes it from time_.
@@ -339,6 +341,7 @@ class Seq {
   double fb0_ = 0;
   int lx_ = 0;                               // LXP: the live transpose in semitones (setLx); read only by step()'s nOf
   double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
+  double end_ = 0;   // endTime(): the latest step start plus its line so far
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random
   Mulberry32 mrand_, seeded_, rbase_; bool isSeeded_ = false, hasRbase_ = false;   // rbase_: the render seed's stream (JS rbase), where no SED is in force

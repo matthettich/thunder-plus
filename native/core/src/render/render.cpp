@@ -167,7 +167,7 @@ void SongRenderer::quantum() {
   }
   if (midi) { [[maybe_unused]] const bool ok = midi_end(midi_, t0, seq_->time(), seq_->bpm(), seq_->alive()); assert(ok); }   // C. book the outbox, the clock, the LFOs and publish
   if (releaseAt_ >= 0 && (!seq_->alive() || seq_->time() >= releaseAt_)) releaseAtFrame();   // before the song's own release below, which then finds those voices already let go
-  if (!liveReleased_ && !seq_->alive()) { liveReleased_ = true; players_->songOver(seq_->time()); players_->live().seqGo(false, seq_->time()); }   // (the built-in sequencers stop with the song: the page cuts the render there)   // C4: live voices are held until the song's end (the page cuts there; an unknown-length render must be able to end)
+  if (!liveReleased_ && !seq_->alive()) { liveReleased_ = true; players_->songOver(seq_->endTime()); players_->live().seqGo(false, seq_->endTime()); }   // (the built-in sequencers stop with the song: the page cuts the render there)   // C4: live voices are held until the song's end, the last step's start plus its line (the page cuts there; an unknown-length render must be able to end): booked now, a later quantum
   // 2. the voices into their tracks' inputs, then the mixer
   players_->render(mix_.inputsL(), mix_.inputsR(), N, t0, qFrame_);
   if (tap_) tap_(tapUser_, mix_.inputsL(), mix_.inputsR(), N, qFrame_);
