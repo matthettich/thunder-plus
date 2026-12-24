@@ -9,6 +9,19 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 898: Phrase on the folded phone
+
+- Step 9 of the design build. `PH_FOLDED` / `phRule` / `phRuleSync` hold the sizing rule (16 rows, 11 px floor) for the plain Phrase view under 600 px in the Mobile setup only; Pattern view, Flat grip, unfolded and the computer keep their sizes (measured in the test). At 416x657: 11 px and 15 rows.
+- `#apStrip` is one row there, paged above 16 tracks; `apPinT` is the PIN on the title row; `#fpQ` and `fpHelp` are the ? and its sheet.
+- **KEY HINTS:** an install that already existed keeps its hints line, so the owner sees fewer rows until he turns KEY HINTS off. Only a new phone install starts with the ?.
+- The TRACK 01 · MONO and SOLO / MUTED words are not drawn in this view. The ? takes touches in the status line only (about 23 px tall), so it cannot steal a tap from the last row.
+- Tests: `tests/folded-phrase.test.js`.
+- Owner's punch list:
+  - [ ] Folded phone: turn KEY HINTS off in Settings, open Phrase. Pass: 16 rows, readable at arm's length, and the ? opens the hints. (898)
+  - [ ] Folded phone: play with FOLLOW on. Pass: the playing row stays in view. (898)
+  - [ ] Folded phone: tap the song strip to change track, then press PIN. Pass: the strip moves with you, and stays put once pinned. (898)
+  - [ ] Folded phone: tap cells in every column, the last one included. Pass: the cursor lands where you tapped. (898)
+
 ### Build 897: segment or straighten the cables you pick
 
 - Step 8 of the design build, the same code in both editors. `selCables` holds the picks (`selCable` is the last one); `segmentCables`, `straightenCables`, `removeCables` are one undo step each; the module menu has Segment their cables / Make their cables straight. "Square up" is now Segment.

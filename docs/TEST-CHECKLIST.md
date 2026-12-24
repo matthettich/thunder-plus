@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 164 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 168 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,13 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 898: Phrase on the folded phone
+
+- [ ] Folded phone: turn KEY HINTS off in Settings, open Phrase. Pass: 16 rows, readable at arm's length, and the ? opens the hints. (898)
+- [ ] Folded phone: play with FOLLOW on. Pass: the playing row stays in view. (898)
+- [ ] Folded phone: tap the song strip to change track, then press PIN. Pass: the strip moves with you, and stays put once pinned. (898)
+- [ ] Folded phone: tap cells in every column, the last one included. Pass: the cursor lands where you tapped. (898)
 
 ### New in build 897: segment or straighten the cables you pick
 
