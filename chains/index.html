@@ -1474,7 +1474,7 @@ function organizePalette(palette, groupFam){
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
 }
 /* MODULE COLOURS (24 Dec 2026). ncColours is pure (rgb arrays 0–255 in and out): the group colour mixed into the skin's panel, as
-   strong as the skin's ink allows (38 % down to 22 %); where that is not enough the ink moves towards black (light skin) or white
+   strong as the skin's ink allows (30 % in a light skin, 38 % in a dark one, down to 22 %); where that is not enough the ink moves towards black (light skin) or white
    (dark skin). 5 : 1 is aimed for, so the dimmed overlays still leave 4.5. */
 const NC_GRP = '#8a73c9';   // a module of no palette group (a macro)
 const ncMix = (a, b, p) => a.map((v, i) => Math.round(v + (b[i] - v) * p));
@@ -1482,7 +1482,7 @@ const ncLum = c => c.reduce((t, v, i) => { const x = v / 255; return t + [.2126,
 const ncRatio = (a, b) => { const x = ncLum(a), y = ncLum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 function ncColours(panel, ink, mod, selc, cat){
   const light = ncLum(panel) > ncLum(ink), away = light ? [0, 0, 0] : [255, 255, 255], pole = light ? [255, 255, 255] : [0, 0, 0];
-  let share = .38, bg = ncMix(panel, cat, share), fg = ink;
+  let share = light ? .3 : .38, bg = ncMix(panel, cat, share), fg = ink;
   while (share > .22 && ncRatio(ink, bg) < 5) bg = ncMix(panel, cat, share -= .02);
   for (let k = 1; k <= 20 && ncRatio(fg, bg) < 5; k++) fg = ncMix(ink, away, k / 20);
   for (let k = 1; k <= 20 && ncRatio(fg, bg) < 5; k++) bg = ncMix(ncMix(panel, cat, share), pole, k / 20);   // (a mid-tone ink on a mid-tone panel)
