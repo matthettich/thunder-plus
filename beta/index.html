@@ -4343,7 +4343,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>EDIT</dt><dd>add, or run a › row · on an FX column, pick up a command or drop it; twice for the list</dd>
         <dt>EDIT + arrows</dt><dd>change the value</dd>
         <dt>ALT + EDIT</dt><dd>clear</dd>
-        <dt>SHIFT + ALT</dt><dd>select (or SEL), arrows grow it, then ALT copies</dd>
+        <dt>SHIFT + ALT</dt><dd>select (or SEL), arrows grow it, then ALT copies · in the Pattern view go on into the next track, or tap it, to select several tracks; SEL stays on when you change pattern (same rows, same tracks)</dd>
         <dt>SHIFT + EDIT</dt><dd>paste</dd>
         <dt>PLAY</dt><dd>play the song · SHIFT+PLAY this screen, which loops the selected rows when LOOP SEL is on</dd>
         <dt>LP. SEL</dt><dd>loop the selection (sticky); PLAY then loops it</dd>
@@ -4363,7 +4363,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>F2 F3 F4</dt><dd>Phrase, Mixer, Inst</dd>
         <dt>F5 F6 F7 F8</dt><dd>play song · play this screen · song from cursor · stop (F8 again: all notes off)</dd>
         <dt>Arrows</dt><dd>move · Alt/⌥+◀▶ change screen (in tab order; Alt+1–8 and the tabs go straight to one); ⌥+▲▼ go to the pattern above / below on this track, as Shift+⌥+▲▼ do, on Phrase, Song, Mixer, FX, MOD and Inst (you stay on the screen); on Sect and Project ⌥+▲▼ change screen)</dd>
-        <dt>Shift + arrows</dt><dd>select cells from the cursor: ▲▼ up and down, ◀▶ sideways, in Song, Sect, Phrase · Shift+▲ on a phrase's top row wraps round and selects all of it (Shift+▼ on the bottom row too)</dd>
+        <dt>Shift + arrows</dt><dd>select cells from the cursor: ▲▼ up and down, ◀▶ sideways, in Song, Sect, Phrase · Shift+▲ on a phrase's top row wraps round and selects all of it (Shift+▼ on the bottom row too) · Pattern view: past a track's edge (or with SEL on, a tap on another track; with a mouse, drag or Shift-click) the selection takes whole tracks, for copy, cut, paste, clear and transpose · it stays on when you change pattern</dd>
         <dt>Ctrl/⌘ + Shift + ▲▼</dt><dd>select whole lines (then Shift+▲▼ grows them too); tap row numbers on a touch screen</dd>
         <dt>Alt + S</dt><dd>Song settings (name, tracks, tempo, swing, scale, pattern length…)</dd>
         <dt>Alt + B</dt><dd>Acid line: the bass-line generator, on Phrase and the Pattern view</dd>
@@ -4400,7 +4400,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>Alt+L</dt><dd>loop the pattern on/off: the song repeats the row it is on (LOOP, beside PLAY on a computer, in the tab bar on a phone)</dd>
         <dt>Shift+Alt+L</dt><dd>loop the selection on/off (LOOP SEL beside it, on a computer)</dd>
         <dt>TRANSPOSE ▲▼</dt><dd>top bar: arm it, then ▲/▼ transposes the selection (Esc cancels)</dd>
-        <dt>Alt+, Alt+.</dt><dd>transpose the phrase selection down / up a semitone (works on any cell); on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many</dd>
+        <dt>Alt+, Alt+.</dt><dd>transpose the phrase selection down / up a semitone (works on any cell); on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many. A phrase transpose plays the note as it moves (Settings → Editing → Hear notes while transposing, on by default)</dd>
         <dt>Alt+F1 Alt+F2</dt><dd>Renoise's keys: transpose the selection down / up a semitone (Option on a Mac); Alt+F11 Alt+F12 an octave. The same as Alt+, / Alt+.</dd>
         <dt>◀ ▶ on FX</dt><dd>open the slot's controls · back to the slot list</dd>
       </dl>
@@ -10393,7 +10393,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=51';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=52';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -28036,7 +28036,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=879', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=882', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29374,6 +29374,7 @@ function tStop(quiet){
 }
 /* PHRASE ON STOP = STAYS in Pattern view (14 Nov, owner: "following playhead"): with ARRANGE ON STOP at PLAYHEAD the Arrange side goes to the playing song row, but the phrase cursor keeps its track and step (curToPlay moved those too). The row's pattern is shown, the cursor stays on its own track. */
 function pvArrToPlay(P){
+  if (typeof selA !== 'undefined' && selA) return false;   // SEL on: STOP leaves the pattern and the selection where they are
   const q = P[cTrack] && P[cTrack].row >= 0 && cTrack !== MT ? P[cTrack] : P.find((x, i) => x && x.row >= 0 && i !== MT); if (!q) return false;
   return pvGo(cTrack, q.row, null, null);
 }
@@ -29470,6 +29471,7 @@ function recNote(note, vol, ii, h, ts){
   if (tp.on) return recLive(note, vol, ii, h, ts);
   if (tv !== 'phrase' || cTrack === MT) return recSay('REC needs a phrase: open one, or press PLAY to record as it plays');
   if (busTrack(cTrack)) return recSay(`Can’t record on track ${d2(cTrack + 1)}: it’s a bus (FX commands only)`);   // BUS FX ONLY
+  slotBlock();
   if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
   const y = cs.phrase.y, row = S.phrases[cPhrase][y], poly = polyView();
   // A chord: the keys held together go in one row. The first key of it starts the row afresh.
@@ -30069,6 +30071,7 @@ function renderScope(){
   const blankSong = () => Array.from({length:256}, () => new Array(NT + 1).fill(-1));
   if (tv === 'phrase'){
     if (cTrack === MT){ toast('Master phrase holds commands only: select song rows in Arrange to render'); return null; }
+    if (selA && selA.t0 != null && selOne('Render')) return null;
     const P = S.phrases[cPhrase], L = plen(cPhrase), sel = !!(selA && selA.v === 'phrase'), r = sel ? selRect() : {y0:0, y1:L - 1};
     const y0 = clamp(r.y0, 0, L - 1), y1 = clamp(r.y1, y0, L - 1);
     if (!P || !P.slice(y0, y1 + 1).some(rowNote)){ toast('Nothing to render: no notes in ' + (sel ? 'the selection.' : 'this phrase.')); return null; }
@@ -31038,7 +31041,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 879;
+const BUILD = 882;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31162,6 +31165,10 @@ function setPatNav(on){ patNavOn = on; try { localStorage.setItem(PNK, on ? '1' 
 const POK = 'thunderplus-pnoe-v1';
 let pnoeOn = (() => { try { const v = localStorage.getItem(POK); if (v === '0' || v === '1') return v === '1'; } catch(e){} return true; })();
 function setPnoe(on){ pnoeOn = !!on; try { localStorage.setItem(POK, pnoeOn ? '1' : '0'); } catch(e){} }
+// Hear notes while transposing (owner, 23 Dec): a phrase transpose plays the note as it moves. On by default.
+const XHK = 'thunderplus-xposehear-v1';
+let xpHearOn = (() => { try { return localStorage.getItem(XHK) !== '0'; } catch(e){ return true; } })();
+function setXpHear(on){ xpHearOn = !!on; try { localStorage.setItem(XHK, xpHearOn ? '1' : '0'); } catch(e){ tpLog('the Hear notes while transposing setting was not kept', e); } }
 // On-screen keypad (the bottom panel) in KEYS mode. On by default; off hides it but the computer keyboard
 // still types. Persisted per device, like the other Settings toggles.
 const KPOK = 'thunderplus-keyspad-v1';
@@ -31542,12 +31549,14 @@ const inlWant = () => inlOn || ufActive();
 if (typeof ResizeObserver === 'function'){ const lro = new ResizeObserver(() => { try { fgListFit(); } catch(e){} }); queueMicrotask(() => { const e = document.getElementById('tInlPad'); if (e) lro.observe(e); }); }
 // Flat grip (20 Dec, owner): the corner list shows whole rows only: what is left under the last whole row is taken off the box (and off the meters), so no sliver of the next row shows
 function fgListFit(){
-  const pd = $('tInlPad'), tk = pd && pd.closest('.trk'); if (!tk) return;
-  if (!ufActive() || pd.hidden){ tk.style.removeProperty('--fglx'); return; }
-  tk.style.setProperty('--fglx', '0px'); const cs = getComputedStyle(pd), b = pd.children, gap = parseFloat(cs.rowGap) || 0;
+  const pd = $('tInlPad'), m = $('fgMeters'); if (!pd || !m) return;
+  // CHOPPY SINCE BUILD 856 (build 881; owner, Fold unfolded: "moving causes the screen to stutter"): --fglx sits on the two elements that use it. On .trk every write restyled the whole Tracker (~6000 elements), 5 or 6 times a press.
+  const set = v => { for (const e of [pd, m]) if (v) e.style.setProperty('--fglx', v); else e.style.removeProperty('--fglx'); };
+  if (!ufActive() || pd.hidden){ if (pd.style.getPropertyValue('--fglx') || m.style.getPropertyValue('--fglx')) set(''); return; }
+  set('0px'); const cs = getComputedStyle(pd), b = pd.children, gap = parseFloat(cs.rowGap) || 0;
   if (!b.length || pd.scrollHeight <= pd.clientHeight + 1) return;
   const rh = b[0].offsetHeight, avail = pd.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), n = Math.max(1, Math.floor((avail + gap) / (rh + gap)));
-  const left = Math.floor(avail - (n * rh + (n - 1) * gap)); if (left > 0) tk.style.setProperty('--fglx', left + 'px');
+  const left = Math.floor(avail - (n * rh + (n - 1) * gap)); if (left > 0) set(left + 'px');
 }
 function instList(){
   const sw = $('tInlSideW'), pd = $('tInlPad'), fg = ufActive(), want = inlOn || fg;
@@ -32231,6 +32240,8 @@ function projRows(){
       info:() => 'With a song SCALE set (Song settings → Key), the notes you type and play from the computer keyboard go to the nearest note of the scale, in the tracker and on the Synth page. Notes already in phrases don’t change'},
     {l:'PLAY NOTE ON ENTRY', ck:'Pressing keys plays notes', get:() => pnoeOn ? 1 : 0, set:v => setPnoe(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'Typing a note into the phrase editor plays that instrument’s sound on the spot, so you hear what you enter. Off makes note entry silent'},
+    {l:'HEAR TRANSPOSE', ck:'Transposing plays the note', get:() => xpHearOn ? 1 : 0, set:v => setXpHear(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'Transposing in a phrase plays a note at its new pitch: the cursor’s note with no selection, else the first one moved. Block transposes on the Song and in Arrange stay silent; the TRANSPOSE ▲▼ lock always plays'},
     {l:'KEYS KEYPAD', ck:'Show on-screen keypad', get:() => kpOn ? 1 : 0, set:v => setKp(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'KEYS mode: show the on-screen keypad at the bottom for tapping in notes. Off hides it — the computer keyboard still types notes and hex, and the octave (OCT, top bar) stays. PAD mode is unchanged'},
     {l:'BOTTOM BAR', opts:true, get:() => deck.fxbar ? 1 : 0, set:v => setDeck('fxbar', !!v), min:0, max:1, d:isMobile() ? 0 : 1, fmt:v => v ? 'FX' : 'CLASSIC',
@@ -32856,7 +32867,7 @@ function bump(d, big){
     // An EMPTY song block (Arrange, the Song screen): changing its value (Ctrl/⌘ + arrows, EDIT + arrows) starts a new
     // pattern on the next free number, as EDIT×2 does, not the last number used (00 on a fresh song). (owner, 19 Oct)
     if (k !== 'tsp' && v < 0 && tv === 'song' && !sectsOn) return newBlock(c, -1);
-    if (k !== 'tsp' && v < 0) return insertAt(c.x, c.y, k);
+    if (k !== 'tsp' && v < 0){ if (k === 'note' && tv === 'phrase') slotBlock(); return insertAt(c.x, c.y, k); }
     if (k === 'fxv' && getCell(tv, c.x - 1, c.y) < 0) return;
     if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1)); return; }
     switch (k){
@@ -33171,15 +33182,25 @@ function busHint(t){ if (busHinted.has(t) || !isBusT(t)) return; busHinted.add(t
    The Phrase editor edits cPhrase, whichever block it sits on; the song cursor (cs.song, on the track cTrack) can sit over an EMPTY slot while cPhrase is a phrase placed elsewhere on the song
    (the cursor was moved in Arrange, or Arrange's FOLLOW moved it). A note or an OFF typed then went into that other block. Now it first makes a new empty pattern in the cursor's slot, by newBlock (the
    one EDIT x2 and GEN on an empty cell use: a fresh sect and phrase, the next free numbers, so UNIQUE PER TRACK has nothing to copy), opens its phrase and the note lands there. The block and the
-   note are one undo step (both saves settle in the same event, see snap). Not when the slot has a block, on the Pattern view (its own pendPlace path), on a bus or the master, or when the open phrase is on no
-   block (a phrase waiting in pendPlace, or one off the song, goes where it did). Called by typeNote, typeOff and editTap (EDIT / Enter on an empty note); no free sect or phrase: a toast and the note goes where it did.
-   To undo: delete slotBlock() and its three calls. */
+   note are one undo step (both saves settle in the same event, see snap). Not when the slot has a block, on the Pattern view (its own pendPlace path, orphans apart), on a bus or the master, or when the open phrase is on no
+   block: a phrase already waiting in pendPlace, or one off the song with notes, goes where it did; an EMPTY one off the song (after a reload or New, pendPlace being memory only) is made to wait for this cell, so it
+   joins the song with its first note (pendOrphan; paste, the GEN menu and Alt+B call that alone). Called by typeNote, typeOff, editTap (EDIT / Enter on an empty note), EDIT+arrows on an empty note and step REC;
+   no free sect or phrase: a toast and the note goes where it did. To undo: delete slotBlock(), pendOrphan() and their calls. */
+// True when the open phrase is on no block; if it is also empty and the cursor's song cell is free, it now waits for that cell.
+function pendOrphan(){
+  if (tv !== 'phrase') return false;   // (the Pattern view too: after a reload its open phrase can be on no block with nothing waiting)
+  if (S.song.some(r => r && r.some(v => v >= 0 && S.chains[v] && S.chains[v].some(q => q[0] === cPhrase)))) return false;
+  const x = cTrack, y = cs.song.y;
+  if (x < MT && x === cs.song.x && !isBusT(x) && S.song[y] && S.song[y][x] < 0 && isEmptyPhrase(S.phrases[cPhrase])) pendPlace = {x, y, p:cPhrase};
+  return true;
+}
 function slotBlock(){
-  if (tv !== 'phrase' || pvActive()) return false;
+  if (tv !== 'phrase') return false;
+  if (pvActive()){ pendOrphan(); return false; }   // the Pattern view keeps its own empty-cell path (pvGo); only the orphaned phrase needs help
   const x = cTrack, y = cs.song.y;
   if (x >= MT || x !== cs.song.x || isBusT(x) || !S.song[y] || S.song[y][x] >= 0) return false;
   if (pendPlace && pendPlace.p === cPhrase) return false;
-  if (!S.song.some(r => r && r.some(v => v >= 0 && S.chains[v] && S.chains[v].some(q => q[0] === cPhrase)))) return false;
+  if (pendOrphan()) return false;
   newBlock({x, y}, -1);
   const cid = S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (p < 0) return false;
   cSect = cid; cPhrase = p; cs.phrase.y = clamp(cs.phrase.y, 0, plen(p) - 1);
@@ -33574,17 +33595,17 @@ function rowsRemove(){
   if (onPset()) return;
   if (tv === 'song') return songRowRemove();
   if (tv !== 'phrase' && tv !== 'sect') return toast('Removing rows works in Song, Sect and Phrase.');
-  const c = cs[tv], sel = !!(selA && selA.v === tv), r = sel ? selRect() : {y0:c.y, y1:c.y}, pat = sel && tv === 'phrase' && !!selA.pat;
+  const c = cs[tv], sel = !!(selA && selA.v === tv), r = sel ? selRect() : {y0:c.y, y1:c.y}, pat = sel && tv === 'phrase' && (!!selA.pat || (selA.t0 != null && selA.t0 !== cTrack));
   const one = (A, L) => { const y1 = Math.min(r.y1, L - 1), h = y1 - r.y0 + 1; if (r.y0 >= L || h <= 0) return 0;
     A.splice(r.y0, h); for (let i = 0; i < h; i++) A.splice(L - h + i, 0, rowBlank(tv)); return h; };
   let h = 0;
   if (tv === 'phrase'){
     h = one(S.phrases[cPhrase], Math.min(S.phrases[cPhrase].length, plen(cPhrase)));
-    if (pat) for (const {p} of patParts()) one(S.phrases[p], Math.min(S.phrases[p].length, plen(p)));
+    if (pat) for (const {p} of patParts()) h = Math.max(h, one(S.phrases[p], Math.min(S.phrases[p].length, plen(p))));
   } else { const A = rowsArr(tv); h = one(A, A.length); }
-  selA = null; c.y = r.y0;
+  selA = null; c.y = tv === 'phrase' ? Math.min(r.y0, plen(cPhrase) - 1) : r.y0;
   if (!h){ draw(); return toast('Nothing to remove here.'); }
-  songEdit(); toast((h > 1 ? `Removed rows ${rS(r.y0)}–${rS(r.y0 + h - 1)}` : `Removed row ${rS(r.y0)}`) + (pat ? ' in every track' : '') + ' · the rows below moved up');
+  songEdit(); toast((h > 1 ? `Removed rows ${rS(r.y0)}–${rS(r.y0 + h - 1)}` : `Removed row ${rS(r.y0)}`) + (pat ? ' in every selected track' : '') + ' · the rows below moved up');
 }
 function toggleSel(){
   if (onPset()) return;
@@ -33753,17 +33774,24 @@ function toggleKeyTrans(){
 }
 function keyTransArrow(dir){   // dir 'up' | 'down' | other; true when the arrow was used up by the transpose lock
   if (!xposeArm) return false;
-  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true); xposeHear(); return true; }
+  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true, false, true); xposeHear(); return true; }   // (quiet: the lock plays it itself, once)
   xposeArm = false; keyVis(); return false;
 }
-// The first note of what was transposed, played short on its instrument (the one on its row, else the phrase's last one before it).
-function xposeHear(){
-  try { const sc = xposeScope(); if (!sc) return;
+// One note of what was transposed, played short on its instrument (the one on its row, else the phrase's last one before it):
+// with no selection the cursor's note if it is one, else the first. The one before it is let go first, so quick presses don't pile up.
+let xpNote = null, xpOffT = 0;
+function xposeHear(sc){
+  try { sc = sc || xposeScope(); if (!sc) return;
+    const play = (P, y, x) => { const row = P[y], n = row && row[x]; if (!(n >= 0 && n < 120)) return false;
+      let ii = row[IC]; for (let k = y; ii < 0 && k >= 0; k--) if (P[k] && P[k][IC] >= 0) ii = P[k][IC]; if (ii < 0) ii = defInst();
+      clearTimeout(xpOffT); if (xpNote) previewOff(xpNote);
+      xpNote = preview(ii, n, row[VC], false, null, true, -1, true);   // hand: the native core plays it, as a typed note (see aud)
+      if (xpNote){ const h = xpNote; xpOffT = setTimeout(() => previewOff(h), 280); }
+      return true; };
+    if (tv === 'phrase' && !(selA && selA.v === 'phrase')){ const q = sc.parts[0], c = cs.phrase;
+      if (q && q.p === cPhrase && q.cols.includes(c.x) && c.y >= q.y0 && c.y <= q.y1 && S.phrases[q.p] && play(S.phrases[q.p], c.y, c.x)) return; }
     for (const q of sc.parts){ const P = S.phrases[q.p]; if (!P) continue;
-      for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++){ const row = P[y]; if (!row) continue;
-        for (const x of q.cols){ const n = row[x]; if (!(n >= 0 && n < 120)) continue;
-          let ii = row[IC]; for (let k = y; ii < 0 && k >= 0; k--) if (P[k] && P[k][IC] >= 0) ii = P[k][IC]; if (ii < 0) ii = defInst();
-          const h = preview(ii, n, row[VC], false, null, true); if (h) setTimeout(() => previewOff(h), 280); return; } } } } catch(e){}
+      for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++) for (const x of q.cols) if (play(P, y, x)) return; } } catch(e){}
 }
 // The top bar's TRANSPOSE ▲▼ exists only in the tracker's KEYS mode (the pad has its own). Its old Loop twin is
 // gone: LOOP sits in the tab bar beside SEMI − +, so the top bar fits one row on the unfolded Fold.
@@ -33789,24 +33817,28 @@ function loopFor(view){
    a pattern selection is transposed and cleared on every track, the other commands act on the open track. Notes only (00–77);
    OFF and empty cells stay. */
 const NOTE_COLS = [0, 1, 2, 3];
-// The other tracks' phrases on the Pattern view's song row (the ones it shows), for a pattern selection.
-function patParts(){
+// The other tracks' phrases on the Pattern view's song row (the ones it shows), for a pattern or cross-track selection.
+// every: all of them, whatever is selected (PLAY ROW).
+function patParts(every){
   const Y = cs.song.y, row = S.song[Y] || [], k = pvSectRow(), seen = new Set([cPhrase]), out = [];
-  for (const t of pvOrder()){ if (t === cTrack) continue; const cid = row[t] != null ? row[t] : -1; if (cid < 0) continue;
+  const sp = !every && selA && selA.t0 != null && !selA.pat && selA.t0 !== cTrack ? selSpan() || [] : null;   // ([]: no Pattern view to show the span, so no other track)
+  for (const t of pvOrder()){ if (t === cTrack || (sp && !sp.includes(t))) continue; const cid = row[t] != null ? row[t] : -1; if (cid < 0) continue;
     const p = pvPhraseIn(cid, k); if (p < 0 || seen.has(p) || !S.phrases[p]) continue; seen.add(p); out.push({t, p}); }
   return out;
 }
 function xposeScope(){
   if (tv === 'phrase' && !onPset()){
-    if (masterView()){ toast('The master phrase has no notes to transpose.'); return null; }
-    const onBus = busTrack(cTrack); if (onBus && !(selA && selA.v === 'phrase' && selA.pat)){ busSay(); return null; }   // (owner: transposing a selection) a bus track takes no notes; a Pattern selection with the cursor on a bus still moves the other tracks
+    const wide = !!(selA && selA.v === 'phrase' && (selA.pat || (selA.t0 != null && selA.t0 !== cTrack)));   // every track, or a cross-track selection
+    if (masterView() && !wide){ toast('The master phrase has no notes to transpose.'); return null; }
+    const onBus = busTrack(cTrack); if (onBus && !wide){ busSay(); return null; }   // (owner: transposing a selection) a bus track takes no notes; a Pattern selection with the cursor on a bus still moves the other tracks
     if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
     const own = polyView() ? NOTE_COLS : [0];
     if (selA && selA.v === 'phrase'){
       const r = selRect(), inSel = own.filter(x => x >= r.x0 && x <= r.x1);
-      if (!inSel.length && !selA.pat){ toast('Transpose: the selection has no note column.'); return null; }
-      const parts = onBus ? [] : [{p:cPhrase, y0:r.y0, y1:r.y1, cols:inSel.length ? inSel : own}];
-      if (selA.pat) for (const {t, p} of patParts()) if (t !== MT && !busTrack(t)) parts.push({p, y0:r.y0, y1:r.y1, cols:isPolyT(t) ? NOTE_COLS : [0]});
+      if (!inSel.length && !wide){ toast('Transpose: the selection has no note column.'); return null; }
+      const end = p => wide ? Math.min(r.y1, plen(p) - 1) : r.y1;
+      const parts = onBus || (wide && masterView()) ? [] : [{p:cPhrase, y0:r.y0, y1:end(cPhrase), cols:inSel.length ? inSel : own}];
+      if (wide) for (const {t, p} of patParts()) if (t !== MT && !busTrack(t)) parts.push({p, y0:r.y0, y1:end(p), cols:isPolyT(t) ? NOTE_COLS : [0]});
       if (!parts.length){ busSay(); return null; }
       return {parts, where:selA.pat ? 'the pattern' : 'the selection'};
     }
@@ -33851,7 +33883,7 @@ function xposeTitles(){
     if (b.title === t) continue;   /* (draw() calls this every redraw: write only when it changes) */
     b.title = t; b.setAttribute('aria-label', n ? `Transpose the ${n} selected block${n > 1 ? 's' : ''} ${d} a semitone` : `Transpose selection ${d} a semitone`); }
 }
-function transposeSel(d, needSel, songOk){
+function transposeSel(d, needSel, songOk, quiet){
   // songOk (the pad's SEMI keys, 12 Nov): on the Song / Arrange they work without a selection too, on the block under the cursor
   if (needSel && !(selA && selA.v === tv) && !(tv === 'song' && (songOk || sxPicks.length))) return toast(`Select rows first (or ${keyHint('alt+,')} / ${keyHint('alt+.')} for the whole ${tv === 'song' ? 'block' : 'phrase'}).`);
   const sc = xposeScope(); if (!sc) return;
@@ -33861,6 +33893,7 @@ function transposeSel(d, needSel, songOk){
       for (const x of q.cols){ const v = row[x]; if (v >= 0 && v < 120){ const nv = clamp(v + d, 0, 119); if (nv !== v){ row[x] = nv; moved++; per.set(q.p, (per.get(q.p) || 0) + 1); } } } } }
   if (!moved) return toast('Nothing to transpose: no notes in ' + sc.where + '.');
   songEdit();   // ONE undo step for all of it (saveSong), the selection stays; a playing song is told as for a phrase (saveSong → coreSong)
+  if (!quiet && !sc.song && typeof xposeHear === 'function' && xpHearOn) xposeHear(sc);
   if (sc.song){ const n = per.size, el = [...per.keys()].filter(p => sc.also.has(p)).length;   // (12 Nov) the Song / Arrange: patterns, not notes, and the ones other blocks play too
     return toast(`Transposed ${n} pattern${n > 1 ? 's' : ''} ${d > 0 ? '+' : '−'}${Math.abs(d)}` + (el ? ` · ${el} ${el > 1 ? 'are' : 'is'} also used elsewhere` : ''), el ? 3000 : 1800); }
   const a = Math.abs(d);
@@ -33879,7 +33912,7 @@ function playRowKey(all){
   const y = cs.phrase.y, rows = [];
   const add = (t, p) => { const P = S.phrases[p], r = P && y < plen(p) ? P[y] : null; if (r && t !== MT && !busTrack(t)) rows.push([r, isPolyT(t)]); };
   add(cTrack, cPhrase);
-  if (all){ followPhraseBlock(); for (const {t, p} of patParts()) add(t, p); }
+  if (all){ followPhraseBlock(); for (const {t, p} of patParts(true)) add(t, p); }
   let n = 0;
   for (const [r, poly] of rows){ const ii = r[IC] >= 0 ? r[IC] : defInst();
     for (const nn of poly ? r.slice(0, NCOL) : [r[0]]) if (nn >= 0 && nn < 120){ preview(ii, nn, r[VC], poly); n++; } }
@@ -33911,7 +33944,88 @@ function songToTop(){
 }
 $('tArrTop').addEventListener('click', e => { e.preventDefault(); songToTop(); });
 // A line selection (selA.line) always spans every column, so it copies whole rows.
-function selRect(){ const c = cs[tv], ln = selA.line; return {x0:ln ? 0 : Math.min(selA.x, c.x), x1:ln ? dims(tv).w - 1 : Math.max(selA.x, c.x), y0:Math.min(selA.y, c.y), y1:Math.max(selA.y, c.y)}; }
+function selRect(){ const c = cs[tv], ln = selA.line;
+  // ACROSS TRACKS: whole tracks, over the rows that were picked: clamped to the longest of those tracks' patterns, not to
+  // the one under the cursor (an empty or short track in between doesn't cut them down)
+  if (selA.t0 != null && !selA.pat && selSpan()){ const L = Math.max(0, ...selTracks().map(q => q.p < 0 ? 0 : plen(q.p))), cl = n => L ? Math.min(n, L - 1) : n, a = cl(selWant(selA.ak, selA.y)), b = cl(selWant(selA.ck, c.y)); return {x0:0, x1:dims(tv).w - 1, y0:Math.min(a, b), y1:Math.max(a, b)}; }
+  return {x0:ln ? 0 : Math.min(selA.x, c.x), x1:ln ? dims(tv).w - 1 : Math.max(selA.x, c.x), y0:Math.min(selA.y, c.y), y1:Math.max(selA.y, c.y)}; }
+/* SELECT ACROSS TRACKS (23 Dec, owner: "if I try to select across tracks, my selection is cleared"). Pattern view: selA.t0 is
+   the track the selection started on, the cursor's track is the other end. Away from t0 it is WHOLE tracks × rows; back on t0
+   it is the ordinary column selection again. selA.pat (Ctrl/⌘+A three times) is every track. SEL also stays on when the pattern
+   changes (selCarry): same rows and columns, clamped to the new length; selA.ak / ck remember the rows that were clamped. */
+const selWant = (m, now) => m && m.c === now ? m.w : now;
+function selSpan(){
+  if (!selA || selA.v !== 'phrase' || tv !== 'phrase' || !pvActive()) return null;
+  const O = pvOrder(); if (selA.pat) return O;
+  if (selA.t0 == null || selA.t0 === cTrack) return null;
+  const i = O.indexOf(selA.t0), j = O.indexOf(cTrack); return i < 0 || j < 0 ? null : O.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+// The cursor is about to show phrase p (row prow, or the same row): a phrase selection stays, anything else goes.
+function selCarry(p, prow){
+  if (selA.v !== 'phrase' || tv !== 'phrase'){ selA = null; return; }
+  const c = cs.phrase, L = plen(p), a = selWant(selA.ak, selA.y);
+  selA.y = clamp(a, 0, L - 1); selA.ak = {w:a, c:selA.y};
+  if (c.y < 0) return;
+  const b = prow != null ? prow : selWant(selA.ck, c.y); c.y = clamp(b, 0, L - 1); selA.ck = {w:b, c:c.y};
+}
+// The spanned tracks with the phrase each shows on this song row (p -1: no block there).
+function selTracks(){
+  const row = S.song[cs.song.y] || [], k = pvSectRow();
+  return selSpan().map(t => { const cid = row[t] != null ? row[t] : -1, p = cid < 0 ? -1 : t === cTrack ? cPhrase : pvPhraseIn(cid, k); return {t, p:S.phrases[p] ? p : -1}; });
+}
+// A tool that works on one track says so instead of changing only part of what is highlighted.
+function selOne(what){
+  if (selA.pat || !selSpan()) return false;
+  toast(`${what} works on one track: go back to the track the selection started on, or turn SEL off`); return true;
+}
+// Rows y0..y1 of each phrase emptied, a phrase used by two tracks once.
+function spanWipe(parts, r){
+  const done = new Set();
+  for (const {p} of parts){ if (p < 0 || done.has(p)) continue; done.add(p); const P = S.phrases[p]; for (let y = r.y0; y <= Math.min(r.y1, plen(p) - 1); y++) if (P[y]) P[y].fill(-1); }
+  return done.size;
+}
+function spanClear(){
+  if (edBlock()) return;
+  const r = selRect(), parts = selTracks(), n = parts.length;
+  if (!spanWipe(parts, r)) return toast('Nothing to clear: no blocks in the selected tracks.');
+  selA = null; songEdit(); toast(`Cleared ${r.y1 - r.y0 + 1} row${r.y1 > r.y0 ? 's' : ''} in ${n} tracks · ${keyHint('mod+Z') || 'Undo'} brings them back`); draw();
+}
+// COPY / CUT across tracks: clip.multi holds one entry per track, left to right (the master is left out, so a cut never
+// loses what a paste can't put back). clip.d stays empty: the one-track paths have nothing to paste from it.
+function spanCopy(cut){
+  if (cut && edBlock()) return;
+  const r = selRect(), parts = selTracks().filter(q => q.t !== MT);
+  const multi = parts.map(({t, p}, off) => { if (p < 0) return {off, rows:null}; const L = plen(p), rows = []; for (let y = r.y0; y <= r.y1; y++) rows.push(y < L && S.phrases[p][y] ? S.phrases[p][y].slice() : null); return {off, rows, bus:busTrack(t)}; });
+  if (!multi.some(m => m.rows)) return toast(`Nothing to ${cut ? 'cut' : 'copy'}: no blocks in the selected tracks.`);
+  clip = {v:'phrase', x0:0, d:[], line:false, multi};
+  if (cut){ spanWipe(parts, r); songEdit(); }
+  selA = null; const h = r.y1 - r.y0 + 1;
+  toast(`${cut ? 'Cut' : 'Copied'} ${h} row${h > 1 ? 's' : ''} of ${multi.length} track${multi.length > 1 ? 's' : ''}. ${pasteKey()} pastes at the cursor.`); draw();
+}
+// The first copied track lands on the cursor's track, the rest to its right.
+function spanPaste(){
+  if (!pvActive()) return toast('Several tracks were copied: paste them in the Pattern view.');
+  const y0 = selA ? selRect().y0 : cs.phrase.y; if (y0 < 0) return toast('Move to a row first');
+  selA = null;
+  const O = pvOrder(), i0 = O.indexOf(cTrack), row = S.song[cs.song.y] || [], k = pvSectRow(), done = new Set(), skip = new Set();
+  let n = 0, noteCut = false, chord = false, short = false;
+  for (const m of clip.multi){
+    if (!m.rows) continue; const t = O[i0 + m.off];
+    if (t == null){ skip.add('tracks past the end'); continue; }
+    if (t === MT){ skip.add('the master'); continue; }
+    const cid = row[t] != null ? row[t] : -1, p = cid < 0 ? -1 : t === cTrack ? cPhrase : pvPhraseIn(cid, k), P = S.phrases[p];
+    if (p < 0 || !P){ skip.add('track ' + d2(t + 1) + ' (no block)'); continue; }
+    if (done.has(p)){ n++; continue; } done.add(p); n++;
+    const L = plen(p), bus = busTrack(t);
+    m.rows.forEach((src, j) => { const y = y0 + j; if (!src) return; if (y >= L){ short = true; return; } const d = P[y];
+      if (bus || m.bus){ if (bus && src.slice(0, NCOL).some(v => v >= 0)) noteCut = true; for (let x = FX0; x < RW; x++) d[x] = src[x]; return; }
+      if (isPolyT(t)){ for (let x = 0; x < RW; x++) d[x] = src[x]; return; }
+      const notes = src.slice(0, NCOL).filter(v => v >= 0); if (notes.length > 1) chord = true;
+      d[0] = notes.length ? notes[0] : -1; for (let x = NCOL; x < RW; x++) d[x] = src[x]; });
+  }
+  if (n) songEdit();
+  toast((n ? `Pasted ${n} track${n > 1 ? 's' : ''}` : 'Nothing pasted') + (skip.size ? ' · skipped ' + [...skip].join(', ') : '') + (noteCut ? ' · notes left out on a bus' : '') + (chord ? ' · a mono track took the first note' : '') + (short ? ' · rows past the end left out' : ''), skip.size || noteCut || chord || short ? 3500 : undefined); draw();
+}
 // Shift+arrows in KEYS mode select cells from the cursor, as in a spreadsheet (owner, 22 Oct; until then Shift+▲▼ took
 // whole lines, which moved to Ctrl/⌘+Shift+▲▼). ▲▼ go straight up and down, ◀▶ sideways, and the block grows while Shift
 // is held. A line selection (Ctrl/⌘+Shift+▲▼, the row numbers, Ctrl/⌘+A) still grows by lines with Shift+▲▼; Shift+◀▶
@@ -33930,7 +34044,7 @@ function shiftSel(dir, noWrap){
   const H = dims(tv).h;
   if (dy && !noWrap && tv === 'phrase' && H > 1 && c.y === (dy < 0 ? 0 : H - 1)){ selA.y = dy < 0 ? 0 : H - 1; c.y = dy < 0 ? H - 1 : 0; draw(); return true; }
   if (dy){ c.y = clamp(c.y + dy, 0, H - 1); draw(); return true; }
-  if (tv === 'phrase' && pvActive()){ const C = pCols(), i = C.indexOf(c.x), j = i + dx; if (i >= 0 && j >= 0 && j < C.length) c.x = C[j]; draw(); return true; }   // PATTERN VIEW: stays in the open track
+  if (tv === 'phrase' && pvActive()){ const C = pvColsOf(cTrack, S.phrases[cPhrase], plen(cPhrase), true), i = C.indexOf(c.x), j = i + dx; if (i >= 0 && j >= 0 && j < C.length) c.x = C[j]; else if (i >= 0){ const t = pvNextTrack(dx, true); if (t != null){ pvGo(t, cs.song.y, dx > 0 ? 'first' : 'last', null); return true; } } draw(); return true; }   // PATTERN VIEW: past the edge, the selection takes in the next track
   move(dx, 0); return true;
 }
 // Whole lines: Ctrl/⌘+Shift+▲▼ on a keyboard (either input mode); on the pad SHIFT+▲▼ changes screen now (7 Nov). The first press selects the
@@ -33960,6 +34074,7 @@ function selectAll(){
 const pasteKey = () => inMode === 'keys' ? MODK + '+V' : 'SHIFT+EDIT';
 // Delete on a selection: its cells cleared, the clipboard left alone (as the Song screen's Delete has done since 19 Oct).
 function clearSel(){
+  if (tv === 'phrase' && selA.t0 != null && !selA.pat && selSpan()) return spanClear();
   const r = selRect(); let n = 0;
   if (tv === 'phrase' && selA.pat){ for (const {p} of patParts()){ const P = S.phrases[p], L = plen(p); for (let y = r.y0; y <= Math.min(r.y1, L - 1); y++) if (P[y]) P[y].fill(-1); } saveSong(); }   // TRACKER KEYS: the pattern
   songEdit(() => { for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++){ setCell(tv, x, y, kindAt(tv, x) === 'tsp' ? 0 : -1); n++; } }, {draw:false});
@@ -33969,6 +34084,7 @@ function clearSel(){
 // MUTED BLOCKS COPY (owner, 31 Oct): song copies keep each block's mute (clip.mu, parallel to clip.d), and pastes put it back.
 const songMu = (x, y) => (x === MT || x < NT) && bmu(y, x);
 function copySel(cut){
+  if (tv === 'phrase' && (selA.t0 != null || selA.pat) && selSpan()) return spanCopy(cut);
   const r = selRect(), d = [], line = !!selA.line;
   // SONG (owner, 30 Oct): the columns as they sit on screen (the tracks in use, then the master), not the raw numbers 0–32,
   // so a selection that takes in the master column copies it, and pastes it back on the master (it used to fall off the end).
@@ -34009,8 +34125,10 @@ function paste(){
   if (clip && clip.picks) return tv === 'song' ? pastePicks() : toast('Picked cells paste on the Song screen.');
   if (!clip) return toast('Nothing copied yet. ' + (inMode === 'keys' ? MODK + '+Shift+▲▼ selects lines, Shift+arrows cells.' : 'SHIFT+ALT starts a selection.'));
   if (clip.v !== tv) return toast('That was copied in ' + VNAME[clip.v] + '. Paste it there.');
+  if (clip.multi) return spanPaste();
   if (clip.uniq && tv === 'song') return pasteClone();   // CLONE: a unique copy at the cursor
   const c = cs[tv], dm = dims(tv), x0 = clip.line ? 0 : tv === 'song' ? c.x : clip.x0;
+  if (typeof pendOrphan === 'function') pendOrphan();   // into an empty phrase that is on no block: it joins the song at the cursor's cell
   // Pasting over a selection starts at its top row.
   const y0 = selA ? selRect().y0 : c.y; selA = null;
   if (y0 < 0) return toast('Move to a row first');
@@ -34347,7 +34465,7 @@ function optDir(dir, grid){
   // this one (phraseGrid). A phrase not placed in the song steps by number as before, so it can still be left.
   if (tv === 'phrase' && grid && (dir === 'up' || dir === 'down')) phShownGo();   // SHOWN PATTERN: from the pattern on screen, not Arrange's cursor
   if (tv === 'phrase' && grid && patNavOn && phraseGrid(dir)) return;
-  if (tv === 'phrase'){ const step = big ? (patNavOn ? 1 : 16) : 1; cPhrase = clamp(cPhrase + dn * step, 0, NPH - 1); selA = null; followPhraseBlock(); return draw(); }
+  if (tv === 'phrase'){ const step = big ? (patNavOn ? 1 : 16) : 1; cPhrase = clamp(cPhrase + dn * step, 0, NPH - 1); if (selA) selCarry(cPhrase); followPhraseBlock(); return draw(); }
   if (tv === 'inst'){ cInst = last.inst = clamp(cInst + dn, 0, NI - 1); instPicked = true; return draw(); }
   if (tv === 'fx' || tv === 'mod'){ const n = ntr(), i = cFxT >= MT ? n : cFxT, j = (i + dn + n + 1) % (n + 1); cFxT = j >= n ? MT : j; return draw(); }
 }
@@ -34376,7 +34494,7 @@ function phraseGrid(dir){
   let p = cid >= 0 ? firstPhrase(cid) : -1;
   if (p >= 0){ cSect = cid; pendPlace = null; }
   else { const fp = freePhrase(); if (fp < 0){ toast('No free phrases left'); return true; } p = fp; pendPlace = {x, y, p:fp}; }
-  cs.song.x = x; cs.song.y = y; cTrack = x; cPhrase = p; selA = null; arrV.pg = cs.phrase.pg = false;   // (12 Nov) the playhead's page no longer hides the cursor you moved
+  cs.song.x = x; cs.song.y = y; cTrack = x; cPhrase = p; if (selA) selCarry(p); arrV.pg = cs.phrase.pg = false;   // (12 Nov) the playhead's page no longer hides the cursor you moved
   if (cs.phrase.y >= 0) cs.phrase.y = clamp(cs.phrase.y, 0, plen(p) - 1);
   const VR = songViewRows(), top = arrV.top || 0;
   if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
@@ -34398,8 +34516,8 @@ function shiftAltArrow(dir){
     for (y = y0 + d; y >= 0 && y < 256; y += d) if (S.song[y] && S.song[y][x0] >= 0){ hit = true; break; }
     if (!hit){ y = y0 + d; if (y < 0 || y > 255) return; }
   }
-  cs.song.x = x; cs.song.y = y; selA = null;
-  const cid = S.song[y] && S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (p >= 0) cPhrase = p;
+  cs.song.x = x; cs.song.y = y;
+  const cid = S.song[y] && S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (selA) selCarry(p >= 0 ? p : cPhrase); if (p >= 0) cPhrase = p;
   const VR = songViewRows(), top = arrV.top || 0;   // keep the row in view on Song and Arrange
   if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
   arrV.top = clamp(arrV.top, 0, 256 - VR);
@@ -34784,6 +34902,7 @@ function genMenu(fromKeys){
   genMenuOpen(fromKeys);
 }
 function genMenuOpen(fromKeys){
+  pendOrphan();
   const b = $('kGen'), kr = b ? b.getBoundingClientRect() : null, onKey = !fromKeys && kr && kr.width;
   // Ctrl/⌘+G (7 Nov), or no GEN key on screen: just under the cursor's cell, else the middle of the screen
   const cu = onKey ? null : $('tGrid').querySelector('.cur'), cr = cu && cu.getBoundingClientRect();
@@ -34905,7 +35024,7 @@ async function euclidFill(){
   const n = clamp(v[1], 1, PROWS), k = clamp(v[0], 0, n), rot = Number.isFinite(v[2]) ? v[2] : 0; eucLast = `${k} ${n} ${rot}` + (insPick != null ? ' ' + hx(insPick) : '');
   if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
   const P = S.phrases[cPhrase], c = cs.phrase, col = PK[c.x] === 'note' ? c.x : 0, L = plen(cPhrase);
-  let y0 = c.y, y1 = L - 1; if (selA){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, L - 1); selA = null; }
+  let y0 = c.y, y1 = L - 1; if (selA && selA.t0 != null && selOne('Euclidean fill')) return; if (selA){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, L - 1); selA = null; }
   const src = P[c.y], note = src[col] >= 0 && src[col] < 120 ? src[col] : last.note, ins = insPick != null ? insPick : src[IC] >= 0 ? src[IC] : defInst(), pat = euclid(k, n, rot);
   for (let y = y0; y <= y1; y++){ const r = P[y]; if (pat[(y - y0) % n]){ r[col] = note; if (r[IC] < 0 || insPick != null) r[IC] = ins; } else r[col] = -1; }
   songEdit(); toast(`Euclidean ${k} in ${n}${rot ? ', rotated ' + rot : ''}: rows ${rS(y0)}–${rS(y1)}, ${noteS(note)}`);
@@ -34952,6 +35071,7 @@ function mutatePhrase(){
   if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Mutate makes a variation of it');
   if (busTrack(cTrack)) return busSay();
   const P = S.phrases[cPhrase]; if (!P || isEmptyPhrase(P)) return toast('Empty phrase: nothing to vary yet (try Acid line or Drum pattern)');
+  if (selA && selA.t0 != null && selOne('Generate')) return;
   let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
   const ph0 = cPhrase, orig = P.map(r => r.slice()), cols = isPolyT(cTrack) ? NCOL : 1; let mutIns = -1;   /* build 629: -1 = as before (the note before it); else the instrument written on the notes this adds */
   const found = songKey(cPhrase), sc = found ? ACID_SCALES[found.scale][1] : null, root = found ? found.root : 0, kG = {kiv:keyIv(found), root};   // FOLLOW SONG KEY: kG.kiv is the exact scale
@@ -35071,6 +35191,7 @@ function drumPattern(){
 function genScope(what){
   if (view !== 'tracker' || tv !== 'phrase' || masterView()){ toast('Open a phrase first: ' + what + ' writes into it'); return null; }
   if (busTrack(cTrack)){ busSay(); return null; }
+  if (selA && selA.t0 != null && selOne('Generate')) return;
   let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph = cPhrase, lpb = plpbOf(S, cPhrase), spr = Math.max(1, Math.round(lpb / 4));
   const ins = (() => { const r = P0[cs.phrase.y]; if (r && r[IC] >= 0) return r[IC]; const f = P0.find(q => q[IC] >= 0); return f ? f[IC] : defInst(); })();
@@ -35514,9 +35635,11 @@ function acidLine(){
   if (tv === 'song' && view === 'tracker' && genToPhrase()) return;   // (12 Nov, owner) Alt+B on the Song / Arrange opens the block's phrase first, as GEN does
   if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Acid line writes a bass line into it');
   if (busTrack(cTrack)) return busSay();
+  pendOrphan();   // off the song and empty: GENERATE's notes place it on the cursor's cell
   // FIX (sweep, 4 Nov): an empty phrase is only put in the song when GENERATE writes into it, not when the panel opens
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph0 = cPhrase;
   let y0 = 0, L = plen(cPhrase);
+  if (selA && selA.t0 != null && selOne('Generate')) return;
   if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; L = Math.max(2, Math.min(R.y1, plen(cPhrase) - 1) - y0 + 1); }
   const P = () => S.phrases[cPhrase] || P0;
   const src = P()[cs.phrase.y]; let ins = src && src[IC] >= 0 ? src[IC] : (P().find(r => r[IC] >= 0) || [])[IC] ?? defInst();   // INSTRUMENT (owner, 2 Nov): picked in the panel
@@ -35636,7 +35759,7 @@ const songHintOld = t => t.replace('ALT+arrows one cell', 'ALT+◀▶ next block
 function info(){
   const c = cs[tv];
   if (selA){
-    const r = selRect(), n = r.y1 - r.y0 + 1, what = selA.line ? `${n} LINE${n > 1 ? 'S' : ''} ${hx(r.y0)}–${hx(r.y1)}` : 'SELECTING';
+    const r = selRect(), n = r.y1 - r.y0 + 1, sp = selA.pat || selA.t0 != null ? selSpan() : null, what = sp ? `${sp.length} TRACKS × ${n} ROW${n > 1 ? 'S' : ''}` : selA.line ? `${n} LINE${n > 1 ? 'S' : ''} ${hx(r.y0)}–${hx(r.y1)}` : 'SELECTING';
     return inMode === 'keys' ? `${what} · Shift+${selA.line ? '▲▼' : 'arrows'} grow · ${MODK}+C copy · ${MODK}+X cut · ${MODK}+V paste over · Esc cancel`
       : `${what} · arrows extend · ALT copies · ALT+EDIT cuts · SHIFT+ALT cancels`;
   }
@@ -35696,6 +35819,7 @@ function fit(){
   if (view !== 'tracker') return;
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
+  fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   for (let i = 0; i < 6; i++){
@@ -39241,7 +39365,7 @@ function phlDraw(){
 function phlGo(id){
   phlOpen(false); if (view !== 'tracker') setView('tracker');
   if (tv !== 'phrase') go('phrase');
-  cPhrase = id; cs.phrase.y = 0; selA = null; draw();
+  cPhrase = id; cs.phrase.y = 0; if (selA) selCarry(id, 0); draw();
   if (!songPhraseUse().has(id)) toast(`Phrase ${hp(id)} isn’t on the song: File ▾ → Phrases… → Place`);
 }
 function phlPlace(id){
@@ -39756,6 +39880,7 @@ function arrGo(y, t, sysDbl){
 // Column widths and block height for the panel's width and the zoom. At 1× the columns share the row (as before);
 // zoomed they are fixed px, so the rows run past the panel and scroll. Returns the block height.
 function arrSize(){
+  arrSaw = arrGrid.clientWidth + 'x' + arrAvail();   // (FIRST VISIT SETTLES, setView)
   const NA = ntr(), G = Math.ceil(NA / 8), sm = document.body.classList.contains('arrsmall');
   const ms = asongOn() ? 1 : 0, mx = ms || arrSideMaster() ? 1 : 0;   // mx: one more column (the master) after one more spacer
   // As the Song screen, blocks stop growing at about 44px wide, so on a wide screen the stage (the dancing dogs) keeps the
@@ -40849,6 +40974,7 @@ const rowNote = r => !!r && r.slice(0, NCOL).some(isNote);
 function selScope(needSel, what){
   if (view !== 'tracker' || tv !== 'phrase' || onPset()){ toast(what + ' works on a phrase: open one first.'); return null; }
   const sel = !!(selA && selA.v === 'phrase');
+  if (sel && selA.t0 != null && selOne(what)) return null;
   if (needSel && !sel){ toast(what + ': select the rows first (drag, Shift+arrows, or the row numbers).'); return null; }
   if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
   const L = plen(cPhrase), r = sel ? selRect() : {x0:0, x1:RW - 1, y0:0, y1:L - 1};
@@ -40930,6 +41056,7 @@ function stretchSel(expand){
 function pasteMix(){
   if (!clip) return paste();
   if (clip.v !== tv) return toast('That was copied in ' + VNAME[clip.v] + '. Paste it there.');
+  if (clip.multi) return toast('Mix-paste works with one track: use Paste for several.');
   const c = cs[tv], dm = dims(tv), x0 = clip.line ? 0 : tv === 'song' ? c.x : clip.x0;
   const y0 = selA ? selRect().y0 : c.y; selA = null;
   if (y0 < 0) return toast('Move to a row first');
@@ -40963,7 +41090,7 @@ function mselCell(x, y){
   if (s && grid.contains(s) && !s.closest('#tArr')){ const cy = +s.dataset.y; return cy >= 0 ? {x:+s.dataset.x, y:cy} : null; }
   // PATTERN VIEW: only the cursor's cell carries data-x; the open track's other cells are read from the pattern's map.
   if (tv === 'phrase' && pvActive() && e && e.closest){ const p = pvSpanAt(e.closest('.ln > span'), x);
-    if (p && p.m.t === cTrack && p.m.g && p.m.y != null && p.x != null) return {x:p.x, y:p.m.y}; }
+    if (p && p.m.t >= 0 && p.m.g && p.m.y != null && p.x != null) return p.m.t === cTrack ? {x:p.x, y:p.m.y} : {x:p.x, y:p.m.y, t:p.m.t}; }
   return null;
 }
 function mselDown(e, x, y){
@@ -41003,9 +41130,12 @@ function mselFrame(){
   if (m.mode === 'pend'){ if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 5) return; m.mode = 'sel'; selA = {x:m.ax, y:m.ay, v:tv}; }
   if (m.mode === 'grab' && !m.on){ if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 5) return; m.on = true; grid.classList.add('mgrab'); }
   const g = grid.getBoundingClientRect(), edge = e.clientY < g.top + 6 ? -1 : e.clientY > g.bottom - 6 ? 1 : 0;
-  const h = mselCell(clamp(e.clientX, g.left + 1, g.right - 1), clamp(e.clientY, g.top + 1, g.bottom - 1)) || m.cell;
+  let h = mselCell(clamp(e.clientX, g.left + 1, g.right - 1), clamp(e.clientY, g.top + 1, g.bottom - 1));
+  if (h && h.t != null){ if (m.mode === 'sel' && !edge) pvGo(h.t, cs.song.y, h.x, h.y); h = null; }   // dragged onto another track: the selection takes it in
+  else if (!h) h = m.cell;
   if (h) m.cell = h;
   const c = cs[tv], d = dims(tv);
+  if (m.mode === 'grab' && selA && (selA.pat || selA.t0 != null) && selSpan()){ msel = null; grid.classList.remove('mgrab', 'mcopy'); return toast('Drag moves one track at a time: copy and paste moves several'); }
   if (m.mode === 'sel'){
     if (h && !edge){ if (c.x !== h.x || c.y !== h.y){ c.x = h.x; c.y = h.y; draw(); } }
     else if (edge){ const y = clamp(c.y + edge, 0, d.h - 1); if (h) c.x = h.x; if (y !== c.y){ c.y = y; draw(); } }
@@ -41038,7 +41168,8 @@ function mselEnd(e){
     else if (m.filled && tv === 'sect'){ const r = cs.sect.x === 0 && sectRow(cSect, cs.sect.y); if (r && r[0] >= 0) nav('right'); else editTap(); }
     return;
   }
-  if (m.mode === 'sel'){ const r = selRect(), n = mselN(r);
+  if (m.mode === 'sel'){ const sp = selA && selA.t0 != null && selSpan(); if (sp) return void toast(`${sp.length} tracks selected`);
+    const r = selRect(), n = mselN(r);
     if (n > 1) toast(`${selA.line ? (r.y1 - r.y0 + 1) + ' lines' : n + ' cells'} selected · drag moves, ${MACK ? '⌘' : 'Ctrl'}/Alt+drag copies`); return; }
   if (!m.on && m.alt && tv === 'song'){ if (m.one){ selA = null; toggleBlockMute(m.gy, m.gx); return; } sxMuteRect(m.r); return; }   // Alt-click on a block in the selection: mute (or unmute) them all (owner, 30 Oct); on one block (3 Nov): it
   if (!m.on){ selA = null; const c = cs[tv]; c.x = m.gx; c.y = m.gy; draw(); return; }   // a click inside the selection: it goes, the cursor goes there
@@ -42127,7 +42258,8 @@ const apFootEl = arrEl.querySelector('.tafx'), apFoot0 = apFootEl ? apFootEl.tex
 // A click or tap anywhere in the panel gives Arrange the keys and they stay there (owner, 31 Oct: wanted, after trying the
 // one-click hand-back of #7 for a build). The screen beside it follows the block it is on (apFollow); Alt+A or Esc gives the
 // keys back, a double-click on a block opens its phrase.
-arrEl.addEventListener('pointerdown', e => { if (apF !== 'arr' && apReady && apArrOk() && !e.target.closest('#tArrH')){ apFocus('arr', false); draw(); } }, true);
+const apSelOn = () => tv === 'phrase' && !!selA && selA.v === 'phrase';
+arrEl.addEventListener('pointerdown', e => { if (apF !== 'arr' && !apSelOn() && apReady && apArrOk() && !e.target.closest('#tArrH')){ apFocus('arr', false); draw(); } }, true);
 // Right-click on the side panel (a mouse): Arrange takes the keys, the song cursor goes to that cell, and the Song screen's
 // commands open there (cmdItems, run as on the Song screen through apRun), with mute and open-its-phrase on top. (19 Oct)
 arrGrid.addEventListener('contextmenu', e => {
@@ -42150,6 +42282,8 @@ scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.targ
 // block edits its phrase (the keys go back to the phrase). False when the setting is off or it doesn't apply.
 function apArrGo(y, t){
   if (!apReady || !apArrOk()) return false;
+  // SEL ON (23 Dec): the same rows and tracks of the tapped pattern (the plain phrase view: of the tapped block)
+  if (!apF && apSelOn()){ pvGo(pvActive() ? cTrack : t, y, null, null); return true; }
   const k = y + ':' + t, now = performance.now(), dbl = apF === 'arr' && apTap.k === k && now - apTap.t < 380;
   apTap = {t:dbl ? 0 : now, k:dbl ? '' : k};
   // A click puts the cursor on the block and Arrange has the keys (the panel's pointerdown gave them); the screen beside
@@ -42278,6 +42412,7 @@ document.addEventListener('keydown', e => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || typing(e)) return;
   if (e.code === 'Digit8' || e.code === 'Digit9' || e.code === 'Backquote' || (e.code === 'Digit0' && view !== 'tracker')){ e.preventDefault(); e.stopPropagation(); viewKey(e.code); }
 }, true);
+var fitSaw = '', arrSaw = '';   // the sizes fit() and arrSize() last worked from
 function setView(v){
   fxpClose();
   const was = view;
@@ -42309,7 +42444,12 @@ function setView(v){
   if (!tr) fxTelSet(null);   // FX DYNAMICS: no stage, no reports
   // VIEW KEYS: an editor that had the keys gives them back (a hidden frame could keep the focus)
   if ((was === 'waves' || was === 'chains') && !wv && !ch){ try { const a = document.activeElement; if (a && a.tagName === 'IFRAME') a.blur(); window.focus(); } catch(e){} }
-  if (tr){ releaseAll(); measure(); arrLayout(true); refitSize = scr.clientWidth + 'x' + scr.clientHeight; frameWake(); }   // one fit+draw; the observers that fire next find nothing changed
+  // FIRST VISIT SETTLES (build 880, owner 23 Dec: the Tracker's text was very large when first opened): fit() and arrSize() measure BEFORE the draw, and the draw itself
+  // moves the layout (the command row and Arrange's headers appear), so sizes came from a layout that was not there yet and refitSize hid it. Phone only: while what they
+  // measured differs from what is there now, lay out again here, in the same task, so the first painted frame is already right (PHRASE's held size is dropped too).
+  if (tr){ releaseAll(); measure(); arrLayout(true);
+    for (let i = 0; i < 3 && isMobile() && (fitSaw !== scr.clientWidth + 'x' + scr.clientHeight || arrShown() && arrSaw !== arrGrid.clientWidth + 'x' + arrAvail()); i++){ phraseFitScale = -1; arrLayout(true); }
+    refitSize = scr.clientWidth + 'x' + scr.clientHeight; frameWake(); }   // one fit+draw; the observers that fire next find nothing changed
   else if (!wv){ releaseAll(); refreshAll(); }
   else releaseAll();
 }
@@ -42397,6 +42537,12 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [882, '23 Dec', ['Pattern view: a selection can span tracks. With SEL on, move or tap into another track (with a mouse: drag, or Shift-click); copy, cut, paste, clear and transpose take all of it. SEL stays on when you change pattern: the same rows and tracks, in the new one.']],
+  [881, '23 Dec', ['Phone, unfolded with Flat grip: moving and editing on Phrase, Pattern and the Mixer is smooth again (it had been choppy since build 856).',
+    'Notes entered over an empty Arrange cell make their pattern after the app was closed and reopened too.',
+    'Transposing in a phrase plays the note as it moves. Settings, Editing, Hear notes while transposing turns it off.',
+    'Android app: a new song clears the old song’s effects at once (they used to stay until the next PLAY).']],
+  [880, '23 Dec', ['Phone: the Tracker’s text and song blocks are the right size the first time you open it. After starting on Synth or Chains they came out too large (or too small in Flat grip) until you left and came back.']],
   [879, '23 Dec', ['Phone: the shorter Synth header also shows when the app opens straight on the Synth page (it needed a trip to the Tracker and back).']],
   [878, '23 Dec', ['Phone, Synth page: a much shorter header. Name, Play, Audition and ⋯, then engine and presets, a slim waveform, Level and Tune as drag boxes, the eight layers in one row and a one-row layer header (Record, Copy, Paste, Clear in its ⋯). Scrolled down, Play, the waveform and Audition stay on top. One-shot / Held and Pad rows (1 or 2) are in the pad’s ⋯ menu.']],
   [877, '22 Dec', ['Macros, repairs after review: a MIDI knob keeps working while a macro is open and after Detach, a Send and its Receive put into two macros one after the other stay connected, and picking another sidechain Source is heard at once.']],
@@ -43067,7 +43213,7 @@ const SHEETS = {
     ['Patterns', ['PATTERN LEN', '› ALL PHRASES TO']],
     ['Impulse responses', 'irs']]},
   edit:{title:'Editing', about:'How keys, taps and the mouse behave, following the playhead, recording and the metronome', groups:[
-    ['Input', ['PLAY NOTE ON ENTRY', 'SCALE MODE', 'EDIT STEP', 'STICKY KEYS', 'TAB', 'PATTERN NAV', 'UNIQUE PER TRACK']],
+    ['Input', ['PLAY NOTE ON ENTRY', 'HEAR TRANSPOSE', 'SCALE MODE', 'EDIT STEP', 'STICKY KEYS', 'TAB', 'PATTERN NAV', 'UNIQUE PER TRACK']],
     ['Following', ['FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'RESUME']],
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
@@ -43100,7 +43246,7 @@ const MENU_NAMES = {
   'COMMAND BAR':'Command buttons', 'STAGE':'Side picture', 'FOLLOW':'Follow playhead',
   'PHRASE ON STOP':'After stop, cursor', 'ARRANGE ON STOP':'After stop, Arrange cursor',
   'REC TIMING':'Recorded notes', 'REC NOTE OFFS':'Record note releases', 'TAB':'Tab key moves',
-  'PATTERN NAV':'Alt / Option + arrows on Song', 'UNIQUE PER TRACK':'Unique patterns per track',
+  'HEAR TRANSPOSE':'Hear notes while transposing', 'PATTERN NAV':'Alt / Option + arrows on Song', 'UNIQUE PER TRACK':'Unique patterns per track',
   'SONG STRIP':'Song row strip (phone)', 'NEIGHBORS':'Show neighbor tracks', 'ARRANGE FOCUS':'Page into Arrange',
   'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
   'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
@@ -43541,6 +43687,7 @@ function pvSync(){
   pvSeg.hidden = !avail;
   pvSegB.forEach((b, i) => { const o = i ? on : !on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
   pvBar.hidden = !on; grid.classList.toggle('pvon', on);
+  if (!on && selA && selA.t0 != null) delete selA.t0;   // SELECT ACROSS TRACKS: folded (or narrowed) out of the Pattern view, only the open track stays selected
   if (on !== pvFitWas){ pvFitWas = on; fit(); }
 }
 function pvSetMode(on){
@@ -43645,11 +43792,14 @@ function pvGo(t, y, x, prow){
   if (cid >= 0){ ensureSectPhrase(cid); p = pvPhraseIn(cid, k); }
   if (p >= 0){ cSect = cid; pendPlace = null; }
   else { const fp = freePhrase(); if (fp < 0){ toast('No free phrases left'); return false; } p = fp; pendPlace = {x:t, y, p:fp}; }
-  cTrack = t; cPhrase = p; cs.song.x = t; cs.song.y = y; selA = null; arrV.pg = false;   // (12 Nov) as phraseGrid
+  // SELECT ACROSS TRACKS: a phrase selection stays on; leaving its track in the Pattern view, it remembers where it started
+  if (selA && selA.v === 'phrase' && selA.t0 == null && !selA.pat && t !== cTrack && pvActive()) selA.t0 = cTrack;
+  if (selA) selCarry(p, prow);
+  cTrack = t; cPhrase = p; cs.song.x = t; cs.song.y = y; arrV.pg = false;   // (12 Nov) as phraseGrid
   const VR = songViewRows(), top = arrV.top || 0;   // ARRANGE keeps the row in view
   if (y < top) arrV.top = y; else if (y > top + VR - 1) arrV.top = y - VR + 1;
   arrV.top = clamp(arrV.top, 0, 256 - VR);
-  if (prow != null) c.y = clamp(prow, 0, plen(p) - 1); else if (c.y >= 0) c.y = clamp(c.y, 0, plen(p) - 1);
+  if (!selA){ if (prow != null) c.y = clamp(prow, 0, plen(p) - 1); else if (c.y >= 0) c.y = clamp(c.y, 0, plen(p) - 1); }
   const C = pvColsOf(t, S.phrases[p], plen(p), true);
   c.x = x === 'first' ? C[0] : x === 'last' ? C[C.length - 1] : pvNear(C, x == null ? c.x : x);
   hKey = ''; draw(); return true;
@@ -43718,7 +43868,9 @@ grid.addEventListener('pointerdown', e => {
     const p = pvSpanAt(s, e.clientX), m = p && p.m; if (!m || m.y == null || p.x == null || m.t < 0) return;
     if (m.t === cTrack){ const c = cs.phrase, r = selA && selA.v === 'phrase' ? selRect() : null;
       if (!(r && p.x >= r.x0 && p.x <= r.x1 && m.y >= r.y0 && m.y <= r.y1)){ if (selA && selA.v === 'phrase') selA = null; c.x = p.x; c.y = m.y; draw(); } }
-    else pvGo(m.t, cs.song.y, p.x, m.y);
+    else { const sp = selA && (selA.pat || selA.t0 != null) ? selSpan() : null, R = sp && selRect();
+      if (sp && sp.includes(m.t) && m.y >= R.y0 && m.y <= R.y1) return;   // inside the selection: the menu acts on it
+      if (selA && e.pointerType === 'mouse') selA = null; pvGo(m.t, cs.song.y, p.x, m.y); }
     return; }
   if (e.button && e.button > 0) return;
   const s = e.target.closest('.ln > span'); if (!s || !grid.contains(s) || s.hasAttribute('data-x') || s.hasAttribute('data-r')) return;
@@ -43728,7 +43880,13 @@ grid.addEventListener('pointerdown', e => {
   // The open track: the cursor goes there, as gridDown does for a cell that isn't the cursor's (a drag from it scrolls; with a
   // mouse it selects, MOUSE SELECT).
   if (m.t === cTrack){ if (x != null && e.altKey && altDrag(e, x, m.y)) return; if (x != null && mselDown(e, x, m.y)) return; const c = cs.phrase; c.x = x; c.y = m.y; draw(); return startScroll(e); }
-  if (pvGo(m.t, cs.song.y, x == null ? 'first' : x, m.y)) startScroll(e);
+  // Another track. A touch tap with a selection on takes it in; with a mouse, as on the open track, Shift extends and a plain click lets go.
+  const mouse = e.pointerType === 'mouse', ext = mouse && e.shiftKey && !e.altKey;
+  if (mouse && !ext) selA = null;
+  else if (ext && !(selA && selA.v === 'phrase')){ const c = cs.phrase; selA = {x:c.x, y:c.y >= 0 ? c.y : m.y || 0, v:'phrase'}; }
+  if (pvGo(m.t, cs.song.y, x == null ? 'first' : x, m.y)){
+    if (ext){ msel = {id:e.pointerId, mode:'sel', x0:e.clientX, y0:e.clientY}; try { grid.setPointerCapture(e.pointerId); } catch(_){} }
+    else startScroll(e); }
 }, true);
 // The column under character ch of a track group's row (a column's leading space counts as that column).
 function pvColAt(g, ch){ let pos = 0; for (let j = 0; j < g.C.length; j++){ const x = g.C[j], end = pos + (j ? 1 : 0) + pvW(x); if (ch < end) return x; pos = end; } return g.C[g.C.length - 1]; }
@@ -43754,7 +43912,8 @@ function pvBarDraw(y, rows, lpb, warn, warnT){
 // The song row is phShown's (pvShowSync, just before): nothing here reads or moves the song cursor.
 function pvLines(c, L, cc, rsel, playRows){
   const Y = phShown.y, row = S.song[Y] || [], uses = pvUsesLast = pvUses(), k = pvSectRow(Y), sn = pvSongNotes();
-  const psr = selA && selA.v === 'phrase' && selA.pat ? selRect() : null;   // TRACKER KEYS: a pattern selection shows on every track
+  const span = selA && (selA.pat || selA.t0 != null) ? selSpan() : null;
+  const psr = selA && selA.v === 'phrase' && (selA.pat || span) ? selRect() : null;   // TRACKER KEYS: a pattern or cross-track selection shows on every track it takes
   const onRow = pvHas(Y, cTrack, cPhrase), pend = !onRow && pvPend(Y);
   // The groups, left to right: tracks 1… then the master. Runs of empty tracks fold into one narrow strip.
   const G = [];
@@ -43859,7 +44018,7 @@ function pvLines(c, L, cc, rsel, playRows){
         else if (kd === 'fxc'){ s = v < 0 ? '---' : (FXC[v] || '???'); base = v < 0 ? 'e' : 'cf'; }
         else { s = h2(v); base = v < 0 ? 'e' : kd === 'vol' ? 'cv' : kd === 'inst' ? 'ci' : 'v'; }
         if (x === FX0 + 1 && g.more && q && q.slice(FX0 + 2).some(m => m >= 0)) base += ' pvmore';
-        return [x, s, g.cur ? cc(x, r, base) : base + (g.dim ? ' pvdim' : '') + (psr && r >= psr.y0 && r <= psr.y1 ? ' sel' : '')]; })); });
+        return [x, s, g.cur ? cc(x, r, base) : base + (g.dim ? ' pvdim' : '') + (psr && r >= psr.y0 && r <= psr.y1 && (!span || span.includes(g.t)) ? ' sel' : '')]; })); });
     if (r === c.y) for (const s of ln) s.cls += ' pvnow';
     if (!(r % 4)) ln.b4 = true;
     end();
