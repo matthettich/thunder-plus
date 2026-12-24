@@ -1873,6 +1873,14 @@ add_executable(test_render_chase_fx test_render_chase_fx.cpp)
 target_link_libraries(test_render_chase_fx PRIVATE thunder_core)
 target_include_directories(test_render_chase_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_chase_fx COMMAND test_render_chase_fx)
+# thunder_render_set_ir (E3): the song's own impulse responses reach the Convolution reverb of the track effects and chains
+add_executable(test_render_ir test_render_ir.cpp)
+target_link_libraries(test_render_ir PRIVATE thunder_core)
+target_include_directories(test_render_ir PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+add_test(NAME render_ir COMMAND test_render_ir)
+if(THUNDER_SANITIZE AND NOT MSVC)
+  target_compile_options(test_render_ir PRIVATE -fno-sanitize=vptr)   # it calls a module the -fno-rtti core made (no typeinfo): a false positive, as for test_android_midi_sink above
+endif()
 # FXS / FXV carry over to a start below the top (22 Dec): the chase's hand-over (SeqFx0), the first step's values, the yardstick against a play from the top
 add_executable(test_seq_fxv_chase test_seq_fxv_chase.cpp)
 target_link_libraries(test_seq_fxv_chase PRIVATE thunder_core)

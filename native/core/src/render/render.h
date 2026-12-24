@@ -184,6 +184,8 @@ class SongRenderer {
   bool setSeqStart(double sec) { if (qFrame_ != 0 || !(sec >= 0) || !(sec < 3600)) return false; seq_->setTime(sec); return true; }
   bool setMidi(thunder_midi* h) { if (h && stem_ >= 0) return false; midi_ = h; return true; }
   FxBank* fxBank() { return fx_.get(); }
+  // The song's impulse responses for the effects and chains nodes there are now (before the first block): four entries the caller keeps alive (render.cpp)
+  void setIrs(const modfx::SongIR* const* irs);
   // METERS (U13): every block, after the mixer, the tracks' post-pan pairs and the master output are fed to `bank` and its clock advanced (null: none). The bank outlives the renderer.
   void setMeters(MeterBank* bank) { meters_ = bank; }
   // N frames of the song with the latency trimmed off the start, as pass() returns them: renders latencyFrames() + N and drops the first

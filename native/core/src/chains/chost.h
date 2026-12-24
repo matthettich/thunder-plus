@@ -201,6 +201,8 @@ class ChainsHost {
   // C3 (SIDECHAIN above): the page's keyTrackList / chnTaps / chnSends over the patch alone. taps: bit t = track t (t < NT) is picked by a module's saved params.sck
   // (Math.round(+sck) > 8: track round - 9), and only when chnTaps holds (any pick, a track past NT included); sends: chnSends. CONTROL THREAD (reads JSON).
   static void sidechainOf(Json chainPatch, uint32_t* taps, bool* sends);
+  // The song's impulse responses (ChainsEngine::setIrs) for the nodes there are NOW: for an offline render, whose nodes are all made before the first block. Not while audio runs.
+  void setIrs(const modfx::SongIR* const* irs) { for (int t = 0; t < kSongNT; t++) if (ctlNode_[t]) ctlNode_[t]->engine().setIrs(irs); }
   // C3: SongRenderer::setChains(false): the mixer's chain hooks, block hook and taps off, the bus plan left to the caller. AUDIO THREAD (or before the first block).
   void detach(Mixer& mix);
   uint32_t tapMask() const { return tapMask_; }   // AUDIO THREAD (tests)

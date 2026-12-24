@@ -216,6 +216,16 @@ int thunder_render_set_pad_hits(thunder_render* r, int pad, int n_slices, const 
 
 int thunder_render_set_variation(thunder_render* r, int ii, int kind, int num, int pad, const float* l, int64_t frames, double sample_rate);
 
+/* THE SONG'S OWN IMPULSE RESPONSES (the song's `irs`), which the Convolution reverb plays as Type "Song IR 1" to "Song IR 4": `index` 0 .. 3 is Song IR 1 to 4. `frames` samples of L, and of R
+   for a stereo one (R == NULL: the left one plays on both sides), recorded at `sample_rate` Hz (finite, 8000 .. 192000, the range the page clamps a song's to); finite samples (else E_ARG). COPIED,
+   counted against THUNDER_RENDER_MAX_PAD_BYTES. The same index again replaces; frames == 0 removes. Only before the first read or drain (E_STATE after). Heard by the track, bus and master
+   effects (opts.effects) and the chains (opts.chains); not by live-engine pads, and a pad's own effects are in the pad buffer the host rendered. Without one, such a reverb passes the dry
+   sound at full level.
+   Hand in the samples as the page holds them: the module itself does what the page's does (resampling, Size, Decay, Pre-delay, Tone, Early, level). Getting them is the CALLER's: a .thunder
+   file keeps irs[k].L / .R as {sr, b64}: base64 of little-endian int16, each sample / 32767 (index.html smpUnB64); sample_rate is the entry's `sr` (48000 when absent). The page has already
+   cut them to 8 s when it loaded the audio file. */
+int thunder_render_set_ir(thunder_render* r, int index, const float* l, const float* r_, int64_t frames, double sample_rate);
+
 /* SOUNDFONT PADS (docs/port/RENDER-SF-NOTES.md). A font is handed in ONCE (add_font) and shared by any number of pads (set_pad_sf names it by id), so a font used by 8 pads is
    parsed once. Everything is done at set time, off the render path: the font bytes are COPIED and parsed, the preset's samples are decoded (SF3: Ogg Vorbis) into float32; reads allocate
    nothing. All three functions: only before the first read or drain (E_STATE after, and on a dead handle); E_ARG for a null handle or any bad argument, before anything changes.
