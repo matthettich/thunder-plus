@@ -25131,13 +25131,14 @@ function normSplit(j, Sx){
   const num = v => v != null && v !== '' && Number.isFinite(+v) ? Math.round(+v) : null, n = Sx.ntr, m = num(j.nmono), h = num(j.hmono);
   if (m != null){ const c = clamp(m, 1, n - 1); if (c !== Math.ceil(n / 2)) Sx.nmono = c; }
   if (h != null) Sx.hmono = clamp(h, 0, NT - n);
+  delete Sx.tid; const d = j.tid; if (Array.isArray(d) && d.length === NT && new Set(d).size === NT && d.every(v => Number.isInteger(v) && v >= 0 && v < NT)) Sx.tid = d.slice();
 }
 /* UNKNOWN FIELDS ARE KEPT (build 860; docs/plans/SONG-VIEW-DESIGN.md section 8). normSong builds a fresh song and copies the fields it knows, so a field a NEWER
    build added was dropped as the file opened, and the next save (or one undo) wrote the song without it. Now every top-level field that this build does not know is
    carried along as it is: saving, autosave, backups, undo and project files all pass the song object through. Nothing here reads a carried field.
    SONG_OPT: the fields this build knows that freshSong() does not make (optional ones, and old ones normSong converts). A field added to the song goes into
    freshSong() or here; tests/song-carry.test.js fails when it is in neither, so a real field never takes this path and skips its checks. */
-const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
+const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'tid', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
 const SONG_CARRY_MAX = 2e6;   // characters of JSON, all carried fields together
 function songCarry(j, S){
   let room = SONG_CARRY_MAX; const lost = [];
@@ -26174,7 +26175,12 @@ function makeSeq(S, mode, o){
   // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
   // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
+  let tid = S.tid || null;
+  const moveTracks = () => { const now = S.tid || null; if (now === tid) return; const was = tid, old = tr.slice(); tid = now;
+    for (let t = 0; t < NT; t++){ const id = now ? now[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]) tr[t] = old[from]; } };
   api.step = () => {
+    moveTracks();
     if (api.base == null) api.base = api.time;
     let rel0 = Infinity; for (const T of tr) if (T.on && T.rel < rel0) rel0 = T.rel;
     if (rel0 === Infinity) rel0 = api.time - api.base;
@@ -28945,7 +28951,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'zm9xj5';
+const CORE_REV = '1wh8au2';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -31495,6 +31501,8 @@ function ntrRemap(P){
   for (const r of S.song) if (r){ const c = r.slice(0, NT); for (let t = 0; t < NT; t++) r[t] = c[P[t]]; }
   if (S.smute) for (let y = 0; y < S.smute.length; y++){ const w = S.smute[y] | 0; if (!w) continue; let v = 0; for (let t = 0; t < 32 && t < NT; t++) if (w & (1 << P[t])) v |= 1 << t; S.smute[y] = v; }
   const perm = A => { if (!A) return; const c = A.slice(0, NT); for (let t = 0; t < NT; t++) A[t] = c[P[t]]; };
+  /* S.tid (build 884): which track is at each number, so a sequencer that is playing (here, in the core, native) moves its per-track state along. Absent: nothing has moved. */
+  { const was = S.tid, now = P.slice(0, NT).map(o => was ? was[o] : o); if (now.every((v, t) => v === t)) delete S.tid; else S.tid = now; }
   perm(S.mix); perm(S.tfx); perm(S.chainOn);
   perfRemap(P, tN);
   const sck = v => { const t = sckTrack(v); return t >= 0 && t < NT ? tN(t) + SCK_SEND + 1 : v; };
@@ -31518,6 +31526,7 @@ function setTracks(mono, poly){
   const ck = tracksCheck(mono, poly); if (ck.why) return {why:ck.why, tN:x => x};
   const n0 = ck.n0, m0 = ck.m0, n1 = ck.n1, m1 = mono;
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
+  const tidWas = S.tid;
   if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
     if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
@@ -31538,7 +31547,18 @@ function setTracks(mono, poly){
      played until second pass"). Start the renders now, in the Worker. */
   if (vtrk && (n1 !== n0 || m1 !== m0)) try { prerender(); } catch(e){ tpLog('prerender after track change', e); }
   if (cFxT < MT && cFxT >= n) cFxT = 0; songEdit(null, {arr:true});
+  if (tp.on && tOut) tracksMovedLive(tidWas);
   return {why:'', tN:tOut || (x => x)};
+}
+/* TRACKS MOVED WHILE PLAYING (build 884, owner: "the fx didn't apply for at least a pattern"): the page's effects and mixer have moved to the new numbers at once, so
+   the song goes to the core now (not at its 100 ms) and the voices still sounding at a number that now holds another track are cut: they would ring through its
+   effects, or none. The sequencers move their per-track state by S.tid. (The native engine does the same when it takes the song: live_host.cpp.) */
+function tracksMovedLive(was){
+  try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); } } catch(e){ tpLog('tracks moved: core', e); }
+  for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
+    try { if (rt && rt.pl && ctx) rt.pl.play({type:'stp', t:ctx.currentTime, track:t}); } catch(e){ tpLog('tracks moved: voices', e); }
+    try { if (tp.core && core.ready) corePost({op:'stp', track:t}); } catch(e){ tpLog('tracks moved: core voices', e); }
+  }
 }
 // setNtr(v): the old TRACKS entry point, for callers that only know a total (MORE TRACKS, the TRACKS row). A song on the half rule stays on it (today's permutation exactly); a song with an uneven split keeps its
 // MONO count (within 1..total-1) and changes POLY. Returns the old → new track map (the identity when refused: a total outside 8..max is clamped, but a refusal for a hidden track is not reported here).

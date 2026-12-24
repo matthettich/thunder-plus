@@ -530,7 +530,12 @@ function makeSeq(S, mode, o){
   // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
   // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
+  let tid = S.tid || null;
+  const moveTracks = () => { const now = S.tid || null; if (now === tid) return; const was = tid, old = tr.slice(); tid = now;
+    for (let t = 0; t < NT; t++){ const id = now ? now[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]) tr[t] = old[from]; } };
   api.step = () => {
+    moveTracks();
     if (api.base == null) api.base = api.time;
     let rel0 = Infinity; for (const T of tr) if (T.on && T.rel < rel0) rel0 = T.rel;
     if (rel0 === Infinity) rel0 = api.time - api.base;
