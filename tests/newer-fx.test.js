@@ -1,4 +1,4 @@
-// AN EFFECT FROM A NEWER VERSION IS KEPT (build 886; phase 5 stage S1). normTfx used to return null for a type it did not know, so opening a song made by a newer
+// AN EFFECT FROM A NEWER VERSION IS KEPT (build 887; phase 5 stage S1). normTfx used to return null for a type it did not know, so opening a song made by a newer
 // build and saving it lost the effect. Run on the real loader, save and live chain.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
