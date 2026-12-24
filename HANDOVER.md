@@ -9,6 +9,17 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 890: Synth labels and headers
+
+- Step 2 of the design build. (889 is left for STEM, PR #1008.) Tone drum rows carry a short label `s` for display only; `l` stays the full name for MIDI learn, menus, tooltips, `rowLabel` and screen readers.
+- `engHeadInit` moves ?, Random and Init to the first visible section heading on the Bass, Blip, Engine and Voice cards; the tag line now opens the ? text. The Layers card keeps its header.
+- The words Engine and Preset show beside the steppers from 1200 px up; the unfolded phone gets them in step 3.
+- Tests: `tests/synth-labels-headers.test.js`; `synth-compact-header` now pins the ? at 40 px beside the heading (was 44 in the old header).
+- Owner's punch list:
+  - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
+  - [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
+  - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
+
 ### Build 888: square sliders
 
 - Step 1 of the design build. CSS "SQUARE SLIDERS"; the fill is a gradient up to `--sf`, which `sldFill` sets at every write of a slider's value (the value setter is wrapped, so presets, undo, MIDI and song loads need no call of their own).
