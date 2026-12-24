@@ -1604,6 +1604,8 @@
   NC.linkFollowSync = function () { try { lfNote(); } catch (e) { /* ignore */ } };
   NC.linkFollowOn = function () { return !!(LF.sent && tc && NC.on); };
   NC.countInOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.countIn === true && NC.caps.metro === true); };
+  /** STEM: the engine has the track effect (hello caps.stem): the page lets a song with an audible STEM play (and render) on it. */
+  NC.stemOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.stem === true); };
   /* NATIVE RENDER (build 808; hello caps.nativeRender, native caps2 bit 2 THUNDER_LIVE_CAP2_RENDER; CORE-BRIDGE 7.4 on `native`): RENDER SONG / RENDER STEMS on the core's offline renderer over the song and pads the engine
      holds, the file written by the SHELL (desktop: the Save dialog's path; Android: the app's cache, then the system save dialog, as a download). Only small JSON crosses the bridge, so a long song or many stems never sit in
      the page's memory. NC.renderOk(sr) says it may be used: the cap, the engine up, native wanted, nothing forcing the old engine, the export rate is the engine's. NC.render(o, onProg) first makes sure the engine has the

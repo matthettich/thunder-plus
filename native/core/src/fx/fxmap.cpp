@@ -15,7 +15,7 @@ static inline double u8(double v) { return v == 128 ? 0.5 : clampd(v, 0, 255) / 
 static inline double jsign(double x) { return x > 0 ? 1.0 : x < 0 ? -1.0 : x; }
 static inline double jmin(double a, double b) { return (a != a || b != b) ? std::nan("") : (a < b ? a : b); }
 
-// The table holds ids 0..33 (the wasm effects), 93..95 (the tempo-locked JS cores, U15) and 100..103 (Grains, Scramble, Glitch, VSamp, U16) and 96..99 (Pitch reverb, Pitch delay, Resonator, Degrade, U17): the id is not the index.
+// The table holds ids 0..33 (the wasm effects), 93..95 (the tempo-locked JS cores, U15) and 100..103 (Grains, Scramble, Glitch, VSamp, U16) and 96..99 (Pitch reverb, Pitch delay, Resonator, Degrade, U17) and 104 (STEM): the id is not the index.
 static const FxDef* defOf(int id) { for (int i = 0; i < kFxDefN; i++) if (kFxDefs[i].id == id) return &kFxDefs[i]; return nullptr; }
 int fx_type_of(std::string_view key) { for (int i = 0; i < kFxDefN; i++) if (key == kFxDefs[i].key) return kFxDefs[i].id; return -1; }
 const char* fx_key_of(int id) { const FxDef* d = defOf(id); return d ? d->key : nullptr; }
@@ -37,6 +37,15 @@ double fx_norm_value(Json v, int id, int i) {
   else if (v.isStr()) { std::string_view s = v.asStr(); while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\n')) s.remove_prefix(1); while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\n')) s.remove_suffix(1);
     double n = 0; if (!s.empty()) { if (parse_double(s, &n) && std::isfinite(n)) x = js_round(n); } }
   return clampd(x, P.min, P.max);
+}
+
+// STEM's byte maps (stemDb / stemGain / stemLcHz / stemHcHz of index.html)
+static double stemGain(double v) {
+  if (!(v > 0)) return 0;
+  double db;
+  if (v <= 204) { const double d = 1 - (std::max(1.0, v) - 1) / (204 - 1); db = d != 0 ? -60 * d * d : 0; }
+  else db = (std::min(255.0, v) - 204) * 6 / (255 - 204);
+  return js_pow(10, db / 20);
 }
 
 void fx_map(int id, const double* f, double sr, double bpm, double restartN, double* p) {
@@ -93,6 +102,7 @@ void fx_map(int id, const double* f, double sr, double bpm, double restartN, dou
     case 98: p[0] = f[FXP_reson_note]; p[1] = f[FXP_reson_chord]; p[2] = f[FXP_reson_mode]; p[3] = u8(f[FXP_reson_decay]); p[4] = u8(f[FXP_reson_bright]); p[5] = u8(f[FXP_reson_spread]); p[6] = u8(f[FXP_reson_mix]); break;
     case 99: p[0] = f[FXP_degrade_bits]; p[1] = f[FXP_degrade_rate] >= 255 ? 48000 : 300 * js_pow(160, u8(f[FXP_degrade_rate])); p[2] = u8(f[FXP_degrade_noise]); p[3] = u8(f[FXP_degrade_color]); p[4] = u8(f[FXP_degrade_follow]); p[5] = u8(f[FXP_degrade_dry]); p[6] = u8(f[FXP_degrade_wet]); break;
     case 93: p[0] = f[FXP_retrig_mode]; p[1] = f[FXP_retrig_div]; p[2] = u8(f[FXP_retrig_decay]); p[3] = f[FXP_retrig_pitch] - 24; p[4] = u8(f[FXP_retrig_gate]); p[5] = u8(f[FXP_retrig_mix]); break;
+    case 104: p[0] = stemGain(f[FXP_stem_lvl]); p[1] = f[FXP_stem_lc] > 0 ? 20 * js_pow(100, (std::min(255.0, f[FXP_stem_lc]) - 1) / 254) : 0; p[2] = f[FXP_stem_hc] < 255 ? 200 * js_pow(100, std::max(0.0, f[FXP_stem_hc]) / 254) : 0; break;
     default: break;
   }
 }

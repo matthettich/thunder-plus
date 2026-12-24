@@ -91,14 +91,17 @@ using VSampFx = ClkFx<VSampCore, VsDp>;
 using PitchFx = ClkFx<PitchFxCore, PfDp>;       // U17 (96 and 97)
 using ResonFx = ClkFx<ResonCore, RsDp>;
 using DegradeFx = ClkFx<DegradeCore, DgDp>;
+using StemFx = ClkFx<StemCore, StemDp>;
 static Fx* make_clk(int type, double sr) {
   switch (type) { case 93: return new RetrigFx(sr); case 94: return new SgateFx(sr); case 95: return new FlexFx(sr);
     case 100: return new GrainsFx(sr); case 101: return new ScrambleFx(sr); case 102: return new GlitchFx(sr); case 103: return new VSampFx(sr);
-    case 96: case 97: return new PitchFx(sr); case 98: return new ResonFx(sr); case 99: return new DegradeFx(sr); default: return nullptr; }
+    case 96: case 97: return new PitchFx(sr); case 98: return new ResonFx(sr); case 99: return new DegradeFx(sr);
+    case kStemType: return new StemFx(sr); default: return nullptr; }
 }
 // c.p -> s.dp: the worklet's set(): {pat, mix, xf, wait} (Flex), {pat, m1, m2, div, len, depth, smooth, wait} (Step gate), {mode, div, decay, pitch, gate, mix} (Retrigger)
 static void setClkDp(Fx* fx, int t, const double* q) {
-  if (t == 100) static_cast<GrainsFx*>(fx)->dp = GrDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11]};   // {div, density, size, pos, spray, pitch, rpitch, rev, shape, spread, freeze, mix}
+  if (t == kStemType) static_cast<StemFx*>(fx)->dp = StemDp{q[0], q[1], q[2]};                                                        // {gain, lc, hc}
+  else if (t == 100) static_cast<GrainsFx*>(fx)->dp = GrDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11]};   // {div, density, size, pos, spray, pitch, rpitch, rev, shape, spread, freeze, mix}
   else if (t == 101) static_cast<ScrambleFx*>(fx)->dp = ScDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]};                      // {div, chance, rev, keep, vary, seed, xf, mix}
   else if (t == 102) static_cast<GlitchFx*>(fx)->dp = GlDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10]};     // {div, chance, stut, rev, pitch, tape, crush, gate, vary, seed, mix}
   else if (t == 103) static_cast<VSampFx*>(fx)->dp = VsDp{q[0], q[1], q[2], q[3], q[4], q[5]};                                      // {model, drive, filter, rate, noise, mix}
@@ -338,6 +341,7 @@ void FxHost::runClk(Slot& s, bool feed, int n) {
     case 98: { ResonFx* f = static_cast<ResonFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 99: { DegradeFx* f = static_cast<DegradeFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 103: { VSampFx* f = static_cast<VSampFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
+    case kStemType: { StemFx* f = static_cast<StemFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     default: { RetrigFx* f = static_cast<RetrigFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp, tr_); break; }
   }
 }

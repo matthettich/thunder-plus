@@ -233,6 +233,7 @@ The core's first caps word (`thunder_live_caps`, hello `caps.liveCaps`) is full 
 | 2 | `THUNDER_LIVE_CAP2_RENDER` | `nativeRender` | n1/native-render: `thunder_live_render_snap_*`, the export on the core: `render.start` / `render.cancel` and the `render` event (section 7.4) |
 | 3 | `THUNDER_LIVE_CAP2_RENDER_SEED` | `renderSeed` | n1/render-seed: `render.start` takes an optional `seed` (section 7.4); `thunder_render_opts.has_seed` / `seed` |
 | 4 | `THUNDER_LIVE_CAP2_LAYERS` | (none) | layered pads: `thunder_live_pad_layers_set` / `_take`, `thunder_live_pad_layer`, for an external host of the C API; the bridges do not send it (Thunder Plus never makes a layered pad) |
+| 5 | `THUNDER_LIVE_CAP2_STEM` | `stem` | the STEM track effect (type `stem`, 104) plays in the engine; the client's `NC.stemOk()`. Without it the page keeps a song with an audible STEM on its own engine (`stemNeedsPage`) |
 
 ### 7.4 The export on the core: `render.start`, `render.cancel`, `render` (n1/native-render, 11 Dec 2026)
 

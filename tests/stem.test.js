@@ -145,3 +145,9 @@ test('pins: the funnel is first in saveSong (so it is one undo step), presets ke
   assert.ok(src.includes("stemNeedsPage() ? 'STEM needs the old engine'"), 'a native PLAY falls back');
   assert.match(H.read('core/seq-core.js'), /"stem":f => \[stemGain\(f\.lvl\), stemLcHz\(f\.lc\), stemHcHz\(f\.hc\)\]/);
 });
+// The native side (phase 5 stage S3): the client says STEM only with hello caps.stem, on an attached core.
+test('native client: NC.stemOk follows hello caps.stem', () => {
+  const C = H.read('thunder-core-client.js');
+  assert.ok(C.includes('NC.stemOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.stem === true); };'));
+  assert.ok(H.read('native/core/include/thunder/live.h').includes('#define THUNDER_LIVE_CAP2_STEM 32u'));
+});

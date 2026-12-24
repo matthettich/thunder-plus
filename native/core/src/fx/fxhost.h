@@ -38,6 +38,7 @@
 
 #include "fx/clkcores.h"
 #include "fx/idmcores.h"
+#include "fx/stemcore.h"
 #include "fx/u17cores.h"
 #include "rt/auto.h"
 #include "rt/json.h"
@@ -56,7 +57,8 @@ constexpr int kFxKey = 24;           // "slot:type"
 inline bool fx_is_clocked(int id) { return id >= 93 && id <= 95; }   // Retrigger, Step gate, Flex (the tempo-locked JS cores)
 inline bool fx_is_idm(int id) { return id >= 100 && id <= 103; }    // U16: Beat grains, Beat scramble, Glitch sequencer, Vintage sampler (the other JS cores; 100..102 are tempo-locked, 103 is not)
 inline bool fx_is_u17(int id) { return id >= 96 && id <= 99; }      // U17: Pitch reverb 96, Pitch delay 97, Resonator 98, Degrade 99 (JS cores that never read the clock)
-inline bool fx_is_core(int id) { return fx_is_clocked(id) || fx_is_idm(id) || fx_is_u17(id); }   // a slot kind that is a JS core run by the host itself (a ClkFx), not a tfx effect
+constexpr int kStemType = 104;                                      // STEM (fx/stemcore.h): level and cuts shared by a group; no clock, never napped
+inline bool fx_is_core(int id) { return fx_is_clocked(id) || fx_is_idm(id) || fx_is_u17(id) || id == kStemType; }   // a slot kind that is a JS core run by the host itself (a ClkFx), not a tfx effect
 // U18: pump effects. Kind = kPumpT0 + the pump type (pump_wasm.cpp's order: EQ 0, COMP, LIMIT, CALM, TONE, BAND, WIDE, HEAT, METER, TUBE, SNAP, GATE, ECHO, SPRING, VERB,
 // GRAIN, VOX, TUNE, CRUSH, SWIRL, STUTTER, CHOP, TWANG, MASTER, STRIP 24). The page's own slot id for them is none (it keys them by `pt`).
 constexpr int kPumpT0 = 200, kPumpTypes = 27;
