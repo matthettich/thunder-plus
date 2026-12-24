@@ -83,3 +83,49 @@ test('a panel hidden by hand stays hidden and no bar shows', opt, async () => {
   const { B, ev } = await open(1440, 900, { 'thunderplus-deck-v1': off });
   try { assert.deepEqual(await ev("[$('tDeck').hidden, $('dkMini').hidden, localStorage.getItem('thunderplus-deck-v1')]"), [true, true, off]); } finally { await B.close(); }
 });
+for (const [w, h] of [[1024, 700], [1440, 900]]) test(`${w}x${h}, panel 500 px: every tracker screen has the same text size coming from a folded FX screen as from an open one`, opt, async () => {
+  const { B, ev, wait } = await open(w, h, { 'thunderplus-deck-v1': JSON.stringify({ h: 500 }) });
+  try {
+    // (the same empty track both ways, open by EXPAND: with an effect the FX screen's own hint lines differ, and go() measures with the lines of the screen it leaves)
+    const size = async (open, v) => { await ev(`go('fx'); dkHold = ${open} ? 0 : null; cFxT = 0; cTrack = 0; cs.song.x = 0; draw(); 0`); await wait();
+      assert.equal(await ev('dkMiniOn'), !open); await ev(`go('${v}'); 0`); await wait(); await ev('fit(); draw(); 0'); await wait(); return ev('scr.style.fontSize'); };   // (one settling refit both ways: Phrase keeps the size go() gave it)
+    for (const v of ['song', 'phrase', 'sect', 'inst', 'mixer', 'mod', 'project']) await size(false, v);   // (a screen's first visit settles its own size)
+    for (const v of ['song', 'phrase', 'sect', 'inst', 'mixer', 'mod', 'project']) assert.equal(await size(false, v), await size(true, v), v);
+  } finally { await B.close(); }
+});
+test('the dogs give way to a long chain; SOLO · CLEAR on the bar; a duplicated track, a mixer step, a song put back, master effects, a bus track and FOLLOW', opt, async () => {
+  const { B, ev, wait } = await open(1440, 900, {});
+  const after = async s => { await ev(s + '; 0'); await wait(); return ev('dkMiniOn'); };
+  try {
+    assert.equal(await ev('stgFxDogs'), true);
+    await after("for (let k = 0; k < 7; k++) S.tfx[0][k] = freshTfx(k === 3 ? 'compressor' : 'eq'); cs.fx.y = 8; draw()");
+    assert.deepEqual(await ev('[stgFxDogs, !$("tStageDogs").hidden]'), [false, false], 'seven effects: the chain gets the height');
+    await after('S.tfx[0].fill(null); cs.fx.y = 1; draw()');
+    // another track soloed: the bar says so and clears it, at 1024 too
+    await B.page.setViewportSize({ width: 1024, height: 768 }); await after('S.mix[2].solo = true; draw()');
+    assert.ok(await ev("!$('dkmSoloClr').hidden && [...$('dkMini').children].every(e => !e.getClientRects().length || e.getBoundingClientRect().right <= innerWidth + .5)"), 'shown, and fits 1024');
+    await B.page.click('#dkmSoloClr'); await wait(); assert.deepEqual(await ev("[S.mix.some(m => m.solo), $('dkmSoloClr').hidden]"), [false, true]);
+    // Duplicate track (the track "paste")
+    await after("S.tfx[0][0] = freshTfx('eq'); cFxT = 0; draw()"); await after('dupTrack(false, 0)'); assert.equal(await ev('dkMiniOn'), false, 'the copy has effects: open');
+    await after('S.tfx.forEach(a => a.fill(null)); cFxT = 0; draw()');
+    // the Mixer's FX row (a command that adds an effect)
+    assert.equal(await after('fxActiveStep(0, 1)'), false);
+    // a song put in place (the loader's own path): with effects, then without
+    const txt = await ev('JSON.stringify(songOut(S))');
+    assert.equal(await after('S.tfx[0].fill(null); draw()'), true);
+    assert.equal(await after(`perfSongIn(${JSON.stringify(txt)})`), false, 'loaded with an effect');
+    assert.equal(await after('S.tfx[0].fill(null); draw()'), true);
+    // the mastering preset puts effects on the master
+    assert.equal(await after('cFxT = MT; draw()'), true);
+    assert.equal(await after('S.mfx = mstPumpFresh(); draw()'), false, 'switched-off master effects count');
+    await after('S.mfx.fill(null); draw()');
+    // a bus track: the same rule, with its CHAINS route
+    const bus = await ev('[...Array(ntr()).keys()].find(t => isBusT(t))'); assert.ok(bus != null, 'the demo has a bus');
+    assert.equal(await after(`cFxT = ${bus}; S.tfx[${bus}].fill(null); draw()`), true); assert.equal(await ev("$('dkmChn').hidden"), false);
+    assert.equal(await after(`S.tfx[${bus}][0] = freshTfx('eq'); draw()`), false);
+    // FOLLOW while playing: the track and the fold stay
+    await after('S.tfx[0].fill(null); cFxT = 0; setFollow(2); draw()'); await B.page.click('#tSong'); await B.page.waitForTimeout(2500);
+    assert.deepEqual(await ev('[!!tp.on, cFxT, dkMiniOn]'), [true, 0, true]); await ev('tStop(); 0');
+    assert.deepEqual((await import('./sweep/ui-lib.mjs')).takeErrors(B.errors), []);
+  } finally { await B.close(); }
+});

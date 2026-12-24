@@ -2793,6 +2793,7 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 #dkMini button{min-height:0; height:24px; padding:0 8px; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font:700 var(--fs-2) var(--mono); box-shadow:none}
 #dkMini button.dkmtx{border:0; padding:0; background:transparent; font-weight:400; min-width:0; overflow:hidden; text-overflow:ellipsis}
 #dkMini button.dkmtx:hover{text-decoration:underline}
+#dkMini .dkmsc[hidden]{display:none}
 #dkMini .stms{display:flex; flex-direction:row; gap:8px}
 #dkMini .stms button{width:26px; padding:0}
 #dkMini .stms button.mu.on{background:var(--meter-clip); color:#fff; border-color:var(--meter-clip)}
@@ -4521,7 +4522,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <div class="dkm"><b>MOD</b><button type="button" class="dkmtx" id="dkmModV" title="Open MOD for this track"></button><button type="button" id="dkmModAdd" title="Add an LFO">+ ADD</button></div>
         <div class="dkm dkmchn" id="dkmChn"><b>CHAINS</b><button type="button" class="dkmtx" id="dkmChnV" title="Open chains"></button></div>
         <i class="dkmsp"></i>
-        <div class="dkm dkmst"><b id="dkmT">TRACK</b><div class="dkmfad" id="dkmVol" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="255"><i class="dkmtr"></i><i class="dkmfill"></i><u></u><b></b></div><output id="dkmVolV"></output><span class="stms" id="dkmMS"><button type="button" class="mu" id="dkmMute" aria-pressed="false" title="Mute this track">M</button><button type="button" class="so" id="dkmSolo" aria-pressed="false" title="Solo this track (the others go silent)">S</button></span></div>
+        <div class="dkm dkmst"><b id="dkmT">TRACK</b><div class="dkmfad" id="dkmVol" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="255"><i class="dkmtr"></i><i class="dkmfill"></i><u></u><b></b></div><output id="dkmVolV"></output><button type="button" class="dkmsc" id="dkmSoloClr" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><span class="stms" id="dkmMS"><button type="button" class="mu" id="dkmMute" aria-pressed="false" title="Mute this track">M</button><button type="button" class="so" id="dkmSolo" aria-pressed="false" title="Solo this track (the others go silent)">S</button></span></div>
         <div class="dkm"><button type="button" id="dkmOpen" title="Open the whole panel until the track changes">EXPAND</button></div>
       </div>
       <div class="dkbody" id="dkBody">
@@ -36219,14 +36220,15 @@ function measure(force){
 let phraseFitBase = null, phraseFitScale = -1;
 function fit(){
   if (view !== 'tracker') return;
+  if (typeof dkMiniOn !== 'undefined' && dkMiniOn) return fitAsOpen();
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
-  const extra = typeof dkMiniOn !== 'undefined' && dkMiniOn && tv === 'fx' ? deckH() - 36 : 0, W = scr.clientWidth - 24, H = scr.clientHeight - 16 - extra; if (W <= 0 || H <= 0) return;   // (24 Dec) FX with the panel folded to its bar: sized as with the panel open, so the text doesn't jump when the first effect lands
+  const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   for (let i = 0; i < 6; i++){
     scr.style.fontSize = fs.toFixed(2) + 'px';
-    const gh = grid.clientHeight - extra, fit = gh / (fs * 1.3);
+    const gh = grid.clientHeight, fit = gh / (fs * 1.3);
     if (!gh || fit >= ROWS + 0.2 || fs <= 7) break;
     fs = Math.max(7, fs * fit / (ROWS + 0.3));
   }
@@ -36243,6 +36245,12 @@ function fit(){
     if (pvZoomed() && pvActive()){ pvApplyRH(); return; }   // PATTERN ZOOM: its own size, whole pixels a row (TEXT SIZE does not multiply it)
   } else { phraseFitBase = null; phraseFitScale = -1; }
   scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
+}
+// (24 Dec) While the bottom panel is folded to its bar, the text is measured with it open (swapped back before anything paints): no jump when the first effect lands, and none on
+// leaving FX, where go() fits before the redraw unfolds the panel and Phrase keeps that size.
+function fitAsOpen(){
+  const swap = open => { dkMiniOn = !open; $('tDeck').classList.toggle('mini', !open); $('dkMini').hidden = open; $('dkBody').hidden = !open; };
+  swap(true); try { fit(); } finally { swap(false); }
 }
 // FLAT GRIP DEFAULT SPLIT: the plain Phrase text's width (see fgDefW); read after the grid is drawn and sized. A change re-runs the layout, which sets Arrange's default width.
 function fgPhMeasure(){
@@ -36950,6 +36958,12 @@ function stageRoom(){
    150 px), DANCE and DRUM are hidden and KEYS shows lit (the keys stand in); with no room even for the keys
    (90 px, or under 150 px tall), the whole switch goes. The room is measured on every layout, HIDE included. */
 let stgRoomPh = 2;   // 2 the dogs fit, 1 only the keys, 0 nothing
+// The dogs take half the stage: only while the chain above keeps boxes about 18 px high (stageChain's maths, with its dynamics or meter display under it)
+function fxDogsRoom(A, w, h){
+  const t = cFxT >= MT ? -1 : Math.min(cFxT, ntr() - 1), n = 2 + (A || []).filter(Boolean).length + (t >= 0 && chainsFeed(t) ? 1 : 0), H = h / 2 - 22;   // (22: the title line)
+  const top = fxDynSlot(A || []) >= 0 ? H - Math.min(H * .5, 230, Math.max(120, w * .6) + 19) : (A || []).some(f => f && f.type === 'pmeter') ? H - 150 : H;
+  return (top - 10) / (n * 1.6) >= 18;
+}
 function stageLayout(){
   const box = $('tStage'); stgReq = stageWant();
   const phOn = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !masterView() && !spActive();
@@ -36964,7 +36978,7 @@ function stageLayout(){
   Object.assign(box.style, {left:left + 'px', top:top + 'px', width:w + 'px', height:h + 'px'});
   const dg = kind === 'dogs' || kind === 'drum';
   // (24 Dec, design step 6) computer, FX screen, no effect's controls open (the cursor's slot is empty): the dogs under the chain, when animations are on and there is height for both
-  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && animOn && h >= 360 && !(A && A[cFxS]); }
+  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && animOn && h >= 360 && !(A && A[cFxS]) && fxDogsRoom(A, w, h); }
   $('tStageDogs').hidden = !dg && !stgFxDogs; box.classList.toggle('fxd', stgFxDogs); $('tStagePh').hidden = dg || kind === 'peek';
   $('tStagePk').hidden = kind !== 'peek'; box.classList.toggle('peek', kind === 'peek'); box.setAttribute('aria-hidden', String(kind !== 'peek')); sxStageSwitch(kind); sxPkSig = '';   // SONG EXTRAS
   box.classList.toggle('piano', kind === 'piano'); box.classList.toggle('dogk', dg);
@@ -37826,6 +37840,7 @@ function deckMiniDraw(){
   f.querySelector('.dkmfill').style.width = pc; f.querySelector('b').style.left = pc; f.querySelector('u').style.left = (isMaster ? 255 : TRK_UNITY) / 255 * 100 + '%';
   f.setAttribute('aria-label', isMaster ? 'Master out' : 'Track volume'); f.setAttribute('aria-valuenow', v); f.setAttribute('aria-valuetext', dB(gain)); f.title = stVol.title;
   setText($('dkmVolV'), dB(gain).replace(/^(\d)/, '+$1'));
+  $('dkmSoloClr').hidden = !S.mix.some(x => x.solo);
   $('dkmMS').hidden = isMaster; if (isMaster) return;
   const m = S.mix[t], mu = $('dkmMute'), so = $('dkmSolo'); mu.classList.toggle('on', !!m.mute); so.classList.toggle('on', !!m.solo);
   mu.setAttribute('aria-pressed', String(!!m.mute)); so.setAttribute('aria-pressed', String(!!m.solo));
@@ -38046,6 +38061,7 @@ stPan.addEventListener('dblclick', panType);
   f.addEventListener('dblclick', stVolType);
   $('dkmMute').addEventListener('click', () => $('stMute').click());
   $('dkmSolo').addEventListener('click', () => $('stSolo').click());
+  $('dkmSoloClr').addEventListener('click', () => $('dkSolo').click());
   $('dkmFxAdd').addEventListener('click', () => { const t = dkMaster() ? MT : dkTrack(), A = t >= MT ? S.mfx : S.tfx[t], k = A.findIndex(x => !x); if (k >= 0) fxsOpen(k, null, t); });   // the FX bar's + ADD FX: the list over this screen
   $('dkmModAdd').addEventListener('click', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((dkMaster() ? 'The master' : 'Track ' + d2(dkTrack() + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = focusT(); modPick(n); });
   $('dkmModV').addEventListener('click', () => dkModGo(focusT()));
