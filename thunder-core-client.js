@@ -82,7 +82,7 @@
     detach: function () {
       for (var i = 0; i < offs.length; i++) { try { offs[i](); } catch (e) { /* ignore */ } }
       offs = []; NC.on = false; NC.sr = 0; clearTimeout(D.retryT); D.asking = false;
-      clearTimeout(FL.T); clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
+      clearTimeout(FL.T); clearTimeout(publishT); clearInterval(watchT); clearInterval(kitFastT); clearTimeout(leadT); publishT = 0; watchT = 0; kitFastT = 0; leadT = 0; playTok++; playSent = false; active = false; liveReset(); fxForget(); mtrReset(); MTR.views = {}; MTR.wanted.fx = []; MTR.wanted.dyn = []; rcvStop(); h7Reset();
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
@@ -332,7 +332,7 @@
   function publish() {
     if (inflight) return inflight.then(function () { return stale() ? publish() : verdict; });
     if (down()) return Promise.resolve(verdict);
-    var rev = ++revN, ver = host.songVer(), sref = host.S(), mine = { rev: rev, ver: ver, sref: sref, ok: false, pending: true, reasons: [], warn: [] };
+    var rev = ++revN, ver = host.songVer(), sref = host.S(), mine = { rev: rev, ver: ver, sref: sref, ok: false, pending: true, reasons: [], warn: [], fxt: fxTracks(sref) };
     sentRef = sref; sentVer = ver; verdict = mine; lastPubAt = nowMs();
     try { mine.snap = liveSnap(L.sent); } catch (e) { mine.snap = null; log('native core client: live snapshot failed', e); }   // PC4: what the core holds once this song is accepted
     try { sendLxp(host.lxp ? host.lxp() | 0 : 0); } catch (e) { /* ignore */ }
@@ -376,6 +376,7 @@
   function settleV(v, ok, reasons, warn) {
     v.ok = ok; v.pending = false; v.reasons = reasons; v.warn = warn;
     if (v === verdict && !(reasons[0] === 'no-verdict' || reasons[0] === 'no-kit')) { CK.fit = { sref: v.sref, ok: !!ok }; try { ckNote(); } catch (e) { /* ignore */ } }   // MIDI CLOCK FOLLOW: the song's latest settled fit (a timeout or a missing kit is no answer; a superseded ask's late answer is none either)
+    if (ok && v === verdict) fxHeld(v.fxt || []);   // a song accepted while playing swaps its effects in (or the shell's own Play will)
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
@@ -394,6 +395,7 @@
     try { var ci = host.countIn ? host.countIn() | 0 : 0; if (ci > 0 && NC.countInOk()) m.ci = Math.min(8, ci); } catch (e) { /* ignore */ }   // REC-NATIVE: the COUNT-IN in beats; the engine clicks it and starts the song after it (only with caps.countIn)
     try { lfNote(); } catch (e) { /* ignore */ }   // build 805: Link follow goes BEFORE `play` (a no-op when nothing changed)
     lastRun = { mode: m.mode, loop: !!m.loop, only: !!m.only };
+    fxHeld(fxTracks(host.S()));   // the PLAY plans the song's effects in the core
     PH.mode = m.mode; PH.sect = m.sect != null ? m.sect : -1;   // PC5: where a row's `sect` comes from (song: the song grid; a section: the one playing)
     metNote(false); llNote(false); playSent = true; active = false; send(m); liveSoon(); mtrNote(false);   // NC: the click's setting goes BEFORE `play`
     try { if (host.played) host.played(); } catch (e) { /* ignore */ }   // the page's header countdown anchors here (display only)
@@ -444,7 +446,7 @@
   function subscribe() {
     if (!tc || typeof tc.on !== 'function') return;
     var on = function (t, fn) { tc.on(t, fn); offs.push(function () { if (typeof tc.off === 'function') tc.off(t, fn); }); };
-    on('clock', function (m) { lastClock = nowMs(); lost = false; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load, m.loadAvg); } catch (e) { /* ignore */ } } });
+    on('clock', function (m) { lastClock = nowMs(); lost = false; if (FXH.owed && lastClock - FXH.at >= FXH_SEEN_MS) FXH.owed = 0; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load, m.loadAvg); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
@@ -479,13 +481,13 @@
     on('engine', function (m) {
       if (!m) return;
       if (m.up === false) {   // being rebuilt: a song playing stops (the shell has stopped it), nothing is sent until it is up
-        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); CK.sent = false; LF.sent = false; noteReset(); scopeDown(); chTelDown();   // (the shell's follow is off again with the engine)
+        var was = active || playSent; engineUp = false; PH.have = false; verdict = null; sentRef = null; inflight = null; playTok++; playSent = false; active = false; watch(false); liveReset(); fxForget(); CK.sent = false; LF.sent = false; noteReset(); scopeDown(); chTelDown();   // (the shell's follow is off again with the engine)
         if (was) { host.stopped(); host.toast('Audio engine restarting. Press PLAY in a moment.', 3000); }
         return; }
       if (m.up === true) {   // rebuilt (engine.reset, a device change): the song goes again (PC2 re-sends the kit and pads itself on this event)
         var wasPl = active || playSent; if (wasPl) { playTok++; playSent = false; active = false; watch(false); try { host.stopped(); } catch (e) { /* ignore */ } }   // a rebuilt engine plays nothing (it went down without a `device` / `engine up:false` the page saw): the transport shows stopped
         lastRun = null;
-        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); noteReset(); scopeUp(); chTelDown(); lpAsk();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
+        engineUp = true; lost = false; lastClock = nowMs(); lxpSent = 0; verdict = null; sentRef = null; inflight = null; failed = null; liveReset(); fxForget(); noteReset(); scopeUp(); chTelDown(); lpAsk();   // PC4: a rebuilt core holds nothing: the baseline is unknown until its song is accepted
         h7EngineUp();   // PC7: the shell's MIDI manager is rebuilt with the engine: the ports config goes again
         MET.sent = null; LL.sent = null; IFD.sent = null; CK.sent = false; LF.sent = false; MTR.sent = null; mtrNote(true);   // M5: nor does it hold the meter wish: the whole state again (all off, no PLAY runs)
         telResend();   // ML: nor the pump windows' watchings
@@ -862,9 +864,31 @@
     for (var k = 0; k < had.length; k++) P.q.push({ k: 'rm', pad: had[k], raw: true, gen: P.gen });
     pump();
   };
+  /* WHICH TRACKS (0..31; 32 = the master, S.mfx) the core may hold effects for: it keeps a plan (settings and tails) until the next PLAY, and a stopped song.load only stores the song,
+     so a new song must clear them itself (fx.plan [] = the slots are retired). FXH.on is a superset: from songs played / accepted and from live fx.plan sends.
+     FXH.owed = plans sent since the engine was last seen running. With no audio callback the core cannot hand a committed plan back, and its PLAY needs room for 33 of the 64
+     (live_host.cpp play()), so a new song never takes `owed` past 31. A `clock` (only an audio callback makes one) FXH_SEEN_MS after the last send empties it. */
+  var FXH = { on: {}, owed: 0, at: 0 }, FXH_MAX = 31, FXH_SEEN_MS = 500;
+  function fxUsed(A) { return !!(A && A.some && A.some(Boolean)); }
+  function fxTracks(S) { var z = []; if (S) for (var t = 0; t <= 32; t++) if (fxUsed(t < 32 ? S.tfx && S.tfx[t] : S.mfx)) z.push(t); return z; }
+  function fxHeld(tracks) { for (var i = 0; i < tracks.length; i++) FXH.on[tracks[i]] = true; }
+  function fxForget() { FXH.on = {}; FXH.owed = 0; }
+  function fxPlanSend(t, A, bpm) { L.pn[t] = (L.pn[t] || 0) + 1; FXH.owed++; FXH.at = nowMs(); if (fxUsed(A)) FXH.on[t] = true; send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); }
+  // New song with nothing playing: one plan per track that may hold effects or has them in the new song. The master first; a track left out for room stays on record.
+  function fxNewSong() {
+    var S = host.S(); if (!S || playSent || down()) return;
+    var bpm = +S.bpm > 0 ? +S.bpm : 120;
+    for (var i = 0; i <= 32 && FXH.owed < FXH_MAX; i++) {
+      var t = i ? i - 1 : 32, A = t < 32 ? S.tfx && S.tfx[t] : S.mfx, has = fxUsed(A);
+      if (!has && !FXH.on[t]) continue;
+      fxPlanSend(t, has ? A : [], bpm);
+      if (!has) delete FXH.on[t];
+    }
+  }
   // setSong: a new song. Variations and chop data belonged to the old one: every pad is sent again (a pad that is gone is removed).
   NC.newSong = function (api) {
     wire(api); liveReset(); lastRun = null; if (!NC.on) return;
+    try { fxNewSong(); } catch (e) { log('native core client: effects of the old song not cleared', e); }
     var had = Array.from(P.sent.keys()); padReset(true);
     if (P.api && P.api.cache) for (var k = 0; k < had.length; k++) { var c = P.api.cache(had[k]); if (!c || !c.data) P.q.push({ k: 'rm', pad: had[k], raw: true, gen: P.gen }); }
     NC.padsAll(P.api); pump();
@@ -981,7 +1005,7 @@
     for (var t = 0; t <= 32; t++) {
       var c = cur.fx[t], w = o.fx[t]; if (!c || !w || c === w) continue;
       var A = t < 32 ? S.tfx && S.tfx[t] : S.mfx, bpm = +S.bpm > 0 ? +S.bpm : 120;
-      if (c.str !== w.str) { L.pn[t] = (L.pn[t] || 0) + 1; send({ t: 'fx.plan', tr: t, slots: A || [], bpm: bpm }); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
+      if (c.str !== w.str) { fxPlanSend(t, A, bpm); if (c.pump || w.pump) L.poke = true; for (var rk in L.refused) if (rk.indexOf(t + ':') === 0) delete L.refused[rk]; }
       else for (var k = 0; k < c.p.length; k++) {   // (a slot whose values could not be sent, now or before, is left to the song)
         var np = c.p[k], op = w.p[k]; if (!np || !op) continue;
         for (var q = 0; q < 12; q++) if (np[q] !== op[q]) { send({ t: 'fx.set', tr: t, slot: k, p: np }); break; }
