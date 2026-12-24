@@ -28036,7 +28036,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=881', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=882', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31041,7 +31041,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 881;
+const BUILD = 882;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31168,7 +31168,7 @@ function setPnoe(on){ pnoeOn = !!on; try { localStorage.setItem(POK, pnoeOn ? '1
 // Hear notes while transposing (owner, 23 Dec): a phrase transpose plays the note as it moves. On by default.
 const XHK = 'thunderplus-xposehear-v1';
 let xpHearOn = (() => { try { return localStorage.getItem(XHK) !== '0'; } catch(e){ return true; } })();
-function setXpHear(on){ xpHearOn = !!on; try { localStorage.setItem(XHK, xpHearOn ? '1' : '0'); } catch(e){} }
+function setXpHear(on){ xpHearOn = !!on; try { localStorage.setItem(XHK, xpHearOn ? '1' : '0'); } catch(e){ tpLog('the Hear notes while transposing setting was not kept', e); } }
 // On-screen keypad (the bottom panel) in KEYS mode. On by default; off hides it but the computer keyboard
 // still types. Persisted per device, like the other Settings toggles.
 const KPOK = 'thunderplus-keyspad-v1';
@@ -42537,6 +42537,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [882, '23 Dec', ['Pattern view: a selection can span tracks. With SEL on, move or tap into another track (with a mouse: drag, or Shift-click); copy, cut, paste, clear and transpose take all of it. SEL stays on when you change pattern: the same rows and tracks, in the new one.']],
   [881, '23 Dec', ['Phone, unfolded with Flat grip: moving and editing on Phrase, Pattern and the Mixer is smooth again (it had been choppy since build 856).',
     'Notes entered over an empty Arrange cell make their pattern after the app was closed and reopened too.',
     'Transposing in a phrase plays the note as it moves. Settings, Editing, Hear notes while transposing turns it off.',

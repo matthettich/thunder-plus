@@ -32,9 +32,14 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 881: smooth Flat grip, notes always make a pattern, hear transposes, New clears effects
+### New in build 882: select across tracks
 
 *The newest build.*
+
+- [ ] Phone, unfolded, Pattern view: SEL, then move past the track's edge or tap another track; COPY; go to another song row; PST. Pass: whole tracks are selected and land in the new pattern. (882)
+- [ ] Phone: with SEL on, tap another Arrange block. Pass: the same rows and tracks are selected in the new pattern; SEL turns it off. (882)
+
+### New in build 881: smooth Flat grip, notes always make a pattern, hear transposes, New clears effects
 
 - [ ] Phone, unfolded, Flat grip on, a song playing: move and edit on Phrase, Pattern view and the Mixer. Pass: no stutter and the clock runs evenly. Check the Android app and the web beta. (881)
 - [ ] Phone: tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase. Pass: a pattern appears in Arrange. (881)

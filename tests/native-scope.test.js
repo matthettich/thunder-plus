@@ -112,5 +112,5 @@ test('index.html: the three screens take the native analyser first, only on a na
 });
 test('thunder-core-client.js: the wish is re-sent after hello and engine up, and dropped with the engine; the tap is not asked for without the cap', () => {
   assert.match(CLIENT, /NC\.caps\.scope === true/); assert.match(CLIENT, /on\('scope', onScope\)/);
-  assert.match(CLIENT, /SC\.refused = false; SC\.errN = 0; scopeUp\(\);/); assert.match(CLIENT, /liveReset\(\); noteReset\(\); scopeUp\(\);/); assert.match(CLIENT, /noteReset\(\); scopeDown\(\);/);
+  assert.match(CLIENT, /SC\.refused = false; SC\.errN = 0; scopeUp\(\);/); assert.match(CLIENT, /liveReset\(\); fxForget\(\); noteReset\(\); scopeUp\(\);/); assert.match(CLIENT, /noteReset\(\); scopeDown\(\);/);
 });
