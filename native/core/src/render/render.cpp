@@ -144,6 +144,8 @@ void SongRenderer::block(float* outL, float* outR, int N) {
   }
 }
 
+void SongRenderer::releaseAtFrame() { players_->songOver(releaseAt_); releaseAt_ = -1; }
+
 void SongRenderer::quantum() {
   const int N = kRenderQuantum;
   const double t0 = (double)qFrame_ / sr_;
@@ -157,12 +159,14 @@ void SongRenderer::quantum() {
   if (!chased_) { chased_ = true; for (SeqEvent& e : chase_) { e.t = seq_->time(); dispatch(e); } chase_.clear(); }   // CHASE: the page's `evs = chaseEvs(row, seq.time)` come before every step's events, at the Seq's first time
   int n = 0;
   while (seq_->alive() && seq_->time() < t0 + lead && n++ < 3) {
+    if (releaseAt_ >= 0 && seq_->time() >= releaseAt_) releaseAtFrame();   // before the first step past it, so that this step's notes are not taken back
     const int k = seq_->step(evs_.get(), kRenderEvents, step_.get());
     st_.steps++; if (k > st_.peakStepEvents) st_.peakStepEvents = k;
     if (midi) midi_sched(midi_).onStep(evs_.get(), k, *step_, *seq_, t0);   // B. the whole step first, then its events are dispatched (the order midi_drive.h pins)
     for (int i = 0; i < k; i++) { dispatch(evs_[i]); players_->samplePeak(); }
   }
   if (midi) { [[maybe_unused]] const bool ok = midi_end(midi_, t0, seq_->time(), seq_->bpm(), seq_->alive()); assert(ok); }   // C. book the outbox, the clock, the LFOs and publish
+  if (releaseAt_ >= 0 && (!seq_->alive() || seq_->time() >= releaseAt_)) releaseAtFrame();   // before the song's own release below, which then finds those voices already let go
   if (!liveReleased_ && !seq_->alive()) { liveReleased_ = true; players_->songOver(seq_->time()); players_->live().seqGo(false, seq_->time()); }   // (the built-in sequencers stop with the song: the page cuts the render there)   // C4: live voices are held until the song's end (the page cuts there; an unknown-length render must be able to end)
   // 2. the voices into their tracks' inputs, then the mixer
   players_->render(mix_.inputsL(), mix_.inputsR(), N, t0, qFrame_);

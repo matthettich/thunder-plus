@@ -191,6 +191,8 @@ class SongRenderer {
   // N frames of the song with the latency trimmed off the start, as pass() returns them: renders latencyFrames() + N and drops the first
   // latencyFrames(). Allocates nothing (a scratch block made at construction).
   void renderTrimmed(float* outL, float* outR, int64_t N);
+  // Let the live voices still held go at `sec` of engine time (output frame / rate: the trim is of the mix's delay, not of the voices' clock), not only at the song's end. Control thread, before the first block.
+  void setLiveRelease(double sec) { releaseAt_ = sec; }
   bool songOver() const { return !seq_->alive(); }       // the sequencer has reached the end
   double seqTime() const { return seq_->time(); }        // the sequencer's time: once songOver() it is the song's end (the start of the last row), which the render's audio clock may not have reached yet (it runs `lead` behind the sequencer)
   int voices() const;   // voices still sounding (the sampler's and the SoundFont pool's)
@@ -232,6 +234,8 @@ class SongRenderer {
   int stem_ = -1;
   thunder_midi* midi_ = nullptr;                         // setMidi
   bool liveReleased_ = false;   // C4: the live voices were released at the song's end
+  double releaseAt_ = -1;       // setLiveRelease: seconds, until it has been booked (then -1)
+  void releaseAtFrame();   // booked at its sample, which may be in a later quantum
   RenderStats st_;
   InputTap tap_ = nullptr; void* tapUser_ = nullptr;
 };
