@@ -7,7 +7,8 @@ Keep this file up to date at the end of a work session.
 ## NEWEST (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it
 
 - **Live:** web beta 885 (PRs #994, #996, #997, #1001); `native` 72f5769e (#995, #998) with the matching engine changes; the rolling Android link holds beta 1685, page build 885. `main` and the desktop release were not touched.
-- **Waiting on the owner's Fold 8** (tick boxes under builds 880 to 885): is Flat grip smooth again (choppy since 856, fixed in 881); do the poly tracks keep their effects when MONO TRACKS changes while playing (884); which animations to keep (885). Nothing from 883 to 885 has been tried on a phone.
+- **Waiting on the owner's Fold 8** (tick boxes under builds 880 to 885): is Flat grip smooth again (choppy since 856, fixed in 881); which animations to keep (885). **Passed (owner, 24 Dec):** raising MONO TRACKS no longer disrupts the effects (884).
+- **Open bug (owner, 24 Dec):** the POLY TRACKS slider moves when MONO TRACKS goes up. The poly count does not change; its range does: `tracksLimits('poly')` gives `hi = most - mono` (and `lo = 8 - mono`), so the same number sits further right on a shorter bar, and the other way round for MONO. Likely fix (from the code, not built): give both bars one fixed range (1 to `most` - 1) and clamp the value to today's limits on input and release, with the info line still saying why it stops; both the Settings › Song and Quick rows (`late:true` rows, ~32618). Pass: raising either count leaves the other row's thumb where it was.
 - **Not reproduced:** the background colour change while typing a tempo (883).
 - **Offered, not started:** the FM drag cells as the look of the whole Synth page (the owner likes them, wants to judge FM first); the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
 - **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
@@ -611,7 +612,7 @@ RENDER SEED: done in build 824 (entry below).
 - **Audio-thread code:** `makeSeq` `moveTracks`, the Clouds gain in the chains / waves worklets; native `LiveHost::adopt`, `tracksMoved`, `takeMove`, `commitMoves`, `FxBank::moveAudio`, `Mixer::moveLanes`, `VoicePool` / `SfPool::moveTracks`, `Seq::takeOver`.
 - **Owner likes the effect animations in Arrange and asked for more ideas.** Suggested: a fill showing how far a playing block has got (first pick), a shutter on mute, a pulse along bus lines, a moving dot on envelope and LFO shapes, a flick when a loop wraps. Waiting for his answer.
   - [ ] **Fold, Song, a song with a sparse bus track, playing:** only the row being played is pink.
-  - [ ] **Fold, playing:** Settings, Quick, MONO TRACKS + and −, several times: the poly tracks keep their effects and level, nothing plays dry.
+  - [x] **Fold, playing:** Settings, Quick, MONO TRACKS + and −, several times: the poly tracks keep their effects and level, nothing plays dry. (Owner, 24 Dec: MONO TRACKS can go up without disrupting the effects. New bug found there: the POLY TRACKS slider moves, see NEWEST.)
   - [ ] **Ears:** Clouds in …chains in and out at the same level; a new Cross-mod is not a jump in level; an old song with Cross-mod sounds as before.
   - [ ] **Android app:** the text is the same size as in the web beta, whatever the phone's font size.
 

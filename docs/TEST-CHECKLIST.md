@@ -42,7 +42,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 ### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
 
 - [ ] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884)
-- [ ] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884)
+- [x] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884; passed 24 Dec. Open bug: the Poly tracks slider moves when Mono tracks goes up)
 - [ ] Ears: Clouds in …chains on and off keeps its level; a new Cross-mod does not jump in level; an old song with Cross-mod sounds as before. (884)
 - [ ] Android app: the text is the same size as in the web beta, whatever the phone's font size. (884)
 
