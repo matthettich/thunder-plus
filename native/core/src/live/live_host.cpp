@@ -321,7 +321,7 @@ static int padErr(int rc) { return rc == PadsHost::kOk ? THUNDER_LIVE_OK : rc ==
 // The same samples, rate and channel count as the pad has now and no variations: PadsHost::setPad would change nothing (and allocate nothing), so the budget must not refuse it.
 static bool samePad(const PadsHost& h, int pad, const float* l, const float* r, int frames, double rate) {
   const PadBuf* c = h.padBuf(pad);
-  return c && c->frames == frames && c->rate == rate && c->stereo == (r != nullptr) && c->nVars == 0 && std::memcmp(c->L(), l, (size_t)frames * sizeof(float)) == 0 && (!r || std::memcmp(c->R(), r, (size_t)frames * sizeof(float)) == 0);
+  return c && !c->lay && c->frames == frames && c->rate == rate && c->stereo == (r != nullptr) && c->nVars == 0 && std::memcmp(c->L(), l, (size_t)frames * sizeof(float)) == 0 && (!r || std::memcmp(c->R(), r, (size_t)frames * sizeof(float)) == 0);
 }
 
 void LiveHost::dropStagedVars(int pad) {
@@ -360,6 +360,31 @@ int LiveHost::padTake(int pad, float* block, bool stereo, int64_t frames, double
   return padErr(rc);
 }
 
+int LiveHost::padLayers(int pad, const thunder_live_layers* d, void (*release)(void*), void* user, bool take) {
+  if (pad < 0 || pad >= kRenderPads || !d || d->size < sizeof(thunder_live_layers) || (take && !release)) return THUNDER_LIVE_E_ARG;
+  for (size_t i = sizeof(thunder_live_layers); i < d->size; i++) if (reinterpret_cast<const unsigned char*>(d)[i] != 0) return THUNDER_LIVE_E_ARG;
+  if (d->reserved0 != 0 || d->frames < 0) return THUNDER_LIVE_E_ARG;
+  if (!take && d->frames == 0) return padSet(pad, nullptr, nullptr, 0, 1);   // removes the pad, as pad_set
+  if (d->n_layers < 1 || d->n_layers > THUNDER_LIVE_MAX_LAYERS || d->frames < 1) return THUNDER_LIVE_E_ARG;
+  if (d->frames > THUNDER_LIVE_MAX_PAD_FRAMES) return THUNDER_LIVE_E_LIMIT;
+  collect();
+  const uint64_t add = (uint64_t)d->frames * 4u * (uint64_t)d->n_layers;
+  if (add > THUNDER_RENDER_MAX_PAD_BYTES || budgetHeld() + add > budget_) return kBudgetErr;
+  const int rc = padsHost_->setPadLayers(pad, d->n_layers, d->l, d->r, d->scale, (int)d->frames, d->rate, take ? release : nullptr, take ? user : nullptr);
+  if (rc == PadsHost::kOk) { dropStagedVars(pad); padsDirty_ = true; }
+  refreshCtl();
+  return padErr(rc);
+}
+int LiveHost::padLayer(int pad, int layer, double gain, double lowCut, double highCut, double rampMs) {
+  if (!finite(gain) || gain < 0 || gain > 4 || !finite(lowCut) || lowCut < 0 || lowCut > 1e6 || !finite(highCut) || highCut < 0 || highCut > 1e6 || !finite(rampMs) || rampMs < 0 || rampMs > 60000) return THUNDER_LIVE_E_ARG;
+  LayerPad* L = padsHost_->layers(pad);
+  if (!L || layer < 0 || layer >= L->n) return THUNDER_LIVE_E_ARG;
+  LayerCtl& c = L->ctl[layer];
+  c.gain.store((float)gain, std::memory_order_relaxed); c.lc.store((float)lowCut, std::memory_order_relaxed); c.hc.store((float)highCut, std::memory_order_relaxed); c.rampMs.store((float)rampMs, std::memory_order_relaxed);
+  c.seq.fetch_add(1, std::memory_order_release);
+  return THUNDER_LIVE_OK;
+}
+
 int LiveHost::padKit(int pad, int choke, int syn, double rel) {
   if (pad < 0 || pad >= kRenderPads || choke < 0 || choke > 255 || (syn != 0 && syn != 1) || !finite(rel) || rel < 0 || rel > 60) return THUNDER_LIVE_E_ARG;
   VoiceKit k; k.choke = choke; k.syn = syn != 0; k.rel = rel;
@@ -374,6 +399,7 @@ int LiveHost::varSet(int ii, int kind, int num, int pad, const float* l, int64_t
   if (ii < 0 || ii > 63 || (kind != 'g' && kind != 'm') || num < 0 || num > 255 || pad < 0 || pad >= kRenderPads || frames < 0) return THUNDER_LIVE_E_ARG;
   const PadBuf* pb = padsHost_->padBuf(pad);
   if (!pb) return THUNDER_LIVE_E_ARG;                                   // the pad has no audio staged
+  if (pb->lay) return THUNDER_LIVE_E_UNSUPPORTED;                       // a layered pad has no variations
   PadVars& pv = padVars_[(size_t)pad];
   try {
     if (!pv.active) {                                                   // seed the stage with the variations the pad has now (borrowed: the PadBuf stays alive until publish replaces it)
@@ -798,6 +824,7 @@ int LiveHost::renderSnap(std::shared_ptr<LiveRenderSnap>* out) {
   out->reset();
   if (!songText_ || !songCur_) return THUNDER_LIVE_E_STATE;   // no song published yet
   collect();
+  for (int p = 0; p < kRenderPads; p++) if (padsHost_->layers(p)) return THUNDER_LIVE_E_UNSUPPORTED;   // the offline renderer has no layered pads: refused, never rendered without them
   try {
     std::shared_ptr<LiveRenderSnap> s = std::make_shared<LiveRenderSnap>();
     s->song = songText_; s->vars = varsText_; s->sr = sr_; s->flags = flags_;
@@ -893,7 +920,7 @@ bool LiveHost::stretchPlan() {
     const uint64_t pin = padsHost_->stretchClock(); bool added = false; int n = 0;
     for (const auto& e : keys) {
       if (n >= kRenderStretch * 3 / 4) break;
-      if (!padsHost_->padBuf(e.first) || !padsHost_->chop().has(e.first)) continue;
+      if (!padsHost_->padBuf(e.first) || padsHost_->layers(e.first) || !padsHost_->chop().has(e.first)) continue;
       n++; if (stretchAdd(e.first, e.second, pin) > 0) added = true;
     }
     return added;
@@ -905,7 +932,7 @@ void LiveHost::stretchServe() {
   StretchAsk a; const uint64_t pin = padsHost_->stretchClock(); int n = 0;
   while (stAsk_.pop(a)) {
     if (n >= 8) continue;   // at most 8 renders per collect (each is O(its length)); the rest of the ring is drained and those notes ask again
-    if (a.pad < 0 || a.pad >= kRenderPads || !padsHost_->padBuf(a.pad) || !padsHost_->chop().has(a.pad) || padsHost_->hasStretch(a.pad, a.key)) continue;
+    if (a.pad < 0 || a.pad >= kRenderPads || !padsHost_->padBuf(a.pad) || padsHost_->layers(a.pad) || !padsHost_->chop().has(a.pad) || padsHost_->hasStretch(a.pad, a.key)) continue;
     n++; stretchAdd(a.pad, a.key, pin);
   }
   if (stUnpublished_) stretchPublish();

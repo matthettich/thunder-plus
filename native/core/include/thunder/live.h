@@ -1,7 +1,7 @@
 /* Thunder core: the LIVE host, public C API (unit U37: P0 wrote this contract, P5 implemented it in core/src/live/live_api.cpp over thunder::LiveHost; what the live host does not build yet is said under THUNDER_LIVE_CAP_*).
    The real-time counterpart of render.h: a song, the pads the host has rendered, and a transport, played in real time through the sequencer, the voices,
    the mixer, the effects and the master chain, and pulled by the host's audio callback. A C API, so that wasm, Kotlin / JNI and Swift bind to it the
-   same way. No callbacks, no C++ types, no exceptions cross it; every argument is checked and a bad one is a return code, never a crash.
+   same way. No callbacks (one exception: the release of thunder_live_pad_layers_take), no C++ types, no exceptions cross it; every argument is checked and a bad one is a return code, never a crash.
    Wraps thunder::LiveHost (core/src/live/live_host.h). The design, the rulings and the reasons are in docs/port/U37-DESIGN-DRAFT.md (sections 3, 4, 5, 12)
    and docs/port/U37-P0-NOTES.md; where this header and the draft differ, this header (once frozen) wins.
 
@@ -182,12 +182,15 @@ uint32_t thunder_live_caps(void);
                      `live.ready` event; section "HAND-PLAYED NOTES", "LIVE-ENGINE PADS BY HAND"). Set in every build.
               bit 3  THUNDER_LIVE_CAP2_RENDER_SEED (n1/render-seed): thunder_render_opts.has_seed / seed exist; the shells' render.start takes `seed` (hello `caps.renderSeed`). Set in every build.
               bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
-              bits 4 .. 31: free. */
+              bit 4  THUNDER_LIVE_CAP2_LAYERS: thunder_live_pad_layers_set / _take and thunder_live_pad_layer exist (section "LAYERED PADS"). Set in every build. The bridges send no name for it: Thunder Plus
+                     never makes a layered pad.
+              bits 5 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
 #define THUNDER_LIVE_CAP2_RENDER_SEED 8u   /* bit 3 (n1/render-seed): render.start takes a `seed` (thunder_render_opts.has_seed / seed): a seeded export is repeatable and agrees with the page's (hello `caps.renderSeed`; set in every build) */
 #define THUNDER_LIVE_CAP2_RENDER 4u       /* bit 2 (n1/native-render): thunder_live_render_snap_make / _render / _opts / _bytes / _free: the export renders on the core (set in every build) */
+#define THUNDER_LIVE_CAP2_LAYERS 16u      /* bit 4: layered pads (set in every build) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -353,6 +356,37 @@ int thunder_live_pad_set(thunder_live* L, int pad, const float* l, const float* 
    caller's (free it or retry). The samples are checked in place (finite). Needs THUNDER_LIVE_CAP_TAKE (PadsHost::setPadTake, new); without it E_UNSUPPORTED and the block is the caller's.
    The identical-data shortcut of pad_set does not apply (the new block is kept, the old pad retired). */
 int thunder_live_pad_take(thunder_live* L, int pad, float* block, int stereo, int64_t frames, double rate);
+
+/* LAYERED PADS (THUNDER_LIVE_CAP2_LAYERS). A pad made of 1 .. THUNDER_LIVE_MAX_LAYERS stereo layers of one length and rate, 16-bit, each with one float scale, read by ONE voice, so the layers are sample-locked.
+   SOUND: a layer's sample is (float)int16 * scale, read exactly as a float pad's (positions, REVERSE, start offset, pitch, fades, choke, takeover, mix); then its low cut and high cut (12 dB/oct Butterworth),
+   then its gain; the layers are summed and go on as a stereo pad does. At gain 1 with both cuts off the filters are bypassed: one layer is bit for bit the float pad holding int16 * scale.
+   LIMITS OF A LAYERED PAD: never shaped (CUT / RES / DEC notes play it as it is), never stretched (SYNC notes play it unstretched), no variations (var_set: E_UNSUPPORTED; MUT / GEN notes are silent), and no
+   offline render from the host while one is staged (thunder_live_render_snap_make: E_UNSUPPORTED). THUNDER_LIVE_MAX_LAYER_VOICES voices have cuts at once: a layered note beyond that plays with its gains and no cuts.
+   STAGING is pad_set's: audible after pads_publish; kit, route and chop calls apply; a replaced pad's voices keep their buffer. Every call makes a NEW pad (no identical-data shortcut), its controls at unity.
+   Memory: 4 * frames * n_layers bytes against max_pad_bytes; at most 512 MiB a pad. */
+#define THUNDER_LIVE_MAX_LAYERS 9
+#define THUNDER_LIVE_MAX_LAYER_VOICES 32
+typedef struct thunder_live_layers {
+  uint32_t size;                                   /* sizeof(thunder_live_layers) or more (the rest zero) */
+  int32_t n_layers;                                /* 1 .. 9 */
+  int64_t frames;                                  /* 1 .. THUNDER_LIVE_MAX_PAD_FRAMES; pad_layers_set: 0 removes the pad */
+  double rate;                                     /* Hz, 1 .. 1e6 */
+  const int16_t* l[THUNDER_LIVE_MAX_LAYERS];       /* planar, as pad_set: `frames` samples each; the first n_layers, both channels, must not be NULL */
+  const int16_t* r[THUNDER_LIVE_MAX_LAYERS];
+  float scale[THUNDER_LIVE_MAX_LAYERS];            /* finite, |scale| <= 1e6 (1 / 32768 for full scale = 1.0) */
+  uint32_t reserved0;                              /* must be 0 */
+} thunder_live_layers;
+/* CONTROL. Allocates. COPIES the samples. Errors: E_ARG, E_LIMIT (budget, frames), E_MEMORY. */
+int thunder_live_pad_layers_set(thunder_live* L, int pad, const thunder_live_layers* layers);
+/* CONTROL. As above WITHOUT the copy: the host reads the caller's arrays, which must stay valid and unchanged until release(user) is called. That happens ONCE, on the control thread, inside a later control call
+   (a collect) once no voice can read them, or inside thunder_live_destroy; the callback must not call this host. On ANY error nothing is taken and release is never called. release NULL, frames 0: E_ARG. */
+typedef void (*thunder_live_release_fn)(void* user);
+int thunder_live_pad_layers_take(thunder_live* L, int pad, const thunder_live_layers* layers, thunder_live_release_fn release, void* user);
+/* CONTROL. No allocation, wait-free towards the audio thread. One layer's controls: gain 0 .. 4 (linear), low_cut_hz / high_cut_hz (0: off; used clamped to 10 Hz .. 0.45 x the host's rate), ramp_ms 0 .. 60000.
+   It addresses the pad AS STAGED (the newest pad_layers call), before or after pads_publish, playing or not. Taken at the next quantum in which the pad sounds: ramped over max(ramp_ms, 5) ms if it was
+   sounding, else at once. Every value is replaced by each call; only the newest counts (no ring, never E_BUSY). Kept over retriggers, stop and play; a replaced pad starts at unity: send them again.
+   Errors: E_ARG (also: no layered pad there, or no such layer). */
+int thunder_live_pad_layer(thunder_live* L, int pad, int layer, double gain, double low_cut_hz, double high_cut_hz, double ramp_ms);
 
 /* CONTROL. The kit entry of a pad (the page's coreKitV(): {choke, syn, rel}); defaults 0, 0, 0. choke 0 .. 255; syn 0 / 1; rel finite 0 .. 60 s. No allocation beyond the next publish. */
 int thunder_live_pad_kit(thunder_live* L, int pad, int choke, int syn, double rel);

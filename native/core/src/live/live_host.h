@@ -215,6 +215,9 @@ class LiveHost {
   // padTake(): NEEDS PadsHost::setPadTake(pad, float* mem, stereo, frames, rate) (NEW in P2, about 30 lines: PadBuf::mem is `new float[]` and freed with delete[] (pads_snap.cpp freeBuf), so a block from
   // thunder_live_alloc (= new (std::nothrow) float[]) is adopted as `mem` as it is; the finite check runs in place; no identical-data shortcut). Without it: E_UNSUPPORTED (THUNDER_LIVE_CAP_TAKE off).
   int padTake(int pad, float* block, bool stereo, int64_t frames, double rate);
+  // LAYERED PADS (THUNDER_LIVE_CAP2_LAYERS; voice/layers.h). padLayers: thunder_live_pad_layers_set / _take, staged like a pad. padLayer: one layer's controls, written into the staged pad (atomics).
+  int padLayers(int pad, const thunder_live_layers* d, void (*release)(void*), void* user, bool take);
+  int padLayer(int pad, int layer, double gain, double lowCut, double highCut, double rampMs);
   // padKit(): PadsHost::setKit (pads_snap.h); padRoute(): setRoute (pads_snap.h). No allocation.
   int padKit(int pad, int choke, int syn, double rel);
   int padRoute(int pad, int route);

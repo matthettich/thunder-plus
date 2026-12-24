@@ -112,6 +112,7 @@ uint32_t thunder_live_caps2(void) {
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
   c |= THUNDER_LIVE_CAP2_RENDER_SEED; /* bit 3, n1/render-seed: render.start seed (thunder_render_opts.has_seed / seed) */
+  c |= THUNDER_LIVE_CAP2_LAYERS;      /* bit 4: thunder_live_pad_layers_set / _take / thunder_live_pad_layer (LiveHost::padLayers / padLayer) */
   return c;
 }
 
@@ -178,6 +179,9 @@ int thunder_live_pad_set(thunder_live* L, int pad, const float* l, const float* 
 int thunder_live_pad_take(thunder_live* L, int pad, float* block, int stereo, int64_t frames, double rate) {
   return ctl(L, [&](LiveHost& h) { return (stereo != 0 && stereo != 1) ? THUNDER_LIVE_E_ARG : h.padTake(pad, block, stereo == 1, frames, rate); });
 }
+int thunder_live_pad_layers_set(thunder_live* L, int pad, const thunder_live_layers* d) { return ctl(L, [&](LiveHost& h) { return h.padLayers(pad, d, nullptr, nullptr, false); }); }
+int thunder_live_pad_layers_take(thunder_live* L, int pad, const thunder_live_layers* d, thunder_live_release_fn release, void* user) { return ctl(L, [&](LiveHost& h) { return h.padLayers(pad, d, release, user, true); }); }
+int thunder_live_pad_layer(thunder_live* L, int pad, int layer, double gain, double low_cut_hz, double high_cut_hz, double ramp_ms) { return ctl(L, [&](LiveHost& h) { return h.padLayer(pad, layer, gain, low_cut_hz, high_cut_hz, ramp_ms); }); }
 int thunder_live_pad_kit(thunder_live* L, int pad, int choke, int syn, double rel) { return ctl(L, [&](LiveHost& h) { return h.padKit(pad, choke, syn, rel); }); }
 int thunder_live_pad_route(thunder_live* L, int pad, int route) { return ctl(L, [&](LiveHost& h) { return h.padRoute(pad, route); }); }
 int thunder_live_var_set(thunder_live* L, int ii, int kind, int num, int pad, const float* l, int64_t frames, double rate) { return ctl(L, [&](LiveHost& h) { return h.varSet(ii, kind, num, pad, l, frames, rate); }); }

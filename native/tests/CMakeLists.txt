@@ -1686,6 +1686,9 @@ endif()
 # n1/note-on: hand-played notes (thunder_live_note_on / note_off): routing, takeover, sample-exactness, during a song, stress, allocation audit
 thunder_live_test(test_live_noteon test_live_noteon.cpp)
 add_test(NAME live_noteon COMMAND test_live_noteon)
+# layered pads (thunder_live_pad_layers_set / pad_layer): bit equality with float pads, ramps, filters, replacement, allocation audit
+thunder_live_test(test_live_layers test_live_layers.cpp)
+add_test(NAME live_layers COMMAND test_live_layers)
 # NC: the core-rendered metronome click (docs/port/CLICK-NOTES.md)
 thunder_live_test(test_live_metro test_live_metro.cpp)
 add_test(NAME live_metro COMMAND test_live_metro)

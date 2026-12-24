@@ -69,7 +69,7 @@ void Players::note(const SeqEvent& e, const double* arp, double bpm, const Song&
     if (sfpool_.note(e, arp, sp, pads_.kit[pad])) st_.notesSfPlayed++;
     return;
   }
-  if (!pads_.buf[pad].data) { st_.notesNoPad++; return; }   // a slot the kit doesn't have is silent
+  if (!pads_.buf[pad].data && !pads_.buf[pad].lay) { st_.notesNoPad++; return; }   // a slot the kit doesn't have is silent
   VoiceBuf b = pads_.buf[pad];   // (a copy of the small descriptor: the buffer itself is not copied)
   // D3, varRec: an instrument with slc > 1 or sync plays the pad as it is (no variation, no shaping). The JS: `S.insts[ev.ii]`, a whole index.
   const int ii = (e.ii == e.ii && e.ii >= 0 && e.ii < kNI && e.ii == (double)(int)e.ii) ? (int)e.ii : -1;
@@ -90,7 +90,7 @@ void Players::note(const SeqEvent& e, const double* arp, double bpm, const Song&
     const StKey k = st_key_of(e);
     if (const RenderStretch* s = pads_.findStretch(pad, k)) { b = s->buf; b.noShape = true; st_.notesStretchExact++; }
     else {
-      if (stAsk_) { StretchAsk a; a.pad = pad; a.key = k; if (!stAsk_->push(a)) st_.stretchAskDropped++; }
+      if (stAsk_ && !b.lay) { StretchAsk a; a.pad = pad; a.key = k; if (!stAsk_->push(a)) st_.stretchAskDropped++; }
       if (const RenderStretch* n = pads_.nearStretch(pad, k)) { b = n->buf; b.noShape = true; st_.notesStretchStale++; }
       else st_.notesStretched++;   // the pad unstretched at `rate` (the behaviour before the stretch port)
     }

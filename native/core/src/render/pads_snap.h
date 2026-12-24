@@ -66,6 +66,7 @@ struct PadVarIn { int ii = 0; char kind = 0; int num = 0; const float* mono = nu
 // One pad's borrowed data. Immutable once a snapshot names it. Control thread only touches refs / retired link.
 struct PadBuf {
   uint64_t epoch = 0;          // unique, grows with every PadBuf made (> 0), never reused
+  LayerPad* lay = nullptr;     // a LAYERED pad (voice/layers.h): mem is null, frames / rate / stereo(true) are set; freed with the buffer
   // audio
   float* mem = nullptr;        // L then R in one allocation
   int frames = 0; double rate = 0; bool stereo = false;
@@ -109,6 +110,10 @@ class PadsHost {
   // stereo (all of L, then all of R); no copy. frames 1 .. MAX_PAD_FRAMES (frames 0 is kArg: there is nothing to take). The samples are checked finite IN PLACE. No identical-data shortcut: the block is kept and the old
   // pad is replaced (retired when nobody refers to it). On ANY error (kArg, kNoMem) the block is still the CALLER's and nothing changed.
   int setPadTake(int pad, float* mem, bool stereo, int frames, double rate);
+  // LAYERED PADS. n 1 .. kMaxLayers stereo int16 layers, planar (l[k], r[k]: `frames` each) with a scale per layer. release == nullptr: COPIED; else the data is borrowed and release(user) is called once when
+  // the buffer is freed. Always a new buffer (controls at unity). Nothing changes on an error (and release is not called).
+  int setPadLayers(int pad, int n, const int16_t* const* l, const int16_t* const* r, const float* scale, int frames, double rate, void (*release)(void*), void* user);
+  LayerPad* layers(int pad) const { return pad >= 0 && pad < kRenderPads && cur_[0][pad] ? cur_[0][pad]->lay : nullptr; }   // the builder's current pad (control thread: LayerCtl is what may be written)
   int setKit(int pad, const VoiceKit& kit);
   int setRoute(int pad, PadRoute route);
   // A prepared SoundFont preset for the pad (font, a preset of it, its decoded PCM: kept alive by the buffer; the route is still setRoute's). setSfParams changes the pad's params only (no new buffer).
