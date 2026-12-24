@@ -55,6 +55,32 @@ test('limits: each at least 1, 8 to 32 in all (24 with a voice per track); a row
   // a stale limit (another row changed it) is still refused with its reason
   c = rig({ ntr: 24, vtrk: true }); c.tracksRowSet(20, 8); assert.match(c.toasts.at(-1), /8 to 24 tracks in all/); assert.equal(c.S.ntr, 24);
 });
+test('both sliders draw over one fixed bar, so changing one count leaves the other thumb where it was; min / max stay today\'s limits (build 886)', () => {
+  for (const [o, most] of [[{}, 32], [{ vtrk: true }, 24]]) {
+    const c = rig({ ...o, empty: [...Array(32).keys()] }), at = () => [row(c, 'MONO TRACKS'), row(c, 'POLY TRACKS')];
+    for (const [m, p] of [[8, 8], [12, 8], [12, 4], [1, 7], [most - 1, 1], [1, most - 1]]) {
+      if (m !== c.polyFrom() || m + p !== c.ntr()) set(c, m, p);
+      const [a, b] = at(); assert.deepEqual([...a.bar], [1, most - 1], m + '+' + p); assert.deepEqual([...b.bar], [1, most - 1]);
+      assert.equal(a.min, Math.max(1, 8 - p)); assert.equal(a.max, most - p); assert.equal(b.min, Math.max(1, 8 - m)); assert.equal(b.max, most - m);
+    }
+  }
+  // an old song over the bar (32 tracks, now with a voice per track): both bars widen alike, so it can still be shown
+  const c = rig({ vtrk: true, ntr: 32, nmono: 28 }); assert.deepEqual([...row(c, 'MONO TRACKS').bar], [1, 28]); assert.deepEqual([...row(c, 'POLY TRACKS').bar], [1, 28]);
+});
+test('the info line says why for the count the slider is showing, before it is let go (build 886)', () => {
+  const c = rig(), m = row(c, 'MONO TRACKS'), p = row(c, 'POLY TRACKS'), plain = m.info(8);
+  assert.doesNotMatch(plain, /At the/); assert.equal(plain, m.info());
+  assert.match(m.info(24), /At the most: the song has 32 tracks at the most; lower POLY TRACKS to make room\.$/);
+  assert.match(m.info(24), /tracks 1 to 24\..* Total 32 of 32\. At the most/, 'the numbers are those of the count shown, so they agree with the reason');
+  assert.match(p.info(24), /tracks 9 to 32\..* Total 32 of 32\. At the most/);
+  assert.match(p.info(1), /At the least: one of each kind\.$/);
+  const d = rig({ ntr: 8, nmono: 6 }); assert.doesNotMatch(row(d, 'MONO TRACKS').info(7), /At the/); assert.match(row(d, 'MONO TRACKS').info(6), /At the least: the song needs 8 tracks in all/);
+  // the value tip's few words (the info line is hidden unless MENU HELP is on)
+  assert.equal(m.tip(8), ''); assert.equal(m.tip(23), ''); assert.equal(m.tip(24), 'lower POLY TRACKS for more'); assert.equal(m.tip(31), 'lower POLY TRACKS for more');
+  assert.equal(p.tip(24), 'lower MONO TRACKS for more'); assert.equal(m.tip(1), 'at least one'); assert.equal(p.tip(1), 'at least one');
+  assert.equal(row(d, 'MONO TRACKS').tip(6), 'raise POLY TRACKS for fewer'); assert.equal(row(d, 'POLY TRACKS').tip(2), 'raise MONO TRACKS for fewer'); assert.equal(row(d, 'MONO TRACKS').tip(7), '');
+  assert.match(src, /if \(r\.bar\)\{ rg\._lim = \[r\.min, r\.max\];/); assert.match(src, /if \(r\._lim\) v = clamp\(v, r\._lim\[0\], r\._lim\[1\]\);/);
+});
 test('shrinking a track that holds nothing: no question, one brief notice naming it, one undo step', async () => {
   const c = rig({ empty: [7] }); row(c, 'MONO TRACKS').set(7); await flush();
   assert.equal(c.asks.length, 0, 'no question'); assert.equal(c.S.nmono, 7); assert.equal(c.S.ntr, 15); assert.equal(c.saves.length, 1, 'one undo step');
