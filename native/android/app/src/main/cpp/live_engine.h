@@ -215,6 +215,8 @@ class LiveEngine {
   // n1/live-pad-masks: this engine's live-pad track masks (pad_filler.h LiveMaskState): CONTROL THREAD only (inside call() tasks), its counters any thread.
   LiveMaskState& maskState() { return masks_; }
   const LiveMaskState& maskState() const { return masks_; }
+  // "A kit slot per track" and the page's own pads (pad_filler.h KitSlotState): CONTROL THREAD only (inside call() tasks).
+  KitSlotState& kitSlots() { return kitSlots_; }
   // n1/live-pad-note-on (live.h thunder_live_live_ready, caps2 THUNDER_LIVE_CAP2_LIVE_PAD): the CONTROL thread asks the core after every task and every idle collect (a few relaxed loads when nothing moved) and,
   // when the report's gen moved or a resend was asked, pushes ONE critical event {t:"live.ready", gen, pads:[[pad, mask], ...]}: mask = bits 0 .. 31 (the tracks note.on can name) of the tracks a hand-played
   // note.on plays that live-engine pad's ENGINE on now; a pad not listed plays no engine by hand (the page plays the key itself). resendReady (ANY thread): the next check sends the report even if nothing moved
@@ -225,6 +227,7 @@ class LiveEngine {
  private:
   SfHostState sf_;
   LiveMaskState masks_;
+  KitSlotState kitSlots_;
   struct Task {
     std::function<int(thunder_live*)> fn;
     std::mutex m; std::condition_variable cv; bool done = false; bool abandoned = false; bool started = false; int rc = 0;   // started / abandoned: under m

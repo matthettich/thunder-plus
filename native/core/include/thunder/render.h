@@ -113,6 +113,10 @@ typedef struct thunder_render_opts {
                                    (HUMAN, RND, RNL, ONE, NTH, DIR random, ARC random, the LFOs' S&H / random shapes) the way index.html's makeSeq rbase does, so two renders of one song with one seed are
                                    bit-identical and the same seed gives the page's events. A song's own SED still wins. 0: as before (the fixed golden stream, a chance seed drawn from it) */
   uint32_t seed;                /* used when has_seed = 1: 0 .. 4294967295 */
+  /* appended with the live release (the clip launcher's loops); an older host never sees it and renders as before */
+  int64_t live_release_frame;   /* 0: the default, the end of the song's last step (its start plus its line; length_estimate is its START). > 0: the live-engine voices still HELD are let go at this frame of OUTPUT (after the latency trim, the frames read() hands out), e.g. a loop's length. A note that
+                                   starts after it (the sequencer's later steps) plays, and if held is let go at the song's end. An unknown-length render is then never shorter than this (max_frames still cuts).
+                                   With use_frames = 1 a frame at or past `frames` is never heard. Below 0 or above 2^40: E_ARG */
 } thunder_render_opts;
 
 /* What a render counted (RenderStats of render.h). `size` first, as in the opts. Any time; the numbers are as of now. */
@@ -220,6 +224,16 @@ int thunder_render_set_pad_chop(thunder_render* r, int pad, double loop_secs);
 int thunder_render_set_pad_hits(thunder_render* r, int pad, int n_slices, const double* pts, int count);
 
 int thunder_render_set_variation(thunder_render* r, int ii, int kind, int num, int pad, const float* l, int64_t frames, double sample_rate);
+
+/* THE SONG'S OWN IMPULSE RESPONSES (the song's `irs`), which the Convolution reverb plays as Type "Song IR 1" to "Song IR 4": `index` 0 .. 3 is Song IR 1 to 4. `frames` samples of L, and of R
+   for a stereo one (R == NULL: the left one plays on both sides), recorded at `sample_rate` Hz (finite, 8000 .. 192000, the range the page clamps a song's to); finite samples (else E_ARG). COPIED,
+   counted against THUNDER_RENDER_MAX_PAD_BYTES. The same index again replaces; frames == 0 removes. Only before the first read or drain (E_STATE after). Heard by the track, bus and master
+   effects (opts.effects) and the chains (opts.chains); not by live-engine pads, and a pad's own effects are in the pad buffer the host rendered. Without one, such a reverb passes the dry
+   sound at full level.
+   Hand in the samples as the page holds them: the module itself does what the page's does (resampling, Size, Decay, Pre-delay, Tone, Early, level). Getting them is the CALLER's: a .thunder
+   file keeps irs[k].L / .R as {sr, b64}: base64 of little-endian int16, each sample / 32767 (index.html smpUnB64); sample_rate is the entry's `sr` (48000 when absent). The page has already
+   cut them to 8 s when it loaded the audio file. */
+int thunder_render_set_ir(thunder_render* r, int index, const float* l, const float* r_, int64_t frames, double sample_rate);
 
 /* SOUNDFONT PADS (docs/port/RENDER-SF-NOTES.md). A font is handed in ONCE (add_font) and shared by any number of pads (set_pad_sf names it by id), so a font used by 8 pads is
    parsed once. Everything is done at set time, off the render path: the font bytes are COPIED and parsed, the preset's samples are decoded (SF3: Ogg Vorbis) into float32; reads allocate

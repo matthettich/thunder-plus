@@ -220,5 +220,44 @@ int main() {
     cached(&cs, &ck);
     CHECK(cs == S3 && ck == kitB, "-1001 then published: the cached song is the new one, the kit the patched one");
   }
+  // ---- 7. "a kit slot per track" (vars.vtrk) arrives with the song, after the kit: the slots whose kind follows it are filled again; unchanged, nothing is
+  {
+    const std::string body = "\"layers\":[{\"type\":\"sine\",\"on\":true,\"level\":1,\"mode\":\"ADSR\",\"atk\":1,\"dec\":400,\"sus\":0.7,\"rel\":50}]}";
+    std::string K2 = "{\"voices\":[", held = "\"held\":[";
+    for (int i = 0; i < 20; i++) { K2 += (i ? "," : "") + std::string("{\"len\":") + (i == 9 ? "1.0" : "0.5") + "," + body; held += std::string(i ? "," : "") + (i == 2 || (i >= 8 && i != 9) ? "true" : "false"); }
+    K2 += "]," + held + "]}";
+    // track t plays chain t = phrase t: a note on every other row, OFF between (so a held pad is let go and a one-shot rings on). Instrument 0 is on pad 2, instrument 1 on pad 9; with a slot per track, track t plays pad 8 + t.
+    std::string rows0, rows1;
+    for (int y = 0; y < 8; y++) for (int t = 0; t < 2; t++) (t ? rows1 : rows0) += std::string(y ? "," : "") + (y % 2 ? "[200,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]" : "[48,-1,-1,-1,-1," + std::to_string(t) + ",-1,-1,-1,-1,-1,-1]");
+    const std::string tune = "{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":16,\"song\":[[0,1]],\"chains\":[[[0,0]],[[1,0]]],\"plen\":[8,8],\"insts\":[{\"pad\":2,\"tsp\":0,\"slc\":0,\"sync\":0,\"mo\":0},{\"pad\":9,\"tsp\":0,\"slc\":0,\"sync\":0,\"mo\":0}],\"phrases\":[[" + rows0 + "],[" + rows1 + "]]}";
+    auto song = [&](H& h, const char* vars) { return h.host->songLoad("{\"t\":\"song.load\",\"S\":" + tune + ",\"vars\":" + vars + ",\"rev\":1}").ok; };
+    const char *on = "{\"vtrk\":true}", *off = "{\"vtrk\":false}";
+    for (const bool first : {true, false}) {   // the setting the song brings: on, then (from on) off
+      H late, early;
+      CHECK(song(late, first ? off : on) && late.host->kitLoad(kitMsg(K2, 1)).ok, "the kit under the other setting");
+      CHECK(song(early, first ? on : off) && early.host->kitLoad(kitMsg(K2, 1)).ok, "the kit under the wanted setting");
+      CHECK(song(late, first ? on : off), "the song with the other setting"); collect(late); collect(early);
+      const thunder_live_stats a = statsOf(late), b = statsOf(early);
+      CHECK(a.pad_bytes_held == b.pad_bytes_held && a.pad_buffers == b.pad_buffers, "vtrk %d after the kit: the pads are those of a kit loaded under it (%llu / %llu bytes)", (int)first, (unsigned long long)a.pad_bytes_held, (unsigned long long)b.pad_bytes_held);
+      const Played pa = play(late, TICKS), pb = play(early, TICKS);
+      CHECK(rms(pb.audio) > 1e-4 && sameAudio(pa.audio, pb.audio), "vtrk %d after the kit: sounds as a kit loaded under it (rms %.5f vs %.5f)", (int)first, rms(pa.audio), rms(pb.audio));
+      collect(late);
+      const thunder_live_stats s0 = statsOf(late);
+      CHECK(song(late, first ? on : off), "the same setting again");
+      const thunder_live_stats s1 = statsOf(late);
+      CHECK(s1.pad_buffers == s0.pad_buffers && s1.pad_bytes_held == s0.pad_bytes_held, "an unchanged setting fills nothing (%d -> %d buffers)", s0.pad_buffers, s1.pad_buffers);
+      CHECK(song(late, first ? off : on), "changed back");
+      CHECK(statsOf(late).pad_buffers == s1.pad_buffers + 2, "a changed setting fills slots 02 and 09 only (%d -> %d buffers, the old ones not yet collected)", s1.pad_buffers, statsOf(late).pad_buffers);
+    }
+    // the page's own pads are not overwritten by the shell's render, and a pad it removed stays removed; their kit entries still follow
+    std::vector<float> mine(24000); for (size_t i = 0; i < mine.size(); i++) mine[i] = 0.5f * (float)std::sin((double)i * 0.03);
+    H late, early;
+    CHECK(late.host->kitLoad(kitMsg(K2, 1)).ok && song(early, on) && early.host->kitLoad(kitMsg(K2, 1)).ok, "kit.load, with and without a song");
+    for (H* h : {&late, &early}) CHECK(h->host->padTake(9, reinterpret_cast<const uint8_t*>(mine.data()), nullptr, (int)mine.size(), 48000) == 0 && h->host->padRemove(2) == 0 && h->host->padsPublish() == 0, "the page puts slot 09 and removes slot 02");
+    CHECK(song(late, on), "then the setting arrives"); collect(late); collect(early);
+    CHECK(statsOf(late).pad_bytes_held == statsOf(early).pad_bytes_held && statsOf(late).pad_buffers == statsOf(early).pad_buffers, "the page's pads are left as the page made them (%d / %d buffers)", statsOf(late).pad_buffers, statsOf(early).pad_buffers);
+    const Played pa = play(late, TICKS), pb = play(early, TICKS);
+    CHECK(rms(pb.audio) > 1e-4 && sameAudio(pa.audio, pb.audio), "the page's pad has the new kit entry (rms %.5f vs %.5f)", rms(pa.audio), rms(pb.audio));
+  }
   DONE("pad_set");
 }

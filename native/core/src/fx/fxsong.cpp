@@ -194,7 +194,7 @@ void FxHost::modRun(Slot& s, int n) {
   if (m->wR) std::memcpy(m->wR, Rb_, sizeof(float) * (size_t)n);
   modfx::Ctx& c = m->ctx; c.tempo = playing_ ? tempo_ : bpm_; c.playing = playing_; c.startN = (double)startN_; c.block = B; c.fail = false;
   struct Keys { static const float* f(void* u, double v) { FxHost* h = (FxHost*)u; const int k = (int)js_round(v); return h->srcKey(k); } };
-  c.key = &Keys::f; c.keyUser = this;
+  c.key = &Keys::f; c.keyUser = this; c.irs = irs_;
   if (!m->mod->run(m->io, c) || c.fail) { m->dead = true; modDead_++; return; }   // crashed: bypassed from now on
   const float* oL = m->io.out[m->outL >= 0 ? m->outL : 0]; const float* oR = m->outR >= 0 ? m->io.out[m->outR] : oL;
   if (hotBad(oL, oR, n)) {   // went bad: start it afresh, pass this block. The fresh one is the spare made on the control thread; a second time the slot passes the sound for good

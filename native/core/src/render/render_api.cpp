@@ -54,6 +54,8 @@ struct thunder_render {
   SeqVars vars;
   RenderPads pads;                     // must outlive R; the buffers are in `store`
   std::vector<float> store[kRenderPads];
+  // the song's impulse responses (set_ir): the samples (L, then R), the module's views, the four pointers the effects read, and a count that gives each one handed in its own id
+  std::vector<float> irStore[4]; modfx::SongIR ir[4]; const modfx::SongIR* irs[4] = {nullptr, nullptr, nullptr, nullptr}; uint64_t irId = 0;
   size_t padBytes = 0;                 // pads + variations + fonts (copy and tables) + prepared SoundFont PCM
   std::unique_ptr<RenderFont> fonts[THUNDER_RENDER_MAX_FONTS];
   std::unique_ptr<sf::PresetPcm> sfPcm[kRenderPads]; int sfFont[kRenderPads]; size_t sfBytes[kRenderPads];
@@ -67,6 +69,7 @@ struct thunder_render {
   int64_t raw = 0, skipLeft = 0, outPos = 0;
   int64_t total = -1;                  // frames of output once known
   int stem = 0;                        // opts.stem (0: the mix)
+  int64_t liveRelease = 0;             // opts.live_release_frame (0: none)
   int64_t est = -2;                    // length_estimate's cached answer (-2: not computed yet)
   bool started = false, ended = false, hitLimit = false, dead = false;
   // STRETCH (n1/live-stretch): the stretched pads this render can foresee, made once when the pads are fixed (freeze()); pads.st points into stStore. stRefused: keys not made (budget / table)
@@ -123,7 +126,7 @@ void pump(thunder_render* r) {
     const int64_t avail = std::max<int64_t>(0, r->raw - r->skip);   // the output so far, if nothing is cut
     // FU1: the sequencer runs `lead` (0.25 s) AHEAD of the audio clock, so songOver() can be true while the audio is still before the song's end (seqTime()). Ending then cut the
     // render's trailing empty rows (up to 0.25 s). The end now also waits for the audio clock to reach the sequencer's end, so the length is never below length_estimate.
-    const bool over = r->R->songOver() && r->R->voices() == 0 && (double)r->raw >= r->R->seqTime() * r->sr;
+    const bool over = r->R->songOver() && r->R->voices() == 0 && (double)r->raw >= r->R->seqTime() * r->sr && avail >= r->liveRelease;
     if (over || avail >= r->maxFrames) {
       // The output ends exactly at max_frames: the last quantum is cut to it (not rounded up to the quantum), and hit_limit is set whenever
       // something was cut: the song was still going (not over), or it ended inside this quantum beyond max_frames.
@@ -140,7 +143,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
     if (opts->size < offsetof(thunder_render_opts, sample_rate)) { setErr(err, cap, "opts.size is too small"); return nullptr; }
 #define TR_COPY(f) if (opts->size >= offsetof(thunder_render_opts, f) + sizeof(opts->f)) o.f = opts->f
     TR_COPY(reserved0); TR_COPY(sample_rate); TR_COPY(effects); TR_COPY(master_chain); TR_COPY(pdc_mode); TR_COPY(page_timing); TR_COPY(use_frames);
-    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3); TR_COPY(has_seed); TR_COPY(seed);
+    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3); TR_COPY(has_seed); TR_COPY(seed); TR_COPY(live_release_frame);
 #undef TR_COPY
   }
   if (o.stem < 0 || o.stem > kSongNT) { setErr(err, cap, "opts.stem must be 0..32"); return nullptr; }
@@ -151,6 +154,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
   if (o.pdc_mode < 0 || o.pdc_mode > 2) { setErr(err, cap, "opts.pdc_mode must be 0..2"); return nullptr; }
   if (o.use_frames && (o.frames < 0 || o.frames > kMaxFrames)) { setErr(err, cap, "opts.frames must be 0..2^40"); return nullptr; }
   if (o.max_frames < 0 || o.max_frames > kMaxFrames) { setErr(err, cap, "opts.max_frames must be 0..2^40"); return nullptr; }
+  if (o.live_release_frame < 0 || o.live_release_frame > kMaxFrames) { setErr(err, cap, "opts.live_release_frame must be 0..2^40"); return nullptr; }
   if (!o.vars_json && o.vars_bytes) { setErr(err, cap, "opts.vars_json is null but vars_bytes is not 0"); return nullptr; }
   if (o.vars_bytes > THUNDER_RENDER_MAX_VARS_BYTES) { setErr(err, cap, "vars JSON is over the limit"); return nullptr; }
   if (!songBytes) { setErr(err, cap, "song is null"); return nullptr; }
@@ -172,6 +176,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
   r->stem = o.stem; r->hasSeed = o.has_seed != 0; r->seed = o.seed;
   r->sr = sr; r->useFrames = o.use_frames != 0; r->frames = o.frames;
   r->maxFrames = o.max_frames ? o.max_frames : (int64_t)(sr * 1260);
+  r->liveRelease = o.live_release_frame;
   SeqOpts so = r->seqOpts();
   r->R.reset(new SongRenderer(r->song, r->vars, r->pads, sr, kRenderQuantum, so));
   r->R->pool().setPageTiming(o.page_timing != 0);
@@ -181,6 +186,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
     const int cr = r->R->setChains(true);
     if (cr) { setErr(err, cap, cr == SongRenderer::kChainsRefused ? "chains: the engine refused the song's chain patch" : cr == SongRenderer::kChainsOverBudget ? "chains: the song's chains need more memory than the host's budget (1.5 GiB)" : "chains: out of memory making the chains host"); return nullptr; }
   }
+  if (o.live_release_frame) r->R->setLiveRelease((double)o.live_release_frame / sr);
   if (o.effects) r->R->setEffects(true);
   if (o.master_chain) r->R->setMasterChain(master_chain_from_song(r->song.mst, r->song.limiter));
   if (o.pdc_mode) {
@@ -339,6 +345,34 @@ int thunder_render_set_variation(thunder_render* r, int ii, int kind, int num, i
     if (released) { r->padBytes -= oldBytes; r->pads.setVar(ii, (char)kind, num, pad, nullptr, 0, 0); }   // (`old` is dangling from here)
     r->pads.setVar(ii, (char)kind, num, pad, l, (int)frames, sample_rate);
     r->padBytes = r->padBytes - (released ? 0 : oldBytes) + bytes;
+    return 0;
+  }
+  TR_CATCH_BADALLOC(return THUNDER_RENDER_E_MEMORY;)
+  TR_CATCH_ALL(r->dead = true; return THUNDER_RENDER_E_INTERNAL;)
+}
+
+int thunder_render_set_ir(thunder_render* r, int index, const float* l, const float* rr, int64_t frames, double sample_rate) {
+  if (!r) return THUNDER_RENDER_E_ARG;
+  if (r->dead || r->started) return THUNDER_RENDER_E_STATE;
+  if (index < 0 || index > 3 || frames < 0) return THUNDER_RENDER_E_ARG;
+  TR_TRY {
+    const size_t old = r->irStore[index].size() * sizeof(float);
+    if (frames == 0) { r->irs[index] = nullptr; r->padBytes -= old; std::vector<float>().swap(r->irStore[index]); return 0; }
+    if (!l || !fin(sample_rate) || sample_rate < 8000 || sample_rate > 192000) return THUNDER_RENDER_E_ARG;
+    if (frames > THUNDER_RENDER_MAX_PAD_FRAMES) return THUNDER_RENDER_E_LIMIT;
+    const size_t n = (size_t)frames * (rr ? 2 : 1);
+    if (n * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES || r->padBytes - old + n * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES) return THUNDER_RENDER_E_LIMIT;
+    for (int64_t i = 0; i < frames; i++) if (!fin(l[i]) || (rr && !fin(rr[i]))) return THUNDER_RENDER_E_ARG;   // validated before anything is changed or released
+    // set_pad's rule: the handle never holds more than the budget (release first when old and new do not fit together)
+    if (r->padBytes + n * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES) { r->irs[index] = nullptr; std::vector<float>().swap(r->irStore[index]); r->padBytes -= old; }
+    std::vector<float> tmp(n);
+    std::memcpy(tmp.data(), l, (size_t)frames * sizeof(float));
+    if (rr) std::memcpy(tmp.data() + frames, rr, (size_t)frames * sizeof(float));
+    const size_t old2 = r->irStore[index].size() * sizeof(float);
+    r->irStore[index].swap(tmp); r->padBytes = r->padBytes - old2 + n * sizeof(float);
+    modfx::SongIR& s = r->ir[index]; s.L = r->irStore[index].data(); s.nL = (int)frames; s.R = rr ? s.L + frames : nullptr; s.nR = rr ? (int)frames : 0; s.sr = sample_rate; s.id = ++r->irId;
+    r->irs[index] = &s;
+    r->R->setIrs(r->irs);
     return 0;
   }
   TR_CATCH_BADALLOC(return THUNDER_RENDER_E_MEMORY;)
