@@ -545,6 +545,7 @@ bool Seq::takeOver(const Seq& old) {
   int from[kSeqTracks]; for (int t = 0; t < kSeqTracks; t++) from[t] = t;
   for (int t = 0; t < kSongNT; t++) for (int u = 0; u < kSongNT; u++) if (old.S_.tidAt(u) == S_.tidAt(t)) { from[t] = u; break; }
   for (int t = 0; t < kSeqTracks; t++) tr_[t] = old.tr_[from[t]];
+  for (int t = 0; t < kSongNT; t++) if (from[t] != t) tr_[t].eng = 1;   // the player's engine targets are by number: a moved track sends its own again (index.html T.eng '')
   fx0Pending_ = old.fx0Pending_; fxGen_ = old.fxGen_;   // CHASE of FXS / FXV: an edit before the first step leaves the carried-over values still to send (fx0_ is the session's, the same)
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt

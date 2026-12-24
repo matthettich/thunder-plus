@@ -212,6 +212,25 @@ static void testSession() {
 // plays `steps` steps of host h, returns the rows (text) of the SeqEvents
 static std::vector<std::string> playRows(Host& h, int steps) { std::vector<std::string> r; std::vector<SeqEvent> evs(4096); SeqStep st; for (int i = 0; i < steps && h.seq()->alive(); i++) { Seq* q = h.seq(); const int k = q->step(evs.data(), 4096, &st); r.push_back(rowText(*q, st, evs.data(), k, true)); } return r; }
 
+// TRACKS MOVED (web 884): two count changes in a row. The running track goes to 9, then 10, and at each new number sends its engine state again (the player's
+// engine targets are kept by number, so the old occupant's would stand). CUT is set once, on the first step.
+static void testTrackMove() {
+  const auto song = [](int k) {
+    int ids[32]; for (int t = 0; t < 32; t++) ids[t] = t;
+    for (int i = 0; i < k; i++) { const int v = ids[31]; for (int t = 31; t > 8; t--) ids[t] = ids[t - 1]; ids[8] = v; }
+    std::string s = "{\"v\":9,\"bpm\":120,\"lpb\":4,\"ntr\":16,\"song\":[[";
+    for (int t = 0; t < 8 + k; t++) s += "-1,";
+    s += "0]],\"chains\":[[[0,0]]],\"plen\":[16],\"phrases\":[[";
+    for (int y = 0; y < 16; y++) s += std::string(y ? "," : "") + (y ? "[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]" : "[60,-1,-1,-1,-1,0,-1,-1,-1,-1,48,100]");
+    s += "]],\"tid\":["; for (int t = 0; t < 32; t++) s += (t ? "," : "") + std::to_string(ids[t]); return s + "]}";
+  };
+  SeqOpts o; o.sim = true; o.once = false; Host h(SeqMode::Song, o); if (!h.first(loadSong(song(0)))) { CHECK(false, "move: first publish"); return; }
+  std::vector<SeqEvent> evs(4096); SeqStep st;
+  const auto cut = [&](int track) { const int k = h.seq()->step(evs.data(), 4096, &st); int n = 0; for (int i = 0; i < k; i++) if (evs[(size_t)i].type == SEV_ENG && evs[(size_t)i].track == track && evs[(size_t)i].engC[0] == 100) n++; return n; };
+  CHECK(cut(8) == 1, "move: CUT sent at 8"); CHECK(cut(8) == 0, "move: unchanged, nothing sent");
+  for (int k = 1; k <= 2; k++) { if (!h.edit(loadSong(song(k)))) { CHECK(false, "move: edit %d", k); return; } CHECK(cut(8 + k) == 1, "move %d: the engine state is sent at track %d", k, 8 + k); }
+}
+
 static void testPerfDeleted() {   // ruling 5: a perf deleted from the song: its LFOs stop at once (the JS keeps the orphaned ones playing)
   const std::string perf = "\"perf\":{\"sc\":[{\"v\":{}},{\"v\":{}}],\"xa\":0,\"xb\":1,\"xf\":0,\"mac\":[],\"lk\":{},\"lfo\":{\"0\":[{\"id\":\"pan:0\",\"sh\":2,\"rt\":4,\"dp\":80}]}}";
   SeqOpts o; o.sim = true; o.once = true; Host h(SeqMode::Song, o); std::shared_ptr<const Song> a = loadSong(hand(perf)); h.first(a);
@@ -399,7 +418,7 @@ int main(int argc, char** argv) {
   std::string ids; { std::string cj; readFile(root + "/native/tests/golden/seq-edit-cases.json", cj); JsonDoc d; if (!d.parse(cj)) { std::printf("FAIL: seq-edit-cases.json\n"); return 1; } const Json a = d.root().arr("ids"); int eg = 0, es = 0, en = 0;
     for (size_t i = 0; i < a.size(); i++) { const std::string id(a.at(i).asStr()); en++; eg += editCase(root, electro, id, 0) ? 1 : 0; es += editCase(root, electro, id, 2) ? 1 : 0; }
     std::printf("%d of %d edit goldens equal (one snapshot per edit); %d of %d with three snapshots published and only the last adopted\n", eg, en, es, en); }
-  testSession(); testSessionsInOneAdopt(); testSessionBytes(); testPerfDeleted(); testMissingRow(); testIdsCap(); testHostile(electro, quick ? 300 : 1500);
+  testSession(); testSessionsInOneAdopt(); testSessionBytes(); testTrackMove(); testPerfDeleted(); testMissingRow(); testIdsCap(); testHostile(electro, quick ? 300 : 1500);
   std::printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);
   return fails ? 1 : 0;
 }
