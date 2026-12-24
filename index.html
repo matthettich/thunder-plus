@@ -29229,8 +29229,8 @@ function pbClock(){ if (!tp.on || !tp.core || !ctx || core.bad || ctx.state !== 
 // The core is let go (the clock watch here, or its own WATCHDOG): the song carries on from its row on the page sequencer, which
 // plays until the app reloads. self: the core already stopped itself (and gave the live engines back) at audio time selfT.
 function coreFail(self){
-  core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; (tp.pos || []).forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of tp.pos || []) if (q && q.row > row) row = q.row;
-  const at = ref >= 0 ? tp.pos.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
+  core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; const P = posNow() || []; P.forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of P) if (q && q.row > row) row = q.row;
+  const at = ref >= 0 ? P.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
   const mode = tp.mode;
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
   if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
@@ -29388,16 +29388,16 @@ function tStop(quiet){
   if (!quiet && !handing) G('auto master learn', () => PumpFX.endLearns());
   // RESUME: where the song stopped (the positions last heard), the track it follows, and the cursor then
   if (tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean)) G('resume point', () => {
-    const P = tp.pos.map(q => q && Object.assign({}, q)), want = tv === 'song' ? cs.song.x : cTrack;
+    const P = posNow().map(q => q && Object.assign({}, q)), want = tv === 'song' ? cs.song.x : cTrack;
     const ref = P[want] && P[want].row >= 0 && want !== MT ? want : P.findIndex((q, i) => q && q.row >= 0 && i !== MT);
     tp.paused = ref >= 0 ? {pos:P, ref, row:P[ref].row, step:P[ref].step, key:curKey()} : null;
   });
   // STOP CURSOR: a STOP you make (not a restart, a song change or the song running out while hidden) puts the cursor there
   let stopP = null, home = null, arrP = null;
   G('stop cursor', () => {
-  stopP = !quiet && stopToPlayhead() && tp.on && tp.pos && tp.pos.some(Boolean) ? {P:tp.pos.map(q => q && Object.assign({}, q)), mode:tp.mode} : null;
+  stopP = !quiet && stopToPlayhead() && tp.on && tp.pos && tp.pos.some(Boolean) ? {P:posNow().map(q => q && Object.assign({}, q)), mode:tp.mode} : null;
   home = !quiet && tp.on && !stopToPlayhead() && fpHome && fpHome.t >= workT && fpHome.t >= arrHandT ? fpHome : null;
-  arrP = !quiet && stopArrOn && !stopToPlayhead() && tv !== 'song' && tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean) && apPanel() ? tp.pos.map(q => q && Object.assign({}, q)) : null; });   // (12 Nov, owner: PLAY from the pad, ▼ / scroll down, STOP before row 2 jumped the cursor back to the top) fpHome is the cursor as FOLLOW first noted it, and is only noted again 4 s after your last key, press or scroll: a place you moved to after that note stands, only an untouched cursor goes back   // (9 Nov, owner: with ON STOP at STAYS it still ended up at the playback spot: FOLLOW had carried it there)
+  arrP = !quiet && stopArrOn && !stopToPlayhead() && tv !== 'song' && tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean) && apPanel() ? posNow().map(q => q && Object.assign({}, q)) : null; });   // (12 Nov, owner: PLAY from the pad, ▼ / scroll down, STOP before row 2 jumped the cursor back to the top) fpHome is the cursor as FOLLOW first noted it, and is only noted again 4 s after your last key, press or scroll: a place you moved to after that note stands, only an untouched cursor goes back   // (9 Nov, owner: with ON STOP at STAYS it still ended up at the playback spot: FOLLOW had carried it there)
   tp.timer = 0; tp.on = false; try { if (rt && rt.pl) rt.pl.pdcSync(); moFxAt = -1e9; } catch(e){}   /* LATENCY COMP AUTO: stopped, pads answer at once again */
    audioWake = performance.now();   // METERS REST (owner, 3 Dec, Mac native app: the Mixer's track and master bars froze at STOP): draw()'s meter scan runs while tp.on or for 1.5 s after this stamp, which only the page's own sequencer wrote; after a NATIVE run it was stale, so the bars' fall stopped with tp.on
   if (mtrMode === 'off') setTimeout(mtrWake, 0); fpMem = null; fpHome = null; tp.q = []; tp.pos = null; tp.snd = null; tp.stopAt = null; tp.ahead = tp.aheadT = 0; tp.rsUntil = 0; PB.rsA = null; G('runaway kick', rkReset);
@@ -31231,7 +31231,17 @@ var fpMem = null;   // FOLLOW PATTERN: what each track last played (cleared on S
    otherwise unused track left that track's old row in tp.pos for the rest of the pass. FOLLOW and Arrange's paging went by that frozen row (the cursor's
    track, or the first track with a position when the cursor's track had none), so nothing followed. posLive(i): track i has played within the last
    16 lines (2 s at least: a slow phrase LPB or a long TIC step still counts). Only the follow paths ask it; the playhead marks still show the last spot. */
-const posLive = i => !!(tp.pos && tp.pos[i] && (!tp.posAt || tp.posAt[i] >= (tp.st || 0) - Math.max(2, 16 * (tp.line || 0.125))));   // (no stamps yet: every position counts, as before)
+const posLive = i => !!(tp.pos && tp.pos[i] && (!tp.posAt || tp.posAt[i] >= (tp.st || 0) - (tp.posDur && tp.posDur[i] || Math.max(2, 16 * (tp.line || 0.125)))));   // (tp.posDur: how long that track's step can last, noteStep)
+/* PLAYING NOW (build 884, owner: "playhead caused every 4 labels to stay lit pink"): what every playhead mark reads. tp.pos, less the tracks that have stopped
+   sending steps (waiting on an empty song cell), which used to light their last block and its row until their next one. */
+const posNow = () => tp.pos && tp.pos.map((q, i) => posLive(i) ? q : null);
+// A step's position arrives (before tp.pos[i] is replaced): how long it can stand with no next one. 1.6 of the longest of: a line at the phrase's LPB, the
+// song's line, and the time between this track's last two neighbouring steps (groove, TIC, LPB command); swing's long step is 1.5 lines.
+function noteStep(i, q, e){
+  const was = tp.pos[i], gap = tp.posGap || (tp.posGap = []), dur = tp.posDur || (tp.posDur = []);
+  if (was && was.row === q.row && was.cr === q.cr && Math.abs(q.step - was.step) <= 1) gap[i] = e.t - tp.posAt[i]; else if (!was) gap[i] = 0;
+  dur[i] = 1.6 * Math.max(gap[i] || 0, e.line || 0.125, q.phrase >= 0 ? 60 / (e.bpm || S.bpm || 120) / plpbOf(S, q.phrase) : 0) + 0.004;
+}
 function followPlay(){
   if (!tp.on || !tp.pos || sdrag || drag) return;
   const P = tp.pos, ox = tv === 'song' ? cs.song.x : cTrack, li = P.findIndex((q, i) => q && posLive(i));
@@ -33673,8 +33683,8 @@ let loopPat = false, patRow = -1, patCur = -1;
 // (that jumped the playhead and, through FOLLOW, the cursor). It queues the pattern under the cursor: the song plays on until a track's playhead is on that song row, then that row loops (syncLoop). Already on it: it loops at its end.
 let loopQ = false;
 function loopQTarget(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
-function loopQReached(y){ const P = tp.pos; return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
-function patPlayRow(){ const P = tp.pos; if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
+function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
+function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
   loopPat = !loopPat;
@@ -36000,10 +36010,11 @@ function playhead(){
   if (!tp.on && tp.paused){ const rows = new Array(NT + 1).fill(-1); tp.paused.pos.forEach((p, t) => { if (p && p.row >= 0) rows[t] = p.row; }); return rows; }   // RESUME: where it stopped
   if (!tp.on || !tp.pos) return null;
   const rows = new Array(NT + 1).fill(-1);
-  if (tp.mode === 'song'){ for (let t = 0; t <= MT; t++){ const p = tp.pos[t]; if (p && p.row >= 0) rows[t] = p.row; } return rows; }
+  const P = posNow();
+  if (tp.mode === 'song'){ for (let t = 0; t <= MT; t++){ const p = P[t]; if (p && p.row >= 0) rows[t] = p.row; } return rows; }
   // A phrase (or sect) playing on its own (owner, 19 Oct): its block lights up as in song playback: the one on the song
   // cursor's row when it holds it, else the first block on that track that does.
-  for (let t = 0; t <= MT; t++){ const p = tp.pos[t]; if (!p || p.phrase < 0) continue;
+  for (let t = 0; t <= MT; t++){ const p = P[t]; if (!p || p.phrase < 0) continue;
     const has = y => { const cid = S.song[y] ? S.song[y][t] : -1; return cid >= 0 && (tp.mode === 'sect' ? cid === cSect : !!S.chains[cid] && S.chains[cid].some(q => q[0] === p.phrase)); };
     if (has(cs.song.y)) rows[t] = cs.song.y; else for (let y = 0; y < 256; y++) if (has(y)){ rows[t] = y; break; } }
   return rows.some(y => y >= 0) ? rows : null;
@@ -36078,7 +36089,7 @@ function draw(){
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
-  const P = tp.on ? tp.pos : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
+  const P = tp.on ? posNow() : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
   let title = VNAME[tv], sub = '', pset = null;
   const sr = selA ? selRect() : null;
   const rsel = y => sr && selA.line && y >= sr.y0 && y <= sr.y1 ? ' sel' : '';
@@ -40631,7 +40642,7 @@ function stagePeek(){
   const box = $('tStagePk'); if (!box) return;
   const v = S.song[cs.song.y] ? S.song[cs.song.y][cs.song.x] : -1, pid = v >= 0 ? firstPhrase(v) : -1, t = cs.song.x;
   const p = pid >= 0 ? S.phrases[pid] : null, L = pid >= 0 ? plen(pid) : 0;
-  let play = -1; if (tp.on && tp.pos && pid >= 0){ const q = tp.pos[t]; if (q && q.phrase === pid) play = q.step; }
+  let play = -1; if (tp.on && tp.pos && pid >= 0){ const q = posNow()[t]; if (q && q.phrase === pid) play = q.step; }
   const sig = [pid, t, play, L, pid >= 0 ? JSON.stringify(p || []) : ''].join('|'); if (sig === sxPkSig) return; sxPkSig = sig;
   if (pid < 0){ box.innerHTML = `<b class="sxpkt">${v >= 0 ? 'NO PHRASE IN THIS BLOCK' : 'EMPTY BLOCK'}</b><p class="sxpkn">Move onto a block to see its phrase here.</p>`; return; }
   let uses = 0; for (let y = 0; y < 256; y++) for (let k = 0; k < ntr(); k++){ const b = S.song[y][k]; if (b >= 0 && firstPhrase(b) === pid) uses++; }
@@ -40914,7 +40925,7 @@ function playLite(now){
   if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apF || selA || sdrag || drag || arrFast || arrSoon) return false;
   if (!(tv === 'sect' || tv === 'phrase' || tv === 'inst' || tv === 'mixer' || tv === 'fx' || tv === 'mod' || tv === 'project')) return false;
   if (rzOn ? plStamp(true) !== plBase.sigN : plStamp() !== plBase.sig) return false;   // WINDOW RESIZE (build 676): the window's size changing is the refit's to draw (it runs every RZ_GAP ms, and once more at the end), not every playhead step's
-  const P = tp.on ? tp.pos : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
+  const P = tp.on ? posNow() : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
   if (tv === 'sect') litRows(rows(p => tp.mode !== 'phrase' && p.sect === cSect ? p.cr : null));
   else if (tv === 'phrase'){ litRows(rows(q => q.phrase === cPhrase ? q.step : null)); if (pvActive()) pvPlayMark(P); else if (pvLit.size) pvPlayMark(null); }
   playDraw = true; try { drawArr(playhead()); } finally { playDraw = false; }   // Arrange's blocks (the panel beside the screen): on a touch screen about four times a second (drawArr)
@@ -40936,7 +40947,7 @@ function frame(){
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
     const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
-    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
+    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
