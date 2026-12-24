@@ -140,6 +140,19 @@ std::shared_ptr<std::vector<uint64_t>> liveSongNeed(std::string_view song, bool 
 // Inside an engine call, BEFORE thunder_live_play: the PLAY's mode (a section / phrase play adds the played track), one pad_live_masks call.
 int liveMasksPlay(thunder_live* L, LiveMaskState& st, int mode, int track, int sect, int phrase);
 
+// ---- a change of "a kit slot per track" (the shells: the setting arrives with each song, vars.vtrk) ----------------------------------------------------------------------------------------------------------------------------
+// The shells' per-ENGINE state (kept in LiveEngine). CONTROL THREAD ONLY (inside LiveEngine::call), so a page's pad and a setting change are ordered as the engine sees them.
+struct KitSlotState {
+  bool vtrk = false;                         // the last published song's vars.vtrk (off before the first one)
+  bool page[THUNDER_LIVE_PADS] = {};         // the page has sent or removed this slot's pad since the shell last filled it: its audio is the page's, never overwritten
+};
+// The slots whose kind differs between On and Off (kit.held says other than the position), and their renders under `vtrk`: the only pads a change of the setting touches. Any thread but the audio one.
+struct KindChange { std::vector<int> slots; PadSet ps; };
+void renderKindChange(std::string_view kitJson, double bpm, double lpb, double sr, bool vtrk, KindChange* out);
+// Inside an engine call (control thread): takes the new renders of the slots the shell filled, gives every slot of `kc` its kit entry under st.vtrk, and publishes. No slots: nothing. A pad over the budget keeps its
+// old audio. May be repeated (an E_BUSY retry). Returns the publish's result.
+int applyKindChange(thunder_live* L, thunder::Json kit, KindChange& kc, const KitSlotState& st, double sr);
+
 // n1/live-engines-host: inside an engine call (control thread): every slot of `ps.live` gets thunder_live_pad_live, every other slot thunder_live_pad_live_clear (a no-op where it had none), so a reload or
 // an edited kit leaves exactly the live pads it names. Idempotent (an unchanged voice is not rebuilt), so an E_BUSY retry of the caller's lambda may repeat it. A refusal (budget, a voice the parse refuses) is NOT an
 // error of the load: that pad keeps playing its rendered twin and its slot is added to *refused (if given). Returns the number of live pads in place.

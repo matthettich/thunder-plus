@@ -171,6 +171,7 @@ void LiveHost::teardownLocked() {
   eng.reset();
   lastSlots_.clear();
   pendSong_.reset(); pendKit_.reset();
+  vtrk_ = false;
   songText_.reset(); kitText_.reset(); kitDoc_.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
   sr_.store(0); load_.store(0); loadAvg_.store(0);
 }
@@ -186,7 +187,7 @@ int LiveHost::call(std::function<int(thunder_live*)> fn, int timeoutMs) {
 
 // NAT-021: promote a load that timed out running (-1001) and then published. life_ held. Cheap: two pointer tests.
 void LiveHost::resolvePendingLocked() {
-  if (pendSong_ && pendSong_->published.load()) { songText_ = pendSong_->songText; bpm_ = pendSong_->bpm; lpb_ = pendSong_->lpb; pendSong_.reset(); }
+  if (pendSong_ && pendSong_->published.load()) { songText_ = pendSong_->songText; bpm_ = pendSong_->bpm; lpb_ = pendSong_->lpb; vtrk_ = pendSong_->vtrk; pendSong_.reset(); }
   if (pendKit_ && pendKit_->published.load()) {
     kitText_ = pendKit_->kitText; kitDoc_ = pendKit_->kitDoc;
     if (pendKit_->padSlot < 0) lastSlots_ = pendKit_->slots; else tpa::padSlotUpdate(lastSlots_, pendKit_->padSlot, pendKit_->rendered, true);
@@ -210,12 +211,20 @@ LoadResult LiveHost::songLoad(const std::string& raw) {
   double bpm = 120, lpb = 4;
   thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->songText = text; pend->bpm = bpm; pend->lpb = lpb;
-  const bool vtrk = tpa::liveVarsVtrk(*vars); auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: the tracks each pad is played on (parsed here, off the control thread)
-  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); } return x; }, loadTimeoutMs_.load());   // (masks: an edit that adds a track to a live pad widens it; a refused widen is not the load's error)
+  const bool vtrk = tpa::liveVarsVtrk(*vars); pend->vtrk = vtrk;
+  // "A kit slot per track" changed: the slots whose kind follows it are rendered again here (the hold differs), outside life_ and the engine call.
+  std::shared_ptr<std::string> kitText; std::shared_ptr<thunder::JsonDoc> kitDoc; double sr = 0; tpa::TrackSlots was = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(life_);
+    if (eng_.get() == eng) { was = trackSlotsLocked(); kitText = pendKit_ ? pendKit_->kitText : kitText_; kitDoc = pendKit_ ? pendKit_->kitDoc : kitDoc_; sr = sr_.load(); } }
+  auto kcP = std::make_shared<tpa::KindChange>();
+  if (kitText && vtrk != (was == tpa::TrackSlots::On)) tpa::renderKindChange(*kitText, bpm, lpb, sr, vtrk, kcP.get());
+  tpa::KitSlotState* kss = &eng->kitSlots();
+  auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: the tracks each pad is played on (parsed here, off the control thread)
+  const int rc = eng->call([=](thunder_live* L) { if (hook) (*hook)(); const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); kss->vtrk = vtrk; if (kitDoc && tpa::applyKindChange(L, kitDoc->root(), *kcP, *kss, sr) == THUNDER_LIVE_E_BUSY) return (int)THUNDER_LIVE_E_BUSY; } return x; }, loadTimeoutMs_.load());   // (masks: an edit that adds a track to a live pad widens it; a refused widen is not the load's error)
   {
     std::lock_guard<std::mutex> lk(life_);
     if (eng_.get() == eng) {   // only to the engine the song went to
-      if (rc == 0) { songText_ = text; bpm_ = bpm; lpb_ = lpb; pendSong_.reset(); }   // confirmed
+      if (rc == 0) { songText_ = text; bpm_ = bpm; lpb_ = lpb; vtrk_ = vtrk; pendSong_.reset(); }   // confirmed
       else if (rc == -1001) { resolvePendingLocked(); pendSong_ = pend; resolvePendingLocked(); }              // running when the wait ended: the task promotes it when it publishes (NAT-021)
     }   // -1000 / any other failure: nothing was published, the cache keeps the song the core has
   }
@@ -237,8 +246,8 @@ static bool haveGmFont(const std::string& webDir) {
 
 LoadResult LiveHost::kitLoad(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots; std::shared_ptr<std::function<void()>> hook;
-  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); prevSlots = lastSlots_; hook = taskHook_; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots; std::shared_ptr<std::function<void()>> hook; tpa::TrackSlots ts = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); ts = trackSlotsLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); prevSlots = lastSlots_; hook = taskHook_; } }
   if (!eng) return fail(-2, "engine not started");
   const std::string_view kitT = tpa::extractMember(std::string_view(raw), "kit");
   if (kitT.empty()) return fail(-3, "kit.load without kit");
@@ -246,23 +255,23 @@ LoadResult LiveHost::kitLoad(const std::string& raw) {
   auto kitDoc = std::make_shared<thunder::JsonDoc>();
   if (!kitDoc->parse(*kitText)) return fail(-3, "the kit is unreadable");   // NAT-020: a refusal changes nothing: the published pads and the cached kit stay as they are
   auto psP = std::make_shared<tpa::PadSet>();
-  if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get())) return fail(-3, "the kit is unreadable");   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
+  if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get(), ts)) return fail(-3, "the kit is unreadable");   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
   tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont (the control thread exists only while the engine does: a raw pointer, no cycle through the task)
   std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs) ? gmFontBytes(web) : nullptr;
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
-  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
+  tpa::LiveMaskState* lms = &eng->maskState(); tpa::KitSlotState* kss = &eng->kitSlots();   // n1/live-pad-masks
   const int rc = eng->call([=](thunder_live* L) -> int {
     if (hook) (*hook)();
     int r;
-    for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; }
+    for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; kss->page[s] = false; }
     for (auto& p : psP->pads) {
       if (p.kitDone) continue;   // an E_BUSY retry repeats the lambda from the start: a pad whose take AND kit worked is in
       if (p.block) {             // a taken pad (block == nullptr) is never taken again; only its kit may be missing
         r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr); if (r) return r;
-        p.block = nullptr;
+        p.block = nullptr; kss->page[p.slot] = false;
       }
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
@@ -304,8 +313,8 @@ int LiveHost::wavesEdit(const std::string& ed, const std::string& doc) {
 
 LoadResult LiveHost::padSet(const std::string& raw) {
   std::lock_guard<std::mutex> ll(loadM_);   // with the other loads: one at a time (the kit text this patches is the last load's)
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit; std::shared_ptr<std::function<void()>> hook;
-  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); oldKit = kitText_; hook = taskHook_; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit; std::shared_ptr<std::function<void()>> hook; tpa::TrackSlots ts = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(life_); eng = eng_.get(); if (eng) { resolvePendingLocked(); ts = trackSlotsLocked(); bpm = bpm_; lpb = lpb_; sr = sr_.load(); oldKit = kitText_; hook = taskHook_; } }
   if (!eng) return fail(-2, "engine not started");
   if (!oldKit) return fail(-3, "pad.set before any kit.load");
   const std::string_view mv(raw);
@@ -318,15 +327,15 @@ LoadResult LiveHost::padSet(const std::string& raw) {
   auto kitDoc = std::make_shared<thunder::JsonDoc>();
   if (!kitDoc->parse(*kitText)) return fail(-3, "the kit is unreadable");
   auto psP = std::make_shared<tpa::PadSet>();
-  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return fail(-3, "pad.set: the slot is not a voice of the kit");   // (rendered outside every lock)
+  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get(), ts)) return fail(-3, "pad.set: the slot is not a voice of the kit");   // (rendered outside every lock)
   const bool rendered = !psP->pads.empty();
   const int s = (int)slot;
   tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
   std::string web; { std::lock_guard<std::mutex> lk(life_); web = webDir_; }
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, s) ? gmFontBytes(web) : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = s; pend->rendered = rendered;
-  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
-  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get(), lms); if (x == 0) pend->published.store(true); return x; }, loadTimeoutMs_.load());
+  tpa::LiveMaskState* lms = &eng->maskState(); tpa::KitSlotState* kss = &eng->kitSlots();   // n1/live-pad-masks
+  const int rc = eng->call([=](thunder_live* L) -> int { if (hook) (*hook)(); const int x = tpa::publishOnePad(L, *psP, s, sr, sfs, gmP.get(), lms); if (x == 0) { pend->published.store(true); kss->page[s] = false; } return x; }, loadTimeoutMs_.load());
   { std::lock_guard<std::mutex> lk(life_);   // write back only to the engine this ran on
     if (eng_.get() == eng) {
       if (rc == 0) { kitText_ = kitText; kitDoc_ = kitDoc; pendKit_.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -361,10 +370,10 @@ bool LiveHost::fit(int64_t rev, int flags, tpa::FitResult* out, std::string* jso
 }
 
 int LiveHost::padTake(int pad, const uint8_t* l, const uint8_t* r, int frames, double rate) {
-  std::shared_ptr<tpa::LiveEngine> eng; int choke = 0; bool syn = false; double rel = 0;
+  std::shared_ptr<tpa::LiveEngine> eng; std::shared_ptr<std::string> kitText; std::shared_ptr<thunder::JsonDoc> kitDoc;
   { std::lock_guard<std::mutex> lk(life_);
     eng = eng_.get(); if (!eng) return -2;
-    if (frames > 0 && pad >= 0 && pad < THUNDER_LIVE_PADS && kitDoc_) tpa::kitEntryOf(kitDoc_->root(), (size_t)pad, &choke, &syn, &rel); }
+    kitText = kitText_; kitDoc = kitDoc_; }
   if (frames <= 0 || pad < 0 || pad >= THUNDER_LIVE_PADS || !l) return -1;
   const int ch = r ? 2 : 1;
   if (const int lim = tpa::padUploadCheck(frames, ch, kPadBudgetBytes)) return lim;   // NAT-012: judged BEFORE the staging block is allocated and copied
@@ -373,12 +382,16 @@ int LiveHost::padTake(int pad, const uint8_t* l, const uint8_t* r, int frames, d
   auto blk = tpa::adoptPadBlock(b);   // NAT-013: the raw block is freed by a guard if the holder's allocation throws, then by the holder on every failure, including a task dropped at the timeout
   std::memcpy(b, l, (size_t)frames * 4);
   if (r) std::memcpy(b + frames, r, (size_t)frames * 4);
+  tpa::KitSlotState* kss = &eng->kitSlots();
   return eng->call([=](thunder_live* L) {
     if (blk->owned) {   // an E_BUSY retry repeats the lambda from the start: once the core has the block (owned == false) pad_take must NOT be called again, only pad_kit
       const int x = thunder_live_pad_take(L, pad, blk->p, r ? 1 : 0, frames, rate);
       if (x) return x;
       blk->owned = false;
+      kss->page[pad] = true;
     }
+    int choke = 0; bool syn = false; double rel = 0;   // worked out HERE (the control thread), so a song with another "kit slot per track" cannot overtake it
+    if (kitText && kitDoc) tpa::kitEntryOf(kitDoc->root(), (size_t)pad, &choke, &syn, &rel, kss->vtrk ? tpa::TrackSlots::On : tpa::TrackSlots::Off);
     return thunder_live_pad_kit(L, pad, choke, syn ? 1 : 0, rel);
   }, 10000);
 }
@@ -386,7 +399,9 @@ int LiveHost::padTake(int pad, const uint8_t* l, const uint8_t* r, int frames, d
 int LiveHost::padRemove(int pad) {
   const double sr = sr_.load();
   if (pad < 0 || pad >= THUNDER_LIVE_PADS) return -1;
-  return call([=](thunder_live* L) { return thunder_live_pad_set(L, pad, nullptr, nullptr, 0, sr); }, 10000);
+  auto eng = eng_.get(); if (!eng) return -2;
+  tpa::KitSlotState* kss = &eng->kitSlots();
+  return eng->call([=](thunder_live* L) { const int x = thunder_live_pad_set(L, pad, nullptr, nullptr, 0, sr); if (x == 0) kss->page[pad] = true; return x; }, 10000);
 }
 
 int LiveHost::padsPublish() { return call([](thunder_live* L) { return thunder_live_pads_publish(L); }, 10000); }

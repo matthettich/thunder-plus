@@ -20,6 +20,7 @@ namespace tpa {
 struct PendingLoad {
   std::atomic<bool> published{false};                 // set by the control-thread task when its work returned 0 (no lock, no allocation)
   std::shared_ptr<std::string> songText; double bpm = 120, lpb = 4;   // a song load
+  bool vtrk = false;                                  // a song load: its vars.vtrk
   std::shared_ptr<std::string> kitText; std::shared_ptr<thunder::JsonDoc> kitDoc;   // a kit load or pad.set
   std::vector<int> slots;                             // kit.load: the pads the load filled
   int padSlot = -1; bool rendered = false;            // pad.set: the slot, and whether the core rendered it (else its pad was removed)

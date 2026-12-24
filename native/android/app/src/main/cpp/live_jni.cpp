@@ -80,6 +80,7 @@ struct Live {
   std::shared_ptr<std::string> songText, kitText;
   std::shared_ptr<thunder::JsonDoc> kitDoc;   // parses kitText (its Json refers into it: both live as long as this)
   double bpm = 120, lpb = 4;
+  bool vtrk = false;   // "a kit slot per track", the last song's vars.vtrk (off before the first): what the kit's pads are filled with
   std::shared_ptr<tpa::PendingLoad> pendSong, pendKit;   // NAT-021: a song / kit load that timed out RUNNING (-1001): promoted into the cache above once its task says it published. Guarded by g_life.
 };
 Live g;
@@ -87,13 +88,15 @@ std::mutex g_dev;    // the ma_device fields other threads read (sample rate, th
 std::mutex g_life;   // start / shutdown / the state a load reads and writes: short holds ONLY. A load does NOT hold it across renderPads or the engine call (a shutdown must not wait 20 s behind a load): ANR fix 25 Nov
 // NAT-021: promote a load that timed out running (-1001) and then published. g_life held. Mirrors tpd::LiveHost::resolvePendingLocked (desktop/shared/live_host.cpp).
 void resolvePendingLocked() {
-  if (g.pendSong && g.pendSong->published.load()) { g.songText = g.pendSong->songText; g.bpm = g.pendSong->bpm; g.lpb = g.pendSong->lpb; g.pendSong.reset(); }
+  if (g.pendSong && g.pendSong->published.load()) { g.songText = g.pendSong->songText; g.bpm = g.pendSong->bpm; g.lpb = g.pendSong->lpb; g.vtrk = g.pendSong->vtrk; g.pendSong.reset(); }
   if (g.pendKit && g.pendKit->published.load()) {
     g.kitText = g.pendKit->kitText; g.kitDoc = g.pendKit->kitDoc;
     if (g.pendKit->padSlot < 0) g.lastSlots = g.pendKit->slots; else tpa::padSlotUpdate(g.lastSlots, g.pendKit->padSlot, g.pendKit->rendered, true);
     g.pendKit.reset();
   }
 }
+// The setting a fill uses now: a song load still running (NAT-021) is ahead of it in the control queue. g_life held.
+tpa::TrackSlots trackSlotsLocked() { return (g.pendSong ? g.pendSong->vtrk : g.vtrk) ? tpa::TrackSlots::On : tpa::TrackSlots::Off; }
 std::mutex g_loadM;  // the three loads (project / song / kit) run one at a time, as g_life made them before; shutdown never takes it
 rtlog g_lrt;         // A5's clock-drift logger on the live callback. Written by the AUDIO CALLBACK only while a stream runs (NAT-036): another thread asks for a reset with g_lrtReset and the callback does it
 std::atomic<bool> g_lrtReset{false};   // NAT-036: a reset is wanted; the callback performs it at its next start, then clears this (reset first, clear after: a snapshot reads `pending` until the logger is whole again)
@@ -699,6 +702,7 @@ void teardownLocked() {
   g.lastSlots.clear();
   g.lastLatNs = -1; g.pendLatNs = -1;
   g.pendSong.reset(); g.pendKit.reset();
+  g.vtrk = false;
   g.songText.reset(); g.kitText.reset(); g.kitDoc.reset();   // the page re-sends song and kit after an engine reset: a verdict must never be judged with the old kit
   { std::lock_guard<std::mutex> dl(g_dev); if (g.aaLib) { dlclose(g.aaLib); g.aaLib = nullptr; } g.aaXrun = nullptr; g.aaBuf = nullptr; g.aaTs = nullptr; g.aaWritten = nullptr;
     g.aaSetBuf = nullptr; g.aaCap = nullptr; g.aaBurst = nullptr; g_tune.stream = nullptr; g_outLat.clear(); g_outEst.reset(); g_estStream = nullptr; }
@@ -810,19 +814,22 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   { thunder::JsonDoc sd; if (sd.parse(songT)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); } }
   auto psP = std::make_shared<tpa::PadSet>();
   tpa::PadSet& ps = *psP;
-  if (!kitT.empty() && !tpa::renderPads(kitT, bpm, lpb, sr, &ps)) return fail("the kit is unreadable", -3);
+  if (!kitT.empty() && !tpa::renderPads(kitT, bpm, lpb, sr, &ps, tpa::TrackSlots::Off)) return fail("the kit is unreadable", -3);
   tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont (the control thread exists only while the engine does: a raw pointer, no cycle through the task)
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(ps, *sfs) ? gmFontBytes() : nullptr;
   auto serrP = std::make_shared<std::array<char, 256>>(); serrP->fill(0);
   std::vector<int> slots; for (auto& p : ps.pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); std::vector<int>& gone = *goneP; for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) gone.push_back(s); }
   auto songP = std::make_shared<const std::string>(songT); auto needP = tpa::liveSongNeed(songT, false);   // n1/live-pad-masks: the tracks each pad is played on (parsed here, off the control thread; a project load publishes no vars: vtrk off)
-  tpa::LiveMaskState* lms = &eng->maskState();
+  tpa::LiveMaskState* lms = &eng->maskState(); tpa::KitSlotState* kss = &eng->kitSlots();
   const int rc = eng->call([=](thunder_live* L) -> int {
     tpa::PadSet& ps = *psP; char* serr = serrP->data();
     const std::string_view songT = tpa::extractMember(*textP, "song");
     int r = thunder_live_song_publish(L, (const uint8_t*)songT.data(), songT.size(), nullptr, 0, rev, serr, serrP->size());
     if (r) return r;
+    kss->vtrk = false;
+    for (int s : *goneP) kss->page[s] = false;
+    for (auto& p : ps.pads) kss->page[p.slot] = false;
     tpa::liveMasksSong(L, *lms, songP, needP ? needP->data() : nullptr, false, false);   // n1/live-pad-masks: the state takes the song; applyLivePads below gives each live pad its tracks
     for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; }
     for (auto& p : ps.pads) {
@@ -841,7 +848,7 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
   }, 20000);
   { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this load ran on (a shutdown / reset meanwhile: the results are dropped)
     if (g.eng.get() == eng) {
-      if (rc == 0) g.lastSlots = slots;
+      if (rc == 0) { g.lastSlots = slots; g.vtrk = false; }
       else { for (int t : slots) { bool have = false; for (int s : g.lastSlots) if (s == t) have = true; if (!have) g.lastSlots.push_back(t); } }   // a failed / timed-out load may have put some pads in: the next load removes the union
     } }
   std::string notes;
@@ -989,12 +996,19 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeSongL
   double bpm = 120, lpb = 4;
   thunder::JsonDoc sd; if (sd.parse(*text)) { bpm = sd.root().num("bpm", 120); lpb = sd.root().num("lpb", 4); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->songText = text; pend->bpm = bpm; pend->lpb = lpb;
-  const bool vtrk = tpa::liveVarsVtrk(*vars); auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: parsed here, off the control thread
-  const int rc = eng->call([=](thunder_live* L) { const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); } return x; }, 20000);   // (masks: an edit that adds a track to a live pad widens it; a refusal of the widen is not the load's error)
+  const bool vtrk = tpa::liveVarsVtrk(*vars); pend->vtrk = vtrk;
+  // "A kit slot per track" changed: the slots whose kind follows it are rendered again here (the hold differs), outside g_life and the engine call.
+  std::shared_ptr<std::string> kitText; std::shared_ptr<thunder::JsonDoc> kitDoc; double sr = 0; tpa::TrackSlots was = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(g_life);
+    if (g.eng.get() == eng) { was = trackSlotsLocked(); kitText = g.pendKit ? g.pendKit->kitText : g.kitText; kitDoc = g.pendKit ? g.pendKit->kitDoc : g.kitDoc; sr = (double)g.device.sampleRate; } }
+  auto kcP = std::make_shared<tpa::KindChange>();
+  if (kitText && vtrk != (was == tpa::TrackSlots::On)) tpa::renderKindChange(*kitText, bpm, lpb, sr, vtrk, kcP.get());
+  tpa::KitSlotState* kss = &eng->kitSlots(); auto needP = tpa::liveSongNeed(*text, vtrk); tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks: parsed here, off the control thread
+  const int rc = eng->call([=](thunder_live* L) { const int x = thunder_live_song_publish(L, (const uint8_t*)text->data(), text->size(), vars->empty() ? nullptr : (const uint8_t*)vars->data(), vars->size(), rev, serr->data(), serr->size()); if (x == 0) { pend->published.store(true); tpa::liveMasksSong(L, *lms, text, needP ? needP->data() : nullptr, vtrk); kss->vtrk = vtrk; if (kitDoc && tpa::applyKindChange(L, kitDoc->root(), *kcP, *kss, sr) == THUNDER_LIVE_E_BUSY) return (int)THUNDER_LIVE_E_BUSY; } return x; }, 20000);   // (masks: an edit that adds a track to a live pad widens it; a refusal of the widen is not the load's error)
   {
     std::lock_guard<std::mutex> lk(g_life);
     if (g.eng.get() == eng) {   // only to the engine the song went to
-      if (rc == 0) { g.songText = text; g.bpm = bpm; g.lpb = lpb; g.pendSong.reset(); }   // confirmed
+      if (rc == 0) { g.songText = text; g.bpm = bpm; g.lpb = lpb; g.vtrk = vtrk; g.pendSong.reset(); }   // confirmed
       else if (rc == -1001) { resolvePendingLocked(); g.pendSong = pend; resolvePendingLocked(); }   // running when the wait ended: the task promotes it when it publishes (NAT-021)
     }   // -1000 / any other failure: nothing was published, the cache keeps the song the core has
   }
@@ -1005,8 +1019,8 @@ TPA_JNI_CATCH("nativeSongLoad", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err
 // kit.load {kit, rev}: the core renders every pad it can (PadFiller) and publishes them with the kit entries; a pad it cannot render stays empty for the page to `put`. The answer says which.
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLoad(JNIEnv* env, jobject, jbyteArray msg) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots;
-  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; prevSlots = g.lastSlots; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::vector<int> prevSlots; tpa::TrackSlots ts = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); ts = trackSlotsLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; prevSlots = g.lastSlots; } }
   if (!eng) return jstr(env, loadJson(false, -2, "engine not started"));
   auto m = bytesOf(env, msg);
   const std::string_view kitT = tpa::extractMember(std::string_view((const char*)m->data(), m->size()), "kit");
@@ -1015,21 +1029,21 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeKitLo
   auto kitDoc = std::make_shared<thunder::JsonDoc>();
   if (!kitDoc->parse(*kitText)) return jstr(env, loadJson(false, -3, "the kit is unreadable"));   // NAT-020: a refusal changes nothing: the published pads and the cached kit stay as they are
   auto psP = std::make_shared<tpa::PadSet>();
-  if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get())) return jstr(env, loadJson(false, -3, "the kit is unreadable"));   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
+  if (!tpa::renderPads(*kitText, bpm, lpb, sr, psP.get(), ts)) return jstr(env, loadJson(false, -3, "the kit is unreadable"));   // NAT-020: valid JSON that is no kit (no voices array): refused BEFORE any pad is removed or published
   tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs) ? gmFontBytes() : nullptr;
   std::vector<int> slots; for (auto& p : psP->pads) slots.push_back(p.slot);
   auto goneP = std::make_shared<std::vector<int>>(); for (int s : prevSlots) { bool keep = false; for (int t : slots) if (t == s) keep = true; if (!keep) goneP->push_back(s); }
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->slots = slots;
-  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
+  tpa::LiveMaskState* lms = &eng->maskState(); tpa::KitSlotState* kss = &eng->kitSlots();   // n1/live-pad-masks
   const int rc = eng->call([=](thunder_live* L) -> int {
     int r;
-    for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; }
+    for (int s : *goneP) { r = thunder_live_pad_set(L, s, nullptr, nullptr, 0, sr); if (r) return r; kss->page[s] = false; }
     for (auto& p : psP->pads) {
       if (p.kitDone) continue;   // an E_BUSY retry repeats the lambda from the start: a pad whose take AND kit worked is in
       if (p.block) {             // a taken pad (block == nullptr) is never taken again; only its kit may be missing
         r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr); if (r) return r;
-        p.block = nullptr;
+        p.block = nullptr; kss->page[p.slot] = false;
       }
       r = thunder_live_pad_kit(L, p.slot, p.choke, p.syn ? 1 : 0, p.rel); if (r) return r;
       p.kitDone = true;
@@ -1058,8 +1072,8 @@ TPA_JNI_CATCH("nativeKitLoad", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\
 // rc -3: no kit yet / a slot that is not a voice of the kit: the page then sends kit.load.
 JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSet(JNIEnv* env, jobject, jbyteArray msg) { TPA_JNI_TRY
   std::lock_guard<std::mutex> ll(g_loadM);
-  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit;
-  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; oldKit = g.kitText; } }
+  std::shared_ptr<tpa::LiveEngine> eng; double bpm = 120, lpb = 4, sr = 0; std::shared_ptr<std::string> oldKit; tpa::TrackSlots ts = tpa::TrackSlots::Off;
+  { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (eng) { resolvePendingLocked(); ts = trackSlotsLocked(); bpm = g.bpm; lpb = g.lpb; sr = (double)g.device.sampleRate; oldKit = g.kitText; } }
   if (!eng) return jstr(env, loadJson(false, -2, "engine not started"));
   if (!oldKit) return jstr(env, loadJson(false, -3, "pad.set before any kit.load"));
   auto m = bytesOf(env, msg);
@@ -1073,14 +1087,14 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadSe
   auto kitDoc = std::make_shared<thunder::JsonDoc>();
   if (!kitDoc->parse(*kitText)) return jstr(env, loadJson(false, -3, "the kit is unreadable"));
   auto psP = std::make_shared<tpa::PadSet>();
-  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get())) return jstr(env, loadJson(false, -3, "pad.set: the slot is not a voice of the kit"));
+  if (!tpa::renderOnePad(*kitText, (size_t)slot, bpm, lpb, sr, psP.get(), ts)) return jstr(env, loadJson(false, -3, "pad.set: the slot is not a voice of the kit"));
   const bool rendered = !psP->pads.empty();
   const int sl = (int)slot;
   tpa::SfHostState* sfs = &eng->sfState();   // n1/live-soundfont
   std::shared_ptr<std::vector<uint8_t>> gmP = tpa::sfNeedsGmFont(*psP, *sfs, sl) ? gmFontBytes() : nullptr;
   auto pend = std::make_shared<tpa::PendingLoad>(); pend->kitText = kitText; pend->kitDoc = kitDoc; pend->padSlot = sl; pend->rendered = rendered;
-  tpa::LiveMaskState* lms = &eng->maskState();   // n1/live-pad-masks
-  const int rc = eng->call([=](thunder_live* L) -> int { const int x = tpa::publishOnePad(L, *psP, sl, sr, sfs, gmP.get(), lms); if (x == 0) pend->published.store(true); return x; }, 20000);
+  tpa::LiveMaskState* lms = &eng->maskState(); tpa::KitSlotState* kss = &eng->kitSlots();   // n1/live-pad-masks
+  const int rc = eng->call([=](thunder_live* L) -> int { const int x = tpa::publishOnePad(L, *psP, sl, sr, sfs, gmP.get(), lms); if (x == 0) { pend->published.store(true); kss->page[sl] = false; } return x; }, 20000);
   { std::lock_guard<std::mutex> lk(g_life);   // write back only to the engine this ran on
     if (g.eng.get() == eng) {
       if (rc == 0) { g.kitText = kitText; g.kitDoc = kitDoc; g.pendKit.reset(); }   // NAT-022: the patched kit is cached only after a CONFIRMED publish
@@ -1119,10 +1133,10 @@ TPA_JNI_CATCH("nativeFit", env->NewStringUTF("{\"t\":\"fit\",\"ok\":false,\"reas
 // The kit entry (choke, syn, rel) is the one of the last kit.load for that slot (0, 0, 0 without one). The caller publishes with nativePadsPublish.
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(JNIEnv* env, jobject, jint pad, jbyteArray l, jbyteArray r, jint frames, jdouble rate) { TPA_JNI_TRY
   // A3 (verifier): g_life only to copy the engine and the kit entry; it is NOT held across the alloc, the copy or the control call (up to 10 s): a shutdown / start / reopen must not wait behind a pad take
-  std::shared_ptr<tpa::LiveEngine> eng; int choke = 0; bool syn = false; double rel = 0;
+  std::shared_ptr<tpa::LiveEngine> eng; std::shared_ptr<std::string> kitText; std::shared_ptr<thunder::JsonDoc> kitDoc;
   { std::lock_guard<std::mutex> lk(g_life);
     eng = g.eng.get(); if (!eng) return -2;
-    if (frames > 0 && pad >= 0 && pad < THUNDER_LIVE_PADS && g.kitDoc) tpa::kitEntryOf(g.kitDoc->root(), (size_t)pad, &choke, &syn, &rel); }
+    kitText = g.kitText; kitDoc = g.kitDoc; }
   if (frames <= 0 || pad < 0 || pad >= THUNDER_LIVE_PADS || !l) return -1;
   const jsize nl = env->GetArrayLength(l), nr = r ? env->GetArrayLength(r) : 0;
   const int ch = r ? 2 : 1;
@@ -1134,12 +1148,16 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadTake(
   env->GetByteArrayRegion(l, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(b));
   if (r) env->GetByteArrayRegion(r, 0, (jsize)frames * 4, reinterpret_cast<jbyte*>(b + frames));
   if (env->ExceptionCheck()) { env->ExceptionClear(); return -1; }
+  tpa::KitSlotState* kss = &eng->kitSlots();
   const int rc = eng->call([=](thunder_live* L) {
     if (blk->owned) {   // an E_BUSY retry repeats the lambda from the start: once the core has the block (owned == false) pad_take must NOT be called again, only pad_kit
       int x = thunder_live_pad_take(L, pad, blk->p, r ? 1 : 0, frames, rate);   // E_BUSY: not taken, the retry repeats it
       if (x) return x;
       blk->owned = false;   // the core has the block
+      kss->page[pad] = true;
     }
+    int choke = 0; bool syn = false; double rel = 0;   // worked out HERE (the control thread), so a song with another "kit slot per track" cannot overtake it
+    if (kitText && kitDoc) tpa::kitEntryOf(kitDoc->root(), (size_t)pad, &choke, &syn, &rel, kss->vtrk ? tpa::TrackSlots::On : tpa::TrackSlots::Off);
     return thunder_live_pad_kit(L, pad, choke, syn ? 1 : 0, rel);
   }, 10000);
   return rc;
@@ -1150,7 +1168,8 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadRemov
   std::shared_ptr<tpa::LiveEngine> eng; double sr = 0;
   { std::lock_guard<std::mutex> lk(g_life); eng = g.eng.get(); if (!eng) return -2; sr = (double)g.device.sampleRate; }
   if (pad < 0 || pad >= THUNDER_LIVE_PADS) return -1;
-  return eng->call([=](thunder_live* L) { return thunder_live_pad_set(L, pad, nullptr, nullptr, 0, sr); }, 10000);
+  tpa::KitSlotState* kss = &eng->kitSlots();
+  return eng->call([=](thunder_live* L) { const int x = thunder_live_pad_set(L, pad, nullptr, nullptr, 0, sr); if (x == 0) kss->page[pad] = true; return x; }, 10000);
 TPA_JNI_CATCH("nativePadRemove", THUNDER_LIVE_E_MEMORY)
 }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePadsPublish(JNIEnv*, jobject) { TPA_JNI_TRY

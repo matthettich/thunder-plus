@@ -428,6 +428,31 @@ bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb,
   return true;
 }
 
+void renderKindChange(std::string_view kitJson, double bpm, double lpb, double sr, bool vtrk, KindChange* out) {
+  thunder::JsonDoc doc; RenderCtx c;
+  if (!openKit(doc, kitJson, &c, bpm, lpb, sr, vtrk ? TrackSlots::On : TrackSlots::Off)) return;
+  for (size_t i = 0; i < c.voices.size() && i < (size_t)THUNDER_LIVE_PADS; i++) {
+    if (!c.voices.at(i).isObj() || !c.held.isArr() || !c.held.at(i).isBool() || c.held.at(i).asBool() == (i >= 8)) continue;
+    out->slots.push_back((int)i);
+    renderSlot(c, i, &out->ps);
+  }
+}
+
+int applyKindChange(thunder_live* L, thunder::Json kit, KindChange& kc, const KitSlotState& st, double sr) {
+  if (kc.slots.empty()) return 0;
+  for (auto& p : kc.ps.pads) {
+    if (!p.block || st.page[p.slot]) continue;
+    const int r = thunder_live_pad_take(L, p.slot, p.block, p.stereo, p.frames, sr);
+    if (r == 0) p.block = nullptr; else if (r == THUNDER_LIVE_E_BUSY) return r;
+  }
+  for (int s : kc.slots) {
+    int choke = 0; bool syn = false; double rel = 0;
+    if (!kitEntryOf(kit, (size_t)s, &choke, &syn, &rel, st.vtrk ? TrackSlots::On : TrackSlots::Off)) continue;
+    const int r = thunder_live_pad_kit(L, s, choke, syn ? 1 : 0, rel); if (r) return r;
+  }
+  return thunder_live_pads_publish(L);
+}
+
 bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJson, std::string* out) {
   thunder::JsonDoc kd, vd;
   if (!kd.parse(kitJson) || !vd.parse(voiceJson)) return false;
