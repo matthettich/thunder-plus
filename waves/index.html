@@ -1733,8 +1733,8 @@ function mhelpShow(btn, type, title, pin){
   const about = modAbout(type), use = modUse(type);
   const exs = modExamples(type);
   const nd = btn.closest('.node'), at = nd && nodes.get(nd.dataset.id), own = HELP[type], note = own && at ? (typeof own === 'function' ? own(at.m) : own) : '';   // this module's own help (its track, its bus)
-  mhelpEl.replaceChildren(h('h4', {text:title}), note ? h('p', {class:'mnote-help', text:note}) : '', h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : null,
-    exs ? h('div', {class:'use exs'}, h('b', {text:'Worked examples'}), ...exs.map(([what, f]) => h('div', {class:'ex'}, h('p', {text:what}), h('code', {text:f})))) : null);
+  mhelpEl.replaceChildren(h('h4', {text:title}), note ? h('p', {class:'mnote-help', text:note}) : '', h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : '',
+    exs ? h('div', {class:'use exs'}, h('b', {text:'Worked examples'}), ...exs.map(([what, f]) => h('div', {class:'ex'}, h('p', {text:what}), h('code', {text:f})))) : '');
   const c = CAT_COLOR[type]; if (c) mhelpEl.style.setProperty('--cat', c); else mhelpEl.style.removeProperty('--cat');
   mhelpEl.hidden = false; mhelpBtnOn = btn; mhelpPinned = !!pin;
   btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-describedby', 'mhelp');
