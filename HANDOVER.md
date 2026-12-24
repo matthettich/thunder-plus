@@ -4,11 +4,11 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## NEWEST (24 Dec 2026): build 886, an effect from a newer version is kept (branch `keep-unknown-fx`; phase 5 stage S1, approved by the owner; not merged yet)
+## NEWEST (24 Dec 2026): build 886, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
 - A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
 - Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 886 still drop such a slot.
-- **Not kept:** a newer effect's song presets (`S.fxPre[type]`, dropped by `normFxPre`), and saving a PERFORM part again leaves a newer effect's values out of that part.
+- The song's own presets of such an effect are kept too (`normFxPre`). **Not kept:** saving a PERFORM part again leaves a newer effect's values out of that part.
 - Owner's punch list (24 Dec): **Phone, build 886:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
 
 ## Before it (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it

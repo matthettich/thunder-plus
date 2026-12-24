@@ -54,3 +54,8 @@ test('readers of a slot type are guarded', () => {
   for (const re of [/if \(!TFX\[f\.type\]\)\{ rows\.push\(\{l:'NEWER VERSION'/, /if \(!f \|\| !TFX\[f\.type\]\) return;\n  for \(const q of TFX/, /f\.type !== o\.type \|\| !TFX\[f\.type\]\) continue; for/,
     /const D = tfxDef\(f\.type\), on = /, /for \(const q of tfxDef\(f\.type\)\.ps\)/, /\(k \+ 1\) \+ ' ' \+ tfxDef\(f\.type\)\.n \+ ' ' \+ fxNameOf/]) assert.match(src, re);
 });
+test('the song’s own presets of a newer effect are kept with it', () => {
+  const j = copy(P.freshSong()); j.fxPre = { stem: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }], constructor: [{ name: 'x', v: {} }] };
+  const o = copy(P.songOut(P.normSong(j)));
+  assert.deepEqual(o.fxPre, { stem: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }] });
+});
