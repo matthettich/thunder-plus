@@ -9,6 +9,17 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 893: the Synth page on the computer
+
+- Step 4 of the design build. `synUp` places the header's elements and the Pad fold for the computer (moved, never copied; Tab follows the screen) and puts them back for the phone. CSS "COMPUTER SYNTH", never `body.mob`. A comment in `.vright` marks where step 5's Shape panel goes.
+- Sliders go in two columns when each keeps 280 px, so between 1100 and about 1200 px wide they are one column; the words Engine and Preset are hidden from 1100 to 1199 px.
+- Click & dirt keeps its own heading in the left column (the mockup ran it across the bottom).
+- Tests: `tests/synth-computer-layout.test.js`; `synth-compact-header` and `synth-pad-header` pin the new order.
+- Owner's punch list:
+  - [ ] Computer, Synth: look over the new order at your usual window size. Pass: nothing is cut off, and stepping presets moves nothing. (893)
+  - [ ] Computer, Synth: press Tab from the pad's name. Pass: it goes left to right along the first row, then the second. (893)
+  - [ ] Computer, Synth: open the Pad line under the sliders. Pass: Drive, Gate, Max length and Choke are there and work. (893)
+
 ### Build 892: the Synth page on the unfolded phone
 
 - Step 3 of the design build. `ufSynBar` moves #vName, #vPlay, #vAud and #vMore into `.top` on the Synth screen in Flat grip and back on leaving (the same elements, no copies); called by `applyUnfold` and `setView`. CSS "UNFOLDED SYNTH". The waveform sits beside Level over Tune; step 5 puts the Shape panel in its box.
