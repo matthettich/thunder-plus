@@ -343,7 +343,7 @@ class Win {
   constructor(t, k, info){
     this.t = t; this.k = k; this.type = info.type; this.key = info.key; this.id = 'pumpwin' + (++seq); this.D = defs[info.type];
     this.fx = PM.fx[this.type]; this.P = this.fx.params; this.I = {}; this.P.forEach((p, i) => this.I[p.s] = i);
-    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.lat = info.latency || 0; this.tname = FX.trackName(t);
+    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.edited = info.edited; this.lat = info.latency || 0; this.tname = FX.trackName(t);
     this.controls = []; this.status = ''; this.menu = null; this.help = false; this.active = null; this.bodyActive = false;
     this.depth = 0; this.pend = {}; this.liveQ = null; this.dirty = true; this.lastFrame = -1e9; this.lastPaint = 0; this.sr = 48000;
     this.th = themeFor(this.type); this.dark = this.th.dark; this.narrow = innerWidth < NARROW;
@@ -385,7 +385,7 @@ class Win {
     if (this.closed) return; const info = FX.get(this.t, this.k);
     if (!info || info.type !== this.type){ this.close(); return; }
     if (this.depth > 0) Object.assign(info.values, this.pend);   // a drag in progress keeps its values
-    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; if (info.latency != null) this.lat = info.latency; this.tname = FX.trackName(this.t);
+    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.edited = info.edited; if (info.latency != null) this.lat = info.latency; this.tname = FX.trackName(this.t);
     if (this.h.reload) this.h.reload(); this.dirty = true;
   }
   onFrame(fr){
@@ -439,7 +439,7 @@ class Win {
     pm.tip = 'Presets (the side arrows step through them; Save preset… at the end keeps your own on this device)';
     pm.itemsFn = () => this.presetRows();
     pm.getFn = () => { const items = this.presetRows(); for (let i = 0; i < this.pRows.length; i++){ const r = this.pRows[i]; if ((r.kind === 'f' || r.kind === 'u') && items[i] === this.preset) return i; } return -1; };
-    pm.setFn = i => this.pickPreset(i); pm.textFn = () => this.preset || 'Default';
+    pm.setFn = i => this.pickPreset(i); pm.textFn = () => this.preset ? this.preset + (this.edited ? ' *' : '') : 'Default';
     this.undoBtn = this.button('UNDO', () => this.undo(-1)); this.undoBtn.small = true; this.undoBtn.tip = 'Undo (Ctrl/Cmd+Z): Thunder’s undo, so the song’s last change';
     this.redoBtn = this.button('REDO', () => this.undo(1)); this.redoBtn.small = true; this.redoBtn.tip = 'Redo (Shift+Ctrl/Cmd+Z or Ctrl+Y)';
     this.abSeg = this.add(new Seg(null, ['A', 'B'])); this.abSeg.getFn = () => this.ab.sel; this.abSeg.setFn = i => this.selectAB(i); this.abSeg.tip = 'Compare two settings: A and B';
