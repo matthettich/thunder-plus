@@ -11926,7 +11926,9 @@ function setEngine(x){
   else { v.engine = 'layers'; if (typeof v.tuneL === 'number') v.tune = v.tuneL; if (typeof v.levelL === 'number'){ v.level = v.levelL; delete v.levelL; } }
   // FIX (26 Oct): Level is the pad's, shared with its layers, so going back to layers after trying an engine left the layers
   // 6 dB down (or up). The layers' level is kept aside when the -6 dB start replaces it, and comes back with them (as tuneL).
-  if (engFirst){ if (!was) v.levelL = v.level || 0; v.level = ENGINE_LEVEL; }
+  // …PUMP SYNTHS render 8-11 dB under the other engines (no peak normalising: the plugin's Volume), so theirs starts 6 dB up, at 0 dB.
+  // Only a first pick: a pad that has used the engine, a saved one too, keeps its Level. The loudest factory preset then peaks at about -1 dBFS.
+  if (engFirst){ if (!was) v.levelL = v.level || 0; v.level = ENGINE_LEVEL + (typeof PsynCore !== 'undefined' && PsynCore.isKind(x) ? 6 : 0); }
   changed(cur); refreshAll();
 }
 // …WAVES LIVE picked: a song with no waves patch gets the editor's starter (VCO → VCA with an ADSR → Out 1), so it plays
