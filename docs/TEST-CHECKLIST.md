@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 154 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 157 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,12 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 895: the computer FX screen
+
+- [ ] Computer, FX: go to an empty track (bar), add an effect (the panel opens), remove it (bar again). (895)
+- [ ] Computer, FX on an empty track: move the bar's fader, press M and S. Pass: the Mixer shows the same. (895)
+- [ ] Computer: step through tracks on Song, Phrase and Mixer. Pass: the bottom panel stays as you left it and the grid does not jump. (895)
 
 ### New in build 894: the Shape panel (Tone drum only)
 
