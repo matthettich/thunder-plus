@@ -1946,6 +1946,35 @@ html body .vright #vRows{order:0!important}
   html body .vright #vRows{padding:0!important; margin:0!important} html body .vright .row{grid-template-columns:3.2em minmax(0,1fr) 4.5em!important}
 }
 /* END PAD HEADER */
+/* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
+html body .layercard.basscard>header.enghd{display:flex!important; justify-content:flex-end; align-items:center; padding:4px 10px}
+html body .basscard>header.enghd>:is(.ttl,.famtag,.sp){display:none!important}
+html body .layercard.basscard.eh-in>header.enghd{display:none!important}
+html body .basscard .acts{display:flex; flex-wrap:nowrap; gap:6px}
+html body .basscard .sec>.acts{float:right; margin:0 0 0 8px}
+html body .basscard .acts>button{box-sizing:border-box; position:relative; height:28px; min-height:28px; margin:0}
+html body .basscard .sec>.acts+h3{min-height:28px; margin:0}
+html body .basscard.eh-in>.secs{padding-top:0!important; margin-top:-1px}   /* the first sections' hairline lies on the card's own edge (no header between them now) */
+@media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0} html body.mob .basscard .sec>h3{min-height:40px; margin:0} }   /* side-by-side headings stay level */
+@media (max-width:599px){ html body.mob.synv .basscard .sec:has(>.acts){padding-top:2px!important} html body.mob.synv .cardwrap:has(>.basscard.eh-in){padding-top:2px!important} }   /* folded: the rows gained go to the sliders */
+html body .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px; padding:0}
+html body.mob .basscard .acts>button{height:40px; min-height:40px; min-width:40px}
+html body.mob .basscard .sec>.acts+h3{min-height:40px}
+html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px}
+/* STEPPER NAMES (design step 2): "Engine" / "Preset" before the steppers where there is room (a computer); phones keep their layout and name them to a screen reader */
+.stlab{display:none}
+@media (min-width:1200px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; width:4.5em; color:var(--muted); font-size:var(--fs-3)} }
+/* FOLDED PAD NAMES (design step 2): two lines, broken between words, in the same pad; one long word still ends in … */
+@media (max-width:599px){
+  html body.mob.synv .pad{justify-content:flex-start; padding:2px 3px}
+  html body.mob.synv .pad.sel{padding:2px 2px 0}
+  html body.mob.synv .pad.sel b{line-height:1}
+  html body.mob.synv .pad.sel .pn{letter-spacing:-.04em}
+  html body.mob.synv .pad b{font-size:var(--fs-3); line-height:1.15}
+  html body.mob.synv .pad .pn{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:normal; word-break:normal; line-height:1.1; flex:none; width:100%}
+}
+@media (max-width:420px){ html body.mob.synv .pad:not(.sel){padding-inline:2px} html body.mob.synv .pad .pn{letter-spacing:-.06em} }
+/* END DESIGN STEP 2 */
 /* COMPACT SYNTH HEADER (owner, 23 Dec: the pad header took the whole screen on the phone). Mobile setup only (body.mob, Synth view): the desktop layout is untouched.
    Folded (under 600 px): name / Play / Audition / ⋯; engine / ◀ Presets ▶; a 60 px waveform strip with its readouts on it; Level and Tune as fill-bar drag cells; the eight layers in one row;
    the layer card's header in one row (the rest in its ⋯). Scrolled down, a 48 px strip (#synPin) keeps Play, the wave and Audition. 600 px and wider: one control row, then waveform + Level + Tune.
@@ -4126,8 +4155,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <span class="famtag">additive · mono · live in the tracker</span>
       <div class="sp"></div>
       <div class="acts">
-        <button class="sm" id="bassRand" type="button">Random</button>
-        <button class="sm" id="bassInit" type="button">Init</button>
+        <button class="sm" id="bassRand" type="button" title="Random engine" aria-label="Random engine">Random</button>
+        <button class="sm" id="bassInit" type="button" title="Init engine" aria-label="Init engine">Init</button>
       </div>
     </header>
     <div class="bassviz"><canvas id="bassCv" aria-label="The bass's partials, moving with its wobble"></canvas><span class="bassvr" id="bassVr"></span></div>
@@ -4142,8 +4171,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <span class="famtag">tone · kick · FM · ring · noise · grain</span>
       <div class="sp"></div>
       <div class="acts">
-        <button class="sm" id="blipRand" type="button">Random</button>
-        <button class="sm" id="blipInit" type="button">Init</button>
+        <button class="sm" id="blipRand" type="button" title="Random engine" aria-label="Random engine">Random</button>
+        <button class="sm" id="blipInit" type="button" title="Init engine" aria-label="Init engine">Init</button>
       </div>
     </header>
     <div class="secs" id="blipSecs"></div>
@@ -4157,8 +4186,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <span class="famtag" id="xTag"></span>
       <div class="sp"></div>
       <div class="acts">
-        <button class="sm" id="xRand" type="button">Random</button>
-        <button class="sm" id="xInit" type="button">Init</button>
+        <button class="sm" id="xRand" type="button" title="Random engine" aria-label="Random engine">Random</button>
+        <button class="sm" id="xInit" type="button" title="Init engine" aria-label="Init engine">Init</button>
       </div>
     </header>
     <div class="secs" id="xSecs"></div>
@@ -4173,7 +4202,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="sp"></div>
       <div class="acts">
         <button class="sm" id="voxSay" type="button">Say it</button>
-        <button class="sm" id="voxInit" type="button">Init</button>
+        <button class="sm" id="voxInit" type="button" title="Init engine" aria-label="Init engine">Init</button>
       </div>
     </header>
     <div class="voxtxt">
@@ -11017,8 +11046,9 @@ function pctBase(d){ return d.max <= 1 ? 1 : (d.min === -36 && d.max === 6 ? 1 :
 const rows = [];
 function makeRow(def, key, getObj, opts = {}){
   const id = 'r_' + (opts.idp || '') + key;
-  const r = el('div', 'row'), lab = el('label', null, def.l), inp = el('input'), out = el('output');
+  const r = el('div', 'row'), lab = el('label', null, def.s || def.l), inp = el('input'), out = el('output');
   lab.htmlFor = id; inp.id = id; inp.type = 'range'; inp.min = 0; inp.max = 1000; inp.step = 1;
+  if (def.s){ inp.dataset.l = def.l; inp.setAttribute('aria-label', def.l); lab.title = def.l; }   // SHORT LABEL (design step 2, 24 Dec): s is only what the row shows under its section heading; def.l stays the name everywhere else
   r.append(lab, inp, out);
   const reset = () => { if (row.def.d == null) return; getObj()[key] = row.def.d; row.refresh(); (opts.on || (() => changed(cur, true)))(); };
   const row = {def, key, getObj, r, lab, inp, out, fmt:opts.fmt,
@@ -12040,7 +12070,8 @@ function bassRandom(){
     const seg = $('vEngSeg'), b = el('button', 'sm engbtn'); b.type = 'button'; b.id = 'vEngBtn'; b.title = 'Choose the engine this pad runs'; seg.hidden = true;
     // ◀ ▶ either side step through the engines in the sheet's order (and wrap round), to audition them one after another.
     const arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => engineStep(d)); return a; };
-    const grp = el('span', 'enggrp'); grp.append(arr(-1, '◀', 'Previous engine'), b, arr(1, '▶', 'Next engine')); seg.after(grp);
+    const grp = el('span', 'enggrp'); grp.append(el('span', 'stlab', 'Engine'), arr(-1, '◀', 'Previous engine'), b, arr(1, '▶', 'Next engine')); seg.after(grp);
+    grp.setAttribute('role', 'group'); grp.setAttribute('aria-label', 'Engine');
     b.addEventListener('click', engineSheet);
     // The button is as wide as the longest engine name, measured in this skin's font (again when fonts or skins change).
     const fit = () => { const t = b.textContent; let w = 0; b.style.width = 'auto';
@@ -12048,7 +12079,7 @@ function bassRandom(){
       b.textContent = t; b.style.width = ''; if (w) grp.style.setProperty('--engw', Math.ceil(w + 2) + 'px'); };
     engFit = () => { if (b.offsetParent) fit(); else engFitDue = true; };
     try { document.fonts.ready.then(engFit); } catch(e){}
-    vEngUpd = () => { b.textContent = engineBtnName(engineKeyOf(V())) + ' ▾'; b.title = 'Choose the engine this pad runs' + (engineBtnName(engineKeyOf(V())) !== engineName(engineKeyOf(V())) ? ' (now: ' + engineName(engineKeyOf(V())) + ')' : ''); }; vEngUpd();
+    vEngUpd = () => { b.textContent = engineBtnName(engineKeyOf(V())) + ' ▾'; b.setAttribute('aria-label', 'Engine: ' + engineName(engineKeyOf(V()))); b.title = 'Choose the engine this pad runs' + (engineBtnName(engineKeyOf(V())) !== engineName(engineKeyOf(V())) ? ' (now: ' + engineName(engineKeyOf(V())) + ')' : ''); }; vEngUpd();
   }
 })();
 
@@ -14768,7 +14799,7 @@ function vPreLabel(){ const b = $('vPre'); if (!b) return;
   else if (sc === 'layer'){ const at = layAt.get(cur + '|' + (vv.sel || 0)); nm = at ? at.name : ''; }
   if (!nm){ const at = preAt.get(cur + '|voice'); if (at) nm = at.name; }
   const pn = sc === 'engine' ? 'Engine' : sc === 'layer' ? 'Layer' : 'Pad', sig = pre + '|' + nm + '|' + sc; if (b.dataset.sig !== sig){ b.dataset.sig = sig;
-    const lb = el('span', 'plab'); lb.append(el('span', 'psc', pre), el('span', 'pnm', ' ' + (nm || 'Presets…'))); b.replaceChildren(lb);
+    const lb = el('span', 'plab'); lb.append(el('span', 'psc', pre), el('span', 'pnm', ' ' + (nm || 'Presets…'))); b.replaceChildren(lb); b.setAttribute('aria-label', 'Preset: ' + (nm || 'Presets…'));
     b.title = (nm ? pn + ' preset: ' + nm + '. ' : '') + 'Presets: tap for the browser (Pad, Engine, Layer). ◀ ▶ step ' + (sc === 'engine' ? 'this engine’s presets' : sc === 'layer' ? 'this layer’s presets' : 'the pad presets') + '.';
     const w = b.parentElement && b.parentElement.querySelectorAll('.engstep'); if (w && w.length === 2){ const nn = sc === 'engine' ? 'engine' : sc === 'layer' ? 'layer' : 'pad'; w[0].title = 'Previous ' + nn + ' preset'; w[1].title = 'Next ' + nn + ' preset'; w[0].setAttribute('aria-label', w[0].title); w[1].setAttribute('aria-label', w[1].title); } } }
 function preLabels(){ vPreLabel(); }
@@ -14950,7 +14981,7 @@ function presetSheet(kind0, follow){
     if (isMobile()) padMenuExtra(); });
   // ◀ ▶ beside the one Presets button (owner, 19 Dec): they step the least-impact kind of preset without opening the browser (presetStep).
   { const vp = $('vPre'), arr = (d, t, lab) => { const a = el('button', 'sm engstep', t); a.type = 'button'; a.title = lab; a.setAttribute('aria-label', lab); a.addEventListener('click', () => presetStep(d)); return a; };
-    const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous preset'), vp, arr(1, '▶', 'Next preset')); }
+    const grp = el('span', 'enggrp prestep vprestep'); vp.before(grp); grp.append(arr(-1, '◀', 'Previous preset'), vp, arr(1, '▶', 'Next preset')); grp.prepend(el('span', 'stlab', 'Preset')); grp.setAttribute('role', 'group'); grp.setAttribute('aria-label', 'Preset'); }
   $('clChip').addEventListener('change', e => clChipSet(+e.target.value));
   // ◀ ▶ either side of the chip chooser (owner, 19 Dec): step through the chips in the list's order, wrapping at the ends, and play each (Audition)
   { const step = d => { const L = Lc(), n = CL_CHIPS.length, i = clChipIdx(L); clChipSet(i < 0 ? (d > 0 ? 0 : n - 1) : ((i + d) % n + n) % n); try { audition(cur); } catch(_){} };
@@ -15296,11 +15327,11 @@ const XUI = {
       ['FM pluck', {machine:2, oct:2, a:0.25, b:0.6, c:0.2, lp:9000, fenv:0.1, dec:450, sus:0, rel:300}],
       ['Slow ensemble pad', {machine:4, a:0.55, b:0.5, c:0, lp:2500, res:0.1, fenv:0.1, atk:900, dec:2000, sus:0.9, rel:2000, lfoRate:0.2, lfoDepth:0.2, lfoDest:1}]]},
   tone:{title:'Tone drum', tag:'tone · bend · noise · click', rows:{
-      wave:{l:'Tone wave', min:0, max:4, c:'int', d:0, f:nameOf(ToneDrum.WAVES)}, pitch:{l:'Pitch', min:20, max:4000, c:'log', d:160, f:hz},
-      bend:{l:'Bend', min:-24, max:48, c:'lin', d:14, f:st}, bendT:{l:'Bend time', min:1, max:800, c:'log', d:45, f:ms}, tdec:{l:'Tone decay', min:1, max:4000, c:'log', d:320, f:ms},
-      tLev:{l:'Tone level', min:0, max:1, c:'lin', d:0.85, f:pct}, spectra:{l:'Spectra', min:0, max:1, c:'lin', d:0, f:pct},
-      nType:{l:'Noise filter', min:0, max:3, c:'int', d:1, f:nameOf(ToneDrum.NOISE)}, nFreq:{l:'Noise freq', min:40, max:16000, c:'log', d:2400, f:hz}, nRes:{l:'Noise reso', min:0, max:1, c:'lin', d:0.25, f:pct},
-      nDec:{l:'Noise decay', min:1, max:3000, c:'log', d:160, f:ms}, nSweep:{l:'Noise sweep', min:-1, max:1, c:'lin', d:0, f:v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%'}, nLev:{l:'Noise level', min:0, max:1, c:'lin', d:0.35, f:pct},
+      wave:{l:'Tone wave', s:'Wave', min:0, max:4, c:'int', d:0, f:nameOf(ToneDrum.WAVES)}, pitch:{l:'Pitch', min:20, max:4000, c:'log', d:160, f:hz},
+      bend:{l:'Bend', min:-24, max:48, c:'lin', d:14, f:st}, bendT:{l:'Bend time', min:1, max:800, c:'log', d:45, f:ms}, tdec:{l:'Tone decay', s:'Decay', min:1, max:4000, c:'log', d:320, f:ms},
+      tLev:{l:'Tone level', s:'Level', min:0, max:1, c:'lin', d:0.85, f:pct}, spectra:{l:'Spectra', min:0, max:1, c:'lin', d:0, f:pct},
+      nType:{l:'Noise filter', s:'Filter', min:0, max:3, c:'int', d:1, f:nameOf(ToneDrum.NOISE)}, nFreq:{l:'Noise freq', s:'Freq', min:40, max:16000, c:'log', d:2400, f:hz}, nRes:{l:'Noise reso', s:'Reso', min:0, max:1, c:'lin', d:0.25, f:pct},
+      nDec:{l:'Noise decay', s:'Decay', min:1, max:3000, c:'log', d:160, f:ms}, nSweep:{l:'Noise sweep', s:'Sweep', min:-1, max:1, c:'lin', d:0, f:v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%'}, nLev:{l:'Noise level', s:'Level', min:0, max:1, c:'lin', d:0.35, f:pct},
       click:{l:'Click', min:0, max:1, c:'lin', d:0.3, f:pct}, dist:{l:'Distortion', min:0, max:1, c:'lin', d:0, f:pct}},
     secs:[['Tone', ['wave', 'pitch', 'bend', 'bendT', 'tdec', 'tLev', 'spectra']], ['Noise', ['nType', 'nFreq', 'nRes', 'nDec', 'nSweep', 'nLev']], ['Click & dirt', ['click', 'dist']]],
     pre:[['Init', {}], ['Round kick', {wave:0, pitch:55, bend:24, bendT:30, tdec:450, nLev:0.1, nType:0, nFreq:300, click:0.4}], ['Tight snare', {wave:1, pitch:190, bend:8, bendT:20, tdec:120, nType:1, nFreq:3500, nRes:0.3, nDec:190, nLev:0.7}],
@@ -16216,7 +16247,8 @@ async function sfPanel(force){
   const list = SF.list || await sfList(), font = SF.fonts.get(v.sfFont || GM_FONT.id), P = xParams(v);
   const sig = [v.sfFont, list.map(x => x.id).join(','), font ? font.presets.length : -1, Math.round(P.bank), Math.round(P.prog), cur].join('|');
   if (sig === sfPanelSig && !force && box.childNodes.length) return; sfPanelSig = sig;
-  box.replaceChildren(el('h3', null, 'Font'));
+  for (const n of [...box.childNodes]) if (!n.classList.contains('acts')) n.remove();   // ENGINE HEADER: ?, Random, Init may sit in this box; taking them out would drop their focus
+  box.append(el('h3', null, 'Font'));
   const fs = el('select'); fs.setAttribute('aria-label', 'SoundFont');
   const haveGM = list.some(x => x.id === GM_FONT.id);
   fs.append(new Option(GM_FONT.name + (haveGM ? '' : ` (downloads ${GM_FONT.mb} MB once)`), GM_FONT.id));
@@ -16881,18 +16913,36 @@ function aboutTitle(card){
 function aboutTexts(card){
   const out = []; for (const n of card.querySelectorAll('.note.hn')){ if (n.hidden || n.closest('[hidden]')) continue; const t = n.textContent.trim(); if (t && !out.includes(t)) out.push(t); }
   if (card.id === 'layerCard'){ const cr = LAYER_CREDIT[Lc().type]; if (cr && !out.some(t => t.includes(cr))) out.push(cr + '.'); }
+  else if (out.length){ const tg = card.querySelector(':scope > header .famtag'), t = tg && tg.textContent.trim(); if (t) out.unshift(t + '.'); }   // ENGINE HEADER (design step 2): the tag line is no longer drawn (some say how the engine plays), so it opens the ? text
   return out;
 }
 function aboutSync(){
   for (const id of ABOUT_CARDS){ const card = document.getElementById(id); if (!card) continue;
     for (const n of card.querySelectorAll('.note')){ const t = n.textContent.trim(); n.classList.toggle('hn', t.length > 90 && !/couldn.t load|Loading|silent/i.test(t)); }
-    const b = card.querySelector(':scope > header .aboutbtn'); if (b) b.hidden = !aboutTexts(card).length; }
+    const b = card._about; if (b) b.hidden = !aboutTexts(card).length; }
 }
 (function aboutInit(){
   for (const id of ABOUT_CARDS){ const card = document.getElementById(id), h = card && card.querySelector(':scope > header'); if (!h) continue;
     const b = el('button', 'sm aboutbtn', '?'); b.type = 'button'; b.hidden = true; if (id === 'layerCard') b.id = 'lAbout'; b.title = 'About this engine: what it is, how it works, credits and licences'; b.setAttribute('aria-label', 'About this engine');
     b.addEventListener('click', () => { const tx = aboutTexts(card); askSheet({title:'About ' + aboutTitle(card), body:tx.join('\n\n')}, {ok:'Close', info:true}); setTimeout(() => { const bx = document.querySelector('.ask .askbox'); if (bx) bx.scrollTop = 0; }, 40); });
-    const sp = h.querySelector(':scope > .sp'); if (sp) h.insertBefore(b, sp); else h.append(b); }
+    card._about = b; const sp = h.querySelector(':scope > .sp'); if (sp) h.insertBefore(b, sp); else h.append(b); }
+})();
+/* ENGINE HEADER (design step 2, 24 Dec 2026): the engine button already names the engine, so the Bass, Blip, Engine and Voice cards draw no title or tag line.
+   ?, Random and Init sit at the right of the first section heading that shows (a drum machine's pages and the SoundFont / sample boxes change which one that is,
+   hence the observer). Voice has its lyrics before any heading: its buttons keep a slim row. Moved, never copied; the title and tag stay in the DOM for the ? sheet. */
+(function engHeadInit(){
+  for (const id of ['bassCard', 'blipCard', 'xCard', 'voxCard']){
+    const card = $(id), h = card.querySelector(':scope > header'), acts = h.querySelector(':scope > .acts'), host = card.querySelector(':scope > .secs');
+    h.classList.add('enghd'); if (card._about) acts.prepend(card._about);
+    const place = () => {
+      const sec = id === 'voxCard' ? null : [...host.children].find(c => !c.hidden && c.classList.contains('sec') && c.querySelector(':scope > h3'));
+      if (sec){ const t = sec.querySelector(':scope > h3'); if (acts.nextElementSibling !== t || acts.parentElement !== sec) sec.insertBefore(acts, t); }
+      else if (acts.parentElement !== h) h.append(acts);
+      card.classList.toggle('eh-in', !!sec);
+    };
+    new MutationObserver(place).observe(host, {childList:true, subtree:true, attributes:true, attributeFilter:['hidden']});
+    place();
+  }
 })();
 // The layer card's section tabs (narrow screens): built from the sections that are showing for this layer type.
 let secTab = 'Source';
@@ -20565,12 +20615,13 @@ const saveMidi = () => { try { localStorage.setItem(MKEY, JSON.stringify({notes:
   outId:midi.outIds[0], clkOut:midi.clk[0], clkIn:midi.clkIn, lat:midi.lats[0], lats:midi.lats, inId:midi.inId, inCh:midi.inCh, clkId:midi.clkId, keys:midi.keys, names:midi.names})); } catch(e){} try { midiCfgPush(); } catch(e){} };
 function midiStatus(msg){ $('midiStat').textContent = msg; }
 const ccName = k => { const [ch, n] = k.split(':'); return 'CC ' + n + (+ch ? ' ch ' + (+ch + 1) : ''); };
-const rowLabel = id => { const e = document.getElementById(id), r = e && e.closest('.row'), l = r && r.querySelector('label'); return l ? l.textContent : id; };
+const rowLabel = id => { const e = document.getElementById(id), r = e && e.closest('.row'), l = r && r.querySelector('label'); return e && e.dataset.l || (l ? l.textContent : id); };   // dataset.l: the full name of a short-labelled row
 // Shows each slider's knob next to its name, and marks the one waiting to learn.
 function ccBadges(){
-  document.querySelectorAll('.row label[data-cc], .row.mtarget').forEach(r => { delete r.dataset.cc; r.removeAttribute('title'); r.classList.remove('mtarget'); });
+  document.querySelectorAll('.row label[data-cc], .row.mtarget').forEach(r => { delete r.dataset.cc; r.removeAttribute('title'); r.classList.remove('mtarget');
+    const f = r.htmlFor && document.getElementById(r.htmlFor); if (f && f.dataset.l) r.title = f.dataset.l; });
   for (const k in midi.cc){ const e = document.getElementById(midi.cc[k]), r = e && e.closest('.row'), l = r && r.querySelector('label');
-    if (l){ l.dataset.cc = ccName(k).replace(' ch ', '/'); l.title = l.textContent + ' · ' + ccName(k); } }
+    if (l){ l.dataset.cc = ccName(k).replace(' ch ', '/'); l.title = (e.dataset.l || l.textContent) + ' · ' + ccName(k); } }
   if (midi.learn && midi.ccTarget){ const e = document.getElementById(midi.ccTarget), r = e && e.closest('.row'); if (r) r.classList.add('mtarget'); }
   document.body.classList.toggle('mlearn', midi.learn); try { learnFolds(midi.learn); } catch(e){}
 }
@@ -28313,7 +28364,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=888', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=890', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31320,7 +31371,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 888;
+const BUILD = 890;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42864,6 +42915,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [890, '24 Dec', ['Synth page: shorter slider names under Tone and Noise, and no repeated engine header, so more sliders fit on the phone. Random and Init for the engine sit beside its first heading. Pad names use two lines on the folded phone.']],
   [888, '24 Dec', ['Sliders are square everywhere on a touch screen, with an outlined track that fills up to the handle. The Synth page on a computer matches.']],
   [887, '24 Dec', ['An effect from a newer version of Thunder Plus is now kept with the song. It shows in its slot, does nothing here and can be moved or removed. Before, the next save deleted it.']],
   [886, '24 Dec', ['Settings: raising MONO TRACKS no longer moves the POLY TRACKS slider, and the other way round. Both bars now have one fixed range; a bar stops at today’s limit and says why.']],
