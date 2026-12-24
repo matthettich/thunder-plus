@@ -4372,7 +4372,6 @@ function reSquarePts(was, now, pts){
   out[0][first] = now[0][first]; out[out.length - 1][last] = now[1][last];
   return isSquare(now, out) ? out : squareUpPts(now, out);
 }
-function cableEndPts(c){ const wr = world.getBoundingClientRect(), a = jackPos(c.from[0], 'out', c.from[1], wr), b = jackPos(c.to[0], 'in', c.to[1], wr); return a && b ? [[a.x, a.y], [b.x, b.y]] : null; }
 const hasBends = c => !!(c.pts && c.pts.length);
 const canSegment = list => list.some(c => { const ends = cableEndPts(c); return !!ends && !isSquare(ends, c.pts); });
 function segmentCables(list){
