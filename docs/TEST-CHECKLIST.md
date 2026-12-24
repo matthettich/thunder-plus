@@ -32,9 +32,18 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
+### New in build 881: smooth Flat grip, notes always make a pattern, hear transposes, New clears effects
+
+*The newest build.*
+
+- [ ] Phone, unfolded, Flat grip on, a song playing: move and edit on Phrase, Pattern view and the Mixer. Pass: no stutter and the clock runs evenly. Check the Android app and the web beta. (881)
+- [ ] Phone: tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase. Pass: a pattern appears in Arrange. (881)
+- [ ] Phone or computer: transpose a note on Phrase (SEMI − / +, or Alt+, and Alt+.). Pass: you hear it at its new pitch; with Settings → Editing → Hear notes while transposing off, it is silent. (881)
+- [ ] Android app: play a song with a long delay or reverb, press New, tap pads. Pass: no old effect or echo. (881)
+
 ### New in build 880: the Tracker is the right size the first time you open it
 
-*The newest build. Phone only; the computer is unchanged.*
+*Phone only; the computer is unchanged.*
 
 - [ ] Phone, folded: leave the app on the Synth page, close it fully, open it, tap Tracker. Pass: the text and song blocks are the same size as after going to Synth and back; nothing jumps. The same when the app is left on the Tracker. (880)
 - [ ] Phone, unfolded, Flat grip off: the same two checks. (880)

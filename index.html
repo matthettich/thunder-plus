@@ -10393,7 +10393,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=51';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=52';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -28036,7 +28036,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=880', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=881', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=58', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31039,7 +31039,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 880;
+const BUILD = 881;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31547,12 +31547,14 @@ const inlWant = () => inlOn || ufActive();
 if (typeof ResizeObserver === 'function'){ const lro = new ResizeObserver(() => { try { fgListFit(); } catch(e){} }); queueMicrotask(() => { const e = document.getElementById('tInlPad'); if (e) lro.observe(e); }); }
 // Flat grip (20 Dec, owner): the corner list shows whole rows only: what is left under the last whole row is taken off the box (and off the meters), so no sliver of the next row shows
 function fgListFit(){
-  const pd = $('tInlPad'), tk = pd && pd.closest('.trk'); if (!tk) return;
-  if (!ufActive() || pd.hidden){ tk.style.removeProperty('--fglx'); return; }
-  tk.style.setProperty('--fglx', '0px'); const cs = getComputedStyle(pd), b = pd.children, gap = parseFloat(cs.rowGap) || 0;
+  const pd = $('tInlPad'), m = $('fgMeters'); if (!pd || !m) return;
+  // CHOPPY SINCE BUILD 856 (build 881; owner, Fold unfolded: "moving causes the screen to stutter"): --fglx sits on the two elements that use it. On .trk every write restyled the whole Tracker (~6000 elements), 5 or 6 times a press.
+  const set = v => { for (const e of [pd, m]) if (v) e.style.setProperty('--fglx', v); else e.style.removeProperty('--fglx'); };
+  if (!ufActive() || pd.hidden){ if (pd.style.getPropertyValue('--fglx') || m.style.getPropertyValue('--fglx')) set(''); return; }
+  set('0px'); const cs = getComputedStyle(pd), b = pd.children, gap = parseFloat(cs.rowGap) || 0;
   if (!b.length || pd.scrollHeight <= pd.clientHeight + 1) return;
   const rh = b[0].offsetHeight, avail = pd.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), n = Math.max(1, Math.floor((avail + gap) / (rh + gap)));
-  const left = Math.floor(avail - (n * rh + (n - 1) * gap)); if (left > 0) tk.style.setProperty('--fglx', left + 'px');
+  const left = Math.floor(avail - (n * rh + (n - 1) * gap)); if (left > 0) set(left + 'px');
 }
 function instList(){
   const sw = $('tInlSideW'), pd = $('tInlPad'), fg = ufActive(), want = inlOn || fg;
@@ -42433,6 +42435,10 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [881, '23 Dec', ['Phone, unfolded with Flat grip: moving and editing on Phrase, Pattern and the Mixer is smooth again (it had been choppy since build 856).',
+    'Notes entered over an empty Arrange cell make their pattern after the app was closed and reopened too.',
+    'Transposing in a phrase plays the note as it moves. Settings, Editing, Hear notes while transposing turns it off.',
+    'Android app: a new song clears the old song’s effects at once (they used to stay until the next PLAY).']],
   [880, '23 Dec', ['Phone: the Tracker’s text and song blocks are the right size the first time you open it. After starting on Synth or Chains they came out too large (or too small in Flat grip) until you left and came back.']],
   [879, '23 Dec', ['Phone: the shorter Synth header also shows when the app opens straight on the Synth page (it needed a trip to the Tracker and back).']],
   [878, '23 Dec', ['Phone, Synth page: a much shorter header. Name, Play, Audition and ⋯, then engine and presets, a slim waveform, Level and Tune as drag boxes, the eight layers in one row and a one-row layer header (Record, Copy, Paste, Clear in its ⋯). Scrolled down, Play, the waveform and Audition stay on top. One-shot / Held and Pad rows (1 or 2) are in the pad’s ⋯ menu.']],
