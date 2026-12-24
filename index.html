@@ -10872,7 +10872,7 @@ function padLevel(){
    engine"; a USB take that came in about -38 dB). The report said nothing about the page's own sound path or the input, so it could not tell a dead limiter from a stopped clock, a master left
    faded, or an output the system had silenced. sndProbe: after the Synth page's Play, the levels along the path for half a second (the render, the pad bus before the limiter, the master
    after it), whether the clock ran, the master's gain and the limiter's state. It only reads analysers that are there already: no new node, nothing in the sound changes. */
-const sndNote = s => { try { pbLog(s); } catch(e){} };
+const sndNote = s => { try { pbLog(s); } catch(e){ tpLog('playback report', e); } };
 const sndDb = a => a !== a ? 'NOT A NUMBER' : a === Infinity ? 'INFINITE' : a > 1e-6 ? (20 * Math.log10(a)).toFixed(1) + ' dB' : 'silent';
 function sndPk(b, n){ let p = 0; for (let i = 0; i < n; i++){ const a = Math.abs(b[i]); if (a !== a) return NaN; if (a > p) p = a; } return p; }
 // Is the master dead while the bus sounds? (The limiter may turn a very loud pad far down, so the bus counts as 1 at most.)
@@ -28072,7 +28072,7 @@ function safeLim(ac, dest){
 // and master effects, chains, mastering) and build it again from the song. Clears a stuck note, a runaway effect tail
 // or a frozen worklet without reloading the page; the song, kit and settings are untouched.
 function resetAudio(quiet){
-  try { sndNote('Reset audio engine' + (quiet ? ' (by the app)' : '') + ' \u00b7 before: ' + sndPath() + ' \u00b7 ' + pbState()); } catch(e){}   // (a report line must never stop the reset)
+  try { sndNote('Reset audio engine' + (quiet ? ' (by the app)' : '') + ' \u00b7 before: ' + sndPath() + ' \u00b7 ' + pbState()); } catch(e){ tpLog('playback report', e); }   // (a report line must never stop the reset)
   try { tStop(true); } catch(e){}
   if (NCON()){ try { NC().reset(); } catch(e){ tpLog('native engine reset', e); } if (!ctx){ if (!quiet) toast('Audio reset. Press PLAY to resume.'); return; } }   // NATIVE CORE: the shell rebuilds its engine; the page's own graph (hand-played sound) is reset below if it exists
   if (!ctx){ toast('Audio hasn’t started yet: nothing to reset.'); return; }
