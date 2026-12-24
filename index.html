@@ -16900,7 +16900,7 @@ srcRows.burst.inp.addEventListener('input', () => { srcRows.spacing.r.hidden = !
 /* ---------- effects card ---------- */
 const FXFMT = {note:noteName, pitch:v => (v > 0 ? '+' : '') + v + ' st', delay:v => v.toFixed(1) + ' ms', rate:v => v.toFixed(2) + ' Hz', bits:v => String(v), input:v => Math.round(v * 100) + '%'};
 // The Add effect menu, grouped (the module effects carry their group; the rest are placed here).
-const FX_GROUP = {eq:'Dynamics and EQ', comp:'Dynamics and EQ', transient:'Dynamics and EQ', ott:'Dynamics and EQ', air:'Dynamics and EQ',
+const FX_GROUP = {stem:'Utility', eq:'Dynamics and EQ', comp:'Dynamics and EQ', transient:'Dynamics and EQ', ott:'Dynamics and EQ', air:'Dynamics and EQ',
   density:'Drive and lo-fi', tape:'Drive and lo-fi', odrive:'Drive and lo-fi', folder:'Drive and lo-fi', drive:'Drive and lo-fi', tube:'Drive and lo-fi', cab:'Drive and lo-fi',
   lofi:'Drive and lo-fi', crush:'Drive and lo-fi', degrade:'Drive and lo-fi', vsamp:'Drive and lo-fi', vinyl:'Drive and lo-fi', dub:'Drive and lo-fi',
   chorus:'Modulation', flanger:'Modulation', phaser:'Modulation', tremolo:'Modulation', xmod:'Modulation', fshift:'Modulation',
@@ -23301,6 +23301,173 @@ class GlitchCore {
     }
   }
 }
+/* ---------- STEM (phase 5 stage S2; docs: PHASE-5-PLAN sections 2 and 8) ----------
+   A small track effect: LOW CUT, HIGH CUT, LEVEL, with a GROUP (1–8, named by the song) whose members move together (stemSync) and LINK (the next slot is the group's insert).
+   THE MAPS, pure, for the native engine to copy (byte v 0..255):
+     stemGain: 0 = off (gain 0); 204 = exactly 1.0; 1..204: dB = -60 * (1 - x)^2, x = (v - 1) / 203 (-60..0 dB, finer near the top); 204..255: 0..+6 dB, linear in dB.
+     stemLcHz: 0 = off (0), else 20 Hz .. 2 kHz exponential (1..255). stemHcHz: 255 = off (0), else 200 Hz .. 20 kHz exponential (0..254). */
+const STEM_UNITY = 204;
+function stemDb(v){ if (v <= STEM_UNITY){ const d = 1 - (Math.max(1, v) - 1) / (STEM_UNITY - 1); return d ? -60 * d * d : 0; } return (Math.min(255, v) - STEM_UNITY) * 6 / (255 - STEM_UNITY); }
+function stemGain(v){ return v > 0 ? Math.pow(10, stemDb(v) / 20) : 0; }
+function stemLcHz(v){ return v > 0 ? 20 * Math.pow(100, (Math.min(255, v) - 1) / 254) : 0; }
+function stemHcHz(v){ return v < 255 ? 200 * Math.pow(100, Math.max(0, v) / 254) : 0; }
+/* THE DSP (audio thread), the structure of the native engine's layers (voice/layers.h, Svf in voice.cpp): low cut then high cut, each a 12 dB/oct Butterworth TPT
+   state-variable filter blended in by a wet share, then the level. Every value ramps linearly over 5 ms (no zipper; a cut switched on starts at its cutoff and fades in,
+   switched off fades out); the first block takes its values at once. At gain 1 with both cuts off and nothing ramping the block is not touched: bit for bit. */
+class StemCore {
+  constructor(sr){
+    this.sr = sr; this.n = Math.max(1, Math.round(sr * 0.005)); this.first = true;
+    const r = v => ({a:v, b:v, i:this.n});
+    this.gain = r(1); this.hpG = r(0); this.hpMix = r(0); this.lpG = r(0); this.lpMix = r(0);
+    this.z = [new Float64Array(4), new Float64Array(4)];   // per channel: high pass ic1, ic2, low pass ic1, ic2
+  }
+  at(r, i){ return i >= this.n ? r.b : r.a + (r.b - r.a) * (i / this.n); }
+  to(r, v){ if (v === r.b) return; r.a = this.at(r, r.i); r.b = v; r.i = 0; if (this.first){ r.a = v; r.i = this.n; } }
+  snap(r, v){ r.a = r.b = v; r.i = this.n; }
+  cut(g, mix, hz){
+    if (!(hz > 0)){ this.to(mix, 0); return; }
+    const v = Math.tan(Math.PI * Math.min(Math.max(hz, 10), this.sr * 0.45) / this.sr);
+    if (mix.b === 0 && this.at(mix, mix.i) === 0) this.snap(g, v); else this.to(g, v);
+    this.to(mix, 1);
+  }
+  process(L, R, n, p){
+    this.to(this.gain, p.gain); this.cut(this.hpG, this.hpMix, p.lc); this.cut(this.lpG, this.lpMix, p.hc); this.first = false;
+    const N = this.n, G = this.gain, hg = this.hpG, hm = this.hpMix, lg = this.lpG, lm = this.lpMix, z = this.z;
+    const hp = hm.i < N || hm.b !== 0, lp = lm.i < N || lm.b !== 0;
+    if (!hp) z[0][0] = z[0][1] = z[1][0] = z[1][1] = 0;
+    if (!lp) z[0][2] = z[0][3] = z[1][2] = z[1][3] = 0;
+    if (!hp && !lp && G.i >= N && G.b === 1) return;
+    let ha1 = 0, ha2 = 0, ha3 = 0, la1 = 0, la2 = 0, la3 = 0, k = 0;
+    const K = Math.SQRT2;
+    if (hp){ const g = this.at(hg, hg.i); ha1 = 1 / (1 + g * (g + K)); ha2 = g * ha1; ha3 = g * ha2; }
+    if (lp){ const g = this.at(lg, lg.i); la1 = 1 / (1 + g * (g + K)); la2 = g * la1; la3 = g * la2; }
+    for (; k < n; k++){
+      const gl = this.at(G, G.i + k);
+      if (hp){
+        if (hg.i + k < N){ const g = this.at(hg, hg.i + k); ha1 = 1 / (1 + g * (g + K)); ha2 = g * ha1; ha3 = g * ha2; }
+        else if (hg.i < N){ const g = hg.b; ha1 = 1 / (1 + g * (g + K)); ha2 = g * ha1; ha3 = g * ha2; }
+      }
+      if (lp){
+        if (lg.i + k < N){ const g = this.at(lg, lg.i + k); la1 = 1 / (1 + g * (g + K)); la2 = g * la1; la3 = g * la2; }
+        else if (lg.i < N){ const g = lg.b; la1 = 1 / (1 + g * (g + K)); la2 = g * la1; la3 = g * la2; }
+      }
+      const mh = hp ? this.at(hm, hm.i + k) : 0, ml = lp ? this.at(lm, lm.i + k) : 0;
+      for (let c = 0; c < 2; c++){
+        const B = c ? R : L, s = z[c]; let x = B[k];
+        if (hp){ const v3 = x - s[1], v1 = ha1 * s[0] + ha2 * v3, v2 = s[1] + ha2 * s[0] + ha3 * v3; s[0] = 2 * v1 - s[0]; s[1] = 2 * v2 - s[1]; x += mh * (x - K * v1 - v2 - x); }
+        if (lp){ const v3 = x - s[3], v1 = la1 * s[2] + la2 * v3, v2 = s[3] + la2 * s[2] + la3 * v3; s[2] = 2 * v1 - s[2]; s[3] = 2 * v2 - s[3]; x += ml * (v2 - x); }
+        B[k] = x * gl;
+      }
+    }
+    for (const r of [G, hg, hm, lg, lm]) r.i = Math.min(N, r.i + n);
+    for (let c = 0; c < 2; c++) for (let j = 0; j < 4; j++) if (Math.abs(z[c][j]) < 1e-30) z[c][j] = 0;   // no denormal tails
+  }
+}
+/* STEM GROUPS. Every STEM on a track with the same GROUP (1–8) moves together: LEVEL, the cuts, LINK and on / off. One funnel: saveSong calls stemSync(), which finds what
+   changed by comparing each STEM with what it last was (f._was, not saved) and writes it to the others before the undo step is taken, so it is one step. A STEM with no _was
+   (just added) or whose GROUP changed takes over its group's values. Pattern commands, LFOs, macros and scenes never write the slot, so they stay on their own track. */
+const isStem = f => !!f && f.type === 'stem';
+const stemVals = f => [f.grp, f.lvl, f.lc, f.hc, f.link, f.on ? 1 : 0].join();
+const stemGrpName = g => g + (S && S.stemNm && S.stemNm[g - 1] ? ' ' + S.stemNm[g - 1] : '');
+function stemSetName(g, name){
+  const A = Array.from({length:8}, (_, i) => (S.stemNm && S.stemNm[i]) || ''); A[g - 1] = String(name || '').trim().slice(0, 16);
+  if (A.some(Boolean)) S.stemNm = A; else delete S.stemNm;
+}
+function stemMark(A, k){
+  const f = A[k], n = A[k + 1];
+  Object.defineProperty(f, '_was', {value:{grp:f.grp, v:stemVals(f), k, link:f.link, ins:f.link && k < FXSLOTS - 1 && !isStem(n) ? JSON.stringify(n || null) : null}, writable:true, configurable:true});
+}
+const stemRebase = A => { for (let k = 0; k < FXSLOTS; k++) if (isStem(A[k])) stemMark(A, k); };   // (a move inside a track's chain copies nothing)
+const stemInsName = f => f ? tfxDef(f.type).n : 'nothing';
+let stemForce = null, stemAsking = false;
+function stemSync(){
+  if (!S || !S.tfx) return;
+  const all = [];
+  for (let t = 0; t < NT; t++){ const A = S.tfx[t]; if (A) for (let k = 0; k < FXSLOTS; k++) if (isStem(A[k])) all.push({t, k, A, f:A[k], w:A[k]._was}); }
+  if (!all.length) return;
+  const hit = new Set();
+  const rank = m => m.t === cFxT ? 0 : m.t < ntr() ? 1 : 2;   // the track being edited first, parked tracks last
+  all.sort((a, b) => rank(a) - rank(b) || a.t - b.t || a.k - b.k);
+  const mates = m => all.filter(o => o !== m && o.f.grp === m.f.grp);
+  // the insert of src (the slot after it) into the slot after dst (never over another STEM)
+  const copyIns = (src, dst) => {
+    if (src.k >= FXSLOTS - 1 || dst.k >= FXSLOTS - 1) return;
+    const n = src.A[src.k + 1] || null, cur = dst.A[dst.k + 1] || null;
+    if (isStem(n) || isStem(cur) || JSON.stringify(n) === JSON.stringify(cur)) return;
+    dst.A[dst.k + 1] = n ? JSON.parse(JSON.stringify(n)) : null; hit.add(dst.t);
+  };
+  const copyVals = (src, dst) => {
+    let ch = false;
+    for (const key of ['lvl', 'lc', 'hc', 'link', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    if (ch){ delete dst.f.pname; delete dst.f.pmod; hit.add(dst.t); }
+  };
+  // 1. JOINERS: just added, or moved to another group
+  const joins = all.filter(m => !m.w || m.w.grp !== m.f.grp);
+  for (const m of joins){
+    const D = all.filter(o => o.f.grp === m.f.grp && !joins.includes(o)); if (!D.length) continue;
+    copyVals(D[0], m);
+    const src = m.f.link && D.find(o => o.f.link && o.k < FXSLOTS - 1);
+    if (src){ if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot'); else copyIns(src, m); }
+  }
+  // 2. EDITS of a STEM's own values: the first changed member of each group is copied to the others
+  const done = new Set();
+  for (const m of all){
+    if (joins.includes(m) || m.w.v === stemVals(m.f) || done.has(m.f.grp)) continue;
+    done.add(m.f.grp);
+    const others = mates(m).filter(o => !joins.includes(o));
+    const linking = m.f.link && !m.w.link;
+    if (linking){
+      if (m.k >= FXSLOTS - 1){ m.f.link = 0; hit.add(m.t); toast('STEM in slot 8 cannot link: there is no next slot. Move it up.', 4000); }
+      else if (stemForce !== m.f){
+        const n = JSON.stringify(m.A[m.k + 1] || null);
+        const lose = others.filter(o => o.k < FXSLOTS - 1 && o.A[o.k + 1] && !isStem(o.A[o.k + 1]) && JSON.stringify(o.A[o.k + 1]) !== n);
+        if (lose.length){
+          m.f.link = 0; hit.add(m.t); stemAsk(m, lose);
+        }
+      }
+    }
+    for (const o of others) copyVals(m, o);
+    if (linking && m.f.link){
+      for (const o of others) copyIns(m, o);
+      if (others.some(o => o.k >= FXSLOTS - 1)) toast('A STEM in slot 8 cannot link: there is no next slot', 4000);
+    }
+  }
+  // 3. THE LINKED INSERT: a change to the slot after one member goes to the slot after every member
+  const ins = new Set();
+  for (const m of all){
+    if (!m.f.link || !m.w || joins.includes(m) || m.w.ins == null || m.w.k !== m.k || ins.has(m.f.grp) || isStem(m.A[m.k + 1])) continue;
+    if (JSON.stringify(m.A[m.k + 1] || null) === m.w.ins) continue;
+    ins.add(m.f.grp);
+    for (const o of mates(m)) if (o.f.link) copyIns(m, o);
+  }
+  for (const m of all) stemMark(m.A, m.k);
+  if (hit.size){
+    for (const t of hit){ pumpSyncT(t); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} }
+    stemRedraw();
+  }
+}
+async function stemNameAsk(g){
+  const a = await askText({title:'Name group ' + g, body:'Shown on every STEM of group ' + g + ' in this song. Empty removes the name.'}, (S.stemNm && S.stemNm[g - 1]) || '', 16, 'Save');
+  if (a == null) return;
+  stemSetName(g, a); saveSong(); stemRedraw();
+}
+// The native engine does not know STEM yet (it passes the sound): a song with one that changes the sound stays on the page's engine, unless the shell says it has it.
+function stemNeedsPage(){
+  if (!S.tfx.some(A => A.some(f => isStem(f) && f.on && (f.lvl !== STEM_UNITY || f.lc > 0 || f.hc < 255)))) return false;
+  try { const C = NC(); return !(C && C.stemOk && C.stemOk()); } catch(e){ return true; }
+}
+function stemRedraw(){ queueMicrotask(() => { try { draw(); } catch(e){} }); }   // (draw only: the dock and the FX bar rebuild by their own signatures, so a drag keeps its control)
+// Turning LINK on would replace other effects: ask first, naming the tracks.
+function stemAsk(m, lose){
+  if (stemAsking) return;
+  stemAsking = true;
+  const mine = m.A[m.k + 1], list = lose.map(o => `track ${d2(o.t + 1)} (${stemInsName(o.A[o.k + 1])})`).join(', ');
+  askYes(`Link group ${stemGrpName(m.f.grp)}? The next slot of track ${d2(m.t + 1)} (${stemInsName(mine)}) replaces the effect after STEM on ${list}.`, 'Link').then(yes => {
+    stemAsking = false;
+    if (!yes || S.tfx[m.t][m.k] !== m.f) return;
+    m.f.link = 1; stemForce = m.f; try { fxChanged(m.t); } finally { stemForce = null; } stemRedraw();
+  }, () => { stemAsking = false; });
+}
 const TFX = {
   eq:{n:'EQ', long:'Airwindows EQ', id:6, ps:[
       P_('treble', 'TREBLE', 128, v => sdb(u8(v) * 24 - 12)), P_('mid', 'MID', 128, v => sdb(u8(v) * 24 - 12)), P_('bass', 'BASS', 128, v => sdb(u8(v) * 24 - 12)),
@@ -23474,6 +23641,13 @@ const TFX = {
   tube:{n:'TUBE', long:'Tube (Airwindows Tube2)', id:33, ps:[
       P_('input', 'INPUT', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('tube', 'TUBE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
     map:(f, sr, bpm) => [(0 + 1 * u8(f.input)), (0 + 1 * u8(f.tube))]},
+  stem:{n:'STEM', long:'Stem: level and cuts that every STEM of its group shares (Thunder original)', id:104,
+    about:'All STEMs with the same GROUP move together: level, cuts, link and on / off. LINK makes the next slot the group’s insert. RENDER STEMS (one WAV per track) is a different thing.', ps:[
+      {...P_('grp', 'GROUP', 1, v => stemGrpName(v), 1, 8), bare:true}, P_('lvl', 'LEVEL', 204, v => v ? (stemDb(v) > 0 ? '+' : '') + stemDb(v).toFixed(1) + ' dB' : 'off'),
+      P_('lc', 'LOW CUT', 0, v => v ? (stemLcHz(v) < 1000 ? Math.round(stemLcHz(v)) + ' Hz' : (stemLcHz(v) / 1000).toFixed(1) + ' kHz') : 'off'),
+      P_('hc', 'HIGH CUT', 255, v => v < 255 ? (stemHcHz(v) < 1000 ? Math.round(stemHcHz(v)) + ' Hz' : (stemHcHz(v) / 1000).toFixed(1) + ' kHz') : 'off'),
+      EN('link', 'LINK', 0, ['OFF', 'ON'])],
+    map:f => [stemGain(f.lvl), stemLcHz(f.lc), stemHcHz(f.hc)]},
 };
 /* The MODFX effects as track effects: each value a byte like the rest (a choice is its number; a whole-number param with a
    small range is the number itself; anything else 00–FF across its range, on its own curve). They run in the track-effect
@@ -23856,7 +24030,7 @@ const FXT_FIRST = ['pstrip', 'compressor', 'pcomp', 'limiter', 'ngate', 'eq', 'p
   'sdelay', 'delay', 'room', 'plate', 'lverb', 'reverb', 'pshift', 'pump', 'utility', 'width'];
 const fxtGroup = k => (MODFX[k] && MODFX[k].group) || FX_GROUP[k] || 'More';
 const FXT_LIST = (() => {
-  const all = ['eq', 'comp', 'reverb', 'delay', 'pdelay', 'preverb', 'density', 'tape', 'chorus', 'crush', 'degrade', 'reson', 'rings', 'clouds', 'beads', 'flanger', 'phaser', 'tremolo', 'odrive', 'folder', 'autowah', 'pshift', 'ladder', 'xmod', 'space', 'lofi', 'drive', 'air', 'room', 'comb', 'transient', 'tgate', 'sgate', 'flex', 'retrig', 'grains', 'scramble', 'glitch', 'ott', 'fshift', 'vinyl', 'dub', 'cab', 'tube', 'vsamp',
+  const all = ['eq', 'comp', 'reverb', 'delay', 'pdelay', 'preverb', 'density', 'tape', 'chorus', 'crush', 'degrade', 'reson', 'rings', 'clouds', 'beads', 'flanger', 'phaser', 'tremolo', 'odrive', 'folder', 'autowah', 'pshift', 'ladder', 'xmod', 'space', 'lofi', 'drive', 'air', 'room', 'comb', 'transient', 'tgate', 'sgate', 'flex', 'retrig', 'grains', 'scramble', 'glitch', 'ott', 'fshift', 'vinyl', 'dub', 'cab', 'tube', 'vsamp', 'stem',
     ...Object.keys(MODFX).filter(k => MODFX[k].track), ...PUMP_TYPES.map(PUMP_KEY)];
   const gi = k => { const i = FX_GROUPS.indexOf(fxtGroup(k)); return i < 0 ? FX_GROUPS.length : i; }, fi = k => { const i = FXT_FIRST.indexOf(k); return i < 0 ? 999 : i; };
   return all.map((k, i) => [k, i]).sort((a, b) => gi(a[0]) - gi(b[0]) || fi(a[0]) - fi(b[0]) || a[1] - b[1]).map(e => e[0]);
@@ -23867,8 +24041,8 @@ const TAILS = new Set(['grains', 'pdelay', 'preverb', 'reson', 'reverb', 'delay'
 // pump EQ on every track (owner, 30 Oct: a pump-style EQ window per track); the other pump effects stay on buses and the master.
 // …PUMP CREATIVE (30 Oct): the creative ones on every track too.
 const pumpAnyTrack = k => !!(TFX[k] && (['eq', 'comp', 'band', 'wide', 'heat', 'meter'].includes(TFX[k].pump) || PUMP_CREATIVE.has(TFX[k].pump)));   // COMP (2 Nov), BAND, WIDE, HEAT and METER (2 Nov, later) on every track too; LIMIT, CALM, TONE (they look ahead: a track would play late) and MASTER stay on buses and the master
-const fxtL = (t = cFxT) => pumpAllowed(t) ? FXT_LIST : FXT_LIST.filter(k => !isPumpT(k) || pumpAnyTrack(k));
-const fxtOk = (t, k) => !!TFX[k] && (!isPumpT(k) || pumpAllowed(t) || pumpAnyTrack(k));
+const fxtL = (t = cFxT) => (pumpAllowed(t) ? FXT_LIST : FXT_LIST.filter(k => !isPumpT(k) || pumpAnyTrack(k))).filter(k => k !== 'stem' || t < MT);   // (STEM: never on the master)
+const fxtOk = (t, k) => !!TFX[k] && (k !== 'stem' || t < MT) && (!isPumpT(k) || pumpAllowed(t) || pumpAnyTrack(k));
 const FXSLOTS = 8;
 function freshTfx(type){ if (TFX[type].pump) return pumpFresh(TFX[type].pump); const f = {type, on:true}; for (const p of TFX[type].ps) f[p.k] = p.d; return f; }
 /* SLOT MEMORY (owner, 2 Nov: "I accidentally changed my eq and when I brought it back it needed to be set again"): a slot
@@ -23907,7 +24081,7 @@ function normTfx(o){
   return f;
 }
 const freshFxSlots = () => new Array(FXSLOTS).fill(null);
-const normFxSlots = a => Array.from({length:FXSLOTS}, (_, k) => Array.isArray(a) ? normTfx(a[k]) : null);
+const normFxSlots = a => { const A = Array.from({length:FXSLOTS}, (_, k) => Array.isArray(a) ? normTfx(a[k]) : null); stemRebase(A); return A; };   // (stemRebase: what each STEM was as it loaded; a load copies nothing)
 /* …PUMP MASTERING (owner, 2 Nov: "swap the mastering chain for the pump mastering fx with the auto master as the final
    plugin… mastering default on"): a new song's last master FX slots hold pump EQ → CALM → COMP → TONE → MASTER (the auto master, last),
    (8 Nov: off in a new song; was on). S.mstPump marks the song: MASTERING (Mixer, Settings, the master strip) switches those pump slots on and off and
@@ -24150,6 +24324,10 @@ class ThunderFx extends AudioWorkletProcessor {
         if (i >= 0 && old[i].js && old[i].jt === c.t){ s = old[i]; old.splice(i, 1); } else s = {key:c.key, h:-2, jt:c.t, js:new PitchFxCore(sampleRate)};
         const q = c.p; s.dp = {kind:q[0], mode:q[1], time:q[2], fb:q[3], pitch:q[4], pitch2:q[5], tone:q[6], size:q[7], wow:q[8], mix:q[9]};
         s.on = on; s.slot = slot; next.push(s); continue;
+      }
+      if (c.t === 104){   // STEM: plain JS, its own ramps
+        if (i >= 0 && old[i].js && old[i].jt === c.t){ s = old[i]; old.splice(i, 1); } else s = {key:c.key, h:-2, jt:c.t, js:new StemCore(sampleRate)};
+        s.dp = {gain:c.p[0], lc:c.p[1], hc:c.p[2]}; s.on = on; s.slot = slot; next.push(s); continue;
       }
       if (c.t === 103){   // VINTAGE SAMPLER (3 Nov): plain JS
         if (i >= 0 && old[i].js && old[i].jt === c.t){ s = old[i]; old.splice(i, 1); } else s = {key:c.key, h:-2, jt:c.t, js:new VSampCore(sampleRate)};
@@ -24977,7 +25155,7 @@ function tfxReady(ac){
     tfxLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!tfxBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       await chainsReady(ac);   // the chains engine publishes the shared modules (ChainsDSP) in the audio thread, for the MODFX slots
-      if (!tfxURL) tfxURL = URL.createObjectURL(new Blob([rvMix.toString() + '\n' + DegradeCore.toString() + '\n' + VSampCore.toString() + '\n' + ResonCore.toString() + '\n' + PitchFxCore.toString() + '\n' + clkSpb.toString() + '\n' + FlexCore.toString() + '\n' + StepGateCore.toString() + '\n' + RetrigCore.toString() + '\n' + beatLock.toString() + '\n' + bkHash.toString() + '\n' + GrainsCore.toString() + '\n' + ScrambleCore.toString() + '\n' + GlitchCore.toString() + '\n' + TFX_SRC], {type:'application/javascript'}));
+      if (!tfxURL) tfxURL = URL.createObjectURL(new Blob([rvMix.toString() + '\n' + DegradeCore.toString() + '\n' + VSampCore.toString() + '\n' + StemCore.toString() + '\n' + ResonCore.toString() + '\n' + PitchFxCore.toString() + '\n' + clkSpb.toString() + '\n' + FlexCore.toString() + '\n' + StepGateCore.toString() + '\n' + RetrigCore.toString() + '\n' + beatLock.toString() + '\n' + bkHash.toString() + '\n' + GrainsCore.toString() + '\n' + ScrambleCore.toString() + '\n' + GlitchCore.toString() + '\n' + TFX_SRC], {type:'application/javascript'}));
       wkNote(ac, 'tfx'); await ac.audioWorklet.addModule(tfxURL);
       return true;
     })().catch(() => false));
@@ -25322,7 +25500,7 @@ function normSplit(j, Sx){
    carried along as it is: saving, autosave, backups, undo and project files all pass the song object through. Nothing here reads a carried field.
    SONG_OPT: the fields this build knows that freshSong() does not make (optional ones, and old ones normSong converts). A field added to the song goes into
    freshSong() or here; tests/song-carry.test.js fails when it is in neither, so a real field never takes this path and skips its checks. */
-const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'tid', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
+const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'tid', 'irs', 'fxPre', 'stemNm', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
 const SONG_CARRY_MAX = 2e6;   // characters of JSON, all carried fields together
 function songCarry(j, S){
   let room = SONG_CARRY_MAX; const lost = [];
@@ -25410,6 +25588,7 @@ function normSong(j){
     m.nm = typeof o.nm === 'string' ? o.nm.trim().slice(0, 12) : ''; m.col = clamp(int(o.col, 0), 0, TCOL.length - 1); } });   // TRACK NAMES   // sc: the old mixer sidechain bus (gone 21 Oct)
   if (Array.isArray(j.tfx)) for (let t = 0; t < NT; t++) S.tfx[t] = normFxSlots(j.tfx[t]);
   S.mfx = normFxSlots(j.mfx);
+  if (Array.isArray(j.stemNm)){ const N = Array.from({length:8}, (_, i) => typeof j.stemNm[i] === 'string' ? j.stemNm[i].trim().slice(0, 16) : ''); if (N.some(Boolean)) S.stemNm = N; }   // STEM group names: only when any is set
   S.mstPump = !!j.mstPump;   // …PUMP MASTERING (2 Nov): this song's mastering is the pump chain in its master FX slots
   if (Array.isArray(j.chainOn)) for (let t = 0; t < NT; t++) S.chainOn[t] = !!j.chainOn[t];
   if (j.chainPatch && typeof j.chainPatch === 'object' && (j.chainPatch.format === 'chains.patch' || j.chainPatch.format === 'waves.patch')) S.chainPatch = macroLoad(j.chainPatch);   // (MACROS: see macroLoad)
@@ -25722,7 +25901,8 @@ function placePending(){
 const niOf = Sx => clamp((Sx && Sx.ni) | 0 || 16, 16, NI);
 function niUp(i){ if (S.ni < NI && i >= S.ni){ S.ni = NI; try { toast(`This song uses ${NI} instruments. INS above 0F plays its own instrument.`, 5000); } catch(e){} } }
 function niScan(){ if (S.ni >= NI) return; for (const ph of S.phrases) if (ph) for (const r of ph) if (r[IC] >= S.ni) return niUp(r[IC]); }
-function saveSong(){ try { markChange(); } catch(e){} try { coreSong(); } catch(e){ tpLog('native core: song not sent', e); } try { if (NCON()) NC().edit(); } catch(e){ tpLog('native core: edit notice', e); }   // FILE SAFETY: unsaved changes   // NATIVE CORE: the whole song goes 250 ms after the last edit
+function saveSong(){ try { stemSync(); } catch(e){ tpLog('STEM groups', e); }   // (first: the other members are written before the song is sent, saved or put on the undo stack)
+  try { markChange(); } catch(e){} try { coreSong(); } catch(e){ tpLog('native core: song not sent', e); } try { if (NCON()) NC().edit(); } catch(e){ tpLog('native core: edit notice', e); }   // FILE SAFETY: unsaved changes   // NATIVE CORE: the whole song goes 250 ms after the last edit
   if (pendPlace) queueMicrotask(placePending); try { niScan(); } catch(e){} snap(); clearTimeout(sT); sPend = true; sT = setTimeout(() => { sPend = false; songStore(); }, 600);
   try { songVer++; songBeatsSoon(); } catch(e){} try { liveWarmSoon(); } catch(e){} }   // the song changed: MIDI song positions are worked out again (just after, with clock on)
 const isEmptySect = c => !c || c.every(r => r[0] < 0);
@@ -28476,6 +28656,7 @@ function fxMove(t, from, to){
   const A = t >= MT ? S.mfx : S.tfx[t]; if (!A || from === to || !A[from] || to < 0 || to >= FXSLOTS) return false;
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
+  stemRebase(A);   // (STEM: a move is this track's own; nothing is copied to the group)
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
@@ -28618,7 +28799,7 @@ const ncSongHost = () => ({
   songVer:() => songVer, vars:() => coreVars(), title:() => msTitle(), lxp:() => lxp.st | 0, pbLog:s => pbLog(s),
   perf:() => perfLive.init ? {xf:perfLive.xf, mac:perfLive.mac, fill:perfLive.fill} : null,
   // What only the page knows and the shell's verdict cannot (4.6, last row); '' = none. (Live transpose and MIDI-clock follow are in the shell's verdict too.)
-  blocked:() => (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on && !ncLinkFollowOk() ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
+  blocked:() => stemNeedsPage() ? 'STEM needs the old engine' : (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat) ? 'a pattern recording take needs the old engine' : rec.on && recS.cnt > 0 && !tp.on && !mx.slave && !ncCountInOk() ? 'the REC count-in needs the old engine' : lk && lk.on && !ncLinkFollowOk() ? 'Ableton Link needs the old engine' : midi.clkIn && !ncClockFollowOk() ? 'MIDI clock follow needs the old engine' : '',
   pagePlaying:() => !!(tp.on && !tp.nc),   // build 809: the page's own engine is the one playing (the client keeps link.follow off meanwhile)
   linkOn:() => !!(lk && lk.on),   // build 805 (hello caps.linkFollow): the Link switch is on; the client sends link.follow while the engine will play the song
   // As PLAY does for the old engine: pads without a render start rendering, MUT / GEN variations are asked for (their results reach the shell through the pad hooks of PC2)
@@ -29138,7 +29319,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1o9hsny';
+const CORE_REV = 'qu1x8z';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -30265,7 +30446,7 @@ async function renderOut(stems){
    as before. Cancel goes to the engine. True: done (saved, or cancelled: then renderOut's catch says so). */
 async function renderNative(stems, o){
   const C = typeof NCON === 'function' && NCON() ? NC() : null, to = o.to;
-  if (!C || typeof C.renderOk !== 'function' || typeof C.render !== 'function' || !C.renderOk(o.sr)) return false;
+  if (!C || typeof C.renderOk !== 'function' || typeof C.render !== 'function' || !C.renderOk(o.sr) || stemNeedsPage()) return false;
   if (!(to && (to.path || (to.dl && shellSaves())))) return false;
   const base = safe(S.name || 'Song'), keepT = o.keepT;
   const tail = keepT.some(t => hasTailAny(S.tfx[t])) || hasTailAny(S.mfx) || keepT.some(t => chainsFeed(t));
@@ -31282,7 +31463,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 886;
+const BUILD = 887;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32321,7 +32502,7 @@ for (const k in FX_FACTORY_MORE) FX_FACTORY[k] = (FX_FACTORY[k] || []).concat(FX
 function fxPreSongList(type){ const P = S.fxPre && S.fxPre[type]; return Array.isArray(P) ? P : []; }
 function fxPreApply(t, k, vals, name){
   const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || !TFX[f.type]) return;
-  for (const q of TFX[f.type].ps) if (q.k in vals || q.k !== 'sck') f[q.k] = clamp(Math.round(q.k in vals ? vals[q.k] : q.d), q.min, q.max);   // the sidechain source stays unless named
+  for (const q of TFX[f.type].ps) if (!(f.type === 'stem' && (q.k === 'grp' || q.k === 'link')) && (q.k in vals || q.k !== 'sck')) f[q.k] = clamp(Math.round(q.k in vals ? vals[q.k] : q.d), q.min, q.max);   // the sidechain source stays unless named
   f.pname = name; delete f.pmod; fxChanged(t); saveSong(); draw(); toast(`Slot ${k + 1}: ${name}`);
 }
 function fxPresetItems(type){   // the list the › PRESET picker shows (and the keys step through), in its order
@@ -32437,8 +32618,9 @@ function fxRows(){
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
   for (const q of TFX[f.type].ps) rows.push({l:q.l, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
-    fmt:v => q.names ? q.names[v] : q.band ? q.fmt(v, f) : (q.min < 0 ? sgn(v) : q.max > 99 ? hx(v) : d2(v)) + '  ' + q.fmt(v, f),
+    fmt:v => q.names ? q.names[v] : q.band || q.bare ? q.fmt(v, f) : (q.min < 0 ? sgn(v) : q.max > 99 ? hx(v) : d2(v)) + '  ' + q.fmt(v, f),
     info:() => TFX[f.type].long + ' · ' + q.l.toLowerCase() + (PU ? pumpRowInfo(t, k, q) : '')});
+  if (f.type === 'stem') rows.push({l:'› NAME GROUP ' + f.grp, act:() => stemNameAsk(f.grp), info:() => 'Names group ' + f.grp + ' for this song (drums, bass…): every STEM of the group shows it'});
   if (!PU){
     rows.push({l:'› PRESET' + (f.pname ? '  ' + f.pname.toUpperCase() + (f.pmod ? ' *' : '') : ''), gap:true, act:() => fxPresetOpen(t, k), pstep:d => fxPresetStep(t, k, d), info:() => (coarse ? 'EDIT+◀▶' : MODK + '+◀▶') + ' steps through the presets · Pick a preset for ' + fxNameOf(f.type) + ': INIT, ' + ((FX_FACTORY[f.type] || []).length ? (FX_FACTORY[f.type] || []).length + ' factory ones' : 'no factory ones yet') + (fxPreSongList(f.type).length ? ', ' + fxPreSongList(f.type).length + ' of this song’s' : '') + (f.pname ? '. Last: ' + f.pname : '')});
     rows.push({l:'› SAVE AS PRESET…', act:() => fxPresetSave(t, k), info:() => 'Keeps this slot’s settings as a preset in the song, for every ' + fxNameOf(f.type) + ' slot'});
@@ -38122,6 +38304,8 @@ function deckFx(){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
       const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
+    if (f.type === 'stem'){ const bar = el('div', 'dkslots dkpump'), nb = el('button', null, 'NAME GROUP'); nb.type = 'button'; nb.title = 'Name this STEM’s group';
+      nb.addEventListener('click', () => { const g = getF(); if (g) stemNameAsk(g.grp); }); bar.append(nb); box.append(bar); }
     if (isPumpT(f.type)){   // …PUMP: its presets and its window
       const tt = isMaster ? MT : dkTrack(), sl0 = dkFxSel, bar = el('div', 'dkslots dkpump');
       const pb = el('button', null, 'PRESET ▾'); pb.type = 'button'; pb.title = 'Factory presets'; pb.addEventListener('click', () => pumpPresetOpen(tt, sl0));
@@ -42823,6 +43007,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [887, '24 Dec', ['New effect: STEM, for tracks (Utility). Level, low cut and high cut, with a group number: every STEM of a group moves together, so one fader can turn all the drum tracks down. LINK makes the slot after each of them the group’s insert. Groups can be named (› NAME GROUP).']],
   [886, '24 Dec', ['An effect from a newer version of Thunder Plus is now kept with the song. It shows in its slot, does nothing here and can be moved or removed. Before, the next save deleted it.']],
   [885, '24 Dec', ['Animations while playing: a playing block fills from top to bottom with its pattern, muting wipes across the cells, a pulse runs to a bus when a track that feeds it plays, a dot rides the pad’s waveform and note-triggered LFOs, and a loop’s edges flick when it wraps.',
     'Settings, Screen, Animations: one switch for all of them and one for each, the effect pictures too. A switched-off animation does no work at all.']],
