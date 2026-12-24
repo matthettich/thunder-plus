@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 160 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 164 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,13 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 897: segment or straighten the cables you pick
+
+- [ ] Waves or Chains, computer: Shift-click three cables, right-click, Segment. Undo once. Pass: all three go straight. (897)
+- [ ] Drag a module with a segmented cable, then press Tidy. Pass: the cable stays square and does not double back. (897)
+- [ ] Bend a cable by hand and move its module. Pass: your bends stay where you put them. (897)
+- [ ] Phone, Chains: turn Select on, tap two cables, hold one. Pass: the menu says 2 cables. (897)
 
 ### New in build 896: Waves and Chains modules in full colour
 
