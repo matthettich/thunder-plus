@@ -202,6 +202,8 @@ class LiveHost {
   std::shared_ptr<thunder::JsonDoc> kitDoc_;
   FitFn fitFn_;   // guarded by life_
   double bpm_ = 120, lpb_ = 4;
+  bool vtrk_ = false;   // "a kit slot per track", the last song's vars.vtrk (off before the first): what the kit's pads are filled with. life_
+  tpa::TrackSlots trackSlotsLocked() const { return (pendSong_ ? pendSong_->vtrk : vtrk_) ? tpa::TrackSlots::On : tpa::TrackSlots::Off; }   // (a song load still running, NAT-021, is ahead in the control queue)
   std::atomic<int> loadTimeoutMs_{20000};
   std::shared_ptr<std::function<void()>> taskHook_;   // guarded by life_
   // NAT-021: a song / kit load whose wait timed out with the task running (-1001): promoted into the caches above once the task has said it published. life_ held.
