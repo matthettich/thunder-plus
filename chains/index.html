@@ -173,7 +173,7 @@ svg.cables .fbtag text{fill:var(--ink); font-size:11px; font-weight:600; font-fa
    its width is 14 screen pixels at any zoom (--iz is 1 / zoom, written when the zoom changes: Chrome's hit test ignores non-scaling strokes). */
 svg.cables .hit{cursor:pointer; stroke-width:calc(14px * var(--iz, 1))}
 svg.cables g:hover > .hit{stroke:var(--selc); stroke-opacity:.16}
-svg.cables g.sel > .hit{stroke:var(--selc); stroke-opacity:.32}
+svg.cables g.sel > .hit{stroke:var(--selc); stroke-opacity:.55}   /* (24 Dec, step 8: a clearer halo, to read in dark skins too) */
 svg.cables g:hover > .cln, svg.cables g.sel > .cln{stroke-width:4px}
 svg.cables g:hover > .cln.ctl, svg.cables g.sel > .cln.ctl{stroke-width:3.5px}
 svg.cables g:hover > .cln.gate, svg.cables g.sel > .cln.gate{stroke-width:4.5px}

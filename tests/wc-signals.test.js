@@ -43,7 +43,7 @@ for (const [ed, src] of Object.entries(ED)) {
   });
   test(ed + ': cable hover and selected are CSS only; selection state is written when it changes, never per frame', () => {
     assert.match(src, /svg\.cables g:hover > \.hit\{stroke:var\(--selc\); stroke-opacity:\.16\}/);
-    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.32\}/);
+    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.55\}/);
     assert.match(src, /svg\.cables g:hover > rect\.bend, svg\.cables g\.sel > rect\.bend, body\.alting svg\.cables rect\.bend\{opacity:1; pointer-events:all\}/);
     assert.doesNotMatch(fn(src, 'drawCables'), /selCable|classList|\.sel\b/, 'drawCables does no selection work');
     assert.doesNotMatch(fn(src, 'placeCable'), /selCable|classList/);
