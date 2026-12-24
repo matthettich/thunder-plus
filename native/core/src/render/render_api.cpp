@@ -27,6 +27,7 @@
 #include "rt/num.h"
 #include "rt/jsmath.h"
 #include "waves/waves.h"
+#include "seq/tfxvars.inc"   // kDefaultVarsJson
 
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || (defined(_MSC_VER) && defined(_CPPUNWIND))
 #define TR_TRY try
@@ -244,6 +245,8 @@ thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRender
 }
 
 extern "C" {
+
+const char* thunder_default_vars_json(void) { return kDefaultVarsJson; }
 
 thunder_render* thunder_render_create(const uint8_t* song, size_t song_bytes, const thunder_render_opts* opts, char* err, size_t err_cap) {
   TR_TRY { return createImpl(song, song_bytes, opts, err, err_cap); }

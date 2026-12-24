@@ -11,7 +11,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const SR = 48000;
 const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 
-function findAcorn() {
+export function findAcorn() {
   for (const d of [process.env.ACORN, '/opt/npm-tools/node_modules', path.join(ROOT, 'node_modules'), '/usr/lib/node_modules', '/usr/local/lib/node_modules'])
     if (d && fs.existsSync(path.join(d, 'acorn'))) return createRequire(path.join(d, 'x.js'))(path.join(d, 'acorn'));
   console.error('fx-src: acorn not found (set ACORN to the folder that holds it)' + (process.env.CI ? '; CI: this is a failure, the workflow must install acorn' : '; skipped')); process.exit(process.env.CI ? 1 : 77);

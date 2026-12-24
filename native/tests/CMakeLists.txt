@@ -1887,6 +1887,19 @@ target_include_directories(test_render_ir PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..
 add_test(NAME render_ir COMMAND test_render_ir)
 if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_render_ir PRIVATE -fno-sanitize=vptr)   # it calls a module the -fno-rtti core made (no typeinfo): a false positive, as for test_android_midi_sink above
+# thunder_default_vars_json (E2): the page's effect table for hosts with no page. tfx_vars_current: the generated file matches index.html; tfx_vars_page writes the page's own coreVars() for tfx_vars to compare with
+add_executable(test_tfx_vars test_tfx_vars.cpp)
+target_link_libraries(test_tfx_vars PRIVATE thunder_core)
+target_include_directories(test_tfx_vars PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_test(NAME tfx_vars_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/tfx-vars-gen.mjs --check)
+  add_test(NAME tfx_vars_page COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/tfx-vars-gen.mjs --page ${CMAKE_CURRENT_BINARY_DIR}/tfx-page-vars.json)
+  set_tests_properties(tfx_vars_current tfx_vars_page PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(tfx_vars_page PROPERTIES FIXTURES_SETUP tfx_page)
+  add_test(NAME tfx_vars COMMAND test_tfx_vars ${CMAKE_CURRENT_BINARY_DIR}/tfx-page-vars.json)
+  set_tests_properties(tfx_vars PROPERTIES FIXTURES_REQUIRED tfx_page)
+else()
+  add_test(NAME tfx_vars COMMAND test_tfx_vars)
 endif()
 # FXS / FXV carry over to a start below the top (22 Dec): the chase's hand-over (SeqFx0), the first step's values, the yardstick against a play from the top
 add_executable(test_seq_fxv_chase test_seq_fxv_chase.cpp)
