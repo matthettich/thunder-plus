@@ -10232,7 +10232,14 @@ function ufTopBar(on){
 function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } applyUnfold();
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
-mqUnfold.addEventListener('change', () => { applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } });
+mqUnfold.addEventListener('change', ufRefit);
+/* (build 883, owner: typing a tempo jumped to the other layout and nothing could be typed) Android shrinks the window for the keyboard, so an unfolded phone held upright reads as
+   landscape while a box has focus. While one has, and the width is as it was, the layout stays; it is looked at again when the box is left. */
+let ufTypeW = 0;
+const ufTyping = e => !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable === true || (e.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(e.type)));
+function ufRefit(){ if (ufTyping(document.activeElement) && innerWidth === ufTypeW) return; applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
+addEventListener('focusin', e => { if (ufTyping(e.target)) ufTypeW = innerWidth; });
+addEventListener('focusout', e => { if (ufTyping(e.target)) setTimeout(() => { if (ufActive() !== (document.documentElement.dataset.unfold === 'flatgrip')) ufRefit(); }, 600); });   // (600 ms: the keyboard has gone by then)
 /* ARRANGE DOCK (owner, 15 Dec: "the lower part of the Arrange column becomes a dock showing the current track's FX, MOD or MIX in compact form"). Settings › Screen › ARRANGE DOCK: OFF (default) / FX / MOD / MIX, kept in
    localStorage thunderplus-fgdock-v1; shown only in Flat grip (ufActive()) while Arrange is beside the screen (not the Song screen, where Arrange is the screen). The split is a fraction of the Arrange column's height
    (thunderplus-fgdock-h-v1, dragged by the grip on the dock's top edge; double-tap: back to 48 %), clamped so Arrange keeps about 6 rows and the dock at least 120 px. The state is here; the DOM part is "ARRANGE DOCK: the dock" below. */
