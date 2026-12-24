@@ -5,6 +5,7 @@
 #define _CRT_SECURE_NO_WARNINGS 1   /* sprintf / fopen / strcpy: C4996 is an error under /WX (MSVC CI) */
 #endif
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,13 +102,17 @@ static double peak_of(const float* x, size_t n) { size_t i; double p = 0; for (i
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ */
 static void test_static(void) {
+  /* thunder_live_layers: the layout a binding writes (64-bit: 8-byte pointers; 32-bit: 4) */
+  CHECK(offsetof(thunder_live_layers, size) == 0 && offsetof(thunder_live_layers, n_layers) == 4 && offsetof(thunder_live_layers, frames) == 8 && offsetof(thunder_live_layers, rate) == 16 && offsetof(thunder_live_layers, l) == 24, "layers: the head");
+  CHECK(offsetof(thunder_live_layers, r) == 24 + 9 * sizeof(void*) && offsetof(thunder_live_layers, scale) == 24 + 18 * sizeof(void*) && offsetof(thunder_live_layers, reserved0) == 60 + 18 * sizeof(void*), "layers: r, scale, reserved0");
+  CHECK(sizeof(thunder_live_layers) == (sizeof(void*) == 8 ? 208u : 136u), "layers: size (got %u)", (unsigned)sizeof(thunder_live_layers));
   CHECK(thunder_live_abi() == THUNDER_LIVE_ABI, "abi");
   /* n1/caps2 (live.h CAPS2): the second caps word exists, needs no handle; bit 0 is THUNDER_LIVE_CAP2_NOTE_CHOP (n1/note-on-chop, set in every build), the rest free */
 #ifndef THUNDER_LIVE_CAPS2
 #error "live.h must define THUNDER_LIVE_CAPS2 (n1/caps2)"
 #endif
-  CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u && THUNDER_LIVE_CAP2_LIVE_PAD == 2u && THUNDER_LIVE_CAP2_RENDER == 4u && THUNDER_LIVE_CAP2_RENDER_SEED == 8u, "caps2 bit 0 is NOTE_CHOP, bit 1 LIVE_PAD, bit 2 RENDER, bit 3 RENDER_SEED");
-  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED), "caps2 is NOTE_CHOP | LIVE_PAD | RENDER | RENDER_SEED in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u && THUNDER_LIVE_CAP2_LIVE_PAD == 2u && THUNDER_LIVE_CAP2_RENDER == 4u && THUNDER_LIVE_CAP2_RENDER_SEED == 8u && THUNDER_LIVE_CAP2_LAYERS == 16u, "caps2 bit 0 is NOTE_CHOP, bit 1 LIVE_PAD, bit 2 RENDER, bit 3 RENDER_SEED, bit 4 LAYERS");
+  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED | THUNDER_LIVE_CAP2_LAYERS), "caps2 is NOTE_CHOP | LIVE_PAD | RENDER | RENDER_SEED | LAYERS in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
   { uint64_t m[4]; uint32_t g = 7;   /* n1/live-pad-note-on: declared for C; a NULL handle is refused */
     CHECK(thunder_live_live_ready(NULL, m, 4, &g) != THUNDER_LIVE_OK && g == 7, "live_ready is declared for C and refuses a NULL handle"); }
   { thunder_live_note_x x; memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0; x.dur_sec = 0.1;

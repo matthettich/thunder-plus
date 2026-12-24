@@ -232,6 +232,7 @@ The core's first caps word (`thunder_live_caps`, hello `caps.liveCaps`) is full 
 | 1 | `THUNDER_LIVE_CAP2_LIVE_PAD` | `livePad` | n1/live-pad-note-on: `thunder_live_live_ready`, which live-engine pads a hand-played `note.on` plays (on which tracks) in the pool the engine holds. The shells send it as the **`live.ready` event** `{t:"live.ready", gen, pads:[[pad, mask], ...]}` (mask: bit t = track t, 0..31; a pad not listed plays no engine by hand), from the shared `LiveEngine` control thread whenever the report's `gen` moves, and once more on the page's **`live.ready {}`** message (no fields; the page sends it after hello and after `engine up:true`). NOTE-ON-BRIDGE.md "Live-engine pads" |
 | 2 | `THUNDER_LIVE_CAP2_RENDER` | `nativeRender` | n1/native-render: `thunder_live_render_snap_*`, the export on the core: `render.start` / `render.cancel` and the `render` event (section 7.4) |
 | 3 | `THUNDER_LIVE_CAP2_RENDER_SEED` | `renderSeed` | n1/render-seed: `render.start` takes an optional `seed` (section 7.4); `thunder_render_opts.has_seed` / `seed` |
+| 4 | `THUNDER_LIVE_CAP2_LAYERS` | (none) | layered pads: `thunder_live_pad_layers_set` / `_take`, `thunder_live_pad_layer`, for an external host of the C API; the bridges do not send it (Thunder Plus never makes a layered pad) |
 
 ### 7.4 The export on the core: `render.start`, `render.cancel`, `render` (n1/native-render, 11 Dec 2026)
 

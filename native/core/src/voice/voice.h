@@ -22,6 +22,7 @@
 
 #include "rt/auto.h"
 #include "seq/seq.h"
+#include "voice/layers.h"
 
 namespace thunder {
 
@@ -42,6 +43,7 @@ struct VoiceBuf {
   double sr = 0;                  // the pad's sample rate
   bool noShape = false;           // the host's varRec returned "the pad as it is" (a sliced / synced instrument): the event's tw is not applied
   uint64_t epoch = 0;             // U37 P1: which PadBuf this is (unique, > 0); the voice records it. 0: not tracked
+  LayerPad* lay = nullptr;        // a LAYERED pad (voice/layers.h): data / data2 are null, len and sr are the layers'
 };
 // The vibrato curve of pitchMods (an automation Curve): base * 2 ** (st * sin(2 pi hz d min(1, max(0, (x - t0) / dd))) / 12), p = {base, st, hz, d, t0, dd}. Shared with the live pool (LIVE-ROUTE B4).
 double voice_vib_curve(const double* p, double x);
@@ -112,6 +114,7 @@ class VoicePool {
   uint32_t tOverflow() const { return tOver_; }
   uint32_t refused() const { return refused_; }   // notes note() refused: a rate / time / gain not finite, a bad pad (N1 review A1)
   uint32_t autoDropped() const;
+  uint32_t layerStateMisses() const { return lvMiss_; }   // layered notes that found all kLayerVoices filter states busy (they play without their cuts)
   int peakVoices() const { return peakV_; }
   int peakEvents() const { return peakEv_; }   // the longest automation list seen (r, g, f or pn) after an event; size kAutoR / kAutoGFP from it
 
@@ -136,6 +139,7 @@ class VoicePool {
     bool syn = false; double rel = 0, end = 0, pos = 0, t0 = 0;
     bool hasRd = false; Rd rd;
     uint64_t ep = 0;   // the buffer this voice started on (VoiceBuf::epoch), for epochVoices
+    LayerPad* lay = nullptr; bool layRev = false; int slot = -1;   // layered pad: its layers, REVERSE, the filter state held (-1: none)
   };
 
   double relTc(const Voice& v) const { return v.syn ? v.rel / 4.6 : 0.004; }
@@ -148,6 +152,7 @@ class VoicePool {
   void aliveErase(int ai);
   void track(const Voice& v);
   void run(Voice& v, float* L, float* R, int N, double tb0, double tb1);
+  void runLayered(Voice& v, float* L, float* R, int N, double tb0, double tb1);
 
   double sr_;
   bool pageTiming_ = false;
@@ -156,6 +161,7 @@ class VoicePool {
   std::unique_ptr<Voice[]> V_;
   std::unique_ptr<float[]> rings_;
   std::unique_ptr<int[]> alive_, free_;
+  std::unique_ptr<LayerVoiceState[]> lv_; uint32_t lvFree_ = ~0u, lvMiss_ = 0;   // kLayerVoices filter states for layered voices
   int nAlive_ = 0, nFree_ = 0;
   int T_[kVoiceTracks][kVoiceTrackCap]; int nT_[kVoiceTracks];
   uint32_t dropped_ = 0, tOver_ = 0, refused_ = 0; int peakV_ = 0, peakEv_ = 0; uint64_t stamp_ = 0;

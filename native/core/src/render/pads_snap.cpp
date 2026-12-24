@@ -63,6 +63,7 @@ void PadsHost::release(PadBuf* b) {
 void PadsHost::freeBuf(PadBuf* b) {
   if (hook_) hook_(hookUser_, b);   // (a test may take mem / varMem: the pointers are then null)
   bytes_ -= b->held;
+  if (b->lay) { if (b->lay->release) b->lay->release(b->lay->user); delete[] b->lay->own; delete b->lay; }
   delete[] b->mem; delete[] b->vars; delete[] b->varMem; delete b; freed_++;
 }
 
@@ -89,7 +90,7 @@ int PadsHost::setPad(int pad, const float* l, const float* r, int frames, double
   if (((size_t)frames * (r ? 2 : 1) + varFrames) * sizeof(float) > THUNDER_RENDER_MAX_PAD_BYTES) return kArg;   // one pad and its variations together, as the C API's budget
   // identical to what the pad has: nothing changes (the buffer stays shared between snapshots)
   const PadBuf* c = cur_[0][pad];
-  if (c && c->frames == frames && c->rate == rate && c->stereo == (r != nullptr) && c->nVars == nVars
+  if (c && !c->lay && c->frames == frames && c->rate == rate && c->stereo == (r != nullptr) && c->nVars == nVars
       && std::memcmp(c->L(), l, (size_t)frames * sizeof(float)) == 0 && (!r || std::memcmp(c->R(), r, (size_t)frames * sizeof(float)) == 0)) {
     bool same = true;
     for (int i = 0; i < nVars && same; i++) {
@@ -136,6 +137,31 @@ int PadsHost::setPadTake(int pad, float* mem, bool stereo, int frames, double ra
   return kOk;
 }
 
+int PadsHost::setPadLayers(int pad, int n, const int16_t* const* l, const int16_t* const* r, const float* scale, int frames, double rate, void (*release)(void*), void* user) {
+  if (pad < 0 || pad >= kRenderPads || n < 1 || n > kMaxLayers || !l || !r || !scale || frames < 1 || frames > THUNDER_RENDER_MAX_PAD_FRAMES || !finite(rate) || rate < 1 || rate > 1e6) return kArg;
+  for (int k = 0; k < n; k++) if (!l[k] || !r[k] || !finite(scale[k]) || std::fabs(scale[k]) > 1e6f) return kArg;
+  const size_t bytes = (size_t)frames * 2 * (size_t)n * sizeof(int16_t);
+  if (bytes > THUNDER_RENDER_MAX_PAD_BYTES) return kArg;
+  LayerPad* L = new (std::nothrow) LayerPad();
+  int16_t* own = (L && !release) ? new (std::nothrow) int16_t[(size_t)frames * 2 * (size_t)n] : nullptr;
+  PadBuf* b = (L && (release || own)) ? newBuf() : nullptr;
+  if (!b) { delete L; delete[] own; return kNoMem; }
+  L->n = n; L->own = own; L->release = release; L->user = user;
+  for (int k = 0; k < n; k++) {
+    L->scale[k] = scale[k]; L->l[k] = l[k]; L->r[k] = r[k];
+    if (own) {
+      int16_t* d = own + (size_t)frames * 2 * (size_t)k;
+      std::memcpy(d, l[k], (size_t)frames * sizeof(int16_t)); std::memcpy(d + frames, r[k], (size_t)frames * sizeof(int16_t));
+      L->l[k] = d; L->r[k] = d + frames;
+    }
+  }
+  b->lay = L; b->frames = frames; b->rate = rate; b->stereo = true; b->held = bytes; bytes_ += bytes;
+  if (cur_[0][pad]) this->release(cur_[0][pad]);
+  cur_[0][pad] = b;
+  stage_.chop.setLoop(pad, 0);   // a changed pad loses its chop data, as setPad
+  return kOk;
+}
+
 int PadsHost::setKit(int pad, const VoiceKit& kit) {
   if (pad < 0 || pad >= kRenderPads || kit.choke < 0 || kit.choke > 255 || !finite(kit.rel) || kit.rel < 0 || kit.rel > 60) return kArg;
   stage_.kit[pad] = kit; return kOk;
@@ -168,7 +194,7 @@ int PadsHost::setSfParams(int pad, const sf::PadParams& P) {
 bool PadsHost::hasStretch(int pad, const StKey& k) const { for (int i = 0; i < nSt_; i++) if (st_[i].pad == pad && st_[i].key == k) return true; return false; }
 
 size_t PadsHost::stretchBytesFor(int pad, const StKey& k) const {
-  if (pad < 0 || pad >= kRenderPads || !cur_[0][pad] || !stage_.chop.has(pad)) return 0;
+  if (pad < 0 || pad >= kRenderPads || !cur_[0][pad] || cur_[0][pad]->lay || !stage_.chop.has(pad)) return 0;
   const PadBuf* src = cur_[0][pad];
   const int64_t N = stretch_frames(k, src->rate, THUNDER_RENDER_MAX_PAD_FRAMES);
   return N > 0 ? (size_t)N * (src->stereo ? 2 : 1) * sizeof(float) : 0;
@@ -199,7 +225,7 @@ int PadsHost::addStretch(int pad, const StKey& k, size_t maxBytes, uint64_t pin)
     if (c && c->epoch == st_[i].srcEpoch && stage_.chop.has(pad) && stage_.chop.loop(pad) == st_[i].loop) { st_[i].used = stClock_++; return kOk; }
     dropStretchAt(i); break; }
   const PadBuf* src = cur_[0][pad];
-  if (!src || !stage_.chop.has(pad)) return kArg;
+  if (!src || src->lay || !stage_.chop.has(pad)) return kArg;   // (layered pads are not stretched: the engine stretches float pads)
   const double loop = stage_.chop.loop(pad);
   const int64_t N = stretch_frames(k, src->rate, THUNDER_RENDER_MAX_PAD_FRAMES);
   if (N <= 0) return kArg;
@@ -237,6 +263,7 @@ int PadsHost::publish() {
         addRef(b); s->hold[0][p] = b;
         VoiceBuf& d = s->pads.buf[p]; d = VoiceBuf();
         d.data = b->L(); d.data2 = b->R(); d.len = b->frames; d.sr = b->rate; d.epoch = b->epoch;
+        if (b->lay) { d.lay = b->lay; d.data = d.data2 = nullptr; d.noShape = true; }   // (layered pads are never shaped)
         for (int i = 0; i < b->nVars; i++) {
           const PadBuf::Var& v = b->vars[i]; RenderVar rv; rv.ii = v.ii; rv.kind = v.kind; rv.num = v.num; rv.pad = p;
           rv.buf.data = v.data; rv.buf.len = v.frames; rv.buf.sr = v.sr; rv.buf.epoch = b->epoch;   // no `data` of its own: the PadBuf owns it

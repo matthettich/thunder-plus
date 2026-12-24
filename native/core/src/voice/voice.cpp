@@ -65,6 +65,7 @@ double VoicePool::Rd::at(int c, int i) {
 
 // ---- pool -----------------------------------------------------------------------------------------------------------------
 VoicePool::VoicePool(double sampleRate, int maxVoices) : sr_(sampleRate), cap_(maxVoices < 1 ? 1 : maxVoices) {
+  lv_.reset(new LayerVoiceState[kLayerVoices]());
   V_.reset(new Voice[(size_t)cap_]); rings_.reset(new float[(size_t)cap_ * kRdRing]());
   alive_.reset(new int[(size_t)cap_]); free_.reset(new int[(size_t)cap_]);
   for (int i = 0; i < cap_; i++) { V_[(size_t)i].rd.ring = rings_.get() + (size_t)i * kRdRing; free_[(size_t)i] = cap_ - 1 - i; }
@@ -83,7 +84,7 @@ void VoicePool::tErase(int tr, int k) { for (int q = k; q + 1 < nT_[tr]; q++) T_
 void VoicePool::tRemove(int vi) {   // the voice ended: out of its track's list (T.indexOf / splice)
   const int tr = V_[(size_t)vi].track; for (int k = 0; k < nT_[tr]; k++) if (T_[tr][k] == vi) { tErase(tr, k); return; }
 }
-void VoicePool::aliveErase(int ai) { const int vi = alive_[ai]; for (int q = ai; q + 1 < nAlive_; q++) alive_[q] = alive_[q + 1]; nAlive_--; free_[nFree_++] = vi; }
+void VoicePool::aliveErase(int ai) { const int vi = alive_[ai]; if (V_[(size_t)vi].slot >= 0) { lvFree_ |= 1u << V_[(size_t)vi].slot; V_[(size_t)vi].slot = -1; } for (int q = ai; q + 1 < nAlive_; q++) alive_[q] = alive_[q + 1]; nAlive_--; free_[nFree_++] = vi; }
 
 // kill(v, at, tc, stop) (the JS's; a live engine's branch is not here)
 void VoicePool::kill(int vi, double at, double tc, bool stop) {
@@ -142,7 +143,7 @@ void VoicePool::take(const SeqEvent& e, const VoiceKit* kv) {
 
 // startNote
 bool VoicePool::note(const SeqEvent& e, const double* arp, const VoiceBuf& c, const VoiceKit& kv, double bpm) {
-  if (e.track < 0 || e.track >= kVoiceTracks || !c.data) return false;
+  if (e.track < 0 || e.track >= kVoiceTracks || (!c.data && !c.lay)) return false;
   // N1 review A1: refuse a note the player cannot play, before it touches anything: a rate that is not finite and above 0 (a part's
   // instrument without `tsp` makes rate = NaN, in the JS too: Math.pow(2, NaN)), a time or gain that is not finite, a pad with no
   // usable sample rate or fewer than two samples. A NaN position used to index the buffer; now no voice starts and refused() counts it.
@@ -155,7 +156,7 @@ bool VoicePool::note(const SeqEvent& e, const double* arp, const VoiceBuf& c, co
   const int ck = kv.choke;
   if (ck) for (int k = 0; k < kNT; k++) if (k != e.track) for (int q = 0; q < nT_[k]; q++) if (V_[(size_t)T_[k][q]].choke == ck) kill(T_[k][q], e.t);
   if (nFree_ == 0 || nT_[tr] >= kVoiceTrackCap) { if (nFree_ == 0) dropped_++; else tOver_++; return false; }
-  const bool tw = (e.has & SH_TW) && !c.noShape;   // varRec: {data, data2: null, sr, tw} when the event shapes (mono), else the pad
+  const bool tw = (e.has & SH_TW) && !c.noShape && !c.lay;   // varRec: {data, data2: null, sr, tw} when the event shapes (mono), else the pad
   const int vi = free_[--nFree_]; alive_[nAlive_++] = vi; peakV_ = std::max(peakV_, nAlive_);
   Voice& v = V_[(size_t)vi];
   const double dur = c.len / c.sr;
@@ -180,7 +181,12 @@ bool VoicePool::note(const SeqEvent& e, const double* arp, const VoiceBuf& c, co
   const double off = chopOfs ? (e.rev ? std::max(0.0, dur - e.ofsSec - e.durSec) : e.ofsSec) : std::max(0.0, std::min(255.0, ofs)) / 256 * dur;
   if (off > 0.0005) { v.f.set(0, t0n); v.f.lin(1, t0n + 0.0015); }
   v.t0 = pageTiming_ ? std::ceil(t0n * sr_ - 1e-6) / sr_ : t0n; v.pos = std::min(off, std::max(0.0, dur - 0.001)) * c.sr;
-  if (e.rev || tw) {   // REVERSE / SHAPED: the reader (Rd)
+  v.lay = c.lay; v.layRev = e.rev; v.slot = -1;
+  if (c.lay) {   // layered: runLayered reads the layers itself (REVERSE included); a free filter state, zeroed
+    for (int s = 0; s < kLayerVoices; s++) if (lvFree_ & (1u << s)) { v.slot = s; lvFree_ &= ~(1u << s); std::memset(&lv_[(size_t)s], 0, sizeof(LayerVoiceState)); break; }
+    if (v.slot < 0) lvMiss_++;
+  }
+  if ((e.rev || tw) && !c.lay) {   // REVERSE / SHAPED: the reader (Rd)
     v.hasRd = true;
     v.rd.init(c.data, tw ? nullptr : c.data2, c.len, c.sr, tw, (e.has & SH_TWCUT) != 0, e.twCut, e.twRes, (e.has & SH_TWDEC) != 0, e.twDec, e.rev, v.pos);
   }
@@ -272,6 +278,7 @@ void VoicePool::render(float* const* outL, float* const* outR, int N, double t0)
 }
 
 void VoicePool::run(Voice& v, float* L, float* R, int N, double tb0, double tb1) {
+  if (v.lay) { runLayered(v, L, R, N, tb0, tb1); return; }
   const double dt = 1 / sr_, inc0 = v.sr / sr_;
   Rd* RD = v.hasRd ? &v.rd : nullptr; const float* D = v.data;
   const int len = RD ? RD->N : v.len;
@@ -327,6 +334,100 @@ void VoicePool::run(Voice& v, float* L, float* R, int N, double tb0, double tb1)
     }
     v.pos += (pageTiming_ ? v.r.at(std::floor((tb0 * sr_ + i + 1e-6) / 128) * 128 / sr_) : v.r.at(t)) * inc0;
   }
+}
+
+// ---- layered pads (voice/layers.h) ------------------------------------------------------------------------------------------
+namespace {
+constexpr int kLayerChunk = 128;
+constexpr double kSqrt2 = 1.41421356237309504880;
+struct LayerPlan { int i0[kLayerChunk], i1[kLayerChunk]; double f[kLayerChunk], ll[kLayerChunk], rl[kLayerChunk], lr[kLayerChunk], rr[kLayerChunk], k[kLayerChunk]; };
+
+// One TPT state-variable filter (12 dB/oct Butterworth), stable while g moves. z: its two integrators.
+struct Svf {
+  double a1 = 0, a2 = 0, a3 = 0;
+  void set(double g) { a1 = 1 / (1 + g * (g + kSqrt2)); a2 = g * a1; a3 = g * a2; }
+  double run(double x, double* z, bool high) const {
+    const double v3 = x - z[1], v1 = a1 * z[0] + a2 * v3, v2 = z[1] + a2 * z[0] + a3 * v3; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1];
+    return high ? x - kSqrt2 * v1 - v2 : v2;
+  }
+};
+
+// Adds layer k of the pad, filtered and levelled, into sl / sr. z: the voice's state of this layer, or null (no cuts). t: the engine time of the chunk's first frame.
+void addLayer(const LayerPad& P, int k, const LayerPlan& q, int n, double t, double dt, double (*z)[4], double* sl, double* sr) {
+  const LayerState& s = P.st[k]; const float sc = P.scale[k];
+  const bool gm = s.gain.moving(t); const double g0 = s.gain.at(t);
+  if (!gm && g0 == 0) { if (z) std::memset(z, 0, sizeof(double) * 8); return; }   // silent: skipped
+  const bool hp = z && (s.hpMix.moving(t) || s.hpMix.at(t) != 0), lp = z && (s.lpMix.moving(t) || s.lpMix.at(t) != 0);
+  if (z) for (int c = 0; c < 2; c++) { if (!hp) z[c][0] = z[c][1] = 0; if (!lp) z[c][2] = z[c][3] = 0; }
+  const int16_t* L = P.l[k]; const int16_t* R = P.r[k];
+  auto rd = [sc](const int16_t* d, int i) { return (double)((float)d[i] * sc); };   // the sample an ordinary float pad would hold
+  if (!hp && !lp && !gm) {
+    for (int i = 0; i < n; i++) {
+      const double a = rd(L, q.i0[i]), b = rd(R, q.i0[i]);
+      sl[i] += (a + (rd(L, q.i1[i]) - a) * q.f[i]) * g0; sr[i] += (b + (rd(R, q.i1[i]) - b) * q.f[i]) * g0;
+    }
+    return;
+  }
+  Svf H, Lp; const bool hmv = hp && s.hpG.moving(t), lmv = lp && s.lpG.moving(t);
+  if (hp) H.set(s.hpG.at(t));
+  if (lp) Lp.set(s.lpG.at(t));
+  for (int i = 0; i < n; i++) {
+    const double ti = t + i * dt;
+    double a = rd(L, q.i0[i]), b = rd(R, q.i0[i]);
+    double x = a + (rd(L, q.i1[i]) - a) * q.f[i], y = b + (rd(R, q.i1[i]) - b) * q.f[i];
+    if (hp) { if (hmv) H.set(s.hpG.at(ti)); const double m = s.hpMix.at(ti); x += m * (H.run(x, &z[0][0], true) - x); y += m * (H.run(y, &z[1][0], true) - y); }
+    if (lp) { if (lmv) Lp.set(s.lpG.at(ti)); const double m = s.lpMix.at(ti); x += m * (Lp.run(x, &z[0][2], false) - x); y += m * (Lp.run(y, &z[1][2], false) - y); }
+    const double g = gm ? s.gain.at(ti) : g0;
+    sl[i] += x * g; sr[i] += y * g;
+  }
+  if (z) for (int c = 0; c < 2; c++) for (int j = 0; j < 4; j++) if (std::fabs(z[c][j]) < 1e-30) z[c][j] = 0;   // no denormal tails
+}
+}  // namespace
+
+// run() for a layered pad: the same positions, envelopes and pan laws as a stereo pad's (both its paths), gathered into a plan of up to 128 frames; then every layer is read at those positions,
+// summed, and the sum goes through the voice's gain and pan.
+void VoicePool::runLayered(Voice& v, float* L, float* R, int N, double tb0, double tb1) {
+  LayerPad& P = *v.lay;
+  P.pickup(sr_, tb0, tb1);
+  const double dt = 1 / sr_, inc0 = v.sr / sr_; const int len = v.len;
+  double gc = 0, fc = 0, pc = 0, rc = 0;
+  const bool gok = !v.hasTrm && v.g.constBlk(tb0, tb1, &gc), fok = v.f.constBlk(tb0, tb1, &fc), pok = !v.hasApn && v.pn.constBlk(tb0, tb1, &pc), rok = v.r.constBlk(tb0, tb1, &rc);
+  const bool fast = gok && fok && pok && rok && v.t0 <= tb0 && v.end >= tb1;
+  double B[4] = {0, 0, 0, 0}, kc = 0, inc = 0;
+  if (fast) { kc = gc * fc; inc = rc * inc0; stBal(pc, B); }
+  else { v.g.prune(tb0); v.f.prune(tb0); v.pn.prune(tb0); v.r.prune(tb0); }
+  double (*const z)[2][4] = v.slot >= 0 ? lv_[(size_t)v.slot].z : nullptr;
+  LayerPlan q; int n = 0, first = 0;
+  auto flush = [&] {
+    if (!n) return;
+    double sl[kLayerChunk], sr[kLayerChunk];
+    for (int i = 0; i < n; i++) sl[i] = sr[i] = 0;
+    for (int k = 0; k < P.n; k++) addLayer(P, k, q, n, tb0 + first * dt, dt, z ? z[k] : nullptr, sl, sr);
+    for (int i = 0; i < n; i++) { acc(L + first + i, (sl[i] * q.ll[i] + sr[i] * q.rl[i]) * q.k[i]); acc(R + first + i, (sl[i] * q.lr[i] + sr[i] * q.rr[i]) * q.k[i]); }
+    n = 0;
+  };
+  for (int i = 0; i < N; i++) {
+    const double t = tb0 + i * dt;
+    if (!fast) {
+      if (pageTiming_ ? t < v.t0 - 1e-9 : t < v.t0) continue;
+      if (t >= v.end) { v.ended = true; break; }
+    }
+    const double p = v.pos;
+    if (!(p >= 0 && p < len - 1)) { v.ended = true; break; }
+    const int j = (int)p;
+    if (!n) first = i;
+    q.i0[n] = v.layRev ? len - 1 - j : j; q.i1[n] = v.layRev ? len - 2 - j : j + 1; q.f[n] = p - j;
+    if (fast) { q.k[n] = kc; v.pos += inc; }
+    else {
+      double g = v.g.at(t); if (v.hasTrm) g += v.trm.d * std::sin(2 * kPi * v.trm.hz * (t - v.trm.t));
+      double pan = v.pn.at(t); if (v.hasApn) pan = std::max(-1.0, std::min(1.0, pan + v.apn.d * std::sin(2 * kPi * v.apn.hz * (t - v.apn.t))));
+      q.k[n] = g * v.f.at(t); stBal(pan, B);
+      v.pos += (pageTiming_ ? v.r.at(std::floor((tb0 * sr_ + i + 1e-6) / 128) * 128 / sr_) : v.r.at(t)) * inc0;
+    }
+    q.ll[n] = B[0]; q.rl[n] = B[1]; q.lr[n] = B[2]; q.rr[n] = B[3];
+    if (++n == kLayerChunk) flush();
+  }
+  flush();
 }
 
 }  // namespace thunder
