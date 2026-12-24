@@ -29470,6 +29470,7 @@ function recNote(note, vol, ii, h, ts){
   if (tp.on) return recLive(note, vol, ii, h, ts);
   if (tv !== 'phrase' || cTrack === MT) return recSay('REC needs a phrase: open one, or press PLAY to record as it plays');
   if (busTrack(cTrack)) return recSay(`Can’t record on track ${d2(cTrack + 1)}: it’s a bus (FX commands only)`);   // BUS FX ONLY
+  slotBlock();
   if (!S.phrases[cPhrase]) S.phrases[cPhrase] = freshPhrase();
   const y = cs.phrase.y, row = S.phrases[cPhrase][y], poly = polyView();
   // A chord: the keys held together go in one row. The first key of it starts the row afresh.
@@ -32862,7 +32863,7 @@ function bump(d, big){
     // An EMPTY song block (Arrange, the Song screen): changing its value (Ctrl/⌘ + arrows, EDIT + arrows) starts a new
     // pattern on the next free number, as EDIT×2 does, not the last number used (00 on a fresh song). (owner, 19 Oct)
     if (k !== 'tsp' && v < 0 && tv === 'song' && !sectsOn) return newBlock(c, -1);
-    if (k !== 'tsp' && v < 0) return insertAt(c.x, c.y, k);
+    if (k !== 'tsp' && v < 0){ if (k === 'note' && tv === 'phrase') slotBlock(); return insertAt(c.x, c.y, k); }
     if (k === 'fxv' && getCell(tv, c.x - 1, c.y) < 0) return;
     if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1)); return; }
     switch (k){
@@ -33177,15 +33178,25 @@ function busHint(t){ if (busHinted.has(t) || !isBusT(t)) return; busHinted.add(t
    The Phrase editor edits cPhrase, whichever block it sits on; the song cursor (cs.song, on the track cTrack) can sit over an EMPTY slot while cPhrase is a phrase placed elsewhere on the song
    (the cursor was moved in Arrange, or Arrange's FOLLOW moved it). A note or an OFF typed then went into that other block. Now it first makes a new empty pattern in the cursor's slot, by newBlock (the
    one EDIT x2 and GEN on an empty cell use: a fresh sect and phrase, the next free numbers, so UNIQUE PER TRACK has nothing to copy), opens its phrase and the note lands there. The block and the
-   note are one undo step (both saves settle in the same event, see snap). Not when the slot has a block, on the Pattern view (its own pendPlace path), on a bus or the master, or when the open phrase is on no
-   block (a phrase waiting in pendPlace, or one off the song, goes where it did). Called by typeNote, typeOff and editTap (EDIT / Enter on an empty note); no free sect or phrase: a toast and the note goes where it did.
-   To undo: delete slotBlock() and its three calls. */
+   note are one undo step (both saves settle in the same event, see snap). Not when the slot has a block, on the Pattern view (its own pendPlace path, orphans apart), on a bus or the master, or when the open phrase is on no
+   block: a phrase already waiting in pendPlace, or one off the song with notes, goes where it did; an EMPTY one off the song (after a reload or New, pendPlace being memory only) is made to wait for this cell, so it
+   joins the song with its first note (pendOrphan; paste, the GEN menu and Alt+B call that alone). Called by typeNote, typeOff, editTap (EDIT / Enter on an empty note), EDIT+arrows on an empty note and step REC;
+   no free sect or phrase: a toast and the note goes where it did. To undo: delete slotBlock(), pendOrphan() and their calls. */
+// True when the open phrase is on no block; if it is also empty and the cursor's song cell is free, it now waits for that cell.
+function pendOrphan(){
+  if (tv !== 'phrase') return false;   // (the Pattern view too: after a reload its open phrase can be on no block with nothing waiting)
+  if (S.song.some(r => r && r.some(v => v >= 0 && S.chains[v] && S.chains[v].some(q => q[0] === cPhrase)))) return false;
+  const x = cTrack, y = cs.song.y;
+  if (x < MT && x === cs.song.x && !isBusT(x) && S.song[y] && S.song[y][x] < 0 && isEmptyPhrase(S.phrases[cPhrase])) pendPlace = {x, y, p:cPhrase};
+  return true;
+}
 function slotBlock(){
-  if (tv !== 'phrase' || pvActive()) return false;
+  if (tv !== 'phrase') return false;
+  if (pvActive()){ pendOrphan(); return false; }   // the Pattern view keeps its own empty-cell path (pvGo); only the orphaned phrase needs help
   const x = cTrack, y = cs.song.y;
   if (x >= MT || x !== cs.song.x || isBusT(x) || !S.song[y] || S.song[y][x] >= 0) return false;
   if (pendPlace && pendPlace.p === cPhrase) return false;
-  if (!S.song.some(r => r && r.some(v => v >= 0 && S.chains[v] && S.chains[v].some(q => q[0] === cPhrase)))) return false;
+  if (pendOrphan()) return false;
   newBlock({x, y}, -1);
   const cid = S.song[y][x], p = cid >= 0 ? firstPhrase(cid) : -1; if (p < 0) return false;
   cSect = cid; cPhrase = p; cs.phrase.y = clamp(cs.phrase.y, 0, plen(p) - 1);
@@ -34025,6 +34036,7 @@ function paste(){
   if (clip.v !== tv) return toast('That was copied in ' + VNAME[clip.v] + '. Paste it there.');
   if (clip.uniq && tv === 'song') return pasteClone();   // CLONE: a unique copy at the cursor
   const c = cs[tv], dm = dims(tv), x0 = clip.line ? 0 : tv === 'song' ? c.x : clip.x0;
+  if (typeof pendOrphan === 'function') pendOrphan();   // into an empty phrase that is on no block: it joins the song at the cursor's cell
   // Pasting over a selection starts at its top row.
   const y0 = selA ? selRect().y0 : c.y; selA = null;
   if (y0 < 0) return toast('Move to a row first');
@@ -34798,6 +34810,7 @@ function genMenu(fromKeys){
   genMenuOpen(fromKeys);
 }
 function genMenuOpen(fromKeys){
+  pendOrphan();
   const b = $('kGen'), kr = b ? b.getBoundingClientRect() : null, onKey = !fromKeys && kr && kr.width;
   // Ctrl/⌘+G (7 Nov), or no GEN key on screen: just under the cursor's cell, else the middle of the screen
   const cu = onKey ? null : $('tGrid').querySelector('.cur'), cr = cu && cu.getBoundingClientRect();
@@ -35528,6 +35541,7 @@ function acidLine(){
   if (tv === 'song' && view === 'tracker' && genToPhrase()) return;   // (12 Nov, owner) Alt+B on the Song / Arrange opens the block's phrase first, as GEN does
   if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Acid line writes a bass line into it');
   if (busTrack(cTrack)) return busSay();
+  pendOrphan();   // off the song and empty: GENERATE's notes place it on the cursor's cell
   // FIX (sweep, 4 Nov): an empty phrase is only put in the song when GENERATE writes into it, not when the panel opens
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph0 = cPhrase;
   let y0 = 0, L = plen(cPhrase);
