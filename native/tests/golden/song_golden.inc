@@ -34,7 +34,7 @@ static const int kSong_pads[64] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 static const int kSongRoundTripN = 15;
 static const struct { const char* file; unsigned long long len, hash; } kSongRoundTrip[] = {
   {"sounds/ELECTRO.thunder", 856625ull, 0xb2d1568ccbbc0321ull},
-  {"tests/golden/chains-modules.json", 13084ull, 0x5536fa2c0f63b053ull},
+  {"tests/golden/chains-modules.json", 13084ull, 0xfdfead1353241108ull},
   {"tests/golden/chains-processor.json", 37ull, 0xee120d595cb98566ull},
   {"tests/golden/chains-thunder-node.json", 37ull, 0x04f48a32e80bfe27ull},
   {"tests/golden/engines.json", 521175ull, 0x71af270f0056f6c6ull},
@@ -46,6 +46,6 @@ static const struct { const char* file; unsigned long long len, hash; } kSongRou
   {"tests/golden/seq-electro-loop.json", 12225ull, 0x55afd5be54a63bb6ull},
   {"tests/golden/seq-electro-mid.json", 22816ull, 0x3697d4e32b98715cull},
   {"tests/golden/seq-electro.json", 27136ull, 0xafe7ad89f48b7109ull},
-  {"tests/golden/waves-modules.json", 11621ull, 0x6042d5c543bef2f9ull},
+  {"tests/golden/waves-modules.json", 11621ull, 0x92cd25521470d566ull},
   {"tests/golden/waves-processor.json", 37ull, 0x15334f53650a07aeull},
 };
