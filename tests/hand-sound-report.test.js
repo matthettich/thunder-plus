@@ -29,7 +29,7 @@ test('a burst, then silence: the cut is found; an ended sample or one odd look i
 test('the probe makes no audio node and the limiter reports a dead worklet', () => {
   const p = cut('function sndProbe(i){', 'function sndInput(){');
   assert.doesNotMatch(p, /create[A-Z]|new AudioWorkletNode|\.connect\(/);
-  assert.match(cut('function resetAudio(', 'try { tStop(true)'), /try \{ sndNote\([^\n]*\} catch\(e\)\{\}/);
+  assert.match(cut('function resetAudio(', 'try { tStop(true)'), /try \{ sndNote\([^\n]*\} catch\(e\)\{ tpLog\('playback report', e\); \}/);
   assert.match(cut('function safeLim(', '\nfunction resetAudio'), /wk\.onprocessorerror = /);
 });
 
