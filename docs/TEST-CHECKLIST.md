@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 136 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 139 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,12 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 888: square sliders
+
+- [ ] Phone: drag a square slider, then swipe up from the middle of one. Pass: the first changes the value, the second scrolls. (888)
+- [ ] Phone: Settings, any slider: drag it with a finger. Pass: it follows, and the fill ends at the handle. (888)
+- [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
 
 ### New in build 886: the Mono and Poly tracks sliders stay put
 

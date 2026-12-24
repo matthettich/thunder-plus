@@ -4,6 +4,21 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
+## DESIGN BUILD (24 Dec 2026): the approved design review, one PR per step
+
+Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
+**Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
+
+### Build 888: square sliders
+
+- Step 1 of the design build. CSS "SQUARE SLIDERS"; the fill is a gradient up to `--sf`, which `sldFill` sets at every write of a slider's value (the value setter is wrapped, so presets, undo, MIDI and song loads need no call of their own).
+- Untouched: the drag cells (Level, Tune on phones, FM), the Flat grip dock and the bottom panel's rows. Dragging and swiping are as before.
+- Tests: `tests/synth-square-sliders.test.js`.
+- Owner's punch list:
+  - [ ] Phone: drag a square slider, then swipe up from the middle of one. Pass: the first changes the value, the second scrolls. (888)
+  - [ ] Phone: Settings, any slider: drag it with a finger. Pass: it follows, and the fill ends at the handle. (888)
+  - [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
+
 ## NEWEST (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
 - A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
@@ -17,7 +32,7 @@ Keep this file up to date at the end of a work session.
 - **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
 - **Still open from 880 to 885** (not named by the owner, and not only a bug fix): Clouds / Cross-mod and the other listening checks (883, 884); Android text size (884); the preset list, and the Arrange cursor + Quick counts (883); SEL staying on across patterns (882); hearing a transposed note (881).
 - **Not reproduced:** the background colour change while typing a tempo (883).
-- **Offered, not started:** the FM drag cells as the look of the whole Synth page (the owner likes them, wants to judge FM first); the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
+- **Offered, not started:** the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
 - **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
 - **Working note:** a clone made with `--depth 1` tracks only `main`: set `remote.origin.fetch` to all heads first, or `origin/beta` goes stale and a sync merges nothing.
 
