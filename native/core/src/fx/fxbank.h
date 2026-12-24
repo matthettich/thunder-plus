@@ -56,7 +56,7 @@ class FxBank {
   // LATENCY COMP: one record per track slot (the pump slots' measured latency: the page counts only pump effects) for pdc_plan; returns the count (<= max)
   int pdcSlots(PdcSlot* out, int max) const;
   void setBpm(double bpm) { bpm_ = bpm; }
-  void setIrs(const modfx::SongIR* const* irs) { for (int t = 0; t <= kSongNT; t++) h_[t]->setIrs(irs); }   // FxHost::setIrs on every host
+  void setIrs(const modfx::SongIR* const* irs) { for (int t = 0; t <= kSongNT; t++) own_[t]->setIrs(irs); }   // FxHost::setIrs on every host
   // FX1: the master's pump effects' latency in samples, as pass() adds it to a render's start (`pumpChainLatency(S.mfx, sr)`: a slot counts when it is ON or has a bypass of its own)
   int64_t masterPumpLatency() const;
   // FX1: slots of the song left out of a host, by reason (FxRefusal), over all hosts; FXV events for a pump slot (not played yet) and for slots that are not there
