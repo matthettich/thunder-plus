@@ -386,7 +386,7 @@ select{background:var(--panel); border:1px solid var(--line); min-height:34px; p
 input[type=text]{background:var(--panel); border:1px solid var(--line); min-height:34px; padding:0 9px; min-width:0}
 input[type=range]{width:100%; accent-color:var(--ink); height:30px; margin:0; touch-action:pan-y}
 /* Fit and finish (2 Nov): on a computer the sliders and drop-downs match the tracker (square, hairline, ink) instead of
-   the browser's rounded controls. Phones keep the native ones: their thumbs are sized for fingers. */
+   the browser's rounded controls. Phones: see SQUARE SLIDERS below (the script does the dragging there, so the handle is only drawn). */
 @media (pointer:fine){
   input[type=range]{-webkit-appearance:none; appearance:none; background:transparent; cursor:pointer}
   input[type=range]::-webkit-slider-runnable-track{height:2px; background:color-mix(in srgb, var(--ink) 28%, transparent)}
@@ -399,6 +399,32 @@ input[type=range]{width:100%; accent-color:var(--ink); height:30px; margin:0; to
   select{-webkit-appearance:none; appearance:none; border-radius:0; padding-right:24px; cursor:pointer;
     background-image:linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position:right 12px center, right 7px center; background-size:5px 5px; background-repeat:no-repeat}
+}
+/* SQUARE SLIDERS (24 Dec, approved mockups): a 6 px outlined track, the accent filling it up to a square handle. Every slider on a
+   touch screen (13x22 handle, the row stays 40 px); the Synth page on a computer too (9x16). WebKit has no progress part, so the fill is
+   a gradient up to --sf (0 to 1, the handle's place: sldFill in the script sets it at every write; unset = no fill). Not the drag cells
+   (.vcell, .fmgrid: invisible on purpose), Flat grip's dock or the bottom panel's compact rows. On a computer Level and Tune are plain
+   sliders (.vcell is only a cell in the Mobile setup, where their slider is opacity 0 anyway). */
+@media (pointer:coarse){
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *){-webkit-appearance:none; appearance:none; background:transparent; --sw:13px; --sh:22px; --st:-9px}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *):disabled{opacity:.4}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-runnable-track{box-sizing:border-box; height:6px; border:1px solid var(--ink); border-radius:0;
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-track{box-sizing:border-box; height:6px; border:1px solid var(--ink); border-radius:0;
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-progress{background:transparent}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-thumb{-webkit-appearance:none; box-sizing:border-box; width:var(--sw); height:var(--sh); margin-top:var(--st); background:var(--acc); border:1px solid var(--ink); border-radius:0}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-thumb{box-sizing:border-box; width:var(--sw); height:var(--sh); background:var(--acc); border:1px solid var(--ink); border-radius:0}
+}
+@media (pointer:fine){
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *){--sw:9px; --sh:16px; --st:-6px}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-runnable-track{box-sizing:border-box; height:6px; border:1px solid var(--ink);
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-track{box-sizing:border-box; height:6px; border:1px solid var(--ink);
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-progress{background:transparent}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-thumb{box-sizing:border-box; margin-top:var(--st); border:1px solid var(--ink)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-thumb{box-sizing:border-box; border:1px solid var(--ink)}
 }
 .sp{flex:1}
 
@@ -9932,6 +9958,15 @@ class PitchFxCore {
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+/* SQUARE SLIDERS (24 Dec): --sf (0 to 1) on a range input says where its handle is; the track's gradient fills up to it (see the CSS).
+   Set at every write of the value: the value setter is wrapped, so presets, undo, MIDI, typed values, pad switches and song loads need
+   no call of their own, and a drag the browser does itself comes through 'input'. A style write only, and only when it changes. */
+function sldFill(r){ const mn = r.min === '' ? 0 : +r.min, mx = r.max === '' ? 100 : +r.max, f = mx > mn ? String(Math.round((r.value - mn) / (mx - mn) * 1e4) / 1e4) : '0';
+  if (f !== r._sf){ r._sf = f; r.style.setProperty('--sf', f); } }
+{ const P = HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'value');
+  Object.defineProperty(P, 'value', {configurable:true, enumerable:d.enumerable, get:d.get, set(v){ d.set.call(this, v); if (this.type === 'range') sldFill(this); }}); }
+document.addEventListener('input', e => { if (e.target.type === 'range') sldFill(e.target); }, true);
+for (const r of document.querySelectorAll('input[type=range]')) sldFill(r);
 // GOOGLE DRIVE (23 Nov, build 668; web only): the Web application OAuth client ID from the Google Cloud console, pasted here
 // (it is not a secret). Setup: docs/GOOGLE-DRIVE-SETUP.md. Empty: the File ▾ Drive items say it isn't set up yet.
 const DRIVE_CLIENT_ID = '619815961895-bjn84v7u0oavpemeu5ip2ii4s9eb8h3l.apps.googleusercontent.com';
@@ -28278,7 +28313,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=887', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=888', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31285,7 +31320,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 887;
+const BUILD = 888;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -42829,6 +42864,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [888, '24 Dec', ['Sliders are square everywhere on a touch screen, with an outlined track that fills up to the handle. The Synth page on a computer matches.']],
   [887, '24 Dec', ['An effect from a newer version of Thunder Plus is now kept with the song. It shows in its slot, does nothing here and can be moved or removed. Before, the next save deleted it.']],
   [886, '24 Dec', ['Settings: raising MONO TRACKS no longer moves the POLY TRACKS slider, and the other way round. Both bars now have one fixed range; a bar stops at today’s limit and says why.']],
   [885, '24 Dec', ['Animations while playing: a playing block fills from top to bottom with its pattern, muting wipes across the cells, a pulse runs to a bus when a track that feeds it plays, a dot rides the pad’s waveform and note-triggered LFOs, and a loop’s edges flick when it wraps.',
