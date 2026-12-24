@@ -67,6 +67,91 @@ double diff(const Out& x, const Out& y, size_t a, size_t b) { double s = 0; for 
 float maxStep(const std::vector<float>& x, size_t a, size_t b) { float m = 0; for (size_t i = a; i < b; i++) m = std::max(m, std::fabs(x[i] - x[i - 1])); return m; }
 int fails = 0;
 void check(bool c, const char* what) { if (!c) { fails++; std::printf("FAIL: %s\n", what); } }
+
+// ---- REPEATED CHANGES (review of 884): quick and stacked publishes, stopped, without callbacks, PLAY not yet applied, another song. In each: the last song wins (the host sounds as one that only ever had it), nothing refuses for good, and
+// every effects plan comes back (fxOutstanding() == 0).
+// k more MONO tracks than at the start: the poly tracks at 8 and 20 are at 8+k and 20+k (S.tid says so); the track at 2 never moves. Each has its own effect; `drive` differs when an edit is wanted beside the move.
+struct Lay { int k = 0; int drive = 255; bool fx = true; int order = 0; bool noTid = false; };   // order 1: ANOTHER song: its own tid (reversed), tracks and effects elsewhere
+std::string odrive(int drive, int out) { return "[{\"type\":\"odrive\",\"on\":true,\"drive\":" + std::to_string(drive) + ",\"tone\":100,\"out\":" + std::to_string(out) + ",\"mix\":255}]"; }
+std::string lay(const Lay& y, bool every = false) {
+  int ids[32]; for (int t = 0; t < 32; t++) ids[t] = y.order ? 31 - t : t;
+  for (int i = 0; i < y.k; i++) { const int v = ids[31]; for (int t = 31; t > 8; t--) ids[t] = ids[t - 1]; ids[8] = v; }
+  const int at[3] = {y.order ? 4 : 2, y.order ? 11 : 8 + y.k, y.order ? 25 : 20 + y.k};
+  std::string rows, sng = "[", tfx = "[", mix = "[", tid = "[";
+  for (int r = 0; r < 32; r++) rows += std::string(r ? "," : "") + (r % 2 ? "[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]" : "[48,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1]");
+  for (int r = 0; r < 4; r++) { sng += r ? ",[" : "["; for (int t = 0; t <= 32; t++) sng += std::string(t ? "," : "") + (t == at[0] || t == at[1] || t == at[2] ? "0" : "-1"); sng += "]"; }
+  for (int t = 0; t < 32; t++) {
+    const int w = t == at[0] ? 0 : t == at[1] ? 1 : t == at[2] ? 2 : -1;
+    tfx += std::string(t ? "," : "") + (!y.fx ? std::string("[]") : every ? odrive(y.drive, 40) : w == 0 ? odrive(120, 60) : w == 1 ? odrive(y.drive, 40) : w == 2 ? odrive(200, 90) : std::string("[]"));
+    mix += std::string(t ? "," : "") + (w == 1 ? "{\"vol\":160,\"trim\":128,\"pan\":40}" : w == 2 ? "{\"vol\":128,\"trim\":128,\"pan\":220}" : "{\"vol\":224,\"trim\":128,\"pan\":128}");
+    tid += std::string(t ? "," : "") + std::to_string(ids[t]);
+  }
+  return "{\"v\":9,\"bpm\":120,\"swing\":50,\"ntr\":16,\"lpb\":8,\"ticks\":6,\"dlen\":32,\"limiter\":false,\"phrases\":[[" + rows + "]],\"chains\":[[[0,0]]],\"song\":" + sng + "],\"tfx\":" + tfx + "],\"mix\":" + mix + "],\"plen\":[32]" +
+         (y.noTid ? std::string() : ",\"tid\":" + tid + "]") + "}";
+}
+struct Rig {
+  Host H; std::vector<float> a, b; Out o; int64_t f = 0, rev = 0; bool ok = true;
+  Rig(const PadSet& ps, const std::string& first) : H(opts(THUNDER_LIVE_F_EFFECTS, 4096)), a(kQ), b(kQ) { ok = H.h && !H.song(first, ++rev) && !H.loadPads(ps); }
+  int pub(const std::string& s) { return H.song(s, ++rev); }
+  void must(int rc, const char* what) { if (rc) { ok = false; std::printf("FAIL: %s: rc %d\n", what, rc); fails++; } }
+  void run(int quanta) { for (int q = 0; q < quanta; q++) { if (H->process(a.data(), b.data(), kQ, f, 0)) ok = false; f += kQ; o.l.insert(o.l.end(), a.begin(), a.end()); o.r.insert(o.r.end(), b.begin(), b.end()); if (q % 16 == 15) H->collect(); (void)H.poll(); } }
+  void play(const char* what) { must(H->play(playOpts(-1)), what); }
+  void stop() { must(H->stop(-1), "stop"); }
+  int left() { H->collect(); return H->fxOutstanding(); }
+};
+// the reference for a PLAY: a host that only ever had `song`, PLAY after `pre` quanta. For a swap while playing: PLAY first, run to the same frame.
+void same(const PadSet& ps, Rig& got, const Lay& want, int64_t playAt, const char* what) {
+  const int total = (int)(got.f / kQ);
+  Lay d = want; d.fx = false;
+  Rig w(ps, lay(want)), dry(ps, lay(d));
+  for (Rig* r : {&w, &dry}) { r->run((int)(playAt / kQ)); r->play("reference play"); r->run(total - (int)(playAt / kQ)); }
+  const size_t b = (size_t)total * kQ, a = b - SR;   // the last second
+  const double level = rms(w.o.l, a, b), effect = diff(w.o, dry.o, a, b), off = diff(w.o, got.o, a, b);
+  std::printf("%-58s level %.4f effect %.4f off %.5f plans left %d\n", what, level, effect, off, got.left());
+  check(got.ok && w.ok && dry.ok, what);
+  check(level > 0.005 && effect > level * 0.1, "the reference is heard and its effects change it");
+  check(off < effect * 0.1, what);
+  check(got.left() == 0, "every effects plan came back");
+}
+Lay K(int k, int drive = 255) { Lay y; y.k = k; y.drive = drive; return y; }
+
+void repeated(const PadSet& ps) {
+  for (int edit = 0; edit < 2; edit++) {   // 0: the tracks only move; 1: an effect edit in each change too (plans in the move)
+    auto step = [&](int i) { return lay(K(i, edit ? 255 - 25 * i : 255)); };
+    const Lay last = K(5, edit ? 130 : 255);
+    { Rig g(ps, step(0)); g.play("play"); g.run(300); g.stop(); g.run(50);   // (a) STOPPED, callbacks running
+      for (int i = 1; i <= 5; i++) g.must(g.pub(step(i)), "(a) publish while stopped");
+      const int64_t at = g.f; g.play("(a) play"); g.run(900); same(ps, g, last, at, edit ? "(a) stopped, 5 changes with edits, PLAY" : "(a) stopped, 5 changes, PLAY"); }
+    { Rig g(ps, step(0)); g.play("play"); g.run(300);   // a move made while playing and not yet taken, then STOP, then changes
+      g.must(g.pub(step(1)), "(a) publish playing"); g.stop(); for (int i = 2; i <= 5; i++) g.must(g.pub(step(i)), "(a) publish after stop");
+      g.run(50); check(g.left() == 0, "(a) a move left at STOP is taken and committed while stopped");
+      const int64_t at = g.f; g.play("(a) play"); g.run(900); same(ps, g, last, at, edit ? "(a) move, STOP, 4 changes with edits, PLAY" : "(a) move, STOP, 4 changes, PLAY"); }
+    { Rig g(ps, step(0)); g.play("play"); g.run(300);   // (b) PLAYING: 5 changes faster than the callbacks
+      for (int i = 1; i <= 5; i++) g.must(g.pub(step(i)), "(b) publish while playing");
+      g.run(900); same(ps, g, last, 0, edit ? "(b) playing, 5 changes with edits between callbacks" : "(b) playing, 5 changes between callbacks"); }
+    { Rig g(ps, step(0));   // (c) NO callbacks at all, stopped
+      for (int i = 1; i <= 5; i++) g.must(g.pub(step(i)), "(c) publish with no callbacks");
+      g.play("(c) play"); g.run(900); same(ps, g, last, 0, edit ? "(c) no callbacks, 5 changes with edits, PLAY" : "(c) no callbacks, 5 changes, PLAY"); }
+    { Rig g(ps, step(0)); g.play("play");   // (c) PLAY sent but not yet applied, changes behind it: the play's plans must go in before the moves
+      for (int i = 1; i <= 5; i++) g.must(g.pub(step(i)), "(c) publish behind a PLAY");
+      g.run(900); same(ps, g, last, 0, edit ? "(c) PLAY not applied, then 5 changes with edits" : "(c) PLAY not applied, then 5 changes"); }
+    { Rig g(ps, step(0)); g.play("play"); g.run(300);   // (c) the device goes to sleep mid-song: change, STOP, change, PLAY, change, no callbacks between
+      const int64_t at = g.f; g.must(g.pub(step(1)), "(c) a"); g.stop(); g.must(g.pub(step(2)), "(c) b"); g.play("(c) play again"); for (int i = 3; i <= 5; i++) g.must(g.pub(step(i)), "(c) c");
+      g.run(900); same(ps, g, last, at, edit ? "(c) asleep: change, STOP, change, PLAY, 3 changes (edits)" : "(c) asleep: change, STOP, change, PLAY, 3 changes"); }
+  }
+  {   // (d) ANOTHER song (its own tid) while playing, then NEW (no tid), then back; and the same stopped
+    Lay other; other.order = 1; other.drive = 180; Lay fresh; fresh.noTid = true; fresh.drive = 210;
+    { Rig g(ps, lay(K(3))); g.play("play"); g.run(300); g.must(g.pub(lay(other)), "(d) other song"); g.run(900); same(ps, g, other, 0, "(d) playing: another song with another tid"); }
+    { Rig g(ps, lay(K(3))); g.play("play"); g.run(300); g.must(g.pub(lay(other)), "(d) other song"); g.must(g.pub(lay(fresh)), "(d) new"); g.run(900); same(ps, g, fresh, 0, "(d) playing: another song, then New at once"); }
+    { Rig g(ps, lay(K(3))); g.play("play"); g.run(300); g.stop(); g.run(20); g.must(g.pub(lay(fresh)), "(d) new"); const int64_t at = g.f; g.play("(d) play"); g.run(900); same(ps, g, fresh, at, "(d) stopped: New after a song with tid"); }
+  }
+  {   // every track's chain differs at every change: the plans cannot all wait at once, so a third publish with no callback between says BUSY (the shells retry it), and passes after one callback
+    Rig g(ps, lay(K(0), true)); g.play("play"); g.run(300); g.must(g.pub(lay(K(1, 200), true)), "full: first"); g.must(g.pub(lay(K(2, 150), true)), "full: second (64 plans fit)");
+    const int rc = g.pub(lay(K(3, 120), true)); check(rc == THUNDER_LIVE_E_BUSY, "full: a third whole set of plans is BUSY, not lost");
+    g.run(1); g.H->collect(); g.must(g.pub(lay(K(3, 120), true)), "full: the retry"); g.run(20); g.stop(); g.run(20); g.play("full: play after"); g.run(20);
+    check(g.ok && g.left() == 0, "full: every plan came back");
+  }
+}
 }  // namespace
 
 int main() {
@@ -90,6 +175,7 @@ int main() {
 #ifdef ALLOC_AUDIT
   check(g_cnt == 0, "the audio thread allocates and frees nothing while the tracks move");
 #endif
+  repeated(ps);
   return fails ? 1 : 0;
 #endif
 }
