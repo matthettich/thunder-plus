@@ -2782,6 +2782,30 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 #tDeck.fxbar .stms{grid-column:5; gap:6px}
 #tDeck.fxbar .stms button{height:26px; font-size:var(--fs-2)}
 #tDeck.fxbar .stpan{grid-column:1 / 6}
+/* FOLDED TO A BAR (24 Dec, design step 6): on the computer's FX screen a track with no effects needs no panel, so one 36 px line stands in for it (deckLayout) */
+.tdeck.mini .dkgrip{display:none}
+.dkmini{display:flex; align-items:stretch; height:36px; min-width:0; overflow:hidden; font-family:var(--mono); font-size:var(--fs-2); white-space:nowrap}
+.dkmini[hidden]{display:none}
+.dkm{display:flex; flex:0 0 auto; align-items:center; gap:10px; padding:0 14px; border-right:1px solid var(--line)}
+.dkm:last-child{border-right:0}
+.dkmsp{flex:1 1 0; border-right:1px solid var(--line)}
+.dkmchn{flex:0 1 auto; min-width:0; overflow:hidden}
+#dkMini button{min-height:0; height:24px; padding:0 8px; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font:700 var(--fs-2) var(--mono); box-shadow:none}
+#dkMini button.dkmtx{border:0; padding:0; background:transparent; font-weight:400; min-width:0; overflow:hidden; text-overflow:ellipsis}
+#dkMini button.dkmtx:hover{text-decoration:underline}
+#dkMini .stms{display:flex; flex-direction:row; gap:8px}
+#dkMini .stms button{width:26px; padding:0}
+#dkMini .stms button.mu.on{background:var(--meter-clip); color:#fff; border-color:var(--meter-clip)}
+#dkMini .stms button.so.on{background:var(--meter-hot); color:#1b2130; border-color:var(--meter-hot)}
+:root[data-skinbase="term"] #dkMini .stms button.so.on{background:var(--mxsoft); color:var(--mxon)}
+.dkmfad{position:relative; width:clamp(70px, 10vw, 150px); height:18px; cursor:ew-resize; touch-action:none}
+.dkmfad i, .dkmfad u, .dkmfad b{position:absolute; display:block}
+.dkmfad .dkmtr{left:0; right:0; top:6px; height:6px; border:1px solid var(--ink)}
+.dkmfad .dkmfill{left:0; top:6px; height:6px; background:var(--ink)}
+.dkmfad u{top:2px; width:1px; height:14px; margin-left:-.5px; background:var(--muted)}
+.dkmfad b{top:0; width:9px; height:18px; margin-left:-4.5px; background:var(--ink)}
+.dkmfad:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+#dkmVolV{min-width:7ch}
 .dkfxbar{display:grid; grid-template-columns:repeat(8, minmax(92px, 1fr)); gap:3px; height:100%; min-height:0; overflow-x:auto; overflow-y:hidden; padding:3px}
 .dkfc{display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--line); background:var(--panel)}
 .dkfc .fch{display:flex; align-items:center; gap:4px; padding:2px 4px; border-bottom:1px solid var(--line); white-space:nowrap; min-height:20px}
@@ -3007,6 +3031,7 @@ body.rszing .tstage{visibility:hidden}   /* while the window is being resized (b
 .tstage:hover .stgx, .stgx:focus-visible{opacity:1}
 .tstage.dogk .stgx{opacity:.6}   /* U2 (609): the dogs' off control is always visible (it was hover-only: MOD seemed to have none) */
 .stgdogs{flex:1; min-height:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px}
+.tstage.fxd .stgdogs{order:2}   /* (24 Dec) FX screen: the signal chain above, the dogs under it */
 .stgdogs .dogs{pointer-events:auto; max-width:420px; max-height:100%; color:var(--ts-ink)}
 .tstage .dogs{--dk-ink:var(--ts-ink); --dk-fill:var(--ts-bg)}
 .stgph{flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; font:var(--fs-2)/1.2 var(--mono); color:var(--ts-dim)}
@@ -4491,6 +4516,14 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="dkgrip" id="dkGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the panel" title="Drag to resize · double-click: default height"></div>
       <span class="dkoffs" id="dkOffs"></span>
       <span class="dktail" id="dkTail"><button type="button" class="dksolo" id="dkSolo" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><button type="button" class="dkx" id="dkHide" title="Hide the panel (Settings → Screen → Bottom of the screen brings it back)" aria-label="Hide the panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button></span>
+      <div class="dkmini" id="dkMini" role="group" aria-label="Bottom panel, folded: no effects on this track" hidden>
+        <div class="dkm"><b>FX</b><span id="dkmFxV">none</span><button type="button" id="dkmFxAdd" title="Add an effect">+ ADD</button></div>
+        <div class="dkm"><b>MOD</b><button type="button" class="dkmtx" id="dkmModV" title="Open MOD for this track"></button><button type="button" id="dkmModAdd" title="Add an LFO">+ ADD</button></div>
+        <div class="dkm dkmchn" id="dkmChn"><b>CHAINS</b><button type="button" class="dkmtx" id="dkmChnV" title="Open chains"></button></div>
+        <i class="dkmsp"></i>
+        <div class="dkm dkmst"><b id="dkmT">TRACK</b><div class="dkmfad" id="dkmVol" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="255"><i class="dkmtr"></i><i class="dkmfill"></i><u></u><b></b></div><output id="dkmVolV"></output><span class="stms" id="dkmMS"><button type="button" class="mu" id="dkmMute" aria-pressed="false" title="Mute this track">M</button><button type="button" class="so" id="dkmSolo" aria-pressed="false" title="Solo this track (the others go silent)">S</button></span></div>
+        <div class="dkm"><button type="button" id="dkmOpen" title="Open the whole panel until the track changes">EXPAND</button></div>
+      </div>
       <div class="dkbody" id="dkBody">
         <section class="dks" id="dkScope" data-s="scope"><div class="dkh"><button type="button" class="dkt" data-k="scope">SCOPE</button><span class="dki">master · 20 Hz – 20 kHz</span></div>
           <div class="dkb"><canvas id="dkScopeC" aria-label="Spectrum of the master output"></canvas></div><div class="dkw" data-w="ws" title="Drag to resize"></div></section>
@@ -31250,7 +31283,7 @@ function phraseToCursor(){
   if (x >= MT || (typeof isBusT === 'function' && isBusT(x))) return;
   if (cid >= 0){ const p = firstPhrase(cid); cSect = cid; if (p >= 0) cPhrase = p; return; }
   const fp = freePhrase(); if (fp < 0) return; cPhrase = fp; cs.phrase.y = 0; pendPlace = {x, y, p:fp}; }
-function resetCursors(){ fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
+function resetCursors(){ dkHold = null; fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
 // A song's pattern numbering starts at 00. last.sect/last.phrase are the last sect/phrase NUMBER placed, and
 // they seed the first empty cell you type into — so a new song used to inherit the old song's number (a new
 // song began at 06 after the last one ended at 05). They are song-scoped, so reset them with the song.
@@ -32257,7 +32290,8 @@ const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODF
 let fxPaneTop = 0;
 function fxPaneFit(rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
-  const s4 = pane.querySelector('span[data-y="' + Math.min(4, FXSLOTS) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
+  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
+  const s4 = pane.querySelector('span[data-y="' + (all ? FXSLOTS : Math.min(4, FXSLOTS)) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
   if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
   if (rebuilt) pane.scrollTop = fxPaneTop;
   const cu = pane.querySelector('.cur'), cl = cu && cu.closest('.ln');
@@ -36186,13 +36220,13 @@ let phraseFitBase = null, phraseFitScale = -1;
 function fit(){
   if (view !== 'tracker') return;
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
-  const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
+  const extra = typeof dkMiniOn !== 'undefined' && dkMiniOn && tv === 'fx' ? deckH() - 36 : 0, W = scr.clientWidth - 24, H = scr.clientHeight - 16 - extra; if (W <= 0 || H <= 0) return;   // (24 Dec) FX with the panel folded to its bar: sized as with the panel open, so the text doesn't jump when the first effect lands
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   for (let i = 0; i < 6; i++){
     scr.style.fontSize = fs.toFixed(2) + 'px';
-    const gh = grid.clientHeight, fit = gh / (fs * 1.3);
+    const gh = grid.clientHeight - extra, fit = gh / (fs * 1.3);
     if (!gh || fit >= ROWS + 0.2 || fs <= 7) break;
     fs = Math.max(7, fs * fit / (ROWS + 0.3));
   }
@@ -36887,6 +36921,7 @@ let phStage = (() => { try { const v = localStorage.getItem(PHSK); return PHS.in
 function setPhStage(v){ phStage = PHS.includes(v) ? v : 'keys'; try { localStorage.setItem(PHSK, phStage); } catch(e){} stageLayout(); }
 const stageKind0 = () => stage === 'dogs' ? 'dogs' : tv === 'song' && SX.peek && asongOn() ? 'peek' /* SONG EXTRAS */ : tv === 'phrase' && masterView() ? 'chain' : tv === 'phrase' ? ({dance:'dogs', drum:'drum', keys:'piano', hide:''})[phStage] : ({song:'dogs', project:'dogs', mod:'dogs', sect:'preview', phrase:'piano', inst:'wave', mixer:'spec', fx:'chain'})[tv] || 'dogs';
 const stageKind = () => { const k = stageKind0(); return animOn || (k !== 'dogs' && k !== 'drum') ? k : tv === 'phrase' ? 'piano' : ''; };   // ANIMATIONS OFF: no dogs (the Phrase screen's piano takes their place)
+let stgFxDogs = false;   // the dogs under the FX screen's signal chain (stageLayout)
 let stgKindNow = '', stgSig = '', stgReq = '';   // stgReq: what the last layout was asked for
 // It sits in the space to the right of the grid's text, the grid's height, when that space is big enough.
 // What the stage should show now ('' = nothing). SIMPLE PHRASE: no piano beside the phrase.
@@ -36921,16 +36956,21 @@ function stageLayout(){
   const R = stgReq || phOn ? stageRoom() : null;
   if (phOn) stgRoomPh = !(R.right > 0 && R.h >= 150) ? 0 : R.w >= 150 ? 2 : R.w >= 90 ? 1 : 0;
   phStageSwitch();
+  stgFxDogs = false;
   if (!stgReq){ box.hidden = true; stgKindNow = ''; return; }
   const {right, left, w, top, h} = R;
   let kind = stageKind(); if (tv === 'phrase' && (kind === 'dogs' || kind === 'drum') && w < 150) kind = 'piano';   // too narrow for the dogs: the keys
   const minW = kind === 'piano' ? 90 : kind === 'peek' ? 220 : 150, show = right > 0 && w >= minW && h >= 150 && !R.ovf; box.hidden = !show; if (!show){ stgKindNow = ''; return; }
   Object.assign(box.style, {left:left + 'px', top:top + 'px', width:w + 'px', height:h + 'px'});
-  const dg = kind === 'dogs' || kind === 'drum'; $('tStageDogs').hidden = !dg; $('tStagePh').hidden = dg || kind === 'peek';
+  const dg = kind === 'dogs' || kind === 'drum';
+  // (24 Dec, design step 6) computer, FX screen, no effect's controls open (the cursor's slot is empty): the dogs under the chain, when animations are on and there is height for both
+  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && animOn && h >= 360 && !(A && A[cFxS]); }
+  $('tStageDogs').hidden = !dg && !stgFxDogs; box.classList.toggle('fxd', stgFxDogs); $('tStagePh').hidden = dg || kind === 'peek';
   $('tStagePk').hidden = kind !== 'peek'; box.classList.toggle('peek', kind === 'peek'); box.setAttribute('aria-hidden', String(kind !== 'peek')); sxStageSwitch(kind); sxPkSig = '';   // SONG EXTRAS
   box.classList.toggle('piano', kind === 'piano'); box.classList.toggle('dogk', dg);
   { const x = $('tStageX'); if (x) x.title = dg ? 'Hide the stage (right-click the dogs: Hide animations; Settings → Screen → Show animations)' : 'Hide (Settings → Screen → Side picture brings it back)'; }
   stgKindNow = kind; stgSig = '';
+  if (stgFxDogs) dogsState();
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
@@ -36969,11 +37009,11 @@ function stageTick(now){
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= MT ? -1 : Math.min(cFxT, ntr() - 1);
   fxTelSet(chn ? fxDynNodeOf(ft) : dkBarTelNode);   // FX BAR: otherwise the bottom bar's track, when it shows a dynamics slot
   if (chn && meterDue(now, stgFrameT, 34, true)){ const A = ft < 0 ? S.mfx : S.tfx[ft] || []; if (A.some(f => f && fxStageLive(f.type))){ stgFrameT = now; stageCanvas(false); } }
-  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
+  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); if (stgFxDogs) dogsState(); }
   const stgShow = !!stgKindNow && !$('tStage').hidden;
   if (!stgShow) return;
   if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum' && !stgFxDogs) || !tp.on || (!ctx && !tp.nc) || !animOn) return;
   // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
   const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
   if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
@@ -36989,6 +37029,7 @@ function dogsBeat(bar, ms){
   stgSide = -stgSide; const d = Math.min(ms * 0.85, 650), mv = DOG_MOVES[dogMove], odd = (dogN++ & 1) === 1;
   // the stage's dogs (when it shows them as dancers)
   const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); 
+  if (stgFxDogs && !$('tStage').hidden) roots.push($('tStageDogs'));
   for (const root of roots) root.querySelectorAll('.dog').forEach((g, i) => {
     const sd = stgSide * (i ? -1 : 1), hop = (bar ? 15 : 8) * (mv === 'legs' ? 0.5 : 1);
     g.querySelector('.bob').animate([{transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${-hop}px) rotate(${sd * (mv === 'both' ? 2 : 5)}deg)`, offset:.35}, {transform:'translateY(0) rotate(0deg)'}], {duration:d, easing:'ease-out'});
@@ -37365,7 +37406,7 @@ function stageChain(){
   items.push(t < 0 ? 'OUTPUT' : 'FADER · PAN → MASTER'); slotOf.push(-1);
   // FX DYNAMICS: a display under the chain for the cursor's dynamics slot (or the first)
   const ds = fxDynSlot(A), node = fxDynNodeOf(t), now = performance.now(), dh = ds >= 0 ? Math.round(Math.min(H * .5, 230 * dpr, Math.max(120 * dpr, W * .6) + 19 * dpr)) : 0, top = H - dh;   // as tall as its width wants
-  const bh = Math.min(34 * dpr, (top - 10 * dpr) / (items.length * 1.6)), gap = bh * .6, bw = Math.min(W - 4 * dpr, 260 * dpr), x = (W - bw) / 2; let y = Math.max(2 * dpr, (top - items.length * bh - (items.length - 1) * gap) / 2);
+  const bh = Math.min(34 * dpr, (top - 10 * dpr) / (items.length * 1.6)), gap = bh * .6, bw = Math.min(W - 4 * dpr, 260 * dpr), x = (W - bw) / 2; let y = stgFxDogs ? 10 * dpr : Math.max(2 * dpr, (top - items.length * bh - (items.length - 1) * gap) / 2);   // (with the dogs under it: from the top)
   g.font = `${Math.max(9, Math.min(12, bh / dpr * .42)) * dpr}px ${X.font}`; g.textBaseline = 'middle'; g.lineWidth = 1.5 * dpr;
   items.forEach((s, i) => { const off = /\(off\)$/.test(s); g.strokeStyle = off ? X.dim : X.ink; g.lineWidth = (slotOf[i] === ds && ds >= 0 ? 2.5 : 1.5) * dpr; g.strokeRect(x + .5, y + .5, bw - 1, bh - 1); g.lineWidth = 1.5 * dpr; g.fillStyle = off ? X.mid : X.ink;
     let txt = s; while (g.measureText(txt).width > bw - 16 * dpr && txt.length > 3) txt = txt.slice(0, -2) + '…'; g.fillText(txt, x + 8 * dpr, y + bh / 2);
@@ -37758,9 +37799,41 @@ $('dkHide').addEventListener('click', () => { setDeck('on', false); toast('Panel
 $('dkSolo').addEventListener('click', () => { S.mix.forEach(m => m.solo = false); mixChanged(); draw(); toast('Solo cleared: every track plays'); });
 // Shown in KEYS mode when the keypad is off and the panel is on. The shown-sections' buttons sit in their own
 // headers; hidden sections wait as dashed "+" buttons in the first header, and ✕ (and SOLO) in the last.
+/* FOLDED TO A BAR (24 Dec, design step 6): worked out from the song on every redraw, never saved (deck and thunderplus-deck-v1 are as the user left them), so an effect from any route (+ ADD, the slot list, a command,
+   paste, undo, a song load, a preset) opens the panel. Only the FX screen, only on the computer; the master and bus tracks by the same rule. A slot holding anything counts: switched off, or a newer version's type.
+   EXPAND (dkHold: the track it was pressed on) holds until the track the panel follows changes, or another song is loaded. */
+var dkHold = null, dkMiniOn = false;
+function deckMiniWant(){
+  const t = focusT(); if (dkHold !== null && dkHold !== t) dkHold = null;
+  if (tv !== 'fx' || isMobile() || dkHold !== null) return false;
+  const A = t === MT ? S.mfx : S.tfx[dkTrack()]; return !(A && A.some(Boolean));
+}
+function deckMiniSet(on){
+  if (on === dkMiniOn) return;
+  dkMiniOn = on; $('tDeck').classList.toggle('mini', on);
+  // the keys stay with the same control: the fader, M or S in the panel hand them to the bar's, and back
+  const a = document.activeElement, pair = [['stVol', 'dkmVol'], ['stMute', 'dkmMute'], ['stSolo', 'dkmSolo']].find(p => a && a.id === p[on ? 0 : 1]);
+  $('dkMini').hidden = !on; $('dkBody').hidden = on;
+  if (pair) $(pair[on ? 1 : 0]).focus({preventScroll:true});
+}
+function deckMiniDraw(){
+  const isMaster = dkMaster(), t = isMaster ? MT : dkTrack(), v = stGet(), n = dkModList().a.length;
+  setText($('dkmModV'), n ? n + (n === 1 ? ' LFO' : ' LFOs') : 'none');
+  $('dkmChn').hidden = isMaster;   // the master has no chains of its own
+  if (!isMaster){ const act = chainMods(t), feed = act.size ? null : chainFeed(t); setText($('dkmChnV'), feed ? 'out on track ' + d2(feed.outT + 1) : act.size ? 'on this track' : 'none'); $('dkmChnV').disabled = noChains(); }
+  setText($('dkmT'), isMaster ? 'MASTER OUT' : 'TRACK ' + d2(t + 1));
+  const f = $('dkmVol'), gain = isMaster ? curve(v) : trackGain(v), pc = v / 255 * 100 + '%';
+  f.querySelector('.dkmfill').style.width = pc; f.querySelector('b').style.left = pc; f.querySelector('u').style.left = (isMaster ? 255 : TRK_UNITY) / 255 * 100 + '%';
+  f.setAttribute('aria-label', isMaster ? 'Master out' : 'Track volume'); f.setAttribute('aria-valuenow', v); f.setAttribute('aria-valuetext', dB(gain)); f.title = stVol.title;
+  setText($('dkmVolV'), dB(gain).replace(/^(\d)/, '+$1'));
+  $('dkmMS').hidden = isMaster; if (isMaster) return;
+  const m = S.mix[t], mu = $('dkmMute'), so = $('dkmSolo'); mu.classList.toggle('on', !!m.mute); so.classList.toggle('on', !!m.solo);
+  mu.setAttribute('aria-pressed', String(!!m.mute)); so.setAttribute('aria-pressed', String(!!m.solo));
+}
 function deckLayout(){
+  const mini = deckMiniWant();   // (before the early return: a change of track drops EXPAND's hold while the panel is away too)
   const show = inMode === 'keys' && !kpOn && deck.on && view === 'tracker';
-  $('tDeck').hidden = !show; if (!show) return;
+  $('tDeck').hidden = !show; deckMiniSet(show && mini); if (!show) return;
   // The strip lines up with what sits above it on the right: the side panel, or Arrange when that's hidden.
   { const side = document.querySelector('.tside'), arr = $('tArr'), above = side && side.offsetWidth ? side : arr && arr.offsetWidth ? arr : null;
     const w = above ? above.getBoundingClientRect().width : 0; $('tDeck').style.setProperty('--dkstw', (w >= 190 && w <= 420 ? Math.round(w) : 228) + 'px'); }
@@ -37771,7 +37844,7 @@ function deckLayout(){
   $('tDeck').classList.toggle('fxbar', !!deck.fxbar); $('tDeck').classList.toggle('narrow', $('tDeck').clientWidth < 1180);   // FX BAR   // FOCUS TRACK: the master has no instrument or chains of its own
   for (const [k, l] of DK_SECS){ const sct = dkSec(k), col = DK_FOLD.has(k) && !deck[k]; sct.hidden = (k === 'inst' && (bus || isMaster)) || (k === 'chn' && isMaster) || (k === 'perf' && !deck.perfOn); sct.classList.toggle('col', col); sct.classList.toggle('first', k === 'scope');
     const t = sct.querySelector('.dkt'); if (t && DK_FOLD.has(k)){ t.setAttribute('aria-expanded', String(!col)); t.title = col ? 'Open ' + l : 'Fold ' + l + ' to a narrow strip'; } }
-  $('dkBody').hidden = false; if ($('dkBare')) $('dkBare').hidden = true; $('dkOffs').hidden = true;
+  $('dkBody').hidden = dkMiniOn; if ($('dkBare')) $('dkBare').hidden = true; $('dkOffs').hidden = true;
   // ✕ (and SOLO) at the end of TRACK's header. Only moved when out of place: this runs on every redraw, and moving a
   // button between press and release swallows the click.
   const h1 = dkSec('strip').querySelector('.dkh'), tail = $('dkTail');
@@ -37957,12 +38030,35 @@ async function panType(){ if (dkMaster()) return; const t = dkTrack(), p0 = S.mi
   S.mix[t].pan = clamp(v, 0, 255); mixChanged(); deckStrip(); }
 stVol.addEventListener('dblclick', stVolType);
 stPan.addEventListener('dblclick', panType);
+/* the folded bar's controls: the panel's own functions (stSet / stReset / the M and S buttons), so undo, the solo rules and the Mixer agree */
+{ const f = $('dkmVol');
+  f.addEventListener('pointerdown', e => { if (e.button || ctxPress(e)) return; e.preventDefault();
+    if (resetClick(e)){ stReset(); return; }
+    try { f.setPointerCapture(e.pointerId); } catch(_){} f.focus({preventScroll:true});
+    const r = f.getBoundingClientRect(); let base = stGet(), from = e.clientX;
+    if (Math.abs(e.clientX - r.left - base / 255 * r.width) >= 12){ base = clamp((e.clientX - r.left) / r.width * 255, 0, 255); stSet(base); }   // as the panel's: a grab on the cap is relative, a press elsewhere jumps
+    const mv = ev => { base = clamp(base + (ev.clientX - from) / r.width * 255 * dragMul(ev), 0, 255); from = ev.clientX; stSet(base); };
+    const up = () => { f.removeEventListener('pointermove', mv); f.removeEventListener('pointerup', up); f.removeEventListener('pointercancel', up); };
+    f.addEventListener('pointermove', mv); f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up); });
+  f.addEventListener('keydown', e => { const d = {ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1, PageUp:16, PageDown:-16}[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); stSet(stGet() + d * (e.shiftKey ? 1 : (e.ctrlKey || e.metaKey) ? 16 : 4)); });
+  f.dataset.wheel = ''; f._wheel = (d, e) => stSet(stGet() + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4));
+  f.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master OUT' : 'Track ' + d2(dkTrack() + 1) + ' VOL', {reset:stReset, type:stVolType}));
+  f.addEventListener('dblclick', stVolType);
+  $('dkmMute').addEventListener('click', () => $('stMute').click());
+  $('dkmSolo').addEventListener('click', () => $('stSolo').click());
+  $('dkmFxAdd').addEventListener('click', () => { const t = dkMaster() ? MT : dkTrack(), A = t >= MT ? S.mfx : S.tfx[t], k = A.findIndex(x => !x); if (k >= 0) fxsOpen(k, null, t); });   // the FX bar's + ADD FX: the list over this screen
+  $('dkmModAdd').addEventListener('click', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((dkMaster() ? 'The master' : 'Track ' + d2(dkTrack() + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = focusT(); modPick(n); });
+  $('dkmModV').addEventListener('click', () => dkModGo(focusT()));
+  $('dkmChnV').addEventListener('click', () => openChains());
+  $('dkmOpen').addEventListener('click', () => { dkHold = focusT(); $('dkmOpen').blur(); draw(); });
+}
 stPan.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master' : 'Track ' + d2(dkTrack() + 1) + ' PAN', {reset:dkMaster() ? null : panReset, type:dkMaster() ? null : panType}));
 $('stMute').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setMute(m, !m.mute); mixChanged(); draw(); });
 $('stSolo').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setSolo(m, !m.solo); mixChanged(); draw(); });
 function deckStrip(){
   try { perfDraw(); } catch(e){}   // PERFORM part
   const anySolo = S.mix.some(m => m.solo); $('dkSolo').hidden = !anySolo || !deckShown();
+  if (dkMiniOn) deckMiniDraw();
   if (!deckShown() || !deck.strip) return;
   const isMaster = dkMaster(), t = dkTrack(), m = isMaster ? {vol:S.mout == null ? 255 : S.mout, pan:128} : S.mix[t], poly = !isMaster && t >= polyFrom();
   setText($('dkStripT'), isMaster ? 'MASTER OUT' : `${trkLab(t)}${trkKind(t)}`);
@@ -37986,6 +38082,7 @@ function deckStrip(){
 let dkSt = null; const dkStBuf = new Float32Array(512); let dkStT = 0, dkStP = 0;
 function deckMetersPaint(){}
 function deckStripMeter(now){
+  if (dkMiniOn){ fxLvlSet(null); dkBarTelNode = null; return; }   // folded to a bar: nothing in the panel to meter
   try { deckFxBarMeters(); } catch(e){}   // FX BAR: the slots' meters, with the strip's
   if (!deckShown() || !deck.strip || now - dkStT < 33) return;
   const dt = now - dkStT; dkStT = now;
@@ -39466,7 +39563,7 @@ function dkModTick(){
   const bt = modScBeat();
   for (const e of dkMd.rows){ const u = anDotBeat(e.L, bt), b = u == null ? bt : e.L.md === 1 ? Math.min(u, lfoBpc(e.L, modLpb())) : u, x = (b % e.win) / e.win, v = modMix([e.L], b), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
 }
-function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown()) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
+function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown() || dkMiniOn) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
 // More below / above: when the INST or FX section's controls don't fit, a small ▼ sits at the bottom right of the list and
 // its last line fades out; scrolled down, a ▲ shows at the top right too. Tapping one scrolls a screenful; at either end
 // its arrow goes. While the list overflows it keeps a narrow column on its right for the arrows, so they never cover a value. Watched on scroll, on a resize, and whenever the rows are rebuilt.
