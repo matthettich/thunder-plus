@@ -94,7 +94,7 @@ test('Flex with Arrange, half-open on the Tracker then Synth: the controls stay 
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
-for (const [w, upd] of [[600, true], [640, true], [657, true], [699, true], [600, false]]) {
+for (const [w, upd] of [[600, true], [640, true], [657, true], [699, true], [600, false], [700, false]]) {
   test(`${w}x416 Flat grip, Waves and Chains shown${upd ? ', Update showing' : ''}: the top bar does not overflow`, { skip, timeout: 120000 }, async () => {
     const t = await open(w, 416, st({ 'thunderplus-unfold-v1': '1' }));
     try {
@@ -105,14 +105,15 @@ for (const [w, upd] of [[600, true], [640, true], [657, true], [699, true], [600
     } finally { await t.B.close(); }
   });
 }
-test('843x543 Flat grip: Off / On switches fit their rows, Random / Init take 40 px of finger', { skip, timeout: 120000 }, async () => {
+test('843x543 Flat grip: Off / On switches fit their rows, Random / Init take 32 px of finger and none of the first slider', { skip, timeout: 120000 }, async () => {
   const t = await open(843, 543, st({ 'thunderplus-unfold-v1': '1' }));
   try {
     await t.app(`setEngine('ppoly'); 0`); await t.p.waitForTimeout(700);
     const r = await t.p.evaluate(() => { const b = [...document.querySelectorAll('#main .basscard .row .seg button')].filter(e => e.getClientRects().length);
       const tall = b.filter(e => e.getBoundingClientRect().height > e.closest('.row').getBoundingClientRect().height + .5).length;
       const hit = [...document.querySelectorAll('#main .basscard .acts>button')].filter(e => e.getClientRects().length).map(e => { const q = e.getBoundingClientRect(), x = q.left + q.width / 2; let n = 0; for (let y = q.top - 12; y < q.bottom + 12; y += .5) if (document.elementFromPoint(x, y) === e) n += .5; return n; });
-      return { n: b.length, tall, hit }; });
-    assert.ok(r.n >= 6); assert.equal(r.tall, 0); assert.ok(r.hit.length >= 2 && r.hit.every(h => h >= 39.5), r.hit.join());
+      const rb = document.querySelector('#main .basscard .acts>button:not(.aboutbtn)').getBoundingClientRect(), row = [...document.querySelectorAll('#main .basscard .row')].find(e => e.getClientRects().length && e.getBoundingClientRect().top >= rb.bottom - 4).getBoundingClientRect(), el = document.elementFromPoint(rb.left + rb.width / 2, row.top + 5);
+      return { n: b.length, tall, hit, below: !el.closest('.acts') }; });
+    assert.ok(r.n >= 6); assert.equal(r.tall, 0); assert.ok(r.hit.length >= 2 && r.hit.every(h => h >= 32), r.hit.join()); assert.ok(r.below, 'a touch near the top of the first row is the row\'s, not Random\'s');
   } finally { await t.B.close(); }
 });
