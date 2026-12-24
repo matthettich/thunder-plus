@@ -530,7 +530,14 @@ function makeSeq(S, mode, o){
   // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
   // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
+  // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
+  let tid = S.tid ? S.tid.slice() : null;
+  const moveTracks = () => { const now = S.tid || null; if (!now && !tid) return; if (now && tid){ let i = 0; while (i < NT && now[i] === tid[i]) i++; if (i === NT) return; }
+    const was = tid, old = tr.slice(); tid = now ? now.slice() : null;
+    for (let t = 0; t < NT; t++){ const id = tid ? tid[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]){ tr[t] = old[from]; if (from !== t) tr[t].eng = ''; } } };
   api.step = () => {
+    moveTracks();
     if (api.base == null) api.base = api.time;
     let rel0 = Infinity; for (const T of tr) if (T.on && T.rel < rel0) rel0 = T.rel;
     if (rel0 === Infinity) rel0 = api.time - api.base;
@@ -665,7 +672,7 @@ function makeSeq(S, mode, o){
     // by 2·(1 − sw). (Before song v6 this was pair·line·…, so every row lasted swB lines: SWING NOTE changed the speed.)
     const dur = gv ? gv[(T.g || 0) % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
       const ctsp = !T.empty && chRow ? chRow[1] : 0;
-      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid};
+      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid, dur};
       // A muted song block still runs its rows (so tempo and timing carry on) but its notes are dropped.
       const muted = mutedAt(t, T.row), ev0 = evs.length;
       const ph = pid >= 0 ? S.phrases[pid] : null, r = T.phh && T.phv ? null : r0(T, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)

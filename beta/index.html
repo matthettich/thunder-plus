@@ -4587,7 +4587,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=59"></script>
+<script src="waves/waves-worklet.js?v=60"></script>
 <!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
 <script src="core/patch-macro.js?v=2"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
@@ -5961,7 +5961,7 @@ const FX = {
     rows:{cut:{l:'Cutoff', min:30, max:16000, c:'log', d:1200, f:v => (v < 10 ? v.toFixed(2) : Math.round(v)) + ' Hz'}, res:{l:'Resonance', min:0, max:1.8, c:'lin', d:0.6, f:v => v.toFixed(2)}, drive:{l:'Drive', min:0, max:4, c:'lin', d:1, f:v => v.toFixed(2)}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
     init:{mode: 0}, map:f => [f.cut, f.res, f.drive, (f.mode | 0), f.mix]},
   xmod:{name:'Cross-mod', tx:19, segs:[['carrier','Carrier',[[0,'Input R'],[1,'Sine'],[2,'Triangle'],[3,'Saw']]]],
-    rows:{alg:{l:'Algorithm', min:0, max:1, c:'lin', d:0.3, f:v => ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]}, timbre:{l:'Timbre', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, note:{l:'Note', min:24, max:96, c:'int', d:48, f:v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1)}, clvl:{l:'Carrier lvl', min:0, max:1, c:'lin', d:0.8, f:v => Math.round(v * 100) + '%'}, mlvl:{l:'Input lvl', min:0, max:1, c:'lin', d:0.8, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
+    rows:{alg:{l:'Algorithm', min:0, max:1, c:'lin', d:0.3, f:v => ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]}, timbre:{l:'Timbre', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, note:{l:'Note', min:24, max:96, c:'int', d:48, f:v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1)}, clvl:{l:'Carrier lvl', min:0, max:1, c:'lin', d:0.3, f:v => Math.round(v * 100) + '%'}, mlvl:{l:'Input lvl', min:0, max:1, c:'lin', d:0.3, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
     init:{carrier: 3}, map:f => [f.alg, f.timbre, f.clvl, f.mlvl, (f.carrier | 0), f.note, f.mix]},
   space:{name:'Space reverb', tx:20, segs:[],
     rows:{size:{l:'Size', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, decay:{l:'Decay', min:0, max:1, c:'lin', d:0.55, f:v => Math.round(v * 100) + '%'}, diff:{l:'Diffusion', min:0, max:1, c:'lin', d:0.7, f:v => Math.round(v * 100) + '%'}, mod:{l:'Modulation', min:0, max:1, c:'lin', d:0.4, f:v => Math.round(v * 100) + '%'}, tone:{l:'Tone', min:0, max:1, c:'lin', d:0.6, f:v => Math.round(v * 100) + '%'}, lowcut:{l:'Low cut', min:0, max:1, c:'lin', d:0.2, f:v => Math.round(v * 100) + '%'}, pre:{l:'Pre-delay', min:0, max:1, c:'lin', d:0.1, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:0.35, f:v => Math.round(v * 100) + '%'}},
@@ -10416,7 +10416,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=52';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=53';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10551,7 +10551,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=59', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=60', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -23258,7 +23258,7 @@ const TFX = {
       P_('cut', 'CUTOFF', 150, B => { const v = 30 * Math.pow(533.3333333333334, u8(B)); return (v < 10 ? v.toFixed(2) : Math.round(v)) + ' Hz'; }), P_('res', 'RESONANCE', 85, B => { const v = 0 + 1.8 * u8(B); return v.toFixed(2); }), P_('drive', 'DRIVE', 64, B => { const v = 0 + 4 * u8(B); return v.toFixed(2); }), EN('mode', 'MODE', 0, ['LP 24', 'LP 12', 'BP 24', 'BP 12', 'HP 24', 'HP 12']), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
     map:f => [(30 * Math.pow(533.3333333333334, u8(f.cut))), (0 + 1.8 * u8(f.res)), (0 + 4 * u8(f.drive)), f.mode, (0 + 1 * u8(f.mix))]},
   xmod:{n:'XMOD', long:'Cross-mod (Mutable Instruments Warps)', id:19, ps:[
-      P_('alg', 'ALGORITHM', 76, B => { const v = 0 + 1 * u8(B); return ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]; }), P_('timbre', 'TIMBRE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), EN('carrier', 'CARRIER', 3, ['INPUT R', 'SINE', 'TRIANGLE', 'SAW']), P_('note', 'NOTE', 48, v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1), 24, 96), P_('clvl', 'CARRIER LVL', 204, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mlvl', 'INPUT LVL', 204, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
+      P_('alg', 'ALGORITHM', 76, B => { const v = 0 + 1 * u8(B); return ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]; }), P_('timbre', 'TIMBRE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), EN('carrier', 'CARRIER', 3, ['INPUT R', 'SINE', 'TRIANGLE', 'SAW']), P_('note', 'NOTE', 48, v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1), 24, 96), Object.assign(P_('clvl', 'CARRIER LVL', 77, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), {was:204}), Object.assign(P_('mlvl', 'INPUT LVL', 77, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), {was:204}), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
     map:f => [(0 + 1 * u8(f.alg)), (0 + 1 * u8(f.timbre)), (0 + 1 * u8(f.clvl)), (0 + 1 * u8(f.mlvl)), f.carrier, f.note, (0 + 1 * u8(f.mix))]},
   space:{n:'SPCE', long:'Space reverb (Cloud Seed by Ghost Note Audio)', id:20, ps:[
       P_('size', 'SIZE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('decay', 'DECAY', 140, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('diff', 'DIFFUSION', 178, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mod', 'MODULATION', 102, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('tone', 'TONE', 153, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('lowcut', 'LOW CUT', 51, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('pre', 'PRE-DELAY', 26, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mix', 'MIX', 89, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
@@ -23715,7 +23715,7 @@ function normTfx(o){
   if (!o || typeof o !== 'object' || !TFX[o.type]) return null;
   if (TFX[o.type].pump) return pumpNorm1(o);
   const f = freshTfx(o.type); f.on = o.on !== false;
-  for (const p of TFX[o.type].ps) f[p.k] = clamp(int(o[p.k], p.d), p.min, p.max);
+  for (const p of TFX[o.type].ps) f[p.k] = clamp(int(o[p.k], p.was ?? p.d), p.min, p.max);   // (was: the value a missing control loads as, where the default changed: saved work sounds the same)
   // WAITS FOR ITS COMMAND (3 Nov): a Flex or Step gate saved before STARTS existed played its PATTERN from PLAY: it keeps
   // doing so (AT PLAY). New slots start ON FLX / ON GAT.
   if ((o.type === 'flex' || o.type === 'sgate') && o.wait == null) f.wait = 0;
@@ -24327,7 +24327,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=68')).text();
+        const src = await (await fetch('chains/chains-worklet.js?v=69')).text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
@@ -25131,13 +25131,14 @@ function normSplit(j, Sx){
   const num = v => v != null && v !== '' && Number.isFinite(+v) ? Math.round(+v) : null, n = Sx.ntr, m = num(j.nmono), h = num(j.hmono);
   if (m != null){ const c = clamp(m, 1, n - 1); if (c !== Math.ceil(n / 2)) Sx.nmono = c; }
   if (h != null) Sx.hmono = clamp(h, 0, NT - n);
+  delete Sx.tid; const d = j.tid; if (Array.isArray(d) && d.length === NT && new Set(d).size === NT && d.every(v => Number.isInteger(v) && v >= 0 && v < NT)) Sx.tid = d.slice();
 }
 /* UNKNOWN FIELDS ARE KEPT (build 860; docs/plans/SONG-VIEW-DESIGN.md section 8). normSong builds a fresh song and copies the fields it knows, so a field a NEWER
    build added was dropped as the file opened, and the next save (or one undo) wrote the song without it. Now every top-level field that this build does not know is
    carried along as it is: saving, autosave, backups, undo and project files all pass the song object through. Nothing here reads a carried field.
    SONG_OPT: the fields this build knows that freshSong() does not make (optional ones, and old ones normSong converts). A field added to the song goes into
    freshSong() or here; tests/song-carry.test.js fails when it is in neither, so a real field never takes this path and skips its checks. */
-const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
+const SONG_OPT = new Set(['songX', 'smuteM', 'smuteX', 'nmono', 'hmono', 'tid', 'irs', 'fxPre', 'rcol', 'bcol', 'lfsNx', 'flxOld', 'voices']);
 const SONG_CARRY_MAX = 2e6;   // characters of JSON, all carried fields together
 function songCarry(j, S){
   let room = SONG_CARRY_MAX; const lost = [];
@@ -26174,7 +26175,14 @@ function makeSeq(S, mode, o){
   // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
   // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
+  // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
+  let tid = S.tid ? S.tid.slice() : null;
+  const moveTracks = () => { const now = S.tid || null; if (!now && !tid) return; if (now && tid){ let i = 0; while (i < NT && now[i] === tid[i]) i++; if (i === NT) return; }
+    const was = tid, old = tr.slice(); tid = now ? now.slice() : null;
+    for (let t = 0; t < NT; t++){ const id = tid ? tid[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]){ tr[t] = old[from]; if (from !== t) tr[t].eng = ''; } } };
   api.step = () => {
+    moveTracks();
     if (api.base == null) api.base = api.time;
     let rel0 = Infinity; for (const T of tr) if (T.on && T.rel < rel0) rel0 = T.rel;
     if (rel0 === Infinity) rel0 = api.time - api.base;
@@ -26309,7 +26317,7 @@ function makeSeq(S, mode, o){
     // by 2·(1 − sw). (Before song v6 this was pair·line·…, so every row lasted swB lines: SWING NOTE changed the speed.)
     const dur = gv ? gv[(T.g || 0) % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
       const ctsp = !T.empty && chRow ? chRow[1] : 0;
-      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid};
+      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid, dur};
       // A muted song block still runs its rows (so tempo and timing carry on) but its notes are dropped.
       const muted = mutedAt(t, T.row), ev0 = evs.length;
       const ph = pid >= 0 ? S.phrases[pid] : null, r = T.phh && T.phv ? null : r0(T, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
@@ -28083,9 +28091,9 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=883', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=884', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=59', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -28945,7 +28953,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'zm9xj5';
+const CORE_REV = '1o9hsny';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -29229,8 +29237,8 @@ function pbClock(){ if (!tp.on || !tp.core || !ctx || core.bad || ctx.state !== 
 // The core is let go (the clock watch here, or its own WATCHDOG): the song carries on from its row on the page sequencer, which
 // plays until the app reloads. self: the core already stopped itself (and gave the live engines back) at audio time selfT.
 function coreFail(self){
-  core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; (tp.pos || []).forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of tp.pos || []) if (q && q.row > row) row = q.row;
-  const at = ref >= 0 ? tp.pos.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
+  core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; const P = posNow() || []; P.forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of P) if (q && q.row > row) row = q.row;
+  const at = ref >= 0 ? P.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
   const mode = tp.mode;
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
   if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
@@ -29388,16 +29396,16 @@ function tStop(quiet){
   if (!quiet && !handing) G('auto master learn', () => PumpFX.endLearns());
   // RESUME: where the song stopped (the positions last heard), the track it follows, and the cursor then
   if (tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean)) G('resume point', () => {
-    const P = tp.pos.map(q => q && Object.assign({}, q)), want = tv === 'song' ? cs.song.x : cTrack;
+    const P = posNow().map(q => q && Object.assign({}, q)), want = tv === 'song' ? cs.song.x : cTrack;
     const ref = P[want] && P[want].row >= 0 && want !== MT ? want : P.findIndex((q, i) => q && q.row >= 0 && i !== MT);
     tp.paused = ref >= 0 ? {pos:P, ref, row:P[ref].row, step:P[ref].step, key:curKey()} : null;
   });
   // STOP CURSOR: a STOP you make (not a restart, a song change or the song running out while hidden) puts the cursor there
   let stopP = null, home = null, arrP = null;
   G('stop cursor', () => {
-  stopP = !quiet && stopToPlayhead() && tp.on && tp.pos && tp.pos.some(Boolean) ? {P:tp.pos.map(q => q && Object.assign({}, q)), mode:tp.mode} : null;
+  stopP = !quiet && stopToPlayhead() && tp.on && tp.pos && tp.pos.some(Boolean) ? {P:posNow().map(q => q && Object.assign({}, q)), mode:tp.mode} : null;
   home = !quiet && tp.on && !stopToPlayhead() && fpHome && fpHome.t >= workT && fpHome.t >= arrHandT ? fpHome : null;
-  arrP = !quiet && stopArrOn && !stopToPlayhead() && tv !== 'song' && tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean) && apPanel() ? tp.pos.map(q => q && Object.assign({}, q)) : null; });   // (12 Nov, owner: PLAY from the pad, ▼ / scroll down, STOP before row 2 jumped the cursor back to the top) fpHome is the cursor as FOLLOW first noted it, and is only noted again 4 s after your last key, press or scroll: a place you moved to after that note stands, only an untouched cursor goes back   // (9 Nov, owner: with ON STOP at STAYS it still ended up at the playback spot: FOLLOW had carried it there)
+  arrP = !quiet && stopArrOn && !stopToPlayhead() && tv !== 'song' && tp.on && tp.mode === 'song' && tp.pos && tp.pos.some(Boolean) && apPanel() ? posNow().map(q => q && Object.assign({}, q)) : null; });   // (12 Nov, owner: PLAY from the pad, ▼ / scroll down, STOP before row 2 jumped the cursor back to the top) fpHome is the cursor as FOLLOW first noted it, and is only noted again 4 s after your last key, press or scroll: a place you moved to after that note stands, only an untouched cursor goes back   // (9 Nov, owner: with ON STOP at STAYS it still ended up at the playback spot: FOLLOW had carried it there)
   tp.timer = 0; tp.on = false; try { if (rt && rt.pl) rt.pl.pdcSync(); moFxAt = -1e9; } catch(e){}   /* LATENCY COMP AUTO: stopped, pads answer at once again */
    audioWake = performance.now();   // METERS REST (owner, 3 Dec, Mac native app: the Mixer's track and master bars froze at STOP): draw()'s meter scan runs while tp.on or for 1.5 s after this stamp, which only the page's own sequencer wrote; after a NATIVE run it was stale, so the bars' fall stopped with tp.on
   if (mtrMode === 'off') setTimeout(mtrWake, 0); fpMem = null; fpHome = null; tp.q = []; tp.pos = null; tp.snd = null; tp.stopAt = null; tp.ahead = tp.aheadT = 0; tp.rsUntil = 0; PB.rsA = null; G('runaway kick', rkReset);
@@ -31088,7 +31096,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 883;
+const BUILD = 884;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31231,7 +31239,20 @@ var fpMem = null;   // FOLLOW PATTERN: what each track last played (cleared on S
    otherwise unused track left that track's old row in tp.pos for the rest of the pass. FOLLOW and Arrange's paging went by that frozen row (the cursor's
    track, or the first track with a position when the cursor's track had none), so nothing followed. posLive(i): track i has played within the last
    16 lines (2 s at least: a slow phrase LPB or a long TIC step still counts). Only the follow paths ask it; the playhead marks still show the last spot. */
-const posLive = i => !!(tp.pos && tp.pos[i] && (!tp.posAt || tp.posAt[i] >= (tp.st || 0) - Math.max(2, 16 * (tp.line || 0.125))));   // (no stamps yet: every position counts, as before)
+const posLive = i => !!(tp.pos && tp.pos[i] && (!tp.posAt || tp.posAt[i] >= (tp.st || 0) - (tp.posDur && tp.posDur[i] || Math.max(2, 16 * (tp.line || 0.125)))));   // (tp.posDur: how long that track's step can last, noteStep)
+/* PLAYING NOW (build 884, owner: "playhead caused every 4 labels to stay lit pink"): what every playhead mark reads. tp.pos, less the tracks that have stopped
+   sending steps (waiting on an empty song cell), which used to light their last block and its row until their next one. */
+const posNow = () => tp.pos && tp.pos.map((q, i) => posLive(i) ? q : null);
+// A step's position arrives (before tp.pos[i] is replaced): how long it can stand with no next one. 1.6 of the longest of: the step's own length (q.dur: swing,
+// groove; the native engine's rows carry none, the other three decide there), a line at the phrase's LPB, the song's line, and the time between this track's last
+// two neighbouring steps. A position that had expired was a wait, not a step: no gap from it.
+function noteStep(i, q, e){
+  const was = tp.pos[i], gap = tp.posGap || (tp.posGap = []), dur = tp.posDur || (tp.posDur = []);
+  if (!was || e.t - tp.posAt[i] > (dur[i] || Math.max(2, 16 * (tp.line || 0.125)))) gap[i] = 0;
+  else if (was.row === q.row && was.cr === q.cr && Math.abs(q.step - was.step) <= 1) gap[i] = e.t - tp.posAt[i];
+  const est = Math.max(gap[i] || 0, e.line || 0.125, q.phrase >= 0 ? 60 / (e.bpm || S.bpm || 120) / plpbOf(S, q.phrase) : 0);
+  dur[i] = 1.6 * Math.max(q.dur || 0, est) + 0.004;
+}
 function followPlay(){
   if (!tp.on || !tp.pos || sdrag || drag) return;
   const P = tp.pos, ox = tv === 'song' ? cs.song.x : cTrack, li = P.findIndex((q, i) => q && posLive(i));
@@ -31485,6 +31506,8 @@ function ntrRemap(P){
   for (const r of S.song) if (r){ const c = r.slice(0, NT); for (let t = 0; t < NT; t++) r[t] = c[P[t]]; }
   if (S.smute) for (let y = 0; y < S.smute.length; y++){ const w = S.smute[y] | 0; if (!w) continue; let v = 0; for (let t = 0; t < 32 && t < NT; t++) if (w & (1 << P[t])) v |= 1 << t; S.smute[y] = v; }
   const perm = A => { if (!A) return; const c = A.slice(0, NT); for (let t = 0; t < NT; t++) A[t] = c[P[t]]; };
+  /* S.tid (build 884): which track is at each number, so a sequencer that is playing (here, in the core, native) moves its per-track state along. Absent: nothing has moved. */
+  { const was = S.tid, now = P.slice(0, NT).map(o => was ? was[o] : o); if (now.every((v, t) => v === t)) delete S.tid; else S.tid = now; }
   perm(S.mix); perm(S.tfx); perm(S.chainOn);
   perfRemap(P, tN);
   const sck = v => { const t = sckTrack(v); return t >= 0 && t < NT ? tN(t) + SCK_SEND + 1 : v; };
@@ -31508,6 +31531,7 @@ function setTracks(mono, poly){
   const ck = tracksCheck(mono, poly); if (ck.why) return {why:ck.why, tN:x => x};
   const n0 = ck.n0, m0 = ck.m0, n1 = ck.n1, m1 = mono;
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
+  const tidWas = S.tid;
   if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
     if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
@@ -31528,7 +31552,18 @@ function setTracks(mono, poly){
      played until second pass"). Start the renders now, in the Worker. */
   if (vtrk && (n1 !== n0 || m1 !== m0)) try { prerender(); } catch(e){ tpLog('prerender after track change', e); }
   if (cFxT < MT && cFxT >= n) cFxT = 0; songEdit(null, {arr:true});
+  if (tp.on && tOut) tracksMovedLive(tidWas);
   return {why:'', tN:tOut || (x => x)};
+}
+/* TRACKS MOVED WHILE PLAYING (build 884, owner: "the fx didn't apply for at least a pattern"): the page's effects and mixer have moved to the new numbers at once, so
+   the song goes to the core now (not at its 100 ms) and the voices still sounding at a number that now holds another track are cut: they would ring through its
+   effects, or none. The sequencers move their per-track state by S.tid. (The native engine does the same when it takes the song: live_host.cpp.) */
+function tracksMovedLive(was){
+  try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); } } catch(e){ tpLog('tracks moved: core', e); }
+  for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
+    try { if (rt && rt.pl && ctx) rt.pl.play({type:'stp', t:ctx.currentTime, track:t}); } catch(e){ tpLog('tracks moved: voices', e); }
+    try { if (tp.core && core.ready) corePost({op:'stp', track:t}); } catch(e){ tpLog('tracks moved: core voices', e); }
+  }
 }
 // setNtr(v): the old TRACKS entry point, for callers that only know a total (MORE TRACKS, the TRACKS row). A song on the half rule stays on it (today's permutation exactly); a song with an uneven split keeps its
 // MONO count (within 1..total-1) and changes POLY. Returns the old → new track map (the identity when refused: a total outside 8..max is clamped, but a refusal for a hidden track is not reported here).
@@ -32036,7 +32071,7 @@ const FX_FACTORY = {
   ensemble:[['String machine', {mode:0, depth:180}], ['Classic I+II', {mode:3}]],
   dimension:[['Subtle', {mode:0}], ['Widest', {mode:3, width:230}]],
   rotary:[['Slow', {speed:1}], ['Fast drive', {speed:2, drive:150}]],
-  xmod:[['Bell ring', {carrier:1, note:60, mix:180}], ['Grit', {alg:200, timbre:200, mix:150}]],
+  xmod:[['Bell ring', {carrier:1, note:60, mix:180, clvl:204, mlvl:204}], ['Grit', {alg:200, timbre:200, mix:150, clvl:204, mlvl:204}]],
   preverb:[['Shimmer', {mode:0, mix:110}], ['Octave down wash', {mode:1, pitch:12, mix:120}]],
   air:[['Airy', {air:190}], ['Ground', {gnd:190, air:110}]],
   dub:[['Dub', {amt:200}]],
@@ -32047,7 +32082,7 @@ const FX_FACTORY_MORE = {
   preverb:[['Shimmer octave', {mode:0, size:200, fb:150, pitch:36, tone:180, mix:110}], ['Fifth pad', {mode:1, pitch:31, size:180, fb:130, mix:100}], ['Dual octaves', {mode:2, pitch:36, pitch2:12, size:210, fb:160, mix:120}], ['Dark sub swell', {mode:1, pitch:12, size:220, fb:170, tone:70, mix:110}]],
   folder:[['Soft warmth', {gain:80, offset:128, out:180, mix:200}], ['Bass growl', {gain:190, offset:110, out:130}], ['Parallel fold', {gain:220, offset:150, out:140, mix:110}]],
   autowah:[['Slow sweep', {wah:90, level:210}], ['Quack', {wah:230, level:190}], ['Parallel wah', {wah:170, mix:140}]],
-  xmod:[['Ring sine', {alg:40, carrier:1, note:60, mix:200}], ['Saw grind', {alg:150, timbre:180, carrier:3, note:36}], ['Fold tri', {alg:110, timbre:200, carrier:2, note:48}], ['Vocoder-ish', {alg:230, timbre:150, carrier:3, note:48, mix:220}]],
+  xmod:[['Ring sine', {alg:40, carrier:1, note:60, mix:200, clvl:204, mlvl:204}], ['Saw grind', {alg:150, timbre:180, carrier:3, note:36, clvl:204, mlvl:204}], ['Fold tri', {alg:110, timbre:200, carrier:2, note:48, clvl:204, mlvl:204}], ['Vocoder-ish', {alg:230, timbre:150, carrier:3, note:48, mix:220, clvl:204, mlvl:204}]],
   lofi:[['Crunchy', {rate:110, rez:90, hard:230}], ['Dust', {rate:200, rez:210, hard:80, mix:200}], ['Tape lo-fi', {rate:150, rez:150, hard:120, mix:180}]],
   drive:[['Gentle', {drive:60}], ['Glue', {drive:110}], ['Full', {drive:240}]],
   air:[['Sparkle', {air:190, gnd:128}], ['Dark and full', {air:70, gnd:180}], ['Open top', {air:170, gnd:110}], ['Thin', {air:150, gnd:60}]],
@@ -32172,7 +32207,7 @@ function fxUserPut(type, name, v){ fxUser[type] = fxUserList(type).filter(p => p
 function normFxPre(j){
   const o = {}; if (!j || typeof j !== 'object') return o;
   for (const type of Object.keys(j)) if (TFX[type] && !TFX[type].pump && Array.isArray(j[type]))
-    o[type] = j[type].filter(p => p && typeof p.name === 'string' && p.v && typeof p.v === 'object').slice(0, 200).map(p => ({name:p.name.slice(0, 40), v:Object.fromEntries(TFX[type].ps.map(q => [q.k, clamp(int(p.v[q.k], q.d), q.min, q.max)]))}));
+    o[type] = j[type].filter(p => p && typeof p.name === 'string' && p.v && typeof p.v === 'object').slice(0, 200).map(p => ({name:p.name.slice(0, 40), v:Object.fromEntries(TFX[type].ps.map(q => [q.k, clamp(int(p.v[q.k], q.was ?? q.d), q.min, q.max)]))}));
   return o;
 }
 // EQ WINDOW (owner, 30 Oct): the track's pump EQ in its pop-up window; with none yet, one goes in the first free slot.
@@ -33673,8 +33708,8 @@ let loopPat = false, patRow = -1, patCur = -1;
 // (that jumped the playhead and, through FOLLOW, the cursor). It queues the pattern under the cursor: the song plays on until a track's playhead is on that song row, then that row loops (syncLoop). Already on it: it loops at its end.
 let loopQ = false;
 function loopQTarget(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
-function loopQReached(y){ const P = tp.pos; return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
-function patPlayRow(){ const P = tp.pos; if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
+function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
+function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
   loopPat = !loopPat;
@@ -36000,10 +36035,11 @@ function playhead(){
   if (!tp.on && tp.paused){ const rows = new Array(NT + 1).fill(-1); tp.paused.pos.forEach((p, t) => { if (p && p.row >= 0) rows[t] = p.row; }); return rows; }   // RESUME: where it stopped
   if (!tp.on || !tp.pos) return null;
   const rows = new Array(NT + 1).fill(-1);
-  if (tp.mode === 'song'){ for (let t = 0; t <= MT; t++){ const p = tp.pos[t]; if (p && p.row >= 0) rows[t] = p.row; } return rows; }
+  const P = posNow();
+  if (tp.mode === 'song'){ for (let t = 0; t <= MT; t++){ const p = P[t]; if (p && p.row >= 0) rows[t] = p.row; } return rows; }
   // A phrase (or sect) playing on its own (owner, 19 Oct): its block lights up as in song playback: the one on the song
   // cursor's row when it holds it, else the first block on that track that does.
-  for (let t = 0; t <= MT; t++){ const p = tp.pos[t]; if (!p || p.phrase < 0) continue;
+  for (let t = 0; t <= MT; t++){ const p = P[t]; if (!p || p.phrase < 0) continue;
     const has = y => { const cid = S.song[y] ? S.song[y][t] : -1; return cid >= 0 && (tp.mode === 'sect' ? cid === cSect : !!S.chains[cid] && S.chains[cid].some(q => q[0] === p.phrase)); };
     if (has(cs.song.y)) rows[t] = cs.song.y; else for (let y = 0; y < 256; y++) if (has(y)){ rows[t] = y; break; } }
   return rows.some(y => y >= 0) ? rows : null;
@@ -36078,7 +36114,7 @@ function draw(){
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
-  const P = tp.on ? tp.pos : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
+  const P = tp.on ? posNow() : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
   let title = VNAME[tv], sub = '', pset = null;
   const sr = selA ? selRect() : null;
   const rsel = y => sr && selA.line && y >= sr.y0 && y <= sr.y1 ? ' sel' : '';
@@ -40631,7 +40667,7 @@ function stagePeek(){
   const box = $('tStagePk'); if (!box) return;
   const v = S.song[cs.song.y] ? S.song[cs.song.y][cs.song.x] : -1, pid = v >= 0 ? firstPhrase(v) : -1, t = cs.song.x;
   const p = pid >= 0 ? S.phrases[pid] : null, L = pid >= 0 ? plen(pid) : 0;
-  let play = -1; if (tp.on && tp.pos && pid >= 0){ const q = tp.pos[t]; if (q && q.phrase === pid) play = q.step; }
+  let play = -1; if (tp.on && tp.pos && pid >= 0){ const q = posNow()[t]; if (q && q.phrase === pid) play = q.step; }
   const sig = [pid, t, play, L, pid >= 0 ? JSON.stringify(p || []) : ''].join('|'); if (sig === sxPkSig) return; sxPkSig = sig;
   if (pid < 0){ box.innerHTML = `<b class="sxpkt">${v >= 0 ? 'NO PHRASE IN THIS BLOCK' : 'EMPTY BLOCK'}</b><p class="sxpkn">Move onto a block to see its phrase here.</p>`; return; }
   let uses = 0; for (let y = 0; y < 256; y++) for (let k = 0; k < ntr(); k++){ const b = S.song[y][k]; if (b >= 0 && firstPhrase(b) === pid) uses++; }
@@ -40914,7 +40950,7 @@ function playLite(now){
   if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apF || selA || sdrag || drag || arrFast || arrSoon) return false;
   if (!(tv === 'sect' || tv === 'phrase' || tv === 'inst' || tv === 'mixer' || tv === 'fx' || tv === 'mod' || tv === 'project')) return false;
   if (rzOn ? plStamp(true) !== plBase.sigN : plStamp() !== plBase.sig) return false;   // WINDOW RESIZE (build 676): the window's size changing is the refit's to draw (it runs every RZ_GAP ms, and once more at the end), not every playhead step's
-  const P = tp.on ? tp.pos : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
+  const P = tp.on ? posNow() : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
   if (tv === 'sect') litRows(rows(p => tp.mode !== 'phrase' && p.sect === cSect ? p.cr : null));
   else if (tv === 'phrase'){ litRows(rows(q => q.phrase === cPhrase ? q.step : null)); if (pvActive()) pvPlayMark(P); else if (pvLit.size) pvPlayMark(null); }
   playDraw = true; try { drawArr(playhead()); } finally { playDraw = false; }   // Arrange's blocks (the panel beside the screen): on a touch screen about four times a second (drawArr)
@@ -40936,7 +40972,7 @@ function frame(){
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
     const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
-    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
+    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
@@ -42585,6 +42621,9 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [884, '23 Dec', ['Song and Arrange light only the blocks that are playing: a track with few blocks no longer leaves old rows pink.',
+    'Adding or removing mono and poly tracks while the song plays keeps every track’s effects and level with it.',
+    'Clouds in …chains and …waves no longer drops the level (+9 dB: patches that use it get louder). A new Cross-mod starts about as loud as its input (it was about 14 dB louder); saved ones sound the same.']],
   [883, '23 Dec', ['Phone: the preset list is much taller and unfolded has two columns; choosing an engine starts ◀ ▶ at that engine’s presets. The FM engines show one operator in the same boxes as all of them, with a smaller diagram in the skin’s colour.',
     'Phone: typing a tempo no longer switches the unfolded layout, Auto Master fits the screen and closing it no longer presses REC, and the Arrange cursor is easier to see. Settings, Quick has Mono tracks and Poly tracks.',
     'Sound: Clouds no longer drops the level (+9 dB: songs that use it get louder, so check their mix), pitch delay is even left and right, the reverb preset Dark wash is brighter, and pump synths start 6 dB louder on a new pad. An effect’s preset name stays, with a *, when you change a knob. Granular delay is listed with the granular effects.']],
