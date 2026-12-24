@@ -13,7 +13,7 @@ Keep this file up to date at the end of a work session.
 
 ## Before it (24 Dec 2026, midday Central): beta = build 886
 
-- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, entry below). Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
+- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, #1004, entry below); `native` a72d51c7 (#1006), Android beta 1689 with page build 886 (BUILD.txt checked). Build 887 (#1005) was merged into `beta` afterwards and is NOT in `native` yet: the next sync carries it. Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
 - **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
 - **Still open from 880 to 885** (not named by the owner, and not only a bug fix): Clouds / Cross-mod and the other listening checks (883, 884); Android text size (884); the preset list, and the Arrange cursor + Quick counts (883); SEL staying on across patterns (882); hearing a transposed note (881).
 - **Not reproduced:** the background colour change while typing a tempo (883).
