@@ -11890,6 +11890,7 @@ function engineMake(sc, live){
   if (i < 0) i = v.layers.findIndex(l => !l.on);
   if (i < 0) i = v.sel;
   hushPad(cur);
+  forgetPadPick();
   v.layers.forEach((l, j) => { if (j !== i) l.on = false; });
   const L = freshLayer({type:sc.type, on:true}); if (isSyn(cur)) Object.assign(L, {mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300});
   if (sc.type === 'opl') oplEnsure(L); if (sc.type === 'nkopn2') nkoEnsure(L); if (sc.type === 'nkopm') nkmEnsure(L);
@@ -11904,6 +11905,7 @@ function setEngine(x){
   const v = V();
   const was = v.engine === 'bass' || v.engine === 'vox' || v.engine === 'blip' || !!XENG[v.engine];
   if (x === (v.engine || 'layers')) return;
+  forgetPadPick();   // a chosen engine: ◀ ▶ and the browser start from its presets, not from the last pick
   // …PUMP SYNTHS: a rendered engine and its live twin (Mono / Mono live…) share one set of values: switching between them
   // copies them over and keeps the pad's Tune and Level, so the sound stays.
   const old = v.engine, twin = !!(XENG[x] && XENG[x].twin && XENG[x].twin === old && v[old]), tuneWas = v.tune;
@@ -14698,7 +14700,14 @@ function preStep(kind, d){
 function vPreStep(d){
   const L = []; for (const [gn, es] of presetEntries('voice')) if (gn !== 'Recent' && gn !== 'Favorites') for (const e of es) L.push(e);
   const n = L.length; if (!n) return; const k = cur + '|voice', at = preAt.get(k), was = at && L.findIndex(e => e.key === at.key);
-  const j = at == null || was < 0 ? (d > 0 ? 0 : n - 1) : ((was + d) % n + n) % n, e = L[j];
+  let j = at == null ? -1 : was;
+  if (j >= 0) j = ((j + d) % n + n) % n;
+  else {   // nothing picked: this engine's first (or last) preset, never the top of the whole list
+    const ck = engineKeyOf(V()), M = L.map((e, i) => e.itm && padEngOf(e.itm) === ck ? i : -1).filter(i => i >= 0);
+    if (!M.length) return toast(engineBtnName(ck) + ' has no presets to step through.');
+    j = M[d > 0 ? 0 : M.length - 1];
+  }
+  const e = L[j];
   preAt.set(k, {key:e.key, name:e.name}); e.apply(); vPreLabel();
 }
 function vPreLabel(){ const b = $('vPre'); if (!b) return;
@@ -14712,6 +14721,16 @@ function vPreLabel(){ const b = $('vPre'); if (!b) return;
     b.title = (nm ? pn + ' preset: ' + nm + '. ' : '') + 'Presets: tap for the browser (Pad, Engine, Layer). ◀ ▶ step ' + (sc === 'engine' ? 'this engine’s presets' : sc === 'layer' ? 'this layer’s presets' : 'the pad presets') + '.';
     const w = b.parentElement && b.parentElement.querySelectorAll('.engstep'); if (w && w.length === 2){ const nn = sc === 'engine' ? 'engine' : sc === 'layer' ? 'layer' : 'pad'; w[0].title = 'Previous ' + nn + ' preset'; w[1].title = 'Next ' + nn + ' preset'; w[0].setAttribute('aria-label', w[0].title); w[1].setAttribute('aria-label', w[1].title); } } }
 function preLabels(){ vPreLabel(); }
+// (23 Dec, owner) Choosing an engine drops the pad and layer picks of this pad (the sound itself is untouched); an engine card's own
+// pick stays with its settings (preAt, per engine).
+function forgetPadPick(){ preAt.delete(cur + '|voice'); for (const k of [...layAt.keys()]) if (k.startsWith(cur + '|')) layAt.delete(k); }
+// Where ◀ ▶ start on a Layers pad that reads as an engine (an FM chip shortcut): the first group with that layer type (and chip).
+function engLayerStart(F){
+  const sc = ENGINE_SHORTCUTS[engineKeyOf(V())]; if (!sc) return null;
+  const t = Lc().type, same = it => it[1].type === t, chip = it => same(it) && Object.keys(sc.init || {}).every(f => it[1][f] === sc.init[f]);
+  for (const fit of [chip, same]) for (let g = 0; g < F.length; g++){ const M = F[g][1].map((it, i) => fit(it) ? i : -1).filter(i => i >= 0); if (M.length) return {gi:g, M}; }
+  return {M:null};   // an engine with no presets at all (FM 4-op, FM 6-op and the other old FM layer types)
+}
 // Presets keyed by what a pick replaces (owner, 19 Dec): the engine kind a pad's engine card uses, the scope of a browser kind, the row marked as current.
 const engKindOf = v => { const k = v && v.engine; if (!k || k === 'layers') return null; if (k === 'bass' || k === 'blip' || k === 'vox') return k; return XUI[k] && XUI[k].pre && XUI[k].pre.length ? 'x' : null; };
 const scopeOf = kind => kind === 'voice' || kind === 'pad' ? 'pad' : kind === 'layer' ? 'layer' : kind === 'kit' ? 'kit' : 'engine';
@@ -14730,8 +14749,10 @@ function presetStep(d){
   const ek = engKindOf(V()), v = V();
   if (ek) preStep(ek, d);
   else if (!v.engine || v.engine === 'layers'){
-    const F = flp(); if (!F.length) return; const at = layAt.get(cur + '|' + (v.sel || 0)), m = at && /^f(\d+):(\d+)$/.exec(at.key), gi = m ? +m[1] : 0, n = F[gi][1].length;
-    const i = m ? ((+m[2] + d) % n + n) % n : (d > 0 ? 0 : n - 1);
+    const F = flp(); if (!F.length) return; const at = layAt.get(cur + '|' + (v.sel || 0)), m = at && /^f(\d+):(\d+)$/.exec(at.key), st = m ? null : engLayerStart(F);
+    if (st && !st.M) return toast(engineBtnName(engineKeyOf(v)) + ' has no presets to step through.');
+    const gi = m ? +m[1] : st ? st.gi : 0, n = F[gi][1].length;
+    const i = m ? ((+m[2] + d) % n + n) % n : st ? st.M[d > 0 ? 0 : st.M.length - 1] : (d > 0 ? 0 : n - 1);
     layAt.set(cur + '|' + (v.sel || 0), {key:'f' + gi + ':' + i, name:F[gi][1][i][0]}); onLayerPreset('f' + gi + ':' + i);
   } else vPreStep(d);
   vPreLabel(); try { audition(cur); } catch(_){}
