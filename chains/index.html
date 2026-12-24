@@ -2343,7 +2343,7 @@ function secWrap(n, rows, plan){
       const v = view(), was = secMask(n.m.id), nxt = was ^ (1 << i), on = !!((nxt >> i) & 1);
       const sq = squareWatch([n.m.id]);
       (v.sec || (v.sec = {}))[n.m.id] = nxt;
-      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); reSquare(sq, () => { v.sec[n.m.id] = was; store.snapshot(); v.sec[n.m.id] = nxt; });   // (the undo step holds the old fold with the old bends) markScene(); store.touch();
+      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); reSquare(sq, () => { v.sec[n.m.id] = was; store.snapshot(); v.sec[n.m.id] = nxt; }); markScene(); store.touch();   // (the undo step holds the old fold with the old bends)
     });
     return { box, hd, keys:p.keys, mk:hd.lastChild, shown:'' };
   });

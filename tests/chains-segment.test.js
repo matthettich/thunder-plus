@@ -202,3 +202,10 @@ for (const ed of ['chains', 'waves']){
     E.ev('store.back()'); assert.deepEqual(state(), was);
   });
 }
+
+test('folding a section still redraws and saves, with or without a square cable on the module', () => {
+  for (const f of ['chains/index.html', 'waves/index.html']){
+    const l = require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8').split('\n').find(x => /v\.sec\[n\.m\.id\] = was; store\.snapshot\(\)/.test(x));
+    assert.match(l.split('//')[0], /\}\); markScene\(\); store\.touch\(\);/, f);   // (24 Dec: a comment put before them once swallowed both)
+  }
+});
