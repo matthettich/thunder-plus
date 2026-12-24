@@ -32,47 +32,58 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 885: animations while playing, each with a switch
+### New in build 888: the STEM effect
 
 *The newest build.*
 
-- [ ] Phone, unfolded, both layouts, a song playing. Pass: blocks fill top to bottom in time and moving on Phrase stays smooth. If it stutters, switch the animations off one at a time (Settings → Screen → Animations) and say which one did it. (885)
-- [ ] Phone: mute a track, loop a few rows, play a track that feeds a bus, play a pad on the Synth page. Pass: each animation shows, and does not with its switch off. (885)
+- [ ] Phone and computer: add STEM (FX, Utility) to two or three drum tracks and play. Move LEVEL, LOW CUT and HIGH CUT on one. Pass: all of them move together, no clicks, and one Undo takes one move back on all. (888)
+- [ ] Phone and computer: put a compressor in the slot after one STEM and set LINK to ON. Pass: every track of the group gets the compressor, and changing one changes all. (888)
+- [ ] Phone: › NAME GROUP, type "drums". Pass: the GROUP row of every STEM reads "1 drums", and still does after closing and reopening the app. (888)
+
+### New in build 886: the Mono and Poly tracks sliders stay put
+
+- [ ] Phone: Settings → Quick, then Settings → Song: change Mono tracks with + and −, then by dragging; the same with Poly tracks. Pass: the other slider's thumb does not move. (886)
+- [ ] Phone: drag Mono tracks as far right as it goes. Pass: the thumb stops at today's limit before the end of the bar, and the label above it says why. (886)
+
+### New in build 885: animations while playing, each with a switch
+
+- [x] Phone, unfolded, both layouts, a song playing. Pass: blocks fill top to bottom in time and moving on Phrase stays smooth. If it stutters, switch the animations off one at a time (Settings → Screen → Animations) and say which one did it. (885) (Owner, 24 Dec, Fold 8, build 885: all the animations work; stutter: smooth so far, see 881.)
+- [x] Phone: mute a track, loop a few rows, play a track that feeds a bus, play a pad on the Synth page. Pass: each animation shows, and does not with its switch off. (885) (Owner, 24 Dec, Fold 8, build 885: passed.)
 
 ### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
 
-- [ ] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884)
-- [x] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884; passed 24 Dec. Open bug: the Poly tracks slider moves when Mono tracks goes up)
+- [x] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+- [x] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884; passed 24 Dec. The Poly tracks slider moving when Mono tracks goes up: fixed in 886)
 - [ ] Ears: Clouds in …chains on and off keeps its level; a new Cross-mod does not jump in level; an old song with Cross-mod sounds as before. (884)
 - [ ] Android app: the text is the same size as in the web beta, whatever the phone's font size. (884)
 
 ### New in build 883: presets, tempo box, Auto Master, levels
 
 - [ ] Phone, unfolded: Synth, open Presets. Pass: ten or more rows show; after choosing another engine, ◀ ▶ step through that engine's presets. (883)
-- [ ] Phone, unfolded, both layouts, also held upright: tap BPM and type a tempo. Pass: the layout and colours stay and the tempo changes. (883)
-- [ ] Phone, unfolded: open and close Auto Master. Pass: nothing is cut off and REC is never armed. (883)
+- [x] Phone, unfolded, both layouts, also held upright: tap BPM and type a tempo. Pass: the layout and colours stay and the tempo changes. (883) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+- [x] Phone, unfolded: open and close Auto Master. Pass: nothing is cut off and REC is never armed. (883) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 - [ ] Ears: Clouds on and off; pitch delay; reverb preset Dark wash at 100% wet; a new pump synth pad. Pass: Clouds keeps the level, the delay sits in the middle, Dark wash is heard, the pump pad is about as loud as others. (883)
 - [ ] Phone: the Arrange cursor is easy to find, and Settings → Quick changes the mono and poly track counts. (883)
 
 ### New in build 882: select across tracks
 
-- [ ] Phone, unfolded, Pattern view: SEL, then move past the track's edge or tap another track; COPY; go to another song row; PST. Pass: whole tracks are selected and land in the new pattern. (882)
+- [x] Phone, unfolded, Pattern view: SEL, then move past the track's edge or tap another track; COPY; go to another song row; PST. Pass: whole tracks are selected and land in the new pattern. (882) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 - [ ] Phone: with SEL on, tap another Arrange block. Pass: the same rows and tracks are selected in the new pattern; SEL turns it off. (882)
 
 ### New in build 881: smooth Flat grip, notes always make a pattern, hear transposes, New clears effects
 
-- [ ] Phone, unfolded, Flat grip on, a song playing: move and edit on Phrase, Pattern view and the Mixer. Pass: no stutter and the clock runs evenly. Check the Android app and the web beta. (881)
-- [ ] Phone: tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase. Pass: a pattern appears in Arrange. (881)
+- [ ] Phone, unfolded, Flat grip on, a song playing: move and edit on Phrase, Pattern view and the Mixer. Pass: no stutter and the clock runs evenly. Check the Android app and the web beta. (881) (Owner, 24 Dec, Fold 8, build 885: smooth so far. Left open to keep watching.)
+- [x] Phone: tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase. Pass: a pattern appears in Arrange. (881) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 - [ ] Phone or computer: transpose a note on Phrase (SEMI − / +, or Alt+, and Alt+.). Pass: you hear it at its new pitch; with Settings → Editing → Hear notes while transposing off, it is silent. (881)
-- [ ] Android app: play a song with a long delay or reverb, press New, tap pads. Pass: no old effect or echo. (881)
+- [x] Android app: play a song with a long delay or reverb, press New, tap pads. Pass: no old effect or echo. (881) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 
 ### New in build 880: the Tracker is the right size the first time you open it
 
 *Phone only; the computer is unchanged.*
 
-- [ ] Phone, folded: leave the app on the Synth page, close it fully, open it, tap Tracker. Pass: the text and song blocks are the same size as after going to Synth and back; nothing jumps. The same when the app is left on the Tracker. (880)
-- [ ] Phone, unfolded, Flat grip off: the same two checks. (880)
-- [ ] Phone, unfolded, Flat grip on: the same two checks. (880)
+- [x] Phone, folded: leave the app on the Synth page, close it fully, open it, tap Tracker. Pass: the text and song blocks are the same size as after going to Synth and back; nothing jumps. The same when the app is left on the Tracker. (880) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+- [x] Phone, unfolded, Flat grip off: the same two checks. (880) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+- [x] Phone, unfolded, Flat grip on: the same two checks. (880) (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 
 ### New in build 878: the phone's Synth page header is much shorter
 

@@ -4,18 +4,26 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## NEWEST (24 Dec 2026): build 886, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
+## NEWEST (24 Dec 2026): build 888, the STEM effect in the web app (phase 5 stage S2, approved by the owner; NEEDS REVIEW: audio thread)
+
+- **STEM** (`TFX.stem`, id 104, Utility; tracks and buses, not the master): `grp` 1–8, `lvl` (204 = exactly 0 dB, 0 = off), `lc`, `hc`, `link`; order only ever appended to. Maps `stemGain` / `stemLcHz` / `stemHcHz` and DSP `StemCore` in `index.html` (for stage S3 to port).
+- **Groups:** `stemSync()`, first thing in `saveSong`, copies an edit of one STEM (level, cuts, link, on / off) to its group before the undo step; a new or regrouped STEM takes the group’s values. LINK makes the next slot the group’s insert (asks before replacing a different effect). Moving an effect (`fxMove`) copies nothing: a moved STEM moves alone. Presets keep GROUP and LINK. Pattern commands, LFOs, macros and scenes stay on their track. Group names: `S.stemNm`, saved only when set.
+- **Native apps:** the engine does not know STEM yet, so a song with a STEM that changes the sound plays and renders on the page’s engine (`stemNeedsPage`; lifts when the client has `stemOk()`). Moving a STEM off 0 dB during a native PLAY is heard from the next PLAY.
+- **For review (audio thread):** `StemCore`, the `c.t === 104` branch in `ThunderFx.set` (both in `index.html`).
+- Owner’s punch list (24 Dec): **Phone and computer, build 888:** put STEM (Utility) on two or three drum tracks: moving LEVEL, LOW CUT or HIGH CUT on one moves them all, without clicks. Put a compressor in the slot after one, set LINK on: each gets it. Name the group (› NAME GROUP): every STEM shows it. Undo once takes back one move on all of them.
+
+## Before it (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
 - A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
-- Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 886 still drop such a slot.
+- Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 887 still drop such a slot.
 - The song's own presets of such an effect are kept too (`normFxPre`). **Not kept:** saving a PERFORM part again leaves a newer effect's values out of that part.
-- Owner's punch list (24 Dec): **Phone, build 886:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
+- Owner's punch list (24 Dec): **Phone, build 887:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
 
-## Before it (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it
+## Before it (24 Dec 2026, midday Central): beta = build 886
 
-- **Live:** web beta 885 (PRs #994, #996, #997, #1001); `native` 72f5769e (#995, #998) with the matching engine changes; the rolling Android link holds beta 1685, page build 885. `main` and the desktop release were not touched.
-- **Waiting on the owner's Fold 8** (tick boxes under builds 880 to 885): is Flat grip smooth again (choppy since 856, fixed in 881); which animations to keep (885). **Passed (owner, 24 Dec):** raising MONO TRACKS no longer disrupts the effects (884).
-- **Open bug (owner, 24 Dec):** the POLY TRACKS slider moves when MONO TRACKS goes up. The poly count does not change; its range does: `tracksLimits('poly')` gives `hi = most - mono` (and `lo = 8 - mono`), so the same number sits further right on a shorter bar, and the other way round for MONO. Likely fix (from the code, not built): give both bars one fixed range (1 to `most` - 1) and clamp the value to today's limits on input and release, with the info line still saying why it stops; both the Settings › Song and Quick rows (`late:true` rows, ~32618). Pass: raising either count leaves the other row's thumb where it was.
+- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, entry below). Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
+- **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
+- **Still open from 880 to 885** (not named by the owner, and not only a bug fix): Clouds / Cross-mod and the other listening checks (883, 884); Android text size (884); the preset list, and the Arrange cursor + Quick counts (883); SEL staying on across patterns (882); hearing a transposed note (881).
 - **Not reproduced:** the background colour change while typing a tempo (883).
 - **Offered, not started:** the FM drag cells as the look of the whole Synth page (the owner likes them, wants to judge FM first); the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
 - **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
@@ -603,13 +611,20 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 24 Dec: build 886, the MONO / POLY TRACKS sliders stay put (owner: "the POLY TRACKS slider moves when MONO TRACKS is increased"; written by Sonnet 5.6, reviewed by Opus 5.6; page only, no audio-thread code)
+- **Cause:** each bar's min / max came from `tracksLimits()`, which depends on the other count, so the same number sat at another spot. **Fix:** both rows draw over one fixed bar (`bar`: 1 to 31, or 1 to 23 with a voice per track); `min` / `max` stay today's limits (− / +, the PROJECT screen, reset). The value is held to them on input and release (`hold`) and while dragging (`_lim` in `barDrag`). Settings › Song and Quick share the row code.
+- **Why it stops:** the info line follows the dragged value. It is hidden unless MENU HELP is on, so the value tip above the thumb says it too ("lower POLY TRACKS for more").
+- Both bars have the same length at every count (the number's width is fixed). Tests: `tests/track-sliders-browser.test.js` (buttons, mouse and touch drags, limits, both places), `tests/mono-poly-settings.test.js`.
+  - [ ] **Fold:** Settings, Quick, then Settings, Song: change MONO TRACKS with + and −, then by dragging; the same with POLY TRACKS: the other slider's thumb does not move.
+  - [ ] **Fold:** drag MONO TRACKS as far right as it goes: the thumb stops at today's limit and the tip above it says why.
+
 ### 24 Dec: build 885, playback animations with switches (owner: "Do all of the animation suggestions, but fill the blocks from top to bottom … Make it so we can disable any of them in a screen settings section"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
 - **Settings › Screen › Animations:** ANIMATIONS (the old switch, now the master) and PLAYING BLOCK FILL, MUTE SHUTTER, BUS PULSE, LIVE DOT, LOOP FLICK, EFFECT PICTURES (`thunderplus-anim-<fill|mute|bus|dot|loop|fx>-v1`, all on). Off means its code does not run. The owner will say which to keep.
 - **How:** Web Animations on transform / opacity, corrected when playhead rows arrive (`anRows`): no frame loop, no layout reads while playing, nothing written on `.trk` / body / root (the build 856 stutter). Not in Low power, with reduced motion or while hidden (EFFECT PICTURES keeps its older rules).
 - **Cost,** headless, 960×690, Flat grip, playing, unthrottled: the animations' own functions 3 ms per second with all on; a cursor press 19.7 ms on, 19.9 off; style recalcs 58 to 75 a second, large ones unchanged. The page total was too noisy to prove the 3 ms budget. **Not tried on a phone or with the native engine.**
 - **Limits:** the Synth page draws no envelope or LFO, so its dot rides the pad's waveform (not the pinned strip, nor held live voices); the fill is not in the classic text Song grid; the flick is for looped song rows, not a phrase selection.
-  - [ ] **Fold, unfolded, both layouts, song playing:** blocks fill top to bottom in time; moving on Phrase stays smooth. If it stutters: switch the animations off one at a time and say which.
-  - [ ] **Fold:** mute a track; loop a few rows; play a track that feeds a bus; play a pad on the Synth page: each animation shows, and stops with its switch off.
+  - [x] **Fold, unfolded, both layouts, song playing:** blocks fill top to bottom in time; moving on Phrase stays smooth. If it stutters: switch the animations off one at a time and say which. (Owner, 24 Dec, Fold 8, build 885: all the animations work; stutter: smooth so far, see 881.)
+  - [x] **Fold:** mute a track; loop a few rows; play a track that feeds a bus; play a pad on the Synth page: each animation shows, and stops with its switch off. (Owner, 24 Dec, Fold 8, build 885: passed.)
 
 ### 23 Dec: build 884, stale playhead rows, tracks that move while playing, Mutable Instruments levels (owner's screenshots and reports from the Fold 8; written by Sonnet 5.6, reviewed by Opus 5.6)
 - **Rows that stayed pink:** `tp.pos` keeps a track's last spot, so a bus or the master with a block every few rows lit its last one until the next. Every playhead mark, FOLLOW and the resume spot now read `posNow()`: a track counts until 1.6 × its step has passed (`noteStep`). Reported with 883's list, fixed here.
@@ -618,8 +633,8 @@ RENDER SEED: done in build 824 (entry below).
 - **Android:** `textZoom = 100`, owner's yes (23 Dec): the page's Text size decides, not the phone's font setting. Native branch only.
 - **Audio-thread code:** `makeSeq` `moveTracks`, the Clouds gain in the chains / waves worklets; native `LiveHost::adopt`, `tracksMoved`, `takeMove`, `commitMoves`, `FxBank::moveAudio`, `Mixer::moveLanes`, `VoicePool` / `SfPool::moveTracks`, `Seq::takeOver`.
 - **Owner likes the effect animations in Arrange and asked for more ideas.** Suggested: a fill showing how far a playing block has got (first pick), a shutter on mute, a pulse along bus lines, a moving dot on envelope and LFO shapes, a flick when a loop wraps. Waiting for his answer.
-  - [ ] **Fold, Song, a song with a sparse bus track, playing:** only the row being played is pink.
-  - [x] **Fold, playing:** Settings, Quick, MONO TRACKS + and −, several times: the poly tracks keep their effects and level, nothing plays dry. (Owner, 24 Dec: MONO TRACKS can go up without disrupting the effects. New bug found there: the POLY TRACKS slider moves, see NEWEST.)
+  - [x] **Fold, Song, a song with a sparse bus track, playing:** only the row being played is pink. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+  - [x] **Fold, playing:** Settings, Quick, MONO TRACKS + and −, several times: the poly tracks keep their effects and level, nothing plays dry. (Owner, 24 Dec: MONO TRACKS can go up without disrupting the effects. New bug found there: the POLY TRACKS slider moves; fixed in build 886.)
   - [ ] **Ears:** Clouds in …chains in and out at the same level; a new Cross-mod is not a jump in level; an old song with Cross-mod sounds as before.
   - [ ] **Android app:** the text is the same size as in the web beta, whatever the phone's font size.
 
@@ -632,15 +647,15 @@ RENDER SEED: done in build 824 (entry below).
 - **Native needs the same two lines** (with the sync): Clouds make-up in `core/src/fx/fxhost.cpp`, the 0.7 ms offset out of `core/src/fx/u17cores.cpp`. The Clouds module in …chains / …waves has the same loss: not changed.
 - **Not reproduced, waiting on the owner:** (1) Song row labels, every 4th staying pink (needs a screenshot and the skin); (2) a poly track sounding when mono tracks are added: was the song playing? Likely the sequencer keeps per-track state by index when the split moves.
   - [ ] **Fold, unfolded:** Synth, open Presets: ten or more rows; choose another engine, ◀ ▶ step through its presets.
-  - [ ] **Fold, unfolded, both layouts, also held upright:** tap BPM, type a tempo: the layout and colours stay, the tempo changes.
-  - [ ] **Fold, unfolded:** Auto Master: nothing cut off; closing it never arms REC.
+  - [x] **Fold, unfolded, both layouts, also held upright:** tap BPM, type a tempo: the layout and colours stay, the tempo changes. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+  - [x] **Fold, unfolded:** Auto Master: nothing cut off; closing it never arms REC. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
   - [ ] **Ears:** Clouds in and out at the same level; pitch delay centred; Dark wash at 100% wet is heard; a new pump synth pad is as loud as the others.
   - [ ] **Fold:** the Arrange cursor is easy to find; Settings, Quick changes the mono and poly track counts.
 
 ### 23 Dec: build 882, select across tracks (owner: "if I try to select across tracks, my selection is cleared"; SEL "should apply to the same section of the new pattern if you change patterns"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
 - **Pattern view:** `selA.t0` is the track a selection started on; away from it the selection is WHOLE tracks × rows (`selSpan`, `selTracks`), back on it the column selection as before. Clear, transpose, copy, cut, paste (`clip.multi`), remove rows. Paste goes by track offset: a bus takes FX only, a mono track the first note, the master and tracks with no block are skipped and named in the toast. A phrase shared by two selected tracks is edited once. Single-track tools (interpolate, Euclid, GEN, drag-move, mix-paste) say so and do nothing.
 - **SEL stays on when the pattern changes** (`selCarry`): same rows and tracks, clamped to the new length and restored in a longer one; in the plain phrase view too. So with a selection on, tapping an Arrange block changes the pattern and Phrase keeps the keys, and STOP leaves the Pattern view where it is. Test: `tests/pattern-select-tracks.test.js`.
-  - [ ] **Fold, unfolded, Pattern view:** SEL, move right past the track's edge or tap another track: whole tracks light up; COPY, change song row, PST: they land there.
+  - [x] **Fold, unfolded, Pattern view:** SEL, move right past the track's edge or tap another track: whole tracks light up; COPY, change song row, PST: they land there. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
   - [ ] **Fold:** with SEL on, tap another Arrange block: the same rows and tracks are selected in the new pattern; SEL again turns it off.
 
 ### 23 Dec: build 881, choppy Flat grip, orphaned notes, hear transposes, New clears native effects (owner's evening reports from the Fold 8; written by Sonnet 5.6, reviewed by Opus 5.6; no audio-thread code)
@@ -649,10 +664,10 @@ RENDER SEED: done in build 824 (entry below).
 - **Notes with no pattern:** `pendPlace` is memory only, so after a reload the open empty phrase was on no block and `slotBlock()` gave up. `pendOrphan()` makes it wait for the cursor's cell again (typing, EDIT, EDIT+arrows, step REC, paste, GEN, Pattern view too). A phrase already orphaned WITH notes stays off the song: copy its rows into a new pattern. Seen, not fixed: `rec.chord` survives an undo while step REC is on.
 - **Hear notes while transposing** (`thunderplus-xposehear-v1`, on by default; Settings, Editing, Input). EDIT+arrows on a note keeps PLAY NOTE ON ENTRY.
 - **Native: New clears the old song's effects.** The core keeps an effect plan (settings and tails) until the next PLAY; `NC.newSong` now sends one `fx.plan` per affected track, at most 31 before the engine is seen running (PLAY needs room for 33 of 64). Still stale until PLAY: mixer levels, master settings, …chains (needs the engine).
-  - [ ] **Fold, unfolded, Flat grip, song playing:** move and edit on Phrase, Pattern view and the Mixer: no stutter, the clock runs evenly. Native app and web beta.
-  - [ ] **Fold:** tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase: a pattern appears in Arrange.
+  - [ ] **Fold, unfolded, Flat grip, song playing:** move and edit on Phrase, Pattern view and the Mixer: no stutter, the clock runs evenly. Native app and web beta. (Owner, 24 Dec, Fold 8, build 885: smooth so far. Left open to keep watching.)
+  - [x] **Fold:** tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase: a pattern appears in Arrange. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
   - [ ] **Fold:** SEMI − / + on a note in Phrase: you hear it at its new pitch; with the setting off, silent.
-  - [ ] **Android app:** play a song with long delay or reverb, press New, tap pads: dry at once.
+  - [x] **Android app:** play a song with long delay or reverb, press New, tap pads: dry at once. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 
 ### 23 Dec: build 880, the Tracker is the right size on its first visit (owner, Galaxy Z Fold 8: "tracker text is very large when I open the app"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
 - **Cause:** with Synth or Chains as the saved screen, `fit()` and `arrSize()` measured the Tracker **before** its first draw, and the draw itself moved the layout (the command row and Arrange's headers appear); `refitSize` was then recorded after the draw, so nothing refitted. Measured before: 960×690 Flat grip off 15.2 px text for 12.8 (block labels 12 for 8), 480×701 13.25 for 8.62, 960×690 Flat grip on 8.87 for 17.09 (too small). Starting on the Tracker was right. Build 877 did the same.
@@ -660,9 +675,9 @@ RENDER SEED: done in build 824 (entry below).
 - **The computer has the same first-visit mismatch** (1440×900, saved Synth: 17.63 px first, 15.67 after Synth and back). Not changed: the owner to say if it should be.
 - Owner's decision (23 Dec): two pad rows in Flat grip is fine.
 - Checked in the Android app: MainActivity.kt never sets WebSettings.textZoom, so the WebView's text follows the phone's font-size setting on top of the page's own sizes; not changed, the owner to decide.
-  - [ ] **Fold, folded:** leave the app on the Synth page, close it fully, open it, tap Tracker: the text is the same size as after Synth and back. The same when you leave it on the Tracker.
-  - [ ] **Fold, unfolded (Flat grip off):** the same two checks.
-  - [ ] **Fold, unfolded, Flat grip on:** the same two checks.
+  - [x] **Fold, folded:** leave the app on the Synth page, close it fully, open it, tap Tracker: the text is the same size as after Synth and back. The same when you leave it on the Tracker. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+  - [x] **Fold, unfolded (Flat grip off):** the same two checks. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
+  - [x] **Fold, unfolded, Flat grip on:** the same two checks. (Owner, 24 Dec, Fold 8, build 885: the bug seems to be gone.)
 
 ### 23 Dec: build 879, the compact Synth header at a fresh start (owner's screenshot: build 878 opened on Synth showed the old tall header; written by Opus 5.6; page only)
 - **Cause:** at start the saved screen was applied with `setView` only when it was not Synth, so `body.synv` (every compact rule hangs on it) and the Song button were missing until the first screen change. The tests all called `setView('synth')` first. **Fix:** the start always calls `setView`. Test: "a fresh open on Synth" in `tests/synth-compact-header.test.js`.
