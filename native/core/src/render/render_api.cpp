@@ -143,7 +143,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
     if (opts->size < offsetof(thunder_render_opts, sample_rate)) { setErr(err, cap, "opts.size is too small"); return nullptr; }
 #define TR_COPY(f) if (opts->size >= offsetof(thunder_render_opts, f) + sizeof(opts->f)) o.f = opts->f
     TR_COPY(reserved0); TR_COPY(sample_rate); TR_COPY(effects); TR_COPY(master_chain); TR_COPY(pdc_mode); TR_COPY(page_timing); TR_COPY(use_frames);
-    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3); TR_COPY(has_seed); TR_COPY(seed); TR_COPY(live_release_frame);
+    TR_COPY(reserved1); TR_COPY(frames); TR_COPY(max_frames); TR_COPY(vars_json); TR_COPY(vars_bytes); TR_COPY(stem); TR_COPY(reserved2); TR_COPY(chains); TR_COPY(reserved3); TR_COPY(has_seed); TR_COPY(seed); TR_COPY(live_release_frame); TR_COPY(stem_silence);
 #undef TR_COPY
   }
   if (o.stem < 0 || o.stem > kSongNT) { setErr(err, cap, "opts.stem must be 0..32"); return nullptr; }
@@ -155,6 +155,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
   if (o.use_frames && (o.frames < 0 || o.frames > kMaxFrames)) { setErr(err, cap, "opts.frames must be 0..2^40"); return nullptr; }
   if (o.max_frames < 0 || o.max_frames > kMaxFrames) { setErr(err, cap, "opts.max_frames must be 0..2^40"); return nullptr; }
   if (o.live_release_frame < 0 || o.live_release_frame > kMaxFrames) { setErr(err, cap, "opts.live_release_frame must be 0..2^40"); return nullptr; }
+  if (o.stem_silence & ~0xffu) { setErr(err, cap, "opts.stem_silence has bits above group 8"); return nullptr; }
   if (!o.vars_json && o.vars_bytes) { setErr(err, cap, "opts.vars_json is null but vars_bytes is not 0"); return nullptr; }
   if (o.vars_bytes > THUNDER_RENDER_MAX_VARS_BYTES) { setErr(err, cap, "vars JSON is over the limit"); return nullptr; }
   if (!songBytes) { setErr(err, cap, "song is null"); return nullptr; }
@@ -188,6 +189,7 @@ thunder_render* createImpl(const uint8_t* songBytes, size_t n, const thunder_ren
   }
   if (o.live_release_frame) r->R->setLiveRelease((double)o.live_release_frame / sr);
   if (o.effects) r->R->setEffects(true);
+  if (o.stem_silence) r->R->setStemSilence(o.stem_silence);   // (after setEffects: it acts on the effect hosts)
   if (o.master_chain) r->R->setMasterChain(master_chain_from_song(r->song.mst, r->song.limiter));
   if (o.pdc_mode) {
     const PdcMode mode = o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto;
@@ -409,6 +411,23 @@ int64_t thunder_render_song_end(thunder_render* r) {
   }
   TR_CATCH_BADALLOC(return -1;)   // not cached: a later call may succeed; the handle is untouched
   TR_CATCH_ALL(return -1;)
+}
+int thunder_render_stem_groups(thunder_render* r) {
+  if (!r) return THUNDER_RENDER_E_ARG;
+  if (r->dead) return THUNDER_RENDER_E_STATE;
+  TR_TRY {
+    int mask = 0;
+    for (int t = 0; t < kSongNT && t < r->song.ntr; t++) {
+      const Json A = r->song.tfx.at((size_t)t);
+      for (int k = 0; k < kFxSlots; k++) {
+        FxEntry e; if (!FxHost::entryFromSlot(A.at((size_t)k), k, r->sr, r->song.bpm, 0, &e) || e.t != kStemType || !e.on) continue;   // the reader's own rules (normTfx)
+        mask |= 1 << ((int)e.vals[0] - 1);
+      }
+    }
+    return mask;
+  }
+  TR_CATCH_BADALLOC(return THUNDER_RENDER_E_MEMORY;)
+  TR_CATCH_ALL(return THUNDER_RENDER_E_INTERNAL;)
 }
 int thunder_render_stem_tracks(thunder_render* r, int32_t* out, int cap) {
   if (!r || cap < 0 || (out && cap == 0)) return THUNDER_RENDER_E_ARG;

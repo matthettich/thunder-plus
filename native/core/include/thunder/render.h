@@ -117,6 +117,11 @@ typedef struct thunder_render_opts {
   int64_t live_release_frame;   /* 0: the default, the end of the song's last step (its start plus its line; length_estimate is its START). > 0: the live-engine voices still HELD are let go at this frame of OUTPUT (after the latency trim, the frames read() hands out), e.g. a loop's length. A note that
                                    starts after it (the sequencer's later steps) plays, and if held is let go at the song's end. An unknown-length render is then never shorter than this (max_frames still cuts).
                                    With use_frames = 1 a frame at or past `frames` is never heard. Below 0 or above 2^40: E_ARG */
+  /* appended with STEM (phase 5 stage S4); an older host never sees it and renders as before */
+  uint32_t stem_silence;        /* bit g-1 (g = 1 .. 8, a STEM GROUP): every STEM slot of group g on a track (bus tracks included) puts out silence, from the first sample (no ramp). 0: nothing. Any higher bit: E_ARG.
+                                   It acts at the STEM slot's output: later slots, the fader, buses, sends and the master go on as normal; sidechain Sources (taps before the effects) still hear the track. A STEM that is
+                                   switched OFF (its own switch, or an FXO) is not in the path and silences nothing. The group is the slot's `grp` in the song. Needs effects = 1 (without effects there are no STEM slots).
+                                   With groups 1 .. G silenced one after another (and use_frames = 1, one seed): stem n = pass(n-1) - pass(n), REST = pass(G), and they add up to pass(0). See thunder_render_stem_groups. */
 } thunder_render_opts;
 
 /* What a render counted (RenderStats of render.h). `size` first, as in the opts. Any time; the numbers are as of now. */
@@ -340,6 +345,10 @@ int64_t thunder_render_drain(thunder_render* r, int64_t max_frames);
    numbers opts.stem takes) and returns how many stems there are (more than cap is fine: the rest are not written); out == NULL (cap 0) asks only for the count. Call it after the pads
    are set; any handle (mix or stem), before or after the first read. E_ARG: NULL handle, cap < 0, out != NULL with cap == 0; E_STATE: a dead handle; E_LIMIT: the song's end is out of reach
    (20 million steps); E_MEMORY. */
+/* The STEM groups the song uses: bit g-1 is set when group g (1 .. 8) has a STEM slot that is switched on in the song on any track the song has (bus tracks included; not the master). The groups' names are the song JSON's
+   `stemNm` (an array of 8, absent when none is named), which the host reads itself. A slot that is off in the song and only switched on by a pattern's FXO is not counted. Any time; no audio, the handle is unchanged.
+   Returns the mask (0 .. 255), E_ARG for a null handle, E_STATE for a dead one. */
+int thunder_render_stem_groups(thunder_render* r);
 int thunder_render_stem_tracks(thunder_render* r, int32_t* out, int cap);
 
 /* Frees the handle at any time (cancel). NULL is allowed. Not while another thread is inside a call on the same handle. */

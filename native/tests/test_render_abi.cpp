@@ -29,6 +29,7 @@ int main() {
   OFF(thunder_render_opts, has_seed, 88);   // n1/render-seed
   OFF(thunder_render_opts, seed, 92);
   OFF(thunder_render_opts, live_release_frame, 96);
+  OFF(thunder_render_opts, stem_silence, 104);   // STEM (phase 5 S4)
   OFF(thunder_render_stats, size, 0);
   OFF(thunder_render_stats, song_over, 4);
   OFF(thunder_render_stats, voices_active, 8);

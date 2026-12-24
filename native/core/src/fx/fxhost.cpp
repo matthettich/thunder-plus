@@ -241,6 +241,7 @@ static void rvMix(double m, double* dry, double* wet) {   // rvMix(m): [cos(a), 
 }
 void FxHost::applyEntry(Slot& s, const FxEntry& c, bool fresh) {
   copyKey(s.key, c.key); s.t = c.t; s.slot = c.slot; s.on = c.on;
+  s.grp = c.t == kStemType && c.vals[0] >= 1 && c.vals[0] <= 8 ? (uint8_t)c.vals[0] : 0;
   if (s.pu) {   // a pump slot (set(): `s.pv = c.pv; s.dirty = true`, a new slot has just been staged and is not dirty)
     PumpSlot& u = *s.pu; s.nn = keyHas(c.key, "pcrush");   // (slotNap: "vinyl|pcrush" always run: CRUSH speaks up on its own after a pause)
     if (!fresh) {
@@ -341,7 +342,7 @@ void FxHost::runClk(Slot& s, bool feed, int n) {
     case 98: { ResonFx* f = static_cast<ResonFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 99: { DegradeFx* f = static_cast<DegradeFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 103: { VSampFx* f = static_cast<VSampFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
-    case kStemType: { StemFx* f = static_cast<StemFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
+    case kStemType: { StemFx* f = static_cast<StemFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); if (s.grp && (stemSil_ >> (s.grp - 1) & 1u)) { std::memset(Lb_, 0, sizeof(float) * (size_t)n); std::memset(Rb_, 0, sizeof(float) * (size_t)n); } break; }
     default: { RetrigFx* f = static_cast<RetrigFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp, tr_); break; }
   }
 }

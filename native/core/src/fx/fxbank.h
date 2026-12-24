@@ -62,6 +62,8 @@ class FxBank {
   // FX1: slots of the song left out of a host, by reason (FxRefusal), over all hosts; FXV events for a pump slot (not played yet) and for slots that are not there
   uint32_t refused(int why) const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->refused(why); return n; }
   uint32_t fxvRefused() const { return fxvRefused_; }
+  // STEM groups silenced (FxHost::setStemSilence) on the tracks' hosts, buses included; an offline render only (STEM is not on the master)
+  void setStemSilence(uint32_t mask) { for (int t = 0; t < kSongNT; t++) own_[t]->setStemSilence(mask); }
   // PS (1 Dec, the pump spare: fxpump.cpp): the live host switches the spares on for its hosts and services them from its control side (collect()); an offline render never does
   void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) own_[t]->setSpares(on); }
   // SWAP FADE (fxhost.h): the live host's hosts crossfade a slot swapped while sounding; the ghosts are deleted by reapGhosts (control thread, collect())

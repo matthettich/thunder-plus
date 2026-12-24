@@ -221,6 +221,8 @@ class FxHost {
   int reapGhosts();                             // control thread: deletes the ghosts whose fade is over; returns how many
   bool running() const { return nSlots_ > 0 || nGhost_ > 0; }   // AUDIO thread: the host has slots or ghosts still fading (its mixer hook must stay on)
   int ghostsFading() const { return nGhost_; }  // audio thread / tests
+  // STEM (phase 5 S4; offline renders only, before the first block): bit g-1 = every STEM slot of group g puts out silence (the slot still runs; off or fading, it follows its switch as always)
+  void setStemSilence(uint32_t mask) { stemSil_ = mask; }
   void kill();                                  // the `null` message: dead, the objects are retired by the next commit (or the destructor)
   // ---- pump effects (U18; audio thread, between blocks) ----
   void psetPump(double at, int slot, const float* pv, int n);   // FXV for a pump slot, the core's `{pset:{slot, pv}}` at a time (the slot's whole value list)
@@ -290,6 +292,7 @@ class FxHost {
     char key[kFxKey] = {0};
     Fx* fx = nullptr;
     PumpSlot* pu = nullptr;               // U18: the pump instance and its state when t is a pump kind (owned by `fx`, a PumpHold)
+    uint8_t grp = 0;                      // STEM: its group, 1 .. 8 (else 0)
     int t = -1, slot = -1, wi = -1;       // wi: the REVERB MIX parameter index (8: 4, 20: 7, 24: 3), else -1
     bool on = true, gset = false, zz = false, nn = false;
     double g = 0, zq = 0, rvDry = 1, rvWet = 0;
@@ -394,6 +397,7 @@ class FxHost {
   bool spareAdopt(PumpSlot& u);                   // audio, in the gate, at a wake: take the spare if it matches and swap it in (false: nothing changed but a refused spare, handed back)
   // ---- FX1 ----
   double bpm_ = 120; int startN_ = 0;            // this.bpm (a MODFX entry's `bpm`: the tempo when the clock is stopped), the transport's startN
+  uint32_t stemSil_ = 0;                          // setStemSilence
   uint32_t refused_[kRefN] = {0}, modRemakes_ = 0, modDead_ = 0;
 };
 

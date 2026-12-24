@@ -1327,6 +1327,12 @@ target_link_libraries(test_render_stems_bus PRIVATE thunder_core)
 target_include_directories(test_render_stems_bus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_stems_bus COMMAND test_render_stems_bus)
 
+# STEM (phase 5 stage S4): STEM groups silenced in the offline render (opts.stem_silence, thunder_render_stem_groups): the passes telescope to the song, bus and sidechain rules, arguments.
+add_executable(test_render_stem_silence test_render_stem_silence.cpp)
+target_link_libraries(test_render_stem_silence PRIVATE thunder_core)
+target_include_directories(test_render_stem_silence PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME render_stem_silence COMMAND test_render_stem_silence)
+
 add_executable(test_players test_players.cpp)
 target_link_libraries(test_players PRIVATE thunder_core)
 target_include_directories(test_players PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
