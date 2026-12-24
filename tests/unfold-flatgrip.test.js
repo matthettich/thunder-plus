@@ -7,7 +7,7 @@ const i = src.indexOf("const UFK = "), j = src.indexOf('mqUnfold.addEventListene
 const code = src.slice(i, j);
 function page({stored = null, mobile = true, matches = true} = {}){
   const root = {dataset:{}}, store = stored == null ? {} : {'thunderplus-unfold-v1': stored}, mq = {matches};
-  const ctx = {$:() => null, mqUnfolded:{matches:true}, document:{documentElement:root, querySelector:() => null}, localStorage:{getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }},
+  const ctx = {innerWidth:960, $:() => null, mqUnfolded:{matches:true}, document:{documentElement:root, querySelector:() => null}, localStorage:{getItem:k => k in store ? store[k] : null, setItem:(k, v) => { store[k] = v; }},
     matchMedia:() => mq, isMobile:() => mobile, patFit(){}, fit(){}, draw(){}, tpLog(){}, arrLayout(){}, flxActive:() => false};
   vm.createContext(ctx); vm.runInContext(code + '\nthis.api = {ufActive, applyUnfold, setUnfold, get on(){ return ufOn; }};', ctx);
   return {root, store, mq, ...ctx.api};

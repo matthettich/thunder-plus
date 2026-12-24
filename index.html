@@ -10228,7 +10228,10 @@ flxWeb = flxReadWeb();
    same handlers, only moved. CURRENT (or a computer, or a phone held upright / folded): no attribute, nothing changes. Never at the same time as the passport layout (that is 520 px or less). */
 const UFK = 'thunderplus-unfold-v1', mqUnfold = matchMedia('(min-width:600px) and (orientation:landscape)');
 let ufOn = (() => { try { return localStorage.getItem(UFK) === '1'; } catch(e){ return false; } })();
-const ufActive = () => ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins
+var ufTypeW;   // (var: ufActive can be asked before this line has run)
+function ufHeld(){ return innerWidth === ufTypeW && ufTyping(document.activeElement); }
+function ufTyping(e){ return !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable === true || (e.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(e.type))); }
+const ufActive = () => ufHeld() ? document.documentElement.dataset.unfold === 'flatgrip' : ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins; while a text box is typed in, the layout there is (ufHeld)
 function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
@@ -10241,15 +10244,13 @@ function ufTopBar(on){
     if (isMobile() && !mqUnfolded.matches){ cp.after(ck); ck.after(rw); rw.after(len); }   // folded phone: its one row
     else { tpb.prepend(ck); ck.after(rw); }
   } }
-function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } applyUnfold();
+function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } ufTypeW = 0; applyUnfold();
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
 mqUnfold.addEventListener('change', ufRefit);
 /* (build 883, owner: typing a tempo jumped to the other layout and nothing could be typed) Android shrinks the window for the keyboard, so an unfolded phone held upright reads as
    landscape while a box has focus. While one has, and the width is as it was, the layout stays; it is looked at again when the box is left. */
-let ufTypeW = 0;
-const ufTyping = e => !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable === true || (e.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(e.type)));
-function ufRefit(){ if (ufTyping(document.activeElement) && innerWidth === ufTypeW) return; applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
+function ufRefit(){ if (ufHeld()) return; applyUnfold(); patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
 addEventListener('focusin', e => { if (ufTyping(e.target)) ufTypeW = innerWidth; });
 addEventListener('focusout', e => { if (ufTyping(e.target)) setTimeout(() => { if (ufActive() !== (document.documentElement.dataset.unfold === 'flatgrip')) ufRefit(); }, 600); });   // (600 ms: the keyboard has gone by then)
 /* ARRANGE DOCK (owner, 15 Dec: "the lower part of the Arrange column becomes a dock showing the current track's FX, MOD or MIX in compact form"). Settings › Screen › ARRANGE DOCK: OFF (default) / FX / MOD / MIX, kept in
@@ -23718,6 +23719,7 @@ function normTfx(o){
   // WAITS FOR ITS COMMAND (3 Nov): a Flex or Step gate saved before STARTS existed played its PATTERN from PLAY: it keeps
   // doing so (AT PLAY). New slots start ON FLX / ON GAT.
   if ((o.type === 'flex' || o.type === 'sgate') && o.wait == null) f.wait = 0;
+  if (typeof o.pname === 'string' && o.pname){ f.pname = o.pname.slice(0, 80); if (o.pmod) f.pmod = 1; }   // the preset's name and its * (as pumpNorm1)
   return f;
 }
 const freshFxSlots = () => new Array(FXSLOTS).fill(null);

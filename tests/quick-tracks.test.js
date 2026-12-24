@@ -20,9 +20,9 @@ for (const [w, h] of [[960, 690], [480, 701]]) test(`quick rows: − and + chang
     await app(`undoStep(-1); 0`); await B.page.waitForTimeout(300);
     assert.equal(await n(), before.join(), 'undo takes back the last step');
     // the same warning as in Song settings: hiding a track that holds something asks first, Cancel keeps it
-    const had = await n(); for (let i = 0; i < 8 && !(await B.page.getByRole('button', { name: 'Hide' }).isVisible()); i++) await tap('Less', -2);
-    assert.ok(await B.page.getByRole('button', { name: 'Hide' }).isVisible(), 'asks before hiding notes'); await B.page.getByRole('button', { name: 'Cancel' }).last().click(); await B.page.waitForTimeout(300);
-    assert.ok(Number((await n()).split(',')[0]) <= Number(had.split(',')[0]));
+    for (let i = 0; i < 8 && !(await B.page.getByRole('button', { name: 'Hide' }).isVisible()); i++) await tap('Less', -2);
+    assert.ok(await B.page.getByRole('button', { name: 'Hide' }).isVisible(), 'asks before hiding notes'); const had = await n(); await B.page.getByRole('button', { name: 'Cancel' }).last().click(); await B.page.waitForTimeout(300);
+    assert.equal(await n(), had, 'Cancel keeps both counts');
     assert.deepEqual(m.takeErrors(B.errors).filter(e => !/accounts\.google|gsi/.test(e)), []);
   } finally { await B.close(); }
 });

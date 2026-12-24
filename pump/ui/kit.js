@@ -369,6 +369,7 @@ class Win {
     if (v === this.value(s)) return;
     this.vals[s] = v; this.dirty = true;
     if (p.flags & PF.NOUNDO){ FX.set(this.t, this.k, {[s]:v}, {src:this.id, keepPreset:true}); if (this.h.changed) this.h.changed(s, v); return; }   // a display setting (analyzer): not a preset change
+    if (this.preset) this.edited = true;   // the header's *
     if (this.depth > 0){ this.pend[s] = v; if (!this.liveQ){ this.liveQ = {}; queueMicrotask(() => { const q = this.liveQ; this.liveQ = null; if (q) FX.set(this.t, this.k, q, {live:true, src:this.id}); }); } this.liveQ[s] = v; }
     else FX.set(this.t, this.k, {[s]:v}, {src:this.id});
     if (this.h.changed) this.h.changed(s, v);
@@ -414,7 +415,7 @@ class Win {
     else if (r.kind === 'save') this.openNameEntry(this.presetMenu.r, this.preset && this.userPresets()[this.preset] ? this.preset : 'My preset', name => {
       name = name.trim(); if (!name){ this.status = 'Not saved: the name is empty'; return; }
       const all = lsGet(UPRE_KEY, {}); all[this.type] = Object.assign({}, all[this.type] || {}, {[name]:this.serialize()}); lsSet(UPRE_KEY, all);
-      FX.set(this.t, this.k, {}, {src:this.id, preset:name}); this.preset = name; this.status = 'Saved "' + name + '" (on this device)'; });
+      FX.set(this.t, this.k, {}, {src:this.id, preset:name}); this.preset = name; this.edited = false; this.status = 'Saved "' + name + '" (on this device)'; });
     else if (r.kind === 'del'){ const all = lsGet(UPRE_KEY, {}); if (all[this.type]) delete all[this.type][this.preset]; lsSet(UPRE_KEY, all); this.status = 'Deleted your preset "' + this.preset + '" (the settings stay)'; }
     this.dirty = true;
   }

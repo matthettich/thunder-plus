@@ -11,9 +11,10 @@ test('the keyboard opening over the tempo box does not switch layout', { skip, t
   try {
     await m.app(p, `setView('tracker'); 0`); await p.waitForTimeout(600);
     const uf = () => p.evaluate(() => document.documentElement.dataset.unfold || '');
+    const arr = () => p.evaluate(() => [document.body.classList.contains('arrvis'), Math.round(document.getElementById('tArr').getBoundingClientRect().width)].join()), was = await arr();
     await p.locator('#tClkB').dblclick(); await p.waitForTimeout(200);
     await p.setViewportSize({ width: 700, height: 460 }); await p.waitForTimeout(900);
-    assert.equal(await uf(), '', 'no switch while typing');
+    assert.equal(await uf(), '', 'no switch while typing'); assert.equal(await m.app(p, 'ufActive()'), false, 'held for Arrange too'); if (/^true/.test(was)) assert.equal((await arr()).split(',')[1], was.split(',')[1], 'Arrange keeps its width');
     await p.keyboard.type('133'); await p.keyboard.press('Enter'); await p.setViewportSize({ width: 700, height: 843 }); await p.waitForTimeout(900);
     assert.equal(await m.app(p, 'S.bpm'), 133); assert.equal(await uf(), '');
     // with nothing being typed, turning to landscape still switches
