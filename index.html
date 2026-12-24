@@ -31771,14 +31771,14 @@ function tracksRowSet(mono, poly){
   askYes({title:'Hide ' + say + '?', body:(held.length > 1 ? 'They hold' : 'It holds') + ' notes, effects or other settings' + (all.length > held.length ? ' (' + sayHeld.replace(/^tracks? /, '') + ')' : '') + '. Nothing is deleted: ' + back + ' brings ' + (all.length > 1 ? 'them' : 'it') + ' back.'}, 'Hide').then(ok => { if (!ok) return; if (S !== song){ toast('The song changed: nothing was hidden.'); return; } apply(); });
 }
 /* the two rows' limits: each at least 1, 8 to 24 (32) tracks in all; a row stops at its limit and says why in its info line. `bar` is the slider's range, the SAME for both rows whatever the counts
-   (build 886: with min/max as the range, changing one count moved the other row's thumb); only an old song over it (32 tracks with a voice per track) widens both. shown: the count the slider is showing, for `why` (the info line) and `tip`
+   (build 886: with min/max as the range, changing one count moved the other row's thumb); only an old song over it (32 tracks with a voice per track) widens both. shown: the count the slider is showing (while it is dragged), for the numbers in the info line, `why` (the info line) and `tip`
    (the few words in the value tip above the thumb: the info line is hidden unless MENU HELP is on) */
 function tracksLimits(kind, shown){
   const m = polyFrom(), p = ntr() - m, most = vtrk ? 24 : NT, own = kind === 'mono' ? m : p, other = kind === 'mono' ? p : m, oth = kind === 'mono' ? 'POLY' : 'MONO';
   const lo = Math.max(1, 8 - other), hi = most - other;
   const v = shown == null ? own : shown, why = v >= hi ? ` At the most: the song has ${most} tracks at the most${vtrk ? ' (a voice per track)' : ''}; lower ${oth} TRACKS to make room.` : v <= lo ? (lo > 1 ? ` At the least: the song needs 8 tracks in all; raise ${oth} TRACKS first.` : ' At the least: one of each kind.') : '';
   const tip = v >= hi ? `lower ${oth} TRACKS for more` : v <= lo ? (lo > 1 ? `raise ${oth} TRACKS for fewer` : 'at least one') : '';
-  return {lo, hi, why, tip, n:m + p, most, bar:[1, Math.max(most - 1, m, p)]};
+  return {lo, hi, why, tip, own:v, n:v + other, most, bar:[1, Math.max(most - 1, m, p)]};
 }
 // The window of tracks a Song or Mixer line has room for (each track takes 3 characters after a lab-wide label).
 let mixL = 0, mixN = 16, winTrk = 16;
@@ -32622,7 +32622,7 @@ function projRows(){
       info:() => 'In Phrase, a faint copy of the notes the tracks either side play at the same song row: the track to the left in violet before the notes, the track to the right in mustard after them. A poly track shows its whole chord: all four notes when there is room (unfolded, desktop), otherwise one letter per voice (capital = natural, small = sharp, so CEGa is C E G A#; · is an empty voice, × a note off). Only to look at; they can’t be edited'},
     {l:'NAME', sec:'Song', gap:true, show:() => S.name, tap:async () => { const n = await askText({title:'Rename the song'}, S.name, 40, 'Rename'); if (n != null){ S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); } }, info:() => 'EDIT renames the song'},
     {l:'MONO TRACKS', late:true, get:() => polyFrom(), set:v => tracksRowSet(v, ntr() - polyFrom()), min:tracksLimits('mono').lo, max:tracksLimits('mono').hi, bar:tracksLimits('mono').bar, tip:v => tracksLimits('mono', v).tip, big:4, d:8, fmt:v => v + ' mono',
-      info:v => { const L = tracksLimits('mono', v); return `How many one-note-at-a-time tracks: tracks 1 to ${polyFrom()}. The poly tracks follow them and move up or down when this changes, with their notes, mixer and effects. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
+      info:v => { const L = tracksLimits('mono', v); return `How many one-note-at-a-time tracks: tracks 1 to ${L.own}. The poly tracks follow them and move up or down when this changes, with their notes, mixer and effects. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
     {l:'POLY TRACKS', late:true, get:() => ntr() - polyFrom(), set:v => tracksRowSet(polyFrom(), v), min:tracksLimits('poly').lo, max:tracksLimits('poly').hi, bar:tracksLimits('poly').bar, tip:v => tracksLimits('poly', v).tip, big:4, d:8, fmt:v => v + ' poly',
       info:v => { const L = tracksLimits('poly', v), m = polyFrom(); return `How many chord tracks (four notes each), numbered after the mono ones: tracks ${m + 1} to ${L.n}. They move up or down with MONO TRACKS. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
     {l:'TEMPO', get:() => S.bpm, set:v => { S.bpm = v; if (tp.on && tp.seq) tp.seq.bpm = v; lkTempoOut(v); }, min:40, max:300, big:10, d:120, fmt:v => v + ' BPM', after:() => { rtAllFx(); chainsTempo(); }, info:() => 'Beats per minute, 4 steps to a beat. Track delays follow it'},

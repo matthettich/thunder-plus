@@ -71,7 +71,8 @@ test('the info line says why for the count the slider is showing, before it is l
   const c = rig(), m = row(c, 'MONO TRACKS'), p = row(c, 'POLY TRACKS'), plain = m.info(8);
   assert.doesNotMatch(plain, /At the/); assert.equal(plain, m.info());
   assert.match(m.info(24), /At the most: the song has 32 tracks at the most; lower POLY TRACKS to make room\.$/);
-  assert.equal(m.info(24).indexOf(plain), 0, 'only the reason is added: the track numbers and total are the song\'s');
+  assert.match(m.info(24), /tracks 1 to 24\..* Total 32 of 32\. At the most/, 'the numbers are those of the count shown, so they agree with the reason');
+  assert.match(p.info(24), /tracks 9 to 32\..* Total 32 of 32\. At the most/);
   assert.match(p.info(1), /At the least: one of each kind\.$/);
   const d = rig({ ntr: 8, nmono: 6 }); assert.doesNotMatch(row(d, 'MONO TRACKS').info(7), /At the/); assert.match(row(d, 'MONO TRACKS').info(6), /At the least: the song needs 8 tracks in all/);
   // the value tip's few words (the info line is hidden unless MENU HELP is on)
