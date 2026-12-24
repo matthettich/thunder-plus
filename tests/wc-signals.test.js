@@ -43,7 +43,7 @@ for (const [ed, src] of Object.entries(ED)) {
   });
   test(ed + ': cable hover and selected are CSS only; selection state is written when it changes, never per frame', () => {
     assert.match(src, /svg\.cables g:hover > \.hit\{stroke:var\(--selc\); stroke-opacity:\.16\}/);
-    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.32\}/);
+    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.55\}/);
     assert.match(src, /svg\.cables g:hover > rect\.bend, svg\.cables g\.sel > rect\.bend, body\.alting svg\.cables rect\.bend\{opacity:1; pointer-events:all\}/);
     assert.doesNotMatch(fn(src, 'drawCables'), /selCable|classList|\.sel\b/, 'drawCables does no selection work');
     assert.doesNotMatch(fn(src, 'placeCable'), /selCable|classList/);
@@ -62,8 +62,10 @@ for (const [ed, src] of Object.entries(ED)) {
     const k0 = src.indexOf("window.addEventListener('keydown', e => {\n  if (!selCable) return;"); assert.ok(k0 > 0, 'cable key handler');
     const key = src.slice(k0, src.indexOf('\n});', k0) + 4);
     assert.match(key, /e\.key === 'Escape'\)\{ clearCableSel\(\); return; \}/);
-    assert.match(key, /store\.snapshot\(\); disconnect\(c\); toast\('Cable removed'\);/);
-    assert.equal((key.match(/store\.snapshot\(\)/g) || []).length, 1, 'one snapshot, so one undo step');
+    assert.match(key, /const list = \[\.\.\.selCables\]; clearCableSel\(\); e\.preventDefault\(\);\n  removeCables\(list\);/);   // (24 Dec, step 8: every picked cable)
+    const rm = fn(src, 'removeCables');
+    assert.match(rm, /store\.snapshot\(\); for \(const c of list\) disconnect\(c, true\); syncCableEls\(\); store\.touch\(\);/); assert.match(rm, /'Cable removed'/);
+    assert.equal(((key + rm).match(/store\.snapshot\(\)/g) || []).length, 1, 'one snapshot, so one undo step');
     assert.match(src, /clearSel\(\); clearCableSel\(\); \}   \/\/ \(a middle-button pan keeps the selection\)/);
     assert.match(src, /if \(selCable && !cableEls\.has\(selCable\)\) selCable = null;/, 'a stale selection (undo rebuilt the patch) is dropped');
   });

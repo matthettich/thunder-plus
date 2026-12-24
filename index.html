@@ -1948,6 +1948,54 @@ html body .vright #vRows{order:0!important}
   html body .vright #vRows{padding:0!important; margin:0!important} html body .vright .row{grid-template-columns:3.2em minmax(0,1fr) 4.5em!important}
 }
 /* END PAD HEADER */
+/* UNFOLDED SYNTH (design step 3, 24 Dec; Flat grip on the Z Fold 8, 843x543): name, Play, Audition and Pad ⋯ in the top bar (ufSynBar); then Engine and Preset side by side, each with its name and ◀ ▶; then the waveform
+   with Level over Tune at its right (the Shape panel takes the waveform's box later); then the engine's rows, pitched tighter so five show above the pads. */
+:root[data-unfold="flatgrip"] body.mob.synv .top{padding-right:16px}
+:root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore){box-sizing:border-box; height:var(--tbh, 34px); min-height:var(--tbh, 34px); margin:0; white-space:nowrap}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vName{flex:1 1 0; width:0; min-width:0; margin-left:4px; padding:0 12px; font-size:var(--fs-4); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{flex:none; width:82px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vPlay .ic{width:12px; height:12px}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vAud{flex:none; width:104px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vMore{display:inline-flex; flex:none; align-items:center; justify-content:center; padding:0 10px; font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vAud.on{background:var(--acc)!important; color:var(--acc-on)!important; border-color:var(--acc)}   /* as in the header (that rule is for #main) */
+:root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore):focus-visible{outline:2px solid var(--acc); outline-offset:2px}
+:root[data-unfold="flatgrip"] body.mob.synv .main > section.band.voice.synhdr{gap:6px; padding-top:6px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar{grid-template-columns:repeat(2,minmax(0,1fr))!important; column-gap:14px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .enggrp{grid-column:1!important; grid-row:1!important; align-items:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .vprestep{grid-column:2!important; grid-row:1!important; align-items:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .enggrp>.stlab{display:flex; flex:none; margin-right:8px; color:var(--muted); font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine .engstep{display:block!important}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(.engbtn,.presel,.engstep){height:40px!important; min-height:40px!important}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(#vEngine,.vprestep) .engstep{flex:none; width:40px; min-width:40px; padding:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine .engbtn{border-left:0; border-color:var(--mxline, var(--line))}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vprestep .presel{justify-content:center; text-align:center; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vPre .plab{justify-content:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vright{align-items:stretch; height:104px}
+:root[data-unfold="flatgrip"] body.mob.synv .vright .screen{height:auto}
+:root[data-unfold="flatgrip"] body.mob.synv .vright #vRows{flex:0 0 164px; flex-direction:column; gap:6px}
+:root[data-unfold="flatgrip"] body.mob.synv .vright .row.vcell{flex:1 1 0; height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.synv #main > :is(#xWrap,#bassWrap,#blipWrap,#voxWrap){padding-block:2px 4px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .sec:nth-child(-n+2){padding-top:2px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .row{height:35px; min-height:35px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>h3{min-height:30px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>.acts+h3{min-height:30px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{height:28px; min-height:28px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -2px}   /* drawn 28 px (the heading row is 30), about 32 px to the finger: no further down, or a touch on the first slider's end would press Random */
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{z-index:2}   /* the finger area lies over the first row, not under it */
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
+/* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
+@media (max-width:759px){
+  :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vAud{width:72px; padding:0; font-size:var(--fs-2)}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vMore{width:34px; padding:0; font-size:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vMore::after{content:"⋯"; font-size:var(--fs-3)}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #bUpd{min-width:0; padding:0 3px; font-size:var(--fs-2); letter-spacing:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top .tcpu{width:40px; padding-inline:2px}
+}
+/* END UNFOLDED SYNTH */
 /* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
 html body .layercard.basscard>header.enghd{display:flex!important; justify-content:flex-end; align-items:center; padding:4px 10px}
 html body .basscard>header.enghd>:is(.ttl,.famtag,.sp){display:none!important}
@@ -1966,6 +2014,69 @@ html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px
 /* STEPPER NAMES (design step 2): "Engine" / "Preset" before the steppers where there is room (a computer); phones keep their layout and name them to a screen reader */
 .stlab{display:none}
 @media (min-width:1200px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; width:4.5em; color:var(--muted); font-size:var(--fs-3)} }
+/* COMPUTER SYNTH (design step 4, 24 Dec; computer only, never body.mob): row one name, One-shot | Held, Pad ⋯, Play, Audition; row two Engine and Preset, equal; then the waveform across the column, Level beside Tune,
+   the engine's card with its sliders in two columns where each keeps 280px, and the Pad summary as one line. synUp() puts the header's elements and the Pad fold in that order (so Tab follows the screen).
+   The Shape panel (step 5) goes between Level / Tune (#vRows) and the engine's card: see the comment in .vright. */
+html body:not(.mob) .main > section.band.voice.synhdr{display:flex; flex-direction:column; align-items:stretch; gap:10px; padding-top:12px}
+html body:not(.mob) .vbar{display:flex!important; flex-direction:row; flex-wrap:wrap; align-items:stretch; gap:5px 10px}
+html body:not(.mob) .vbar::after{content:""; order:1; flex:0 0 100%}   /* ends row one; the two steppers come after it */
+html body:not(.mob) .vbar :is(#vName,#vPlay,#vAud,#vMore){height:44px!important; min-height:44px!important; align-self:auto}
+html body:not(.mob) .vbar #vName{flex:1 1 120px; width:0; min-width:0}
+html body:not(.mob) .vbar #vKindSeg{order:0; flex:none; width:auto; height:44px; box-sizing:border-box}
+html body:not(.mob) .vbar #vKindSeg button{flex:none; height:auto!important; min-height:0!important; padding-inline:12px}
+html body:not(.mob) .vbar #vMore{flex:none; width:auto; padding-inline:10px}
+html body:not(.mob) .vbar #vPlay{flex:none; width:90px}
+html body:not(.mob) .vbar #vAud{flex:none; width:150px}
+html body:not(.mob) .vbar #vEngine > .enggrp, html body:not(.mob) .vbar .vact > .vprestep{order:2; flex:1 1 calc(50% - 5px); width:auto; min-width:0; align-items:stretch}
+html body:not(.mob) .vbar :is(#vEngine,.vact) :is(.engbtn,.presel,.engstep){height:40px!important; min-height:40px!important}   /* (the id outweighs the 44 px rule) */
+html body:not(.mob) .vbar .enggrp .engstep{flex:none; min-width:38px}
+html body:not(.mob) .vbar .enggrp>.stlab{width:auto; margin-right:8px}
+html body:not(.mob) .vbar .vact > .vprestep > .presel, html body:not(.mob) .vbar #vEngine > .enggrp > .engbtn{flex:1 1 0; width:auto}   /* the names take what the arrows leave (their length moves nothing) */
+@media (min-width:600px) and (max-width:1099.98px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; color:var(--muted); font-size:var(--fs-3)} }   /* one column page: room for the names */
+@media (min-width:1100px) and (max-width:1279.98px){ html body:not(.mob) .vbar{column-gap:8px} html body:not(.mob) .vbar #vKindSeg button{padding-inline:8px} html body:not(.mob) .vbar #vPlay{width:74px} html body:not(.mob) .vbar #vAud{width:104px} }
+@media (max-width:659.98px){ html body:not(.mob) .vbar #vName{flex-basis:100%} html body:not(.mob) .vbar #vPlay{flex:1 1 0; width:0} html body:not(.mob) .vbar #vAud{flex:1.5 1 0; width:0} }   /* a narrow window: the name on its own line, the rest share the next */
+html body:not(.mob) .vright{display:flex; flex-direction:column; gap:10px; margin:0}
+html body:not(.mob) .vright .screen{margin:0}
+html body:not(.mob) .vright .wave{height:84px!important}
+html body:not(.mob) .vright #vRows{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px}
+html body:not(.mob) #main .layercard .secs:not(.foldb){grid-template-columns:repeat(auto-fill,minmax(min(100%,max(280px,calc(50% - 11px))),1fr))}
+html body:not(.mob) .main > .padfold{flex:none; margin:0 16px 12px}
+html body:not(.mob) .padfold .foldh{flex-wrap:nowrap}
+html body:not(.mob) .padfold .foldh .fsum{flex:1 1 0; padding-left:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(260px,calc(50% - 18px))),1fr)); column-gap:36px}
+/* END COMPUTER SYNTH */
+/* SHAPE PANEL (design step 5, 24 Dec): Tone drum drawn as its two curves with handles (the JS: shapeSoon / shapePts). On a computer it sits under Level and Tune; on the unfolded phone (Flat grip)
+   it takes the waveform's place in its box (the meter stays along the bottom). No Shape on a folded phone. */
+#vShape{position:relative; box-sizing:border-box; min-width:0; background:var(--panel); color:var(--ink); border:2px solid var(--ink); padding:8px 10px 4px; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
+#vShape[hidden]{display:none}
+#vShape .shleg{display:flex; align-items:center; gap:18px; font-size:var(--fs-2); line-height:16px; color:var(--muted)}
+#vShape .shleg b{color:var(--ink)} #vShape .shleg span{display:flex; align-items:center; gap:6px} #vShape .shleg span[hidden]{display:none}
+#vShape .shleg i{display:block; box-sizing:border-box; width:14px; height:10px; border:1px solid var(--ink); background:color-mix(in srgb, var(--ink) 10%, transparent)}
+#vShape .shleg i.pi{width:16px; height:3px; border:0; background:var(--acc)}
+#vShape .shleg i.nz{background:repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px)}
+#vShape .shplot{position:relative; height:176px}
+#vShape svg{display:block; position:absolute; left:0; top:0; overflow:visible; font-family:inherit}
+#vShape .sh-tone{fill:color-mix(in srgb, var(--ink) 10%, transparent); stroke:var(--ink); stroke-width:2; stroke-linejoin:miter}
+#vShape .sh-noise{stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3}
+#vShape .sh-hatch{stroke:var(--muted); stroke-width:1; opacity:.7}
+#vShape .sh-pitch{fill:none; stroke:var(--acc); stroke-width:3}
+#vShape .sh-axis{stroke:var(--ink); stroke-width:1}
+#vShape text{fill:var(--muted); font-size:11px}
+#vShape text.sh-lab{fill:var(--ink); font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--panel); stroke-width:3px; stroke-linejoin:miter}
+#vShape .sh-h{stroke:var(--ink); stroke-width:1.5; fill:var(--panel)} #vShape .sh-h.pi{fill:var(--acc)} #vShape .sh-h.nz{fill:var(--muted)}
+#vShape .shhit{position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px; touch-action:none; cursor:move}
+#vShape .shhit[data-h="lk"]{cursor:ew-resize} #vShape .shhit[data-h="ps"], #vShape .shhit[data-h="ls"]{cursor:ns-resize}
+@media (pointer:coarse){ #vShape .shhit{width:40px; height:40px; margin:-20px 0 0 -20px} }
+#vShape .shtype{position:absolute; z-index:3; background:var(--panel); border:1px solid var(--ink); padding:2px 4px}
+#vShape .shtype input{width:9ch}
+html body.mob .vright>#vShape{display:none}   /* (it moves into .screen on the unfolded phone; anywhere else on a phone there is none) */
+html body.mob.synv .screen>#vShape{flex:1 1 auto; min-height:0; border:0; padding:0 0 4px}
+html body.mob.synv .screen>#vShape[hidden]{display:none}
+html body.mob.synv .screen>#vShape .shleg{display:none}
+html body.mob.synv .screen>#vShape .shplot{height:100%}
+html body.mob.synv .vright .screen:has(>#vShape:not([hidden])){border:2px solid var(--ink)}
+html body.mob.synv .vright .screen:has(>#vShape:not([hidden]))>:is(.wave,.scrtop){display:none!important}
+/* END SHAPE PANEL */
 /* FOLDED PAD NAMES (design step 2): two lines, broken between words, in the same pad; one long word still ends in … */
 @media (max-width:599px){
   html body.mob.synv .pad{justify-content:flex-start; padding:2px 3px}
@@ -1980,7 +2091,7 @@ html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px
 /* COMPACT SYNTH HEADER (owner, 23 Dec: the pad header took the whole screen on the phone). Mobile setup only (body.mob, Synth view): the desktop layout is untouched.
    Folded (under 600 px): name / Play / Audition / ⋯; engine / ◀ Presets ▶; a 60 px waveform strip with its readouts on it; Level and Tune as fill-bar drag cells; the eight layers in one row;
    the layer card's header in one row (the rest in its ⋯). Scrolled down, a 48 px strip (#synPin) keeps Play, the wave and Audition. 600 px and wider: one control row, then waveform + Level + Tune.
-   Same elements and handlers, only placed; synUp() moves the "Pad" fold below the engine card and puts it back. To undo: this block and the COMPACT SYNTH HEADER script. */
+   Same elements and handlers, only placed; synUp() moves the "Pad" fold below the engine card (the computer's too since design step 4: COMPUTER SYNTH). To undo: this block and the COMPACT SYNTH HEADER script. */
 #lMore, #synPin{display:none}
 .sxmenu .sxseg{display:flex; align-items:center; border-bottom:1px solid var(--line)} .sxmenu .sxseg:last-child{border-bottom:0; border-top:1px solid var(--line)}
 .sxmenu .sxseg>span{flex:1 1 auto; padding-left:12px; color:var(--muted); font-size:var(--fs-3)}
@@ -2784,6 +2895,31 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 #tDeck.fxbar .stms{grid-column:5; gap:6px}
 #tDeck.fxbar .stms button{height:26px; font-size:var(--fs-2)}
 #tDeck.fxbar .stpan{grid-column:1 / 6}
+/* FOLDED TO A BAR (24 Dec, design step 6): on the computer's FX screen a track with no effects needs no panel, so one 36 px line stands in for it (deckLayout) */
+.tdeck.mini .dkgrip{display:none}
+.dkmini{display:flex; align-items:stretch; height:36px; min-width:0; overflow:hidden; font-family:var(--mono); font-size:var(--fs-2); white-space:nowrap}
+.dkmini[hidden]{display:none}
+.dkm{display:flex; flex:0 0 auto; align-items:center; gap:10px; padding:0 14px; border-right:1px solid var(--line)}
+.dkm:last-child{border-right:0}
+.dkmsp{flex:1 1 0; border-right:1px solid var(--line)}
+.dkmchn{flex:0 1 auto; min-width:0; overflow:hidden}
+#dkMini button{min-height:0; height:24px; padding:0 8px; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font:700 var(--fs-2) var(--mono); box-shadow:none}
+#dkMini button.dkmtx{border:0; padding:0; background:transparent; font-weight:400; min-width:0; overflow:hidden; text-overflow:ellipsis}
+#dkMini button.dkmtx:hover{text-decoration:underline}
+#dkMini .dkmsc[hidden]{display:none}
+#dkMini .stms{display:flex; flex-direction:row; gap:8px}
+#dkMini .stms button{width:26px; padding:0}
+#dkMini .stms button.mu.on{background:var(--meter-clip); color:#fff; border-color:var(--meter-clip)}
+#dkMini .stms button.so.on{background:var(--meter-hot); color:#1b2130; border-color:var(--meter-hot)}
+:root[data-skinbase="term"] #dkMini .stms button.so.on{background:var(--mxsoft); color:var(--mxon)}
+.dkmfad{position:relative; width:clamp(70px, 10vw, 150px); height:18px; cursor:ew-resize; touch-action:none}
+.dkmfad i, .dkmfad u, .dkmfad b{position:absolute; display:block}
+.dkmfad .dkmtr{left:0; right:0; top:6px; height:6px; border:1px solid var(--ink)}
+.dkmfad .dkmfill{left:0; top:6px; height:6px; background:var(--ink)}
+.dkmfad u{top:2px; width:1px; height:14px; margin-left:-.5px; background:var(--muted)}
+.dkmfad b{top:0; width:9px; height:18px; margin-left:-4.5px; background:var(--ink)}
+.dkmfad:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+#dkmVolV{min-width:7ch}
 .dkfxbar{display:grid; grid-template-columns:repeat(8, minmax(92px, 1fr)); gap:3px; height:100%; min-height:0; overflow-x:auto; overflow-y:hidden; padding:3px}
 .dkfc{display:flex; flex-direction:column; min-width:0; min-height:0; border:1px solid var(--line); background:var(--panel)}
 .dkfc .fch{display:flex; align-items:center; gap:4px; padding:2px 4px; border-bottom:1px solid var(--line); white-space:nowrap; min-height:20px}
@@ -3009,6 +3145,7 @@ body.rszing .tstage{visibility:hidden}   /* while the window is being resized (b
 .tstage:hover .stgx, .stgx:focus-visible{opacity:1}
 .tstage.dogk .stgx{opacity:.6}   /* U2 (609): the dogs' off control is always visible (it was hover-only: MOD seemed to have none) */
 .stgdogs{flex:1; min-height:0; display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px}
+.tstage.fxd .stgdogs{order:2}   /* (24 Dec) FX screen: the signal chain above, the dogs under it */
 .stgdogs .dogs{pointer-events:auto; max-width:420px; max-height:100%; color:var(--ts-ink)}
 .tstage .dogs{--dk-ink:var(--ts-ink); --dk-fill:var(--ts-bg)}
 .stgph{flex:1; min-height:0; display:flex; flex-direction:column; gap:4px; font:var(--fs-2)/1.2 var(--mono); color:var(--ts-dim)}
@@ -4202,6 +4339,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="vright" id="vRight">
       <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
       <div class="vrows" id="vRows"></div>
+      <!-- SHAPE PANEL (design step 5, Tone drum): after Level and Tune, before the engine's card; on the unfolded phone it moves into .screen (shapeSoon) -->
+      <div id="vShape" hidden><div class="shleg" aria-hidden="true"><span><b>Shape</b></span><span><i class="pi"></i>pitch</span><span><i></i>loudness</span><span id="shLegNz"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
     </div>
   </section>
 
@@ -4549,6 +4688,14 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="dkgrip" id="dkGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the panel" title="Drag to resize · double-click: default height"></div>
       <span class="dkoffs" id="dkOffs"></span>
       <span class="dktail" id="dkTail"><button type="button" class="dksolo" id="dkSolo" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><button type="button" class="dkx" id="dkHide" title="Hide the panel (Settings → Screen → Bottom of the screen brings it back)" aria-label="Hide the panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button></span>
+      <div class="dkmini" id="dkMini" role="group" aria-label="Bottom panel, folded: no effects on this track" hidden>
+        <div class="dkm"><b>FX</b><span id="dkmFxV">none</span><button type="button" id="dkmFxAdd" title="Add an effect">+ ADD</button></div>
+        <div class="dkm"><b>MOD</b><button type="button" class="dkmtx" id="dkmModV" title="Open MOD for this track"></button><button type="button" id="dkmModAdd" title="Add an LFO">+ ADD</button></div>
+        <div class="dkm dkmchn" id="dkmChn"><b>CHAINS</b><button type="button" class="dkmtx" id="dkmChnV" title="Open chains"></button></div>
+        <i class="dkmsp"></i>
+        <div class="dkm dkmst"><b id="dkmT">TRACK</b><div class="dkmfad" id="dkmVol" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="255"><i class="dkmtr"></i><i class="dkmfill"></i><u></u><b></b></div><output id="dkmVolV"></output><button type="button" class="dkmsc" id="dkmSoloClr" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><span class="stms" id="dkmMS"><button type="button" class="mu" id="dkmMute" aria-pressed="false" title="Mute this track">M</button><button type="button" class="so" id="dkmSolo" aria-pressed="false" title="Solo this track (the others go silent)">S</button></span></div>
+        <div class="dkm"><button type="button" id="dkmOpen" title="Open the whole panel until the track changes">EXPAND</button></div>
+      </div>
       <div class="dkbody" id="dkBody">
         <section class="dks" id="dkScope" data-s="scope"><div class="dkh"><button type="button" class="dkt" data-k="scope">SCOPE</button><span class="dki">master · 20 Hz – 20 kHz</span></div>
           <div class="dkb"><canvas id="dkScopeC" aria-label="Spectrum of the master output"></canvas></div><div class="dkw" data-w="ws" title="Drag to resize"></div></section>
@@ -10364,7 +10511,7 @@ var ufTypeW;   // (var: ufActive can be asked before this line has run)
 function ufHeld(){ return innerWidth === ufTypeW && ufTyping(document.activeElement); }
 function ufTyping(e){ return !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable === true || (e.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(e.type))); }
 const ufActive = () => ufHeld() ? document.documentElement.dataset.unfold === 'flatgrip' : ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins; while a text box is typed in, the layout there is (ufHeld)
-function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); ufSynBar(); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
 function ufTopBar(on){
@@ -10376,6 +10523,17 @@ function ufTopBar(on){
     if (isMobile() && !mqUnfolded.matches){ cp.after(ck); ck.after(rw); rw.after(len); }   // folded phone: its one row
     else { tpb.prepend(ck); ck.after(rw); }
   } }
+/* (design step 3, 24 Dec: the unfolded Synth page) on the Synth screen in Flat grip, the pad's name, Play, Audition and Pad ⋯ move into .top after the CPU meter, so they stay there however far the page is scrolled (#synPin is the folded phone's).
+   The same elements, no copies; they go back to the pad header on leaving Synth, folding, rotating or switching Flat grip off. Nothing moves twice, so a name being typed keeps the cursor. Called by applyUnfold and setView. */
+function ufSynBar(){
+  const cp = $('tCpu'), nm = $('vName'), pl = $('vPlay'), au = $('vAud'), more = $('vMore'), rand = $('vRand');
+  if (!cp || !nm || !pl || !au || !more || !rand) return;
+  const on = document.documentElement.dataset.unfold === 'flatgrip' && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
+  if (on === moved) return;
+  if (on) cp.after(nm, pl, au, more);
+  else { document.querySelector('.vbar .vid').append(nm, pl, au); rand.parentNode.before(more); }
+  try { drawWave(); } catch(e){}   // the header changed height: the waveform is drawn at its new size
+}
 function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } ufTypeW = 0; applyUnfold();
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
@@ -10869,6 +11027,60 @@ function padLevel(){
   if (!padBus || padBus.ctx !== ctx) return 0;
   const b = padBus.buf; padBus.an.getFloatTimeDomainData(b); let p = 0; for (let i = 0; i < b.length; i++){ const a = b[i] < 0 ? -b[i] : b[i]; if (a > p) p = a; } return p;
 }
+/* HAND-PLAYED SOUND IN THE PLAYBACK REPORT (24 Dec, owner on the Mac app: "pressing play on the synth page causes a small burst of sound and then no more sound until resetting the audio
+   engine"; a USB take that came in about -38 dB). The report said nothing about the page's own sound path or the input, so it could not tell a dead limiter from a stopped clock, a master left
+   faded, or an output the system had silenced. sndProbe: after the Synth page's Play, the levels along the path for half a second (the render, the pad bus before the limiter, the master
+   after it), whether the clock ran, the master's gain and the limiter's state. It only reads analysers that are there already: no new node, nothing in the sound changes. */
+const sndNote = s => { try { pbLog(s); } catch(e){ tpLog('playback report', e); } };
+const sndDb = a => a !== a ? 'NOT A NUMBER' : a === Infinity ? 'INFINITE' : a > 1e-6 ? (20 * Math.log10(a)).toFixed(1) + ' dB' : 'silent';
+function sndPk(b, n){ let p = 0; for (let i = 0; i < n; i++){ const a = Math.abs(b[i]); if (a !== a) return NaN; if (a > p) p = a; } return p; }
+// Is the master dead while the bus sounds? (The limiter may turn a very loud pad far down, so the bus counts as 1 at most.)
+const sndDead = (p, m, g) => p > 1e-3 && !(m > Math.min(p, 1) * g * 0.05);
+// The looks, in order ({t, pad, out}): the seconds into the play from which the master stayed dead whenever the bus sounded, or -1 (three looks at least: one can straddle an edge)
+function sndCut(L, g){ let at = -1, n = 0; for (const x of L){ if (!(x.pad > 1e-3)) continue; if (sndDead(x.pad, x.out, g)){ if (!n++) at = x.t; } else { at = -1; n = 0; } } return n >= 3 ? at : -1; }
+// What the levels mean, in one phrase. ren: the render's peak over the part that played; all: over the whole render; cut: sndCut
+function sndVerdict(o){
+  if (!(o.clock > 0.05)) return 'THE CLOCK DID NOT RUN';
+  const slow = o.clock < o.wall * 0.6 ? `THE CLOCK CRAWLED (${Math.round(o.clock / o.wall * 100)}% of real time) \u00b7 ` : '';
+  if (o.ren !== o.ren || o.pad !== o.pad || o.out !== o.out) return slow + 'BAD SAMPLES';
+  if (!(o.all > 1e-3)) return slow + 'the pad itself is (nearly) silent';
+  if (!(o.ren > 1e-3)) return slow + 'the pad starts with silence longer than this look: nothing to measure';
+  if (!(o.pad > 1e-5)) return slow + 'THE PAD DID NOT REACH ITS BUS';
+  if (!(o.gain > 1e-3)) return slow + 'THE MASTER IS DOWN';
+  if (sndDead(o.pad, o.out, o.gain)) return slow + 'LOST BETWEEN THE PAD BUS AND THE MASTER (limiter)';
+  if (o.cut >= 0) return slow + `THE MASTER WENT DEAD ${o.cut.toFixed(2)} s INTO THE PLAY while the pad bus still sounded (limiter)`;
+  return slow + 'reached the master: if you heard nothing, it was lost after it (system output)'; }
+const sndPath = () => 'limiter ' + (S.limiter === false ? 'off' : padBus && padBus.lim._st || 'not made yet') + ' \u00b7 master gain ' + (master ? master.gain.value.toFixed(3) : '-') + (idleFaded ? ' (faded: idle)' : '');
+let sndPT = 0;
+function sndProbe(i){
+  if (sndPT || !ctx || !padBus) return;   // one at a time
+  const c = slotAt(cache, i), o = {ren:0, all:0, pad:0, out:0, gain:0, clock:0, wall:0, cut:-1}, L = [], t0 = ctx.currentTime, w0 = performance.now(), ac = ctx, bus = padBus, mst = master;
+  const mx2 = (a, b) => a !== a || b !== b ? NaN : Math.max(a, b);
+  const look = () => {
+    sndPT = 0;
+    if (ac !== ctx || bus !== padBus || mst !== master) return sndNote(`Synth page Play, pad ${hx(i)}: the audio engine was reset during it, not measured`);
+    try {
+      const x = {t:ctx.currentTime - t0, w:(performance.now() - w0) / 1000, pad:0, out:0}, man = rt && rt.man;
+      bus.an.getFloatTimeDomainData(bus.buf); x.pad = sndPk(bus.buf, bus.buf.length);
+      if (man) for (const a of man){ const b = sndProbe.b || (sndProbe.b = new Float32Array(1024)); a.getFloatTimeDomainData(b); x.out = mx2(x.out, sndPk(b, Math.min(b.length, a.fftSize))); }
+      L.push(x); o.pad = mx2(o.pad, x.pad); o.out = mx2(o.out, x.out); o.gain = Math.max(o.gain, master.gain.value); o.clock = x.t; o.wall = x.w;
+      if (x.w < 0.5 || (x.t < 0.3 && x.w < 3)){ sndPT = setTimeout(look, 20); return; }
+      if (c && c.data){ o.all = sndPk(c.data, c.data.length); o.ren = sndPk(c.data, Math.min(c.data.length, Math.ceil(o.clock * c.sr))); }
+      // the last 150 ms on their own: the highest level alone reads a burst followed by silence as healthy (review)
+      const late = {pad:0, out:0}; for (const y of L) if (y.w >= x.w - 0.15){ late.pad = mx2(late.pad, y.pad); late.out = mx2(late.out, y.out); }
+      o.cut = sndCut(L, o.gain);
+      const v = man ? sndVerdict(o) : '';
+      sndNote(`Synth page Play, pad ${hx(i)}: render ${sndDb(o.ren)} \u00b7 pad bus ${sndDb(o.pad)}, at the end ${sndDb(late.pad)} \u00b7 master out ${man ? sndDb(o.out) + ', at the end ' + sndDb(late.out) : 'not measured'} \u00b7 clock +${o.clock.toFixed(2)} s in ${o.wall.toFixed(2)} s \u00b7 ${sndPath()} \u00b7 ctx ${ctx.state}${tp.on ? ' \u00b7 song playing (on the web engine the master level includes it)' : ''}${v ? ' \u00b7 ' + v : ''}`);
+    } catch(e){ tpLog('hand-played sound probe', e); } };
+  sndPT = setTimeout(look, 20);
+}
+// The recorder's input, as it opened: which engine, which device, what the browser really gave (WebKit may ignore a request to leave its voice processing off)
+function sndInput(){ try {
+  if (RCD.io) return `input open: ${RCD.io.nat ? 'native (app)' : 'native (helper)'} \u00b7 ${RCD.io.dev && RCD.io.dev.name} \u00b7 ${RCD.nch} ch \u00b7 ${RCD.io.sr || (RCD.io.opened && RCD.io.opened.deviceRate) || '?'} Hz`;
+  const tr = RCD.stream && RCD.stream.getAudioTracks()[0]; if (!tr) return 'input: none open';
+  const s = tr.getSettings ? tr.getSettings() : {}, f = k => k + ' ' + (s[k] == null ? 'not said' : s[k]);
+  return `input open: browser \u00b7 ${tr.label || 'no name'} \u00b7 ${['channelCount', 'sampleRate', 'echoCancellation', 'noiseSuppression', 'autoGainControl', 'volume'].map(f).join(', ')} \u00b7 engine ${ctx ? ctx.sampleRate : '?'} Hz \u00b7 monitor ${rcdSet.mon ? 'on' : 'off'}${nativeDiag() ? ' \u00b7 native input ' + (natIn() ? 'there' : 'not offered by the app') : ''}`;
+  } catch(e){ return 'input: ' + ((e && e.message) || e); } }
 // The Synth page's output meter: runs while something sounds (and a moment after), then stops.
 let smRaf = 0, smLv = 0, smPk = 0, smPkT = 0, smOnT = 0;
 const smPos = a => a <= 0 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(a) + 48) / 54));
@@ -11011,6 +11223,7 @@ function typing(e){ const t = e.target; if (window.PumpFX && PumpFX.ownsKey) try
 /* ---------- change handling ---------- */
 let rTimer = 0, sTimer = 0;
 function changed(i = cur, light){
+  try { shapeSoon(); } catch(e){}   // SHAPE PANEL: any sound edit (slider, MIDI, undo, preset, Random) redraws it, once a frame
   try { markChange(); } catch(e){}   // FILE SAFETY: a sound edit is an unsaved change too
   dirty[i] = true; kitSnap(i);
   try { livePush(i); } catch(e){}
@@ -11411,10 +11624,14 @@ $('vName').addEventListener('input', () => pinDraw());
 // Mobile / Desktop, folded / unfolded: what moves or is renamed, and back again.
 var synUp = () => {
   const m = isMobile(), fold = m && !mqUnfolded.matches, box = padFold.box, more = $('vMore'), pl = $('vPlay');
-  if (m){ if (box.parentNode !== $('main')) $('fxWrap').after(box); } else if (box.previousElementSibling !== $('vRows')) $('vRows').after(box);
+  const anchor = $(m ? 'fxWrap' : 'layerWrap'); if (box.previousElementSibling !== anchor) anchor.after(box);   // under the engine's card: the phone's also under the effects
+  // (design step 4, 24 Dec) the computer's row one is name, One-shot | Held, Pad ⋯, Play, Audition: the elements themselves move (Tab follows), and go back for the phone
+  const vid = document.querySelector('.vbar .vid'), kind = $('vKindSeg'), kindHome = $('vKind').querySelector('.vrow');
+  if (!m){ if (kind.parentNode !== vid) vid.append($('vName'), kind, more, pl, $('vAud')); }
+  else if (kind.parentNode !== kindHome){ kindHome.append(kind); vid.append($('vName'), pl, $('vAud')); $('vRand').parentNode.before(more); ufSynBar(); }   // Flat grip's top bar takes them again (applyUnfold ran before this)
   more.textContent = fold ? '⋯' : 'Pad ⋯'; if (fold) more.setAttribute('aria-label', 'Pad menu'); else more.removeAttribute('aria-label');
   if (m) pl.setAttribute('aria-label', 'Play this pad'); else pl.removeAttribute('aria-label');
-  document.body.dataset.padrows = padRows; layHeadUpd();
+  document.body.dataset.padrows = padRows; layHeadUpd(); try { shapeSoon(); } catch(e){}
 };
 const chokeRow = el('div', 'segrow'); chokeRow.append(el('span', null, 'Choke')); const chokeSeg = el('div', 'seg'); chokeRow.append(chokeSeg); padFold.body.append(chokeRow);
 // FIX (27 Oct, audit B1): these, a new kit (setKit), the slot changes (kitStep) and waves edits (wavesChanged) now mark the
@@ -11423,7 +11640,7 @@ const markKit = () => { try { markChange(); } catch(e){} };
 const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); saveKit(); padSum(); });
 $('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
-$('vPlay').addEventListener('click', () => play(cur));
+$('vPlay').addEventListener('click', () => { play(cur); sndProbe(cur); });
 $('vAud').addEventListener('click', () => audSet(!audOn)); audUpd();
 $('wave').addEventListener('pointerdown', () => play(cur));
 $('vRand').addEventListener('click', () => { randVoice(V()); afterVoiceSwap(); playFresh(cur); });
@@ -17353,6 +17570,7 @@ function waveEnv(c){
   return c.env = {d, mn, mx, pk};
 }
 function drawWave(){
+  try { shapeSoon(); } catch(e){}   // SHAPE PANEL first: it decides whether the waveform is on screen at all
   const cv = $('wave'); if (view !== 'synth' || !cv.clientWidth) return;   // hidden: painted when the synth page opens
   sndSoon();   // the sound view's spectrogram follows the waveform (a new render, another pad, a resize)
   const dpr = window.devicePixelRatio || 1, w = Math.max(10, cv.clientWidth), h = cv.clientHeight || 150;
@@ -17386,6 +17604,179 @@ function drawWave(){
   inUse(); pinDraw();
   if (typeof anSwOn === 'function' && anSwOn('dot')) anBoxRead();
 }
+/* ---------- SHAPE PANEL (design step 5, 24 Dec; Tone drum only) ----------
+   What ToneDrum.render does, drawn: loudness tLev·e^(-t/tdec), pitch pitch·2^(bend·e^(-t/bendT)/12), noise nLev·e^(-t/nDec). So tdec and bendT are the times to fall to 37%,
+   not end points, and the handles sit on the curves at those times. Time runs on a square-root axis, ranged from the longest time. Every drag writes through the slider's own
+   row (row.set), so Audition, undo (one step: nothing settles while the pointer is down), MIDI, saving and the slider's fill are the sliders' own. The sliders stay the keyboard
+   and screen-reader way in: the handles are pointer only. */
+/* SHAPE MATHS BEGIN (pure: tests/synth-shape.test.js) */
+function shapeRange(p){ return Math.max(10, 10 / 3 * Math.max(+p.tdec || 1, +p.bendT || 1, +p.nLev > 0 ? +p.nDec || 1 : 0)); }
+// Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
+// and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
+function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
+function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
+// params, the plot's size, {pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
+function shapePts(p, w, h, o){
+  o = o || {};
+  const num = (v, d) => (isFinite(+v) ? +v : d), c01 = v => Math.max(0, Math.min(1, v));
+  const pitch = Math.max(20, num(p.pitch, 160)), bend = num(p.bend, 0), bendT = Math.max(1, num(p.bendT, 45)), tdec = Math.max(1, num(p.tdec, 320)), nDec = Math.max(1, num(p.nDec, 160));
+  const tLev = c01(num(p.tLev, 0.85)), nLev = c01(num(p.nLev, 0));
+  const pad = num(o.pad, 12), x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
+  const T = num(o.range, 0) > 0 ? o.range : shapeRange(p);
+  const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
+  // about six points a curve: the start, a quarter, ONE (the knee), two and four time constants, the end of the axis
+  const times = tau => { const a = [0, tau / 4, tau, tau * 2, tau * 4].filter(t => t < T); a.push(T); return a; };
+  // pitch: a height for the pitch itself, and above or below it the bend (shapeBend; it dies away in semitones, as the sound's does)
+  const baseF = 0.25 + 0.3 * c01(Math.log(pitch / 20) / Math.log(200));
+  const yP = t => base - c01(baseF + shapeBend(bend * Math.exp(-t / bendT), baseF)) * H;
+  const amp = H * 0.76, yL = (lev, tau) => t => base - lev * Math.exp(-t / tau) * amp;
+  const line = (tau, f) => times(tau).map(t => [Math.min(x1, X(t)), f(t)]);
+  const toneY = yL(tLev, tdec), noiseY = yL(nLev, nDec), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
+  const handles = [at('ps', 0, yP(0)), at('pk', bendT, yP(bendT)), at('ls', 0, toneY(0)), at('lk', tdec, toneY(tdec))];
+  if (nLev > 0 || o.noise) handles.push(at('nk', nDec, noiseY(nDec)));
+  // ticks: the tone decay (with its unit) and the bend time first, then round figures where there is room
+  const ticks = [], gap = 36;
+  for (const [t, unit] of [[tdec, true], [bendT], [100], [1000], [250], [2500], [30], [10000], [10]]){
+    if (t > T) continue; const x = X(t); if (ticks.some(k => Math.abs(k.x - x) < (k.unit || unit ? gap + 10 : gap))) continue;
+    const label = t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : '');
+    ticks.push({t, x, label, unit:!!unit});
+  }
+  return {T, x0, x1, top, base, H, amp, baseF, pitch:line(bendT, yP), tone:line(tdec, toneY), noise:nLev > 0 ? line(nDec, noiseY) : null, handles, ticks};
+}
+// The handle under (x, y): the nearest whose square (half a side: r) holds the point; level pegging goes to the one last used.
+function shapePick(handles, x, y, r, last){
+  let best = null, bd = Infinity;
+  for (const k of handles){ if (Math.abs(k.x - x) > r || Math.abs(k.y - y) > r) continue; const d = Math.hypot(k.x - x, k.y - y);
+    if (d < bd - 0.75 || (Math.abs(d - bd) <= 0.75 && k.id === last)){ best = k; bd = Math.min(d, bd); } }
+  return best;
+}
+/* SHAPE MATHS END */
+// What each handle changes: x = the row a sideways drag moves (a time), y = the row an up-and-down drag moves
+const SHAPE_H = {ps:{y:'bend', cls:'pi'}, pk:{x:'bendT', y:'pitch', cls:'pi'}, ls:{y:'tLev', cls:''}, lk:{x:'tdec', cls:''}, nk:{x:'nDec', y:'nLev', cls:'nz'}};
+var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null;
+const shParams = () => Object.assign(ToneDrum.defaults(), V().tone || {});
+// Shown, hidden and put in its place at once (the waveform's size depends on it); drawn at the next frame, once however many ask.
+function shapeSoon(){
+  const box = $('vShape'); if (!box || view !== 'synth') return;
+  const m = isMobile(), on = V().engine === 'tone' && (!m || document.documentElement.dataset.unfold === 'flatgrip');
+  if (on){ const scr = $('wave').parentNode, home = m ? scr : $('vRight'); if (box.parentNode !== home){ if (m) scr.insertBefore(box, $('wave')); else $('vRows').after(box); } }
+  shTypeDrop(on);
+  if (box.hidden === on){ box.hidden = !on; if (!on && m) requestAnimationFrame(() => drawWave()); }
+  if (!shRO && window.ResizeObserver){ shRO = new ResizeObserver(() => shapeSoon()); shRO.observe($('shPlot')); }
+  if (on && !shRaf) shRaf = requestAnimationFrame(shapeDraw);
+}
+const shRow = key => { if (xKind !== 'tone') xBuild(); return xRows.find(r => r.key === key); };
+const shRows = () => XUI.tone.rows;
+function shapeDraw(){
+  shRaf = 0;
+  const plot = $('shPlot'), svg = $('shSvg'); if ($('vShape').hidden || view !== 'synth' || V().engine !== 'tone' || !plot.clientWidth) return;
+  const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
+  const drag = shDrag && shDrag.pad === cur ? shDrag : null;
+  const G = shGeo = shapePts(p, w, h, {pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
+  const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
+  const say = key => (D[key].s || D[key].l) + ' ' + D[key].f(p[key]);
+  let s = '<defs><pattern id="shHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sh-hatch" x1="0" y1="0" x2="0" y2="5"/></pattern></defs>';
+  s += area(G.tone, 'sh-tone');
+  if (G.noise) s += area(G.noise, 'sh-noise', 'fill="url(#shHatch)"');
+  s += `<polyline class="sh-pitch" points="${pts(G.pitch)}"/><path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
+  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + 15)}" text-anchor="middle">${k.label}</text>`;
+  const sz = coarse ? 14 : 12;
+  for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_H[k.id].cls}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
+  svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
+  svg.setAttribute('aria-label', 'Shape of the sound: ' + ['pitch', 'bend', 'bendT', 'tdec', 'tLev', ...(p.nLev > 0 ? ['nDec', 'nLev'] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + '. The sliders below change each one.');
+  // labels: Bend and Decay always, and what a drag is changing; each takes the first spot clear of the handles, the other labels and the edges
+  const by = id => G.handles.find(k => k.id === id), taken = G.handles.map(k => [k.x - sz / 2 - 1, k.y - sz / 2 - 1, k.x + sz / 2 + 1, k.y + sz / 2 + 1]);
+  const want = [['ps', say('bend')], ['lk', say('tdec')]], dots = [];
+  for (const a of [G.pitch, G.tone, G.noise || []]) for (let i = 1; i < a.length; i++){ const [x, y] = a[i - 1], [u, v] = a[i], n = Math.ceil(Math.hypot(u - x, v - y) / 4); for (let j = 0; j <= n; j++) dots.push([x + (u - x) * j / (n || 1), y + (v - y) * j / (n || 1)]); }
+  if (drag && drag.moved){ const d = SHAPE_H[drag.id], t = [d.x, d.y].filter(k => k && k !== 'bend' && k !== 'tdec').map(say).join(' · '); if (t && by(drag.id)) want.unshift([drag.id, t]); }
+  for (const [id, text] of want){
+    const k = by(id), el0 = document.createElementNS('http://www.w3.org/2000/svg', 'text'); el0.setAttribute('class', 'sh-lab'); el0.textContent = text; svg.append(el0);
+    const tw = el0.getComputedTextLength(), g = sz / 2 + 5; let spot = null, least = Infinity;
+    const tries = [[g, 4], [g, -g], [g, g + 9], [-g - tw, 4], [-g - tw, -g], [-g - tw, g + 9], [-tw / 2, -g], [-tw / 2, g + 9], [g + 30, -g - 6], [g + 60, 4]];
+    for (const [dx, dy] of tries){ const x = k.x + dx, y = k.y + dy, b = [x, y - 10, x + tw, y + 3];
+      if (b[0] < 1 || b[2] > w - 1 || b[1] < 0 || b[3] > G.base - 1 || taken.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
+      const n = dots.reduce((a, q) => a + (q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3] ? 1 : 0), 0);   // the spot the curves cross least
+      if (n < least){ least = n; spot = [x, y, b]; if (!n) break; } }
+    if (!spot){ const x = clamp(k.x + g, 1, Math.max(1, w - tw - 1)), y = clamp(k.y - g, 10, G.base - 4); spot = [x, y, [x, y - 10, x + tw, y + 3]]; }
+    el0.setAttribute('x', n1(spot[0])); el0.setAttribute('y', n1(spot[1])); taken.push(spot[2]);
+  }
+  // the hit squares (HTML, so touch-action holds): kept, not rebuilt, so a drag keeps its target
+  for (const id in SHAPE_H){
+    let hit = plot.querySelector(`.shhit[data-h="${id}"]`);
+    if (!hit){ hit = el('div', 'shhit'); hit.dataset.h = id; hit.setAttribute('aria-hidden', 'true'); const d = SHAPE_H[id];
+      hit.title = [d.x, d.y].filter(Boolean).map(k => D[k].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu'; plot.append(hit); }
+    const k = by(id); hit.hidden = !k; if (k){ hit.style.left = n1(k.x) + 'px'; hit.style.top = n1(k.y) + 'px'; }
+  }
+  $('shLegNz').hidden = !G.noise;
+}
+// One value written the way its slider writes it (snapped and held to the row's range; nothing when it hasn't changed)
+function shSet(key, v){
+  const row = shRow(key); if (!row || !isFinite(v)) return;
+  const d = row.def, nv = snapDef(d, clamp(v, d.min, d.max)); if (nv !== row.getObj()[key]) row.set(nv);
+}
+function shReset(key){ const row = shRow(key); if (row && row.def.d != null) row.set(row.def.d); }
+function shType(key, id){
+  const row = shRow(key), plot = $('shPlot'), k = shGeo && shGeo.handles.find(q => q.id === id); if (!row || !k || plot.querySelector('.shtype')) return;
+  const box = el('div', 'shtype'), pad = cur, here = () => cur === pad && V().engine === 'tone'; box.dataset.pad = pad; plot.append(box);
+  box.style.left = clamp(k.x + 10, 0, Math.max(0, plot.clientWidth - 96)) + 'px'; box.style.top = clamp(k.y - 14, 0, Math.max(0, plot.clientHeight - 30)) + 'px';
+  // the sliders' own type box (rowTypeBox), shown at the handle. Its pad or engine gone, it writes nowhere and touches no row (XEV would throw on a Layers pad)
+  rowTypeBox({def:row.def, key, getObj:() => here() ? row.getObj() : {}, fmt:row.fmt, out:box, inp:row.inp, refresh(){ box.remove(); if (here()) row.refresh(); }}, {on:() => { if (here()) changed(cur, true); }});
+}
+// Another pad or engine: an open type box goes (its blur first, while there is something to blur).
+function shTypeDrop(on){
+  const box = $('shPlot').querySelector('.shtype'); if (!box || (on && +box.dataset.pad === cur)) return;
+  const i = box.querySelector('input'); if (i) i.blur(); box.remove();
+}
+(function shapeInit(){
+  const plot = $('shPlot'); let tap = null;
+  const hitAt = e => { if (!shGeo) return null; const b = plot.getBoundingClientRect(); return shapePick(shGeo.handles, e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
+  plot.addEventListener('pointerdown', e => {
+    if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
+    const k = hitAt(e); if (!k) return;   // off a handle: a swipe scrolls the page
+    e.preventDefault(); e.stopPropagation(); shLast = k.id;
+    // a text box lets go, as it does for a slider drag (which takes the focus): or Ctrl+Z and Space would go on into it. An open type box commits here.
+    const a = document.activeElement; if (a && a.matches('input:not([type=range]), textarea, select')){ a.blur(); shapeDraw(); }
+    if (ctxPress(e)) return;   // Ctrl+click on a Mac is the right-click
+    const touch = e.pointerType === 'touch', d = SHAPE_H[k.id], p = shParams();
+    if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
+    if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
+    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
+    // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
+    const v0 = d.y && p[d.y], per = d.y === 'tLev' ? G.amp : Math.max(100, G.H);
+    const yAt = v => d.y === 'bend' ? (shapeBend(v0, G.baseF) - shapeBend(v, G.baseF)) * G.H : d.y === 'pitch' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
+    const yVal = dy => d.y === 'bend' ? shapeBendSt(shapeBend(v0, G.baseF) - dy / G.H, G.baseF) : d.y === 'pitch' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
+    // travel stops at the row's ends, as a slider's does: coming back answers at once
+    const xAt = t => G.x0 + Math.sqrt(t / dr.T) * (G.x1 - G.x0), D = shRows();
+    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, xAt(D[d.x].max) - dr.x) : 0, holdY = v => d.y ? clamp(v, yAt(D[d.y].max), yAt(D[d.y].min)) : 0;
+    // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
+    const slop = touch ? 8 : 3; let ax = 0, ay = 0, onX = false, onY = false, lx = e.clientX, ly = e.clientY; const sx = lx, sy = ly;
+    try { plot.setPointerCapture(e.pointerId); } catch(_){}
+    const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || V().engine !== 'tone') return end(ev);
+      const mul = dragMul(ev), dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
+      if (onX) ax = holdX(ax + dx * mul); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = holdX((ev.clientX - sx) * mul); }   // (joining, it takes all of its way: the handle is under the pointer)
+      if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
+      if (!onX && !onY) return; dr.moved = true; tap = null;
+      // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
+      if (onX && ax){ const u = Math.max(0, dr.x + ax - G.x0) / (G.x1 - G.x0); shSet(d.x, dr.T * u * u); }
+      if (onY && ay) shSet(d.y, yVal(ay));
+      shapeSoon(); };
+    const end = ev => { if (ev.pointerId !== dr.pid) return; plot.removeEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.removeEventListener(t, end); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
+      shDrag = null; shapeSoon();   // the axis takes its new range now
+      // a touch screen's double-tap types, as on the sliders' value boxes
+      if (touch && ev.type === 'pointerup' && !dr.moved){ const now = performance.now(); if (tap && tap.id === dr.id && now - tap.t < 450){ tap = null; shType(d.x || d.y, dr.id); } else tap = {id:dr.id, t:now}; } };
+    plot.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(t, end);
+    addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+  });
+  plot.addEventListener('dblclick', e => { const k = hitAt(e); if (!k || e.target.closest('.shtype')) return; e.preventDefault(); const d = SHAPE_H[k.id]; shType(d.x || d.y, k.id); });
+  // the right-click menu (a long press on Android): the slider's own items, for each of the handle's two values
+  plot.addEventListener('contextmenu', e => {
+    const k = hitAt(e); if (!k) return; const d = SHAPE_H[k.id], keys = [d.x, d.y].filter(Boolean), D = shRows(), first = keys[0];
+    const learn = key => () => { const row = shRow(key); setLearn(true); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); };
+    const more = keys.slice(1).flatMap(key => [{l:'Reset ' + D[key].l + ' to default', f:() => shReset(key)}, {l:'Type ' + D[key].l + '…', f:() => shType(key, k.id)}, {l:'Learn a MIDI knob for ' + D[key].l, f:learn(key)}]);
+    valMenu(e, D[first].l, {reset:() => shReset(first), type:() => shType(first, k.id), learn:learn(first), more:more.length ? more : null});
+  });
+})();
 window.addEventListener('resize', () => drawWave());
 
 /* ---------- sound view (Desktop synth layout; every engine but Layers) ----------
@@ -19670,6 +20061,8 @@ function rcdOpen(){ const g = RCD.gen | 0;
   const prev = rcdOpening, p = (prev ? prev.catch(() => {}).then(() => (RCD.gen | 0) === g ? rcdOpen1() : false) : rcdOpen1()).finally(() => { if (rcdOpening === p) rcdOpening = null; });   // (a queued open whose window closed before it started doesn't start: CodeRabbit)
   p.gen = g; rcdOpening = p; return p; }
 async function rcdOpen1(){
+  const was = RCD.stream || RCD.io, ok = await rcdOpen2(); if (ok && (RCD.stream || RCD.io) !== was) sndNote(sndInput()); return ok; }   // (one line in the playback report for each input opened)
+async function rcdOpen2(){
   // STALE (owner, 7 Nov: "you have to close the recording window to get access to the inputs again"): the native input can stop
   // under us (the interface reconfigured, the audio engine rebuilt); then it is closed and opened again, not trusted
   if ((RCD.io || RCD.stream) && !RCD.on && !RCD.sync && (RCD.ctx !== ctx || (RCD.io && RCD.io.got && performance.now() - (RCD.io.lastIn || 0) > 2000))) rcdClose();   // (only once audio had come: an input still waiting on macOS's microphone prompt isn't stale, and reopening it asked again)
@@ -19881,7 +20274,8 @@ function rcdAbort(){ RCD.sync = null; RCD.onDone = null; if (RCD.on && RCD.node)
 function rcdTake(t, how, beats, pats){
   if (!t){ toast('Nothing was recorded.'); rcdUi(); return; }
   const tsr = RCD.natSr || ctx.sampleRate; RCD.natSr = 0;   // (PC7: a native take has the engine's rate, not the page's context's)
-  if (sePeak({data:t.data, data2:t.data2, sr:tsr}).peak < 1e-4) toast('Take is silent: check the input is picked and turned up', 5000);
+  const tpk = sePeak({data:t.data, data2:t.data2, sr:tsr}).peak; sndNote(`take: peak ${sndDb(tpk)} \u00b7 ${(t.data.length / tsr).toFixed(2)} s \u00b7 ${tsr} Hz \u00b7 ${t.data2 ? 'stereo' : 'mono'} \u00b7 ${how}`);
+  if (tpk < 1e-4) toast('Take is silent: check the input is picked and turned up', 5000);
   RCD.take = {data:t.data, data2:t.data2, sr:tsr, how, beats, pats}; RCD.undo = []; RCD.sel = null; RCD.view = null; RCD.cursor = null; rcdUi();
 }
 /* MEASURE GEAR DELAY (owner, 7 Nov: MIDI notes sounded early against the engines, "different on every stop and start"; on
@@ -27995,17 +28389,18 @@ function softClip(ac){
 const safeLims = new Set();
 function safeLim(ac, dest){
   const inp = ac.createGain(), stand = mkLimiter(ac), sc = softClip(ac); inp.connect(stand); stand.connect(sc); sc.connect(dest);
-  let wk = null, dead = false, up = false; const extra = [];
+  let wk = null, dead = false, up = false; const extra = [], who = dest === master ? 'pad limiter: ' : 'song limiter: '; inp._st = 'stand-in';   // (_st: which limiter this is, for the playback report's hand-played lines)
   // The worklet limiter takes over. On a phone this happens once, when another module has loaded (the context is on the second
   // thread anyway), so it fades over 40 ms from the stand-in; on a computer it is the swap at start-up, as before.
   const upgrade = fade => { if (up || dead) return; up = true;
-    mwReady(ac).then(ok => { if (!ok || dead) return; try { wk = safeWk(ac);
+    mwReady(ac).then(ok => { if (!ok && !dead){ const off = wkOff(ac); inp._st = off ? 'stand-in (Worklets is off)' : 'stand-in (the worklet did not load)'; if (ac === ctx && !off) sndNote(who + 'its worklet did not load, the stand-in stays'); } if (!ok || dead) return; try { wk = safeWk(ac);
+      inp._st = 'worklet'; wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote(who + 'its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
       if (!fade){ inp.disconnect(); sc.disconnect(); inp.connect(wk); wk.connect(dest); return; }
       const gs = ac.createGain(), gw = ac.createGain(), t = ac.currentTime; extra.push(gs, gw);
       sc.disconnect(); sc.connect(gs); gs.connect(dest); gw.gain.value = 0; inp.connect(wk); wk.connect(gw); gw.connect(dest);
       gs.gain.setValueAtTime(1, t); gs.gain.linearRampToValueAtTime(0, t + 0.04); gw.gain.setValueAtTime(0, t); gw.gain.linearRampToValueAtTime(1, t + 0.04);
       setTimeout(() => { if (dead) return; try { inp.disconnect(stand); stand.disconnect(); sc.disconnect(); gs.disconnect(); } catch(e){} }, 120);
-    } catch(e){ wk = null; } }); };
+    } catch(e){ wk = null; inp._st = 'swap failed: ' + ((e && e.message) || e); if (!dead && ac === ctx) sndNote(who + inp._st); } }); };
   inp._up = () => upgrade(true); inp._look = look => { if (wk) try { wk.port.postMessage({set:safeSet(look)}); } catch(e){} }; safeLims.add(inp);
   if (!(wkLazy() && ac === ctx)) upgrade(false); else if (wkUsed(ac).size) upgrade(true);
   inp._drop = () => { dead = true; safeLims.delete(inp); try { inp.disconnect(); sc.disconnect(); } catch(e){} for (const n of extra) try { n.disconnect(); } catch(e){} if (wk){ try { wk.port.postMessage({dispose:true}); wk.disconnect(); } catch(e){} } };
@@ -28015,6 +28410,7 @@ function safeLim(ac, dest){
 // and master effects, chains, mastering) and build it again from the song. Clears a stuck note, a runaway effect tail
 // or a frozen worklet without reloading the page; the song, kit and settings are untouched.
 function resetAudio(quiet){
+  try { sndNote('Reset audio engine' + (quiet ? ' (by the app)' : '') + ' \u00b7 before: ' + sndPath() + ' \u00b7 ' + pbState()); } catch(e){ tpLog('playback report', e); }   // (a report line must never stop the reset)
   try { tStop(true); } catch(e){}
   if (NCON()){ try { NC().reset(); } catch(e){ tpLog('native engine reset', e); } if (!ctx){ if (!quiet) toast('Audio reset. Press PLAY to resume.'); return; } }   // NATIVE CORE: the shell rebuilds its engine; the page's own graph (hand-played sound) is reset below if it exists
   if (!ctx){ toast('Audio hasn’t started yet: nothing to reset.'); return; }
@@ -28424,7 +28820,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=890', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=897', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31311,7 +31707,7 @@ function phraseToCursor(){
   if (x >= MT || (typeof isBusT === 'function' && isBusT(x))) return;
   if (cid >= 0){ const p = firstPhrase(cid); cSect = cid; if (p >= 0) cPhrase = p; return; }
   const fp = freePhrase(); if (fp < 0) return; cPhrase = fp; cs.phrase.y = 0; pendPlace = {x, y, p:fp}; }
-function resetCursors(){ fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
+function resetCursors(){ dkHold = null; fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
 // A song's pattern numbering starts at 00. last.sect/last.phrase are the last sect/phrase NUMBER placed, and
 // they seed the first empty cell you type into — so a new song used to inherit the old song's number (a new
 // song began at 06 after the last one ended at 05). They are song-scoped, so reset them with the song.
@@ -31441,7 +31837,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 890;
+const BUILD = 897;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32328,7 +32724,8 @@ const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODF
 let fxPaneTop = 0;
 function fxPaneFit(rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
-  const s4 = pane.querySelector('span[data-y="' + Math.min(4, FXSLOTS) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
+  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
+  const s4 = pane.querySelector('span[data-y="' + (all ? FXSLOTS : Math.min(4, FXSLOTS)) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
   if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
   if (rebuilt) pane.scrollTop = fxPaneTop;
   const cu = pane.querySelector('.cur'), cl = cu && cu.closest('.ln');
@@ -36256,6 +36653,7 @@ function measure(force){
 let phraseFitBase = null, phraseFitScale = -1;
 function fit(){
   if (view !== 'tracker') return;
+  if (typeof dkMiniOn !== 'undefined' && dkMiniOn) return fitAsOpen();
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
@@ -36283,6 +36681,12 @@ function fit(){
   } else { phraseFitBase = null; phraseFitScale = -1; }
   scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
   if (rule){ fpRH = Math.round(Math.max(5, fs * sc / 100) * rule.lh); grid.style.setProperty('--fprh', fpRH + 'px'); }
+}
+// (24 Dec) While the bottom panel is folded to its bar, the text is measured with it open (swapped back before anything paints): no jump when the first effect lands, and none on
+// leaving FX, where go() fits before the redraw unfolds the panel and Phrase keeps that size.
+function fitAsOpen(){
+  const swap = open => { dkMiniOn = !open; $('tDeck').classList.toggle('mini', !open); $('dkMini').hidden = open; $('dkBody').hidden = !open; };
+  swap(true); try { fit(); } finally { swap(false); }
 }
 // FLAT GRIP DEFAULT SPLIT: the plain Phrase text's width (see fgDefW); read after the grid is drawn and sized. A change re-runs the layout, which sets Arrange's default width.
 function fgPhMeasure(){
@@ -36964,6 +37368,7 @@ let phStage = (() => { try { const v = localStorage.getItem(PHSK); return PHS.in
 function setPhStage(v){ phStage = PHS.includes(v) ? v : 'keys'; try { localStorage.setItem(PHSK, phStage); } catch(e){} stageLayout(); }
 const stageKind0 = () => stage === 'dogs' ? 'dogs' : tv === 'song' && SX.peek && asongOn() ? 'peek' /* SONG EXTRAS */ : tv === 'phrase' && masterView() ? 'chain' : tv === 'phrase' ? ({dance:'dogs', drum:'drum', keys:'piano', hide:''})[phStage] : ({song:'dogs', project:'dogs', mod:'dogs', sect:'preview', phrase:'piano', inst:'wave', mixer:'spec', fx:'chain'})[tv] || 'dogs';
 const stageKind = () => { const k = stageKind0(); return animOn || (k !== 'dogs' && k !== 'drum') ? k : tv === 'phrase' ? 'piano' : ''; };   // ANIMATIONS OFF: no dogs (the Phrase screen's piano takes their place)
+let stgFxDogs = false;   // the dogs under the FX screen's signal chain (stageLayout)
 let stgKindNow = '', stgSig = '', stgReq = '';   // stgReq: what the last layout was asked for
 // It sits in the space to the right of the grid's text, the grid's height, when that space is big enough.
 // What the stage should show now ('' = nothing). SIMPLE PHRASE: no piano beside the phrase.
@@ -36992,22 +37397,33 @@ function stageRoom(){
    150 px), DANCE and DRUM are hidden and KEYS shows lit (the keys stand in); with no room even for the keys
    (90 px, or under 150 px tall), the whole switch goes. The room is measured on every layout, HIDE included. */
 let stgRoomPh = 2;   // 2 the dogs fit, 1 only the keys, 0 nothing
+// The dogs take half the stage: only while the chain above keeps boxes about 18 px high (stageChain's maths, with its dynamics or meter display under it)
+function fxDogsRoom(A, w, h){
+  const t = cFxT >= MT ? -1 : Math.min(cFxT, ntr() - 1), n = 2 + (A || []).filter(Boolean).length + (t >= 0 && chainsFeed(t) ? 1 : 0), H = h / 2 - 22;   // (22: the title line)
+  const top = fxDynSlot(A || []) >= 0 ? H - Math.min(H * .5, 230, Math.max(120, w * .6) + 19) : (A || []).some(f => f && f.type === 'pmeter') ? H - 150 : H;
+  return (top - 10) / (n * 1.6) >= 18;
+}
 function stageLayout(){
   const box = $('tStage'); stgReq = stageWant();
   const phOn = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !masterView() && !spActive();
   const R = stgReq || phOn ? stageRoom() : null;
   if (phOn) stgRoomPh = !(R.right > 0 && R.h >= 150) ? 0 : R.w >= 150 ? 2 : R.w >= 90 ? 1 : 0;
   phStageSwitch();
+  stgFxDogs = false;
   if (!stgReq){ box.hidden = true; stgKindNow = ''; return; }
   const {right, left, w, top, h} = R;
   let kind = stageKind(); if (tv === 'phrase' && (kind === 'dogs' || kind === 'drum') && w < 150) kind = 'piano';   // too narrow for the dogs: the keys
   const minW = kind === 'piano' ? 90 : kind === 'peek' ? 220 : 150, show = right > 0 && w >= minW && h >= 150 && !R.ovf; box.hidden = !show; if (!show){ stgKindNow = ''; return; }
   Object.assign(box.style, {left:left + 'px', top:top + 'px', width:w + 'px', height:h + 'px'});
-  const dg = kind === 'dogs' || kind === 'drum'; $('tStageDogs').hidden = !dg; $('tStagePh').hidden = dg || kind === 'peek';
+  const dg = kind === 'dogs' || kind === 'drum';
+  // (24 Dec, design step 6) computer, FX screen, no effect's controls open (the cursor's slot is empty): the dogs under the chain, when animations are on and there is height for both
+  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && animOn && h >= 360 && !(A && A[cFxS]) && fxDogsRoom(A, w, h); }
+  $('tStageDogs').hidden = !dg && !stgFxDogs; box.classList.toggle('fxd', stgFxDogs); $('tStagePh').hidden = dg || kind === 'peek';
   $('tStagePk').hidden = kind !== 'peek'; box.classList.toggle('peek', kind === 'peek'); box.setAttribute('aria-hidden', String(kind !== 'peek')); sxStageSwitch(kind); sxPkSig = '';   // SONG EXTRAS
   box.classList.toggle('piano', kind === 'piano'); box.classList.toggle('dogk', dg);
   { const x = $('tStageX'); if (x) x.title = dg ? 'Hide the stage (right-click the dogs: Hide animations; Settings → Screen → Show animations)' : 'Hide (Settings → Screen → Side picture brings it back)'; }
   stgKindNow = kind; stgSig = '';
+  if (stgFxDogs) dogsState();
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
@@ -37046,11 +37462,11 @@ function stageTick(now){
   const chn = stgKindNow === 'chain' && !$('tStage').hidden, ft = cFxT >= MT ? -1 : Math.min(cFxT, ntr() - 1);
   fxTelSet(chn ? fxDynNodeOf(ft) : dkBarTelNode);   // FX BAR: otherwise the bottom bar's track, when it shows a dynamics slot
   if (chn && meterDue(now, stgFrameT, 34, true)){ const A = ft < 0 ? S.mfx : S.tfx[ft] || []; if (A.some(f => f && fxStageLive(f.type))){ stgFrameT = now; stageCanvas(false); } }
-  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); }
+  if (stgOn !== !!tp.on){ stgOn = !!tp.on; if (stgKindNow === 'dogs' || stgKindNow === 'drum') dogsState(); else if (stgKindNow) stageCanvas(true); if (stgFxDogs) dogsState(); }
   const stgShow = !!stgKindNow && !$('tStage').hidden;
   if (!stgShow) return;
   if (stgShow && (stgKindNow === 'piano' || stgKindNow === 'spec')){ if (stgKindNow === 'spec' && meterBlank('stg', () => stageCanvas(true))) return; if (meterDue(now, stgFrameT, 46, stgKindNow === 'piano')){ stgFrameT = now; stageCanvas(false); } return; }   // METERS: the piano's lit notes are marks (OFF keeps LIGHT's rate); the spectrum is a meter
-  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum') || !tp.on || (!ctx && !tp.nc) || !animOn) return;
+  if ((stgKindNow !== 'dogs' && stgKindNow !== 'drum' && !stgFxDogs) || !tp.on || (!ctx && !tp.nc) || !animOn) return;
   // NATIVE: the playhead's own heard clock (performance.now() less the PLAYHEAD OFFSET; the rows' t already holds the output latency), no AudioContext
   const t = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime - (heardLat() + moFxLat()), bpm = tp.bpm || S.bpm;
   if (stgNatPend){ if (!tp.nst) return; stgNatPend = false; stgBeat = -1; stgBpm = bpm; stgT0 = tp.nbpm === bpm ? tp.nst : t; }   // NATIVE: the beat counts from the run's first heard row; if the tempo changed while the stage was hidden the old start no longer holds, so it counts from now
@@ -37066,6 +37482,7 @@ function dogsBeat(bar, ms){
   stgSide = -stgSide; const d = Math.min(ms * 0.85, 650), mv = DOG_MOVES[dogMove], odd = (dogN++ & 1) === 1;
   // the stage's dogs (when it shows them as dancers)
   const roots = []; if (stgKindNow === 'dogs' && !$('tStage').hidden) roots.push($('tStageDogs')); 
+  if (stgFxDogs && !$('tStage').hidden) roots.push($('tStageDogs'));
   for (const root of roots) root.querySelectorAll('.dog').forEach((g, i) => {
     const sd = stgSide * (i ? -1 : 1), hop = (bar ? 15 : 8) * (mv === 'legs' ? 0.5 : 1);
     g.querySelector('.bob').animate([{transform:'translateY(0) rotate(0deg)'}, {transform:`translateY(${-hop}px) rotate(${sd * (mv === 'both' ? 2 : 5)}deg)`, offset:.35}, {transform:'translateY(0) rotate(0deg)'}], {duration:d, easing:'ease-out'});
@@ -37442,7 +37859,7 @@ function stageChain(){
   items.push(t < 0 ? 'OUTPUT' : 'FADER · PAN → MASTER'); slotOf.push(-1);
   // FX DYNAMICS: a display under the chain for the cursor's dynamics slot (or the first)
   const ds = fxDynSlot(A), node = fxDynNodeOf(t), now = performance.now(), dh = ds >= 0 ? Math.round(Math.min(H * .5, 230 * dpr, Math.max(120 * dpr, W * .6) + 19 * dpr)) : 0, top = H - dh;   // as tall as its width wants
-  const bh = Math.min(34 * dpr, (top - 10 * dpr) / (items.length * 1.6)), gap = bh * .6, bw = Math.min(W - 4 * dpr, 260 * dpr), x = (W - bw) / 2; let y = Math.max(2 * dpr, (top - items.length * bh - (items.length - 1) * gap) / 2);
+  const bh = Math.min(34 * dpr, (top - 10 * dpr) / (items.length * 1.6)), gap = bh * .6, bw = Math.min(W - 4 * dpr, 260 * dpr), x = (W - bw) / 2; let y = stgFxDogs ? 10 * dpr : Math.max(2 * dpr, (top - items.length * bh - (items.length - 1) * gap) / 2);   // (with the dogs under it: from the top)
   g.font = `${Math.max(9, Math.min(12, bh / dpr * .42)) * dpr}px ${X.font}`; g.textBaseline = 'middle'; g.lineWidth = 1.5 * dpr;
   items.forEach((s, i) => { const off = /\(off\)$/.test(s); g.strokeStyle = off ? X.dim : X.ink; g.lineWidth = (slotOf[i] === ds && ds >= 0 ? 2.5 : 1.5) * dpr; g.strokeRect(x + .5, y + .5, bw - 1, bh - 1); g.lineWidth = 1.5 * dpr; g.fillStyle = off ? X.mid : X.ink;
     let txt = s; while (g.measureText(txt).width > bw - 16 * dpr && txt.length > 3) txt = txt.slice(0, -2) + '…'; g.fillText(txt, x + 8 * dpr, y + bh / 2);
@@ -37835,9 +38252,42 @@ $('dkHide').addEventListener('click', () => { setDeck('on', false); toast('Panel
 $('dkSolo').addEventListener('click', () => { S.mix.forEach(m => m.solo = false); mixChanged(); draw(); toast('Solo cleared: every track plays'); });
 // Shown in KEYS mode when the keypad is off and the panel is on. The shown-sections' buttons sit in their own
 // headers; hidden sections wait as dashed "+" buttons in the first header, and ✕ (and SOLO) in the last.
+/* FOLDED TO A BAR (24 Dec, design step 6): worked out from the song on every redraw, never saved (deck and thunderplus-deck-v1 are as the user left them), so an effect from any route (+ ADD, the slot list, a command,
+   paste, undo, a song load, a preset) opens the panel. Only the FX screen, only on the computer; the master and bus tracks by the same rule. A slot holding anything counts: switched off, or a newer version's type.
+   EXPAND (dkHold: the track it was pressed on) holds until the track the panel follows changes, or another song is loaded. */
+var dkHold = null, dkMiniOn = false;
+function deckMiniWant(){
+  const t = focusT(); if (dkHold !== null && dkHold !== t) dkHold = null;
+  if (tv !== 'fx' || isMobile() || dkHold !== null) return false;
+  const A = t === MT ? S.mfx : S.tfx[dkTrack()]; return !(A && A.some(Boolean));
+}
+function deckMiniSet(on){
+  if (on === dkMiniOn) return;
+  dkMiniOn = on; $('tDeck').classList.toggle('mini', on);
+  // the keys stay with the same control: the fader, M or S in the panel hand them to the bar's, and back
+  const a = document.activeElement, pair = [['stVol', 'dkmVol'], ['stMute', 'dkmMute'], ['stSolo', 'dkmSolo']].find(p => a && a.id === p[on ? 0 : 1]);
+  $('dkMini').hidden = !on; $('dkBody').hidden = on;
+  if (pair) $(pair[on ? 1 : 0]).focus({preventScroll:true});
+}
+function deckMiniDraw(){
+  const isMaster = dkMaster(), t = isMaster ? MT : dkTrack(), v = stGet(), n = dkModList().a.length;
+  setText($('dkmModV'), n ? n + (n === 1 ? ' LFO' : ' LFOs') : 'none');
+  $('dkmChn').hidden = isMaster;   // the master has no chains of its own
+  if (!isMaster){ const act = chainMods(t), feed = act.size ? null : chainFeed(t); setText($('dkmChnV'), feed ? 'out on track ' + d2(feed.outT + 1) : act.size ? 'on this track' : 'none'); $('dkmChnV').disabled = noChains(); }
+  setText($('dkmT'), isMaster ? 'MASTER OUT' : 'TRACK ' + d2(t + 1));
+  const f = $('dkmVol'), gain = isMaster ? curve(v) : trackGain(v), pc = v / 255 * 100 + '%';
+  f.querySelector('.dkmfill').style.width = pc; f.querySelector('b').style.left = pc; f.querySelector('u').style.left = (isMaster ? 255 : TRK_UNITY) / 255 * 100 + '%';
+  f.setAttribute('aria-label', isMaster ? 'Master out' : 'Track volume'); f.setAttribute('aria-valuenow', v); f.setAttribute('aria-valuetext', dB(gain)); f.title = stVol.title;
+  setText($('dkmVolV'), dB(gain).replace(/^(\d)/, '+$1'));
+  $('dkmSoloClr').hidden = !S.mix.some(x => x.solo);
+  $('dkmMS').hidden = isMaster; if (isMaster) return;
+  const m = S.mix[t], mu = $('dkmMute'), so = $('dkmSolo'); mu.classList.toggle('on', !!m.mute); so.classList.toggle('on', !!m.solo);
+  mu.setAttribute('aria-pressed', String(!!m.mute)); so.setAttribute('aria-pressed', String(!!m.solo));
+}
 function deckLayout(){
+  const mini = deckMiniWant();   // (before the early return: a change of track drops EXPAND's hold while the panel is away too)
   const show = inMode === 'keys' && !kpOn && deck.on && view === 'tracker';
-  $('tDeck').hidden = !show; if (!show) return;
+  $('tDeck').hidden = !show; deckMiniSet(show && mini); if (!show) return;
   // The strip lines up with what sits above it on the right: the side panel, or Arrange when that's hidden.
   { const side = document.querySelector('.tside'), arr = $('tArr'), above = side && side.offsetWidth ? side : arr && arr.offsetWidth ? arr : null;
     const w = above ? above.getBoundingClientRect().width : 0; $('tDeck').style.setProperty('--dkstw', (w >= 190 && w <= 420 ? Math.round(w) : 228) + 'px'); }
@@ -37848,7 +38298,7 @@ function deckLayout(){
   $('tDeck').classList.toggle('fxbar', !!deck.fxbar); $('tDeck').classList.toggle('narrow', $('tDeck').clientWidth < 1180);   // FX BAR   // FOCUS TRACK: the master has no instrument or chains of its own
   for (const [k, l] of DK_SECS){ const sct = dkSec(k), col = DK_FOLD.has(k) && !deck[k]; sct.hidden = (k === 'inst' && (bus || isMaster)) || (k === 'chn' && isMaster) || (k === 'perf' && !deck.perfOn); sct.classList.toggle('col', col); sct.classList.toggle('first', k === 'scope');
     const t = sct.querySelector('.dkt'); if (t && DK_FOLD.has(k)){ t.setAttribute('aria-expanded', String(!col)); t.title = col ? 'Open ' + l : 'Fold ' + l + ' to a narrow strip'; } }
-  $('dkBody').hidden = false; if ($('dkBare')) $('dkBare').hidden = true; $('dkOffs').hidden = true;
+  $('dkBody').hidden = dkMiniOn; if ($('dkBare')) $('dkBare').hidden = true; $('dkOffs').hidden = true;
   // ✕ (and SOLO) at the end of TRACK's header. Only moved when out of place: this runs on every redraw, and moving a
   // button between press and release swallows the click.
   const h1 = dkSec('strip').querySelector('.dkh'), tail = $('dkTail');
@@ -38034,12 +38484,36 @@ async function panType(){ if (dkMaster()) return; const t = dkTrack(), p0 = S.mi
   S.mix[t].pan = clamp(v, 0, 255); mixChanged(); deckStrip(); }
 stVol.addEventListener('dblclick', stVolType);
 stPan.addEventListener('dblclick', panType);
+/* the folded bar's controls: the panel's own functions (stSet / stReset / the M and S buttons), so undo, the solo rules and the Mixer agree */
+{ const f = $('dkmVol');
+  f.addEventListener('pointerdown', e => { if (e.button || ctxPress(e)) return; e.preventDefault();
+    if (resetClick(e)){ stReset(); return; }
+    try { f.setPointerCapture(e.pointerId); } catch(_){} f.focus({preventScroll:true});
+    const r = f.getBoundingClientRect(); let base = stGet(), from = e.clientX;
+    if (Math.abs(e.clientX - r.left - base / 255 * r.width) >= 12){ base = clamp((e.clientX - r.left) / r.width * 255, 0, 255); stSet(base); }   // as the panel's: a grab on the cap is relative, a press elsewhere jumps
+    const mv = ev => { base = clamp(base + (ev.clientX - from) / r.width * 255 * dragMul(ev), 0, 255); from = ev.clientX; stSet(base); };
+    const up = () => { f.removeEventListener('pointermove', mv); f.removeEventListener('pointerup', up); f.removeEventListener('pointercancel', up); };
+    f.addEventListener('pointermove', mv); f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up); });
+  f.addEventListener('keydown', e => { const d = {ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1, PageUp:16, PageDown:-16}[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); stSet(stGet() + d * (e.shiftKey ? 1 : (e.ctrlKey || e.metaKey) ? 16 : 4)); });
+  f.dataset.wheel = ''; f._wheel = (d, e) => stSet(stGet() + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4));
+  f.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master OUT' : 'Track ' + d2(dkTrack() + 1) + ' VOL', {reset:stReset, type:stVolType}));
+  f.addEventListener('dblclick', stVolType);
+  $('dkmMute').addEventListener('click', () => $('stMute').click());
+  $('dkmSolo').addEventListener('click', () => $('stSolo').click());
+  $('dkmSoloClr').addEventListener('click', () => $('dkSolo').click());
+  $('dkmFxAdd').addEventListener('click', () => { const t = dkMaster() ? MT : dkTrack(), A = t >= MT ? S.mfx : S.tfx[t], k = A.findIndex(x => !x); if (k >= 0) fxsOpen(k, null, t); });   // the FX bar's + ADD FX: the list over this screen
+  $('dkmModAdd').addEventListener('click', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((dkMaster() ? 'The master' : 'Track ' + d2(dkTrack() + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = focusT(); modPick(n); });
+  $('dkmModV').addEventListener('click', () => dkModGo(focusT()));
+  $('dkmChnV').addEventListener('click', () => openChains());
+  $('dkmOpen').addEventListener('click', () => { dkHold = focusT(); $('dkmOpen').blur(); draw(); });
+}
 stPan.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master' : 'Track ' + d2(dkTrack() + 1) + ' PAN', {reset:dkMaster() ? null : panReset, type:dkMaster() ? null : panType}));
 $('stMute').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setMute(m, !m.mute); mixChanged(); draw(); });
 $('stSolo').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setSolo(m, !m.solo); mixChanged(); draw(); });
 function deckStrip(){
   try { perfDraw(); } catch(e){}   // PERFORM part
   const anySolo = S.mix.some(m => m.solo); $('dkSolo').hidden = !anySolo || !deckShown();
+  if (dkMiniOn) deckMiniDraw();
   if (!deckShown() || !deck.strip) return;
   const isMaster = dkMaster(), t = dkTrack(), m = isMaster ? {vol:S.mout == null ? 255 : S.mout, pan:128} : S.mix[t], poly = !isMaster && t >= polyFrom();
   setText($('dkStripT'), isMaster ? 'MASTER OUT' : `${trkLab(t)}${trkKind(t)}`);
@@ -38063,6 +38537,7 @@ function deckStrip(){
 let dkSt = null; const dkStBuf = new Float32Array(512); let dkStT = 0, dkStP = 0;
 function deckMetersPaint(){}
 function deckStripMeter(now){
+  if (dkMiniOn){ fxLvlSet(null); dkBarTelNode = null; return; }   // folded to a bar: nothing in the panel to meter
   try { deckFxBarMeters(); } catch(e){}   // FX BAR: the slots' meters, with the strip's
   if (!deckShown() || !deck.strip || now - dkStT < 33) return;
   const dt = now - dkStT; dkStT = now;
@@ -39543,7 +40018,7 @@ function dkModTick(){
   const bt = modScBeat();
   for (const e of dkMd.rows){ const u = anDotBeat(e.L, bt), b = u == null ? bt : e.L.md === 1 ? Math.min(u, lfoBpc(e.L, modLpb())) : u, x = (b % e.win) / e.win, v = modMix([e.L], b), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
 }
-function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown()) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
+function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown() || dkMiniOn) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
 // More below / above: when the INST or FX section's controls don't fit, a small ▼ sits at the bottom right of the list and
 // its last line fades out; scrolled down, a ▲ shows at the top right too. Tapping one scrolls a screenful; at either end
 // its arrow goes. While the list overflows it keeps a narrow column on its right for the arrows, so they never cover a value. Watched on scroll, on a resize, and whenever the rows are rebuilt.
@@ -42897,6 +43372,7 @@ function setView(v){
   if (tr || wv || ch){ gsetToggle(false); gfileToggle(false); }
   document.body.classList.toggle('wvv', wv);
   document.body.classList.toggle('synv', view === 'synth');   // SYNTH PAGE: the phone keeps the Song button there (no PLAY key)
+  ufSynBar();   // the unfolded Synth page's name, Play, Audition and Pad ⋯ are in the top bar
   document.body.classList.toggle('chv', ch);
   document.body.classList.toggle('trv', tr);   // EDIT LOGO: the logo shows edit mode on the tracker
   if (wv) showWaves(); else if (was === 'waves') leaveWaves();
@@ -43007,6 +43483,13 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [897, '24 Dec', ['Waves and Chains: Shift-click picks several cables (on a phone: Select, then tap them). Right-click them for Segment, Make straight or Remove. New cables stay straight, and a segmented cable stays square when you move its module.']],
+  [896, '24 Dec', ['Waves and Chains: each module is one colour all over, with ink lines, square sliders and square menus to match the Synth page. A module\'s help text is behind its ? button, so patches take less room.']],
+  [895, '24 Dec', ['Computer, FX screen: a track with no effects folds the bottom panel to one bar, all 8 slots show, and the dogs dance under the signal chain. The full panel opens by itself as soon as the track has an effect; EXPAND opens it by hand.']],
+  [894, '24 Dec', ['New: the Shape panel on Tone drum pads, on the computer and the unfolded phone. It draws the pitch drop and the fade, and you drag the square handles to change them. The sliders are still there for exact values.']],
+  [893, '24 Dec', ['Computer, Synth page: one clear order. Name, One-shot or Held, Pad menu, Play and Audition on the first row, Engine and Preset on the second, then the waveform across the full width, Level beside Tune, the sliders, and the Pad settings on one line.']],
+  [892, '24 Dec', ['Unfolded phone, Synth page: the pad\'s name, Play, Audition and the Pad menu are in the top bar, so they stay put while you scroll. Engine and Preset each have their own arrows, and five slider rows show above the pads.']],
+  [891, '24 Dec', ['The playback report now says where hand-played sound goes: the Synth page\'s Play, the safety limiter, a reset, and the input and level of each recording.']],
   [890, '24 Dec', ['Synth page: shorter slider names under Tone and Noise, and no repeated engine header, so more sliders fit on the phone. Random and Init for the engine sit beside its first heading. Pad names use two lines on the folded phone.']],
   [888, '24 Dec', ['Sliders are square everywhere on a touch screen, with an outlined track that fills up to the handle. The Synth page on a computer matches.']],
   [887, '24 Dec', ['An effect from a newer version of Thunder Plus is now kept with the song. It shows in its slot, does nothing here and can be moved or removed. Before, the next save deleted it.']],
