@@ -10780,6 +10780,48 @@ function padLevel(){
   if (!padBus || padBus.ctx !== ctx) return 0;
   const b = padBus.buf; padBus.an.getFloatTimeDomainData(b); let p = 0; for (let i = 0; i < b.length; i++){ const a = b[i] < 0 ? -b[i] : b[i]; if (a > p) p = a; } return p;
 }
+/* HAND-PLAYED SOUND IN THE PLAYBACK REPORT (24 Dec, owner on the Mac app: "pressing play on the synth page causes a small burst of sound and then no more sound until resetting the audio
+   engine"; a USB take that came in about -38 dB). The report said nothing about the page's own sound path or the input, so it could not tell a dead limiter from a stopped clock, a master left
+   faded, or an output the system had silenced. sndProbe: after the Synth page's Play, the levels along the path for half a second (the render, the pad bus before the limiter, the master
+   after it), whether the clock ran, the master's gain and the limiter's state. It only reads analysers that are there already: no new node, nothing in the sound changes. */
+const sndNote = s => { try { pbLog(s); } catch(e){} };
+const sndDb = a => a !== a ? 'NOT A NUMBER' : a === Infinity ? 'INFINITE' : a > 1e-6 ? (20 * Math.log10(a)).toFixed(1) + ' dB' : 'silent';
+function sndPk(b, n){ let p = 0; for (let i = 0; i < n; i++){ const a = Math.abs(b[i]); if (a !== a) return NaN; if (a > p) p = a; } return p; }
+// What the levels mean, in one phrase ('' when the sound reached the master)
+function sndVerdict(o){
+  if (!(o.clock > 0.05)) return 'THE CLOCK DID NOT RUN';
+  if (o.ren !== o.ren || o.pad !== o.pad || o.out !== o.out) return 'BAD SAMPLES';
+  if (!(o.ren > 1e-3)) return 'the pad itself is (nearly) silent';
+  if (!(o.pad > 1e-5)) return 'THE PAD DID NOT REACH ITS BUS';
+  if (!(o.gain > 1e-3)) return 'THE MASTER IS DOWN';
+  if (!(o.out > o.pad * o.gain * 0.05)) return 'LOST BETWEEN THE PAD BUS AND THE MASTER (limiter)';
+  return ''; }
+const sndPath = () => 'limiter ' + (S.limiter === false ? 'off' : padBus && padBus.lim._st || 'not made yet') + ' \u00b7 master gain ' + (master ? master.gain.value.toFixed(3) : '-') + (idleFaded ? ' (faded: idle)' : '');
+let sndPT = 0;
+function sndProbe(i){
+  if (sndPT || !ctx || !padBus) return;   // one at a time
+  const c = slotAt(cache, i), o = {ren:c && c.data ? sndPk(c.data, Math.min(c.data.length, c.sr * 2 | 0)) : 0, pad:0, out:0, gain:0, clock:0}, t0 = ctx.currentTime, w0 = performance.now(), ac = ctx, bus = padBus;
+  const mx2 = (a, b) => a !== a || b !== b ? NaN : Math.max(a, b);
+  const look = () => {
+    if (ac !== ctx || bus !== padBus){ sndPT = 0; return; }   // (reset meanwhile)
+    try {
+      bus.an.getFloatTimeDomainData(bus.buf); o.pad = mx2(o.pad, sndPk(bus.buf, bus.buf.length));
+      if (rt && rt.man) for (const a of rt.man){ const b = sndProbe.b || (sndProbe.b = new Float32Array(1024)); a.getFloatTimeDomainData(b); o.out = mx2(o.out, sndPk(b, Math.min(b.length, a.fftSize))); }
+      o.gain = Math.max(o.gain, master.gain.value); o.clock = ctx.currentTime - t0;
+      const wall = (performance.now() - w0) / 1000; if (wall < 0.5 || (o.clock < 0.3 && wall < 3)){ sndPT = setTimeout(look, 20); return; }
+      const v = rt && rt.man ? sndVerdict(o) : '';
+      sndNote(`Synth page Play, pad ${hx(i)}: render ${sndDb(o.ren)} \u00b7 pad bus ${sndDb(o.pad)} \u00b7 master out ${rt && rt.man ? sndDb(o.out) : 'not measured'} \u00b7 clock +${o.clock.toFixed(2)} s in ${wall.toFixed(2)} s \u00b7 ${sndPath()} \u00b7 ctx ${ctx.state}${tp.on ? ' \u00b7 song playing' : ''}${v ? ' \u00b7 ' + v : ''}`);
+    } catch(e){ tpLog('hand-played sound probe', e); }
+    sndPT = 0; };
+  sndPT = setTimeout(look, 20);
+}
+// The recorder's input, as it opened: which engine, which device, what the browser really gave (WebKit may ignore a request to leave its voice processing off)
+function sndInput(){ try {
+  if (RCD.io) return `input open: ${RCD.io.nat ? 'native (app)' : 'native (helper)'} \u00b7 ${RCD.io.dev && RCD.io.dev.name} \u00b7 ${RCD.nch} ch \u00b7 ${RCD.io.sr || (RCD.io.opened && RCD.io.opened.deviceRate) || '?'} Hz`;
+  const tr = RCD.stream && RCD.stream.getAudioTracks()[0]; if (!tr) return 'input: none open';
+  const s = tr.getSettings ? tr.getSettings() : {}, f = k => k + ' ' + (s[k] == null ? 'not said' : s[k]);
+  return `input open: browser \u00b7 ${tr.label || 'no name'} \u00b7 ${['channelCount', 'sampleRate', 'echoCancellation', 'noiseSuppression', 'autoGainControl', 'volume'].map(f).join(', ')} \u00b7 engine ${ctx ? ctx.sampleRate : '?'} Hz \u00b7 monitor ${rcdSet.mon ? 'on' : 'off'}${nativeDiag() ? ' \u00b7 native input ' + (natIn() ? 'there' : 'not offered by the app') : ''}`;
+  } catch(e){ return 'input: ' + ((e && e.message) || e); } }
 // The Synth page's output meter: runs while something sounds (and a moment after), then stops.
 let smRaf = 0, smLv = 0, smPk = 0, smPkT = 0, smOnT = 0;
 const smPos = a => a <= 0 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(a) + 48) / 54));
@@ -11333,7 +11375,7 @@ const markKit = () => { try { markChange(); } catch(e){} };
 const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); saveKit(); padSum(); });
 $('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
-$('vPlay').addEventListener('click', () => play(cur));
+$('vPlay').addEventListener('click', () => { play(cur); sndProbe(cur); });
 $('vAud').addEventListener('click', () => audSet(!audOn)); audUpd();
 $('wave').addEventListener('pointerdown', () => play(cur));
 $('vRand').addEventListener('click', () => { randVoice(V()); afterVoiceSwap(); playFresh(cur); });
@@ -19560,6 +19602,8 @@ function rcdOpen(){ const g = RCD.gen | 0;
   const prev = rcdOpening, p = (prev ? prev.catch(() => {}).then(() => (RCD.gen | 0) === g ? rcdOpen1() : false) : rcdOpen1()).finally(() => { if (rcdOpening === p) rcdOpening = null; });   // (a queued open whose window closed before it started doesn't start: CodeRabbit)
   p.gen = g; rcdOpening = p; return p; }
 async function rcdOpen1(){
+  const was = RCD.stream || RCD.io, ok = await rcdOpen2(); if (ok && (RCD.stream || RCD.io) !== was) sndNote(sndInput()); return ok; }   // (one line in the playback report for each input opened)
+async function rcdOpen2(){
   // STALE (owner, 7 Nov: "you have to close the recording window to get access to the inputs again"): the native input can stop
   // under us (the interface reconfigured, the audio engine rebuilt); then it is closed and opened again, not trusted
   if ((RCD.io || RCD.stream) && !RCD.on && !RCD.sync && (RCD.ctx !== ctx || (RCD.io && RCD.io.got && performance.now() - (RCD.io.lastIn || 0) > 2000))) rcdClose();   // (only once audio had come: an input still waiting on macOS's microphone prompt isn't stale, and reopening it asked again)
@@ -19771,7 +19815,8 @@ function rcdAbort(){ RCD.sync = null; RCD.onDone = null; if (RCD.on && RCD.node)
 function rcdTake(t, how, beats, pats){
   if (!t){ toast('Nothing was recorded.'); rcdUi(); return; }
   const tsr = RCD.natSr || ctx.sampleRate; RCD.natSr = 0;   // (PC7: a native take has the engine's rate, not the page's context's)
-  if (sePeak({data:t.data, data2:t.data2, sr:tsr}).peak < 1e-4) toast('Take is silent: check the input is picked and turned up', 5000);
+  const tpk = sePeak({data:t.data, data2:t.data2, sr:tsr}).peak; sndNote(`take: peak ${sndDb(tpk)} \u00b7 ${(t.data.length / tsr).toFixed(2)} s \u00b7 ${tsr} Hz \u00b7 ${t.data2 ? 'stereo' : 'mono'} \u00b7 ${how}`);
+  if (tpk < 1e-4) toast('Take is silent: check the input is picked and turned up', 5000);
   RCD.take = {data:t.data, data2:t.data2, sr:tsr, how, beats, pats}; RCD.undo = []; RCD.sel = null; RCD.view = null; RCD.cursor = null; rcdUi();
 }
 /* MEASURE GEAR DELAY (owner, 7 Nov: MIDI notes sounded early against the engines, "different on every stop and start"; on
@@ -27884,17 +27929,18 @@ function softClip(ac){
 const safeLims = new Set();
 function safeLim(ac, dest){
   const inp = ac.createGain(), stand = mkLimiter(ac), sc = softClip(ac); inp.connect(stand); stand.connect(sc); sc.connect(dest);
-  let wk = null, dead = false, up = false; const extra = [];
+  let wk = null, dead = false, up = false; const extra = []; inp._st = 'stand-in';   // (_st: which limiter this is, for the playback report's hand-played lines)
   // The worklet limiter takes over. On a phone this happens once, when another module has loaded (the context is on the second
   // thread anyway), so it fades over 40 ms from the stand-in; on a computer it is the swap at start-up, as before.
   const upgrade = fade => { if (up || dead) return; up = true;
-    mwReady(ac).then(ok => { if (!ok || dead) return; try { wk = safeWk(ac);
+    mwReady(ac).then(ok => { if (!ok && !dead){ inp._st = 'stand-in (the worklet did not load)'; if (ac === ctx) sndNote('safety limiter: its worklet did not load, the stand-in stays'); } if (!ok || dead) return; try { wk = safeWk(ac);
+      inp._st = 'worklet'; wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote('safety limiter: its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
       if (!fade){ inp.disconnect(); sc.disconnect(); inp.connect(wk); wk.connect(dest); return; }
       const gs = ac.createGain(), gw = ac.createGain(), t = ac.currentTime; extra.push(gs, gw);
       sc.disconnect(); sc.connect(gs); gs.connect(dest); gw.gain.value = 0; inp.connect(wk); wk.connect(gw); gw.connect(dest);
       gs.gain.setValueAtTime(1, t); gs.gain.linearRampToValueAtTime(0, t + 0.04); gw.gain.setValueAtTime(0, t); gw.gain.linearRampToValueAtTime(1, t + 0.04);
       setTimeout(() => { if (dead) return; try { inp.disconnect(stand); stand.disconnect(); sc.disconnect(); gs.disconnect(); } catch(e){} }, 120);
-    } catch(e){ wk = null; } }); };
+    } catch(e){ wk = null; inp._st = 'swap failed: ' + ((e && e.message) || e); if (!dead && ac === ctx) sndNote('safety limiter: ' + inp._st); } }); };
   inp._up = () => upgrade(true); inp._look = look => { if (wk) try { wk.port.postMessage({set:safeSet(look)}); } catch(e){} }; safeLims.add(inp);
   if (!(wkLazy() && ac === ctx)) upgrade(false); else if (wkUsed(ac).size) upgrade(true);
   inp._drop = () => { dead = true; safeLims.delete(inp); try { inp.disconnect(); sc.disconnect(); } catch(e){} for (const n of extra) try { n.disconnect(); } catch(e){} if (wk){ try { wk.port.postMessage({dispose:true}); wk.disconnect(); } catch(e){} } };
@@ -27904,6 +27950,7 @@ function safeLim(ac, dest){
 // and master effects, chains, mastering) and build it again from the song. Clears a stuck note, a runaway effect tail
 // or a frozen worklet without reloading the page; the song, kit and settings are untouched.
 function resetAudio(quiet){
+  sndNote('Reset audio engine' + (quiet ? ' (by the app)' : '') + ' \u00b7 before: ' + sndPath() + ' \u00b7 ' + pbState());
   try { tStop(true); } catch(e){}
   if (NCON()){ try { NC().reset(); } catch(e){ tpLog('native engine reset', e); } if (!ctx){ if (!quiet) toast('Audio reset. Press PLAY to resume.'); return; } }   // NATIVE CORE: the shell rebuilds its engine; the page's own graph (hand-played sound) is reset below if it exists
   if (!ctx){ toast('Audio hasn’t started yet: nothing to reset.'); return; }
