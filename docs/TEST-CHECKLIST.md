@@ -32,9 +32,31 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
+### New in build 882: select across tracks
+
+*The newest build.*
+
+- [ ] Phone, unfolded, Pattern view: SEL, then move past the track's edge or tap another track; COPY; go to another song row; PST. Pass: whole tracks are selected and land in the new pattern. (882)
+- [ ] Phone: with SEL on, tap another Arrange block. Pass: the same rows and tracks are selected in the new pattern; SEL turns it off. (882)
+
+### New in build 881: smooth Flat grip, notes always make a pattern, hear transposes, New clears effects
+
+- [ ] Phone, unfolded, Flat grip on, a song playing: move and edit on Phrase, Pattern view and the Mixer. Pass: no stutter and the clock runs evenly. Check the Android app and the web beta. (881)
+- [ ] Phone: tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase. Pass: a pattern appears in Arrange. (881)
+- [ ] Phone or computer: transpose a note on Phrase (SEMI − / +, or Alt+, and Alt+.). Pass: you hear it at its new pitch; with Settings → Editing → Hear notes while transposing off, it is silent. (881)
+- [ ] Android app: play a song with a long delay or reverb, press New, tap pads. Pass: no old effect or echo. (881)
+
+### New in build 880: the Tracker is the right size the first time you open it
+
+*Phone only; the computer is unchanged.*
+
+- [ ] Phone, folded: leave the app on the Synth page, close it fully, open it, tap Tracker. Pass: the text and song blocks are the same size as after going to Synth and back; nothing jumps. The same when the app is left on the Tracker. (880)
+- [ ] Phone, unfolded, Flat grip off: the same two checks. (880)
+- [ ] Phone, unfolded, Flat grip on: the same two checks. (880)
+
 ### New in build 878: the phone's Synth page header is much shorter
 
-*The newest build. Phone only; the computer is unchanged. For the layer checks (eight layers, the layer card, its ⋯), pick a pad whose engine is Layers. For One-shot / Held, turn Settings → Kit → "A kit slot per track" off first.*
+*Phone only; the computer is unchanged. For the layer checks (eight layers, the layer card, its ⋯), pick a pad whose engine is Layers. For One-shot / Held, turn Settings → Kit → "A kit slot per track" off first.*
 
 - [ ] Phone, folded, Synth page: name / Play / Audition / ⋯, engine and presets, a thin waveform, Level and Tune boxes, the eight layers in one row, then the layer card. Pass: layer sliders show above the pads without scrolling; nothing is cut off; tapping the waveform plays. (878)
 - [ ] Phone: drag Level and Tune sideways, double-tap one to type a number, swipe up or down over them. Pass: drag changes the value, the double tap opens the box, a vertical swipe only scrolls. (878)

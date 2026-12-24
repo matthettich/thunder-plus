@@ -235,3 +235,44 @@ test('the messages are the shapes the shell parses (BridgeTranslator): fx.set ha
   assert.ok(r.msgs('master.config')[0].mst && typeof r.msgs('master.config')[0].mst === 'object'); assert.ok(Array.isArray(r.msgs('chain.edit')[0].ops)); assert.equal(r.msgs('pdc.set')[0].mode, 2);
   assert.ok(!r.sent.some(m => m.t === 'song.patch' || (m.t === 'mix.set' && m.k === 'send')));
 });
+
+// ---- a new song clears the old song's effects (the core keeps its plans while stopped) -----------------------------------------------------
+const dly = () => [{ type: 'delay', on: true, time: 0.25, fb: 0.4 }, null, null, null];
+const oldFx = () => ({ tfx: Array.from({ length: 32 }, (_, t) => t === 2 || t === 7 ? dly() : [null, null, null, null]), mfx: dly() });
+const playStop = async S0 => { const r = await withFx(S0); r.NC.stop(); await run(r, 1000); r.clear(); return r; };
+const newSong = (r, S0) => { r.S = Object.assign(mkS(), S0); r.NC.newSong(); };   // as setSong: S is already the new song
+const plans = r => r.msgs('fx.plan').map(m => [m.tr, m.slots]);
+test('new blank song after a PLAY: one [] plan for each track that had effects, and for the master', async () => {
+  const r = await playStop(oldFx()); newSong(r, { bpm: 90 });
+  assert.deepEqual(plans(r), [[32, []], [2, []], [7, []]]); assert.ok(r.msgs('fx.plan').every(m => m.bpm === 90));
+});
+test('new song with effects: its slots go, and [] for the tracks it does not use', async () => {
+  const r = await playStop(oldFx()); newSong(r, { tfx: Array.from({ length: 32 }, (_, t) => t === 4 ? dly() : [null, null, null, null]), mfx: dly() });
+  assert.deepEqual(plans(r), [[32, dly()], [2, []], [4, dly()], [7, []]]);
+});
+test('effects of a song that was only accepted (never played) are cleared too', async () => {
+  const r = rig(); r.S = Object.assign(mkS(), oldFx()); await r.NC.attach(r.host); r.beat(); await r.ck.advance(300); r.clear();
+  newSong(r, {}); assert.deepEqual(plans(r), [[32, []], [2, []], [7, []]]);
+});
+test('never had effects: a new song sends no fx.plan', async () => {
+  const r = await playStop({}); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 0);
+});
+test('New twice: the second sends nothing', async () => {
+  const r = await playStop(oldFx()); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 3); r.clear(); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 0);
+});
+test('with no audio callback, repeated New never has more than 31 plans out (PLAY needs 33 of the core\'s 64); a later clock frees the room', async () => {
+  const all = { tfx: Array.from({ length: 32 }, dly), mfx: dly() };
+  const r = await playStop(all);
+  for (let i = 0; i < 4; i++) newSong(r, all);
+  assert.equal(r.msgs('fx.plan').length, 31);
+  r.clear(); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 0);
+  await r.ck.advance(600); r.beat(); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 31);
+  r.clear(); await r.ck.advance(600); r.beat(); newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 2, 'the two left out');
+});
+test('native off, or the engine down: nothing is sent', async () => {
+  const r = await playStop(oldFx()); r.NC.on = false; newSong(r, {}); assert.equal(r.msgs('fx.plan').length, 0);
+  const d = await playStop(oldFx()); d.emit('engine', { up: false }); d.clear(); newSong(d, {}); assert.equal(d.msgs('fx.plan').length, 0);
+});
+test('while a PLAY runs newSong sends no plan (the live diff is as before)', async () => {
+  const r = await withFx(oldFx()); newSong(r, {}); await r.ck.advance(16); assert.equal(r.msgs('fx.plan').length, 0);
+});

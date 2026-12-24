@@ -146,5 +146,5 @@ test('index.html: renderOut asks renderNative before the page renders its pads; 
 test('build 808 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 808); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[808, '11 Dec', \['RENDER SONG and RENDER STEMS in the Android and desktop apps run on the native engine/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=51'") && H.read('sw.js').includes("'./thunder-core-client.js?v=51'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=52'") && H.read('sw.js').includes("'./thunder-core-client.js?v=52'"));
 });

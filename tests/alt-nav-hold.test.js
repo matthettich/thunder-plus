@@ -55,6 +55,6 @@ test('FOLLOW PATTERN with Arrange holding the keys, the cursor track HAS a block
 });
 test('the wiring: ALT + arrows set navT, and the Song-grid moves clear the playhead-page flag', () => {
   assert.match(src, /function optDir\(dir, grid\)\{\n  if \(grid\) navT = performance\.now\(\);/);
-  assert.match(src, /cTrack = x; cPhrase = p; selA = null; arrV\.pg = cs\.phrase\.pg = false;/);
-  assert.match(src, /cTrack = t; cPhrase = p; cs\.song\.x = t; cs\.song\.y = y; selA = null; arrV\.pg = false;/);
+  assert.match(src, /cTrack = x; cPhrase = p; if \(selA\) selCarry\(p\); arrV\.pg = cs\.phrase\.pg = false;/);
+  assert.match(src, /cTrack = t; cPhrase = p; cs\.song\.x = t; cs\.song\.y = y; arrV\.pg = false;/);
 });

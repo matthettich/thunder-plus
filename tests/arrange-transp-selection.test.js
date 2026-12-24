@@ -6,7 +6,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
-const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\n(?:\/\*[\s\S]*?\*\/\n)?function xposeBlocks\(\)\{[\s\S]*?\n\}\nfunction xposeTitles\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk\)\{[\s\S]*?\n\}\n/);
+const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\n(?:\/\*[\s\S]*?\*\/\n)?function xposeBlocks\(\)\{[\s\S]*?\n\}\nfunction xposeTitles\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk, quiet\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find the transpose functions: the code moved, this test needs updating');
 const OFF = 120, MT = 16, NCOL = 4;
 const P = (...rows) => rows.map(r => [...r, -1, -1, -1, -1].slice(0, 4).concat([-1, -1]));
