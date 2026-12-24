@@ -4,7 +4,14 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## NEWEST (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it
+## NEWEST (24 Dec 2026): build 886, an effect from a newer version is kept (branch `keep-unknown-fx`; phase 5 stage S1, approved by the owner; not merged yet)
+
+- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
+- Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 886 still drop such a slot.
+- **Not kept:** a newer effect's song presets (`S.fxPre[type]`, dropped by `normFxPre`), and saving a PERFORM part again leaves a newer effect's values out of that part.
+- Owner's punch list (24 Dec): **Phone, build 886:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
+
+## Before it (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it
 
 - **Live:** web beta 885 (PRs #994, #996, #997, #1001); `native` 72f5769e (#995, #998) with the matching engine changes; the rolling Android link holds beta 1685, page build 885. `main` and the desktop release were not touched.
 - **Waiting on the owner's Fold 8** (tick boxes under builds 880 to 885): is Flat grip smooth again (choppy since 856, fixed in 881); which animations to keep (885). **Passed (owner, 24 Dec):** raising MONO TRACKS no longer disrupts the effects (884).
