@@ -165,7 +165,7 @@ test('build 836 / 840 source: boxed dock, measured lift, focus frame above the d
   assert.equal((src.match(/if \(A\.kind === 'room'\)\{/g) || []).length, 1, 'the drawing code exists once');
   assert.match(src, /const sp = isSpringFx\(f\), kind = sp \? '' : fxAnimKind\(f\)/);
   assert.match(src, /if \(fgdFunOn\) fgdFunFrame\(now\);/);
-  assert.match(src, /function fgdFunWant\(\)\{ return animOn && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches; \}/);
+  assert.match(src, /function fgdFunWant\(\)\{ return anSwOn\('fx'\) && !matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches; \}/);
   assert.match(src, /fgdAn\.length > 0 && avail >= 60/);
   // measured when the content or size changed, never per frame
   assert.match(src, /if \(fgdSpaceDirty \|\| fgdFunWant\(\) !== fgdWantWas\)\{ fgdSpaceDirty = false;/);

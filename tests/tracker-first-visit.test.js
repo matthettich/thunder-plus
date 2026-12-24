@@ -52,7 +52,7 @@ for (const [w, h, fg] of [[480, 701, '1'], [960, 690, '0'], [960, 690, '1']]) {
         document.getElementById('segView').addEventListener('click', () => { const t0 = performance.now(), one = () => requestAnimationFrame(() => setTimeout(() => {
           window.__frames.push((0, eval)(expr)); if (performance.now() - t0 < 600 || window.__frames.length < 20) one(); }, 0)); one(); }, { capture: true, once: true });
       }, SIZES);
-      await t.tab('Tracker');
+      await t.tab('Tracker'); await t.p.waitForFunction(() => window.__frames.length > 3, null, { timeout: 20000 });   // (a slow runner paints few frames in the wait)
       const frames = await t.p.evaluate(() => window.__frames), final = await t.sizes();
       assert.ok(frames.length > 3, 'frames ' + frames.length);
       for (const f of frames) assert.deepEqual(f, final);

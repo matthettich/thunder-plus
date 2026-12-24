@@ -37,7 +37,7 @@ test('the psFallback idle check is guarded by tp.nc, and the tooltip hides the c
   assert.match(src, /\(glitch\.n && !tp\.nc \? ' Dropouts since/);
 });
 test('display spots use heardNow() on a native run and the page context otherwise', () => {
-  assert.match(src, /fxcBeat\(tp\.nc \? heardNow\(\) : ctx\.currentTime \+ 0\.01 - heardLat\(\) - moFxLat\(\) - phOff \/ 1000\)/);
+  assert.match(src, /fxcBeat\(at != null \? at : tp\.nc \? heardNow\(\) : ctx\.currentTime \+ 0\.01 - heardLat\(\) - moFxLat\(\) - phOff \/ 1000\)/);
   assert.match(src, /Math\.floor\(\(tp\.nc \? heardNow\(\) : ctx\.currentTime\) \* bpm \/ 60 \* 4\) % N/);
   assert.match(src, /at = tp\.nc \? heardNow\(\) : ctx \? ctx\.currentTime - lat : 0;/);
 });
