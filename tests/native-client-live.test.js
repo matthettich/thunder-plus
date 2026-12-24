@@ -276,3 +276,20 @@ test('native off, or the engine down: nothing is sent', async () => {
 test('while a PLAY runs newSong sends no plan (the live diff is as before)', async () => {
   const r = await withFx(oldFx()); newSong(r, {}); await r.ck.advance(16); assert.equal(r.msgs('fx.plan').length, 0);
 });
+
+// ---- tracks moved (build 884) --------------------------------------------------------------------------------------------------------------
+test('MONO / POLY counts changed while playing (S.tid): no per-track message goes ahead of the song; the song goes at once and carries the new numbers', async () => {
+  const r = await playing(false); r.NC.caps.trackMove = true;
+  r.edit(S => { S.tfx[8] = [{ type: 'delay', on: true, time: 3, fb: 60 }, null, null, null]; }); await run(r, 1500); r.clear();
+  r.edit(S => { S.tfx[9] = S.tfx[8]; S.tfx[8] = [null, null, null, null]; S.mix[9].pan = 20; S.tid = Array.from({ length: 32 }, (_, t) => t === 8 ? 15 : t >= 9 && t <= 15 ? t - 1 : t); });
+  await r.ck.advance(16); await flush();
+  assert.equal(small(r).length, 0, 'fx.plan / mix.set for the new numbers would land on the old tracks');
+  assert.equal(r.songLoads().length, 1); assert.equal(r.songLoads()[0].S.tid[9], 8);
+  await run(r, 1500); assert.equal(r.msgs('mix.set', 'fx.plan', 'fx.set').length, 0, 'accepted: the engine holds it all already');
+  r.clear(); r.edit(S => { S.mix[9].vol = 100; }); await r.ck.advance(16); assert.equal(r.msgs('mix.set').length, 1, 'and live edits go on as before');
+});
+test('an engine without caps.trackMove keeps getting the per-track messages when the counts change', async () => {
+  const r = await playing(false); assert.ok(!r.NC.caps.trackMove);
+  r.edit(S => { S.mix[9].pan = 20; S.tid = Array.from({ length: 32 }, (_, t) => t === 8 ? 15 : t >= 9 && t <= 15 ? t - 1 : t); }); await r.ck.advance(16);
+  assert.equal(r.msgs('mix.set').length, 1);
+});

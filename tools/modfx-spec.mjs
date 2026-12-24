@@ -113,7 +113,7 @@ export const SPEC = {
       balance:{l:'Balance', c:'lin', f:"Math.abs(v) < 0.02 ? 'Even' : (v < 0 ? 'Drum ' : 'Horn ') + Math.round(Math.abs(v) * 100) + '%'"},
       spread:{l:'Mic spread', c:'lin', f:"Math.round(v * 100) + '%'"},
       mix:{l:'Mix', c:'lin', f:"Math.round(v * 100) + '% wet'"} } },
-  gdelay:{ name:'Granular delay', short:'GRDL', tail:true, group:'Delays',
+  gdelay:{ name:'Granular delay', short:'GRDL', tail:true, group:'Spectral and granular',
     long:'Granular delay: an echo made of grains, with pitch, spray, reverse, stereo spread, feedback and freeze (Thunder original)',
     rows:{ time:{l:'Time', c:'log', f:"v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2) + ' s'"},
       sync:{l:'Sync', opts:['Off', 'To tempo']},

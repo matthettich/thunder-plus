@@ -914,7 +914,7 @@
   // (A module's text, `{op:'text'}`, never was a chain.edit op: it is made by the editor's TW.mod, whose saveSong publishes the song.)
   function CHAIN_STRUCT(ty, name) { return (ty === 'send' || ty === 'recv') && name === 'lab'; }
   var CHAIN_NAMES = { track: 1, src: 1, pre: 1 };                       // the same, by parameter name (the page re-routes tracks and taps for these)
-  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {} };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
+  var L = { sent: null, pdc: null, t: 0, ops: new Map(), poke: false, gen: 0, refused: {}, retry: {}, pn: {}, moveRev: 0 };   // PC6: gen / refused / retry belong to fx.values (see fxvSend); pn: the plan number per track (a reply for an older plan is ignored)
   function liveReset() { L.sent = null; L.pdc = null; L.ops.clear(); L.poke = false; clearTimeout(L.t); L.t = 0; L.gen++; L.refused = {}; L.retry = {}; rsPend = {}; rsOrder = []; }
   function liveSoon() { if (L.t || !playSent || !L.sent) return; L.t = setTimeout(liveFlush, LIVE_MS); }
   function fin(x) { return typeof x === 'number' && isFinite(x); }
@@ -965,7 +965,7 @@
   // The signature of the live-editable state. `prev` (a snapshot) lets an unchanged effect list keep its entry: the maps run only for a list that changed.
   function liveSnap(prev) {
     var S = host.S(); if (!S) return null;
-    var bpm = +S.bpm > 0 ? +S.bpm : 120, z = { ref: S, mix: [], master: lvl(S.master), mout: S.mout == null ? 255 : lvl(S.mout), fx: [], mst: '', safety: S.limiter !== false, mods: {} };
+    var bpm = +S.bpm > 0 ? +S.bpm : 120, z = { ref: S, tid: String(S.tid || ''), mix: [], master: lvl(S.master), mout: S.mout == null ? 255 : lvl(S.mout), fx: [], mst: '', safety: S.limiter !== false, mods: {} };
     var mx = S.mix || [];
     for (var i = 0; i < mx.length && i < 32; i++) { var m = mx[i] || {}; z.mix.push([lvl(m.vol), lvl(m.trim), lvl(m.pan), m.mute ? 1 : 0, m.solo ? 1 : 0]); }
     for (var t = 0; t <= 32; t++) z.fx.push(host.fxSlot ? fxEntry(t < 32 ? S.tfx && S.tfx[t] : S.mfx, bpm, prev && prev.fx && prev.fx[t]) : null);
@@ -975,7 +975,7 @@
   }
   // The shell accepted this song (ok verdict): it is what the core holds. Edits made since the snapshot go out at once.
   function liveAccepted(v) {
-    if (v.live || !v.snap || v.snap.ref !== host.S()) return;   // once per song: a later `fit` event for the same song must not put an older baseline back
+    if (v.live || !v.snap || v.snap.ref !== host.S() || v.rev <= L.moveRev) return;   // once per song: a later `fit` event for the same song must not put an older baseline back
     v.live = true; L.sent = v.snap; L.ops.clear(); L.refused = {}; L.retry = {};   // PC6: a new song is a new plan: the core may take what it refused (an EQ made minimum-phase)
     if (playSent && NC.on && hasMods(v.snap)) L.poke = true;   // live.h pdc_set: "the page calls it after a song_publish that changes the chains patch" (sent whenever a song with chains is accepted mid-play)
     liveSoon();
@@ -990,6 +990,9 @@
     var cur, o = L.sent, sr = NC.sr || 48000;
     try { cur = liveSnap(o); } catch (e) { log('native core client: live diff failed', e); return; }
     if (!cur) return;
+    // TRACKS MOVED (build 884): no per-track messages, the core still has the old numbers. The song goes now; the engine moves the sequencer, voices, mixer and effects as it takes it.
+    // (An engine without caps.trackMove does not move them: it keeps getting the per-track messages, as before.)
+    if (cur.tid !== o.tid && NC.caps && NC.caps.trackMove) { L.sent = null; L.ops.clear(); L.moveRev = revN; clearTimeout(publishT); publishT = 0; publish(); return; }
     // A song that is out and not yet answered will become the baseline: it must also hear what is sent now, or a value changed back to its old one in that gap would never be sent.
     var n = verdict && verdict.pending && verdict.snap && verdict.snap.ref === S && verdict.snap !== o ? verdict.snap : null;
     // the mixer: one mix.set per track and key (the page's 12 ms law; the mute glide as frames)

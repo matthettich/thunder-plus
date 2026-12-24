@@ -270,7 +270,7 @@ for (const [name, w, h, touch, storage] of [['843x543 touch Flat grip', 843, 543
       const s = JSON.parse(await ev("JSON.stringify({on: V().layers.filter(l => l.on).map(l => l.type), key: engineKeyOf(V()), opn: !opnSec.hidden, opl: !oplSec.hidden, note: nkoNote.textContent})"));
       assert.deepEqual(s.on, ['nkopn2']); assert.equal(s.key, 'L:nkopn2'); assert.equal(s.opn, true); assert.equal(s.opl, false);
       assert.match(s.note, /Chip: Nuked OPN2 v1\.0\.9/, 'the module loaded in the page: ' + s.note);
-      const hid = JSON.parse(await ev("JSON.stringify([1,2,3,4].map(k => { opnOp = k; opnUpd(); return [1,2,3,4].map(j => { const r = [...opnSec.querySelectorAll('.row')].find(x => x.textContent.startsWith('Op ' + j + ' Mult')); return r ? !r.hidden : null; }); }))"));
+      const hid = JSON.parse(await ev("JSON.stringify([1,2,3,4].map(k => { opnOp = k; opnUpd(); return [1,2,3,4].map(j => { const r = opnSec.querySelector('.fmc[data-k=M][data-op=\\'' + j + '\\']'); return r ? !r.hidden : null; }); }))"));
       for (let k = 0; k < 4; k++) assert.deepEqual(hid[k], [0, 1, 2, 3].map(j => j === k), 'operator ' + (k + 1) + ' only');
       // a preset layer through the page's own engine: not silent, finite
       const pk = JSON.parse(await ev("JSON.stringify((() => { const p = OPN_PRESETS[0], L = Object.assign({}, nkoPatch(p[1]), p[2]); const o = nkoOsc(L, 48000, L.a, L.b, Infinity); let m = 0, ok = true; for (let i = 0; i < 24000; i++){ if (!(i & 15)) o.blk(0, 1, 110 / 48000); const x = o.s(); if (!isFinite(x)) ok = false; m = Math.max(m, Math.abs(x)); } return {m, ok}; })())"));
