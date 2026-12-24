@@ -2338,6 +2338,8 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
    10 to 16 long tasks per 10 s, Phrase 21 to 41 -> 1 to 8, Song 10 -> 0 to 2. */
 .tagrid{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:3px 0 8px; touch-action:pan-y; isolation:isolate}
 .tagrid .ar{margin-bottom:2px}
+
+.agboxes>.abp{position:absolute; width:5px; height:5px; background:var(--ar-ink); pointer-events:none}   /* BUS PULSE */
 .tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
 .tagrid b.afh{isolation:isolate}
 .tagrid b>.afl{position:absolute; inset:0; transform-origin:50% 0; background:var(--ar-pl-ink); opacity:.3; z-index:-1; pointer-events:none}   /* PLAYING BLOCK FILL: behind the number, ticks and stripes */
@@ -18811,6 +18813,28 @@ function anMuteCheck(NA){
     const i = document.createElement('i'); i.className = 'ash'; b.append(i);
     i.animate([{transform:`translateX(${off ? -101 : 101}%)`}, {transform:`translateX(${off ? 101 : -101}%)`}], {duration:150, easing:'linear', fill:'both'}).onfinish = () => i.remove();
   }
+}
+/* BUS PULSE: the places are measured with the bus bars (arrBoxes, when the layout changes); a note on a feeding track then costs one element and one animation. */
+var anGeo = null, anBusAt = [];
+function anBusGeo(host, a, g, bot){
+  const th = $('tArrTh'), rectOf = t => { const i = th.querySelector(`i[data-t="${t}"]`), r = i && i.getBoundingClientRect(); return r && r.width ? {i, r} : null; };
+  const inside = x => x >= g.left - 2 && x <= g.right + 2; anGeo = {host, t:new Map()};
+  for (const [t, L] of busPlan().targets){ const f = rectOf(t); if (!f) continue; const x0 = f.r.left + f.r.width / 2; if (!inside(x0)) continue;
+    const runs = [];
+    for (const b of L){ const u = rectOf(b); if (!u) continue; const x1 = x0 < u.r.left ? u.r.left - 1 : u.r.right + 1; if (!inside(x1)) continue;
+      const y = f.r.bottom - a.top; runs.push({x0:x0 - a.left, x1:x1 - a.left, y, h:clamp(bot - y, 0, 48), col:getComputedStyle(u.i).getPropertyValue('--bgc').trim()}); }
+    if (runs.length) anGeo.t.set(t, runs); }
+}
+function anPulse(t){
+  const L = anGeo && anGeo.t.get(t); if (!L || anGeo.host.hidden || !anOn('bus') || !audible(t)) return;
+  const now = performance.now(); if (now - (anBusAt[t] || 0) < 110 || anGeo.host.getElementsByClassName('abp').length >= 8) return; anBusAt[t] = now;
+  for (const r of L){ const d = document.createElement('i'); d.className = 'abp'; d.style.cssText = `left:${(r.x0 - 2.5).toFixed(1)}px;top:${(r.y - 2.5).toFixed(1)}px` + (r.col ? ';background:' + r.col : '');
+    anGeo.host.append(d); const dx = (r.x1 - r.x0).toFixed(1) + 'px';
+    d.animate([{transform:'translate(0,0)', opacity:1}, {transform:`translate(${dx},0)`, opacity:1, offset:0.6}, {transform:`translate(${dx},${r.h.toFixed(1)}px)`, opacity:0}], {duration:260, fill:'both'}).onfinish = () => d.remove(); }
+}
+// A track's new note as it is heard (sndKeep).
+function anNote(t, q){
+  if (anSwOn('bus')) anPulse(t);
 }
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
@@ -36926,6 +36950,7 @@ function sndKeep(i, q){
   if (q.offc) for (const c of q.offc) m.delete(c);
   if (q.sc) for (const [c, n] of q.sc) m.set(c, n);
   if (q.sc && q.sc.length) dogsHit(i, q);   // DRUM: the dogs hit what is heard
+  if (q.sc && q.sc.length) anNote(i, q);
 }
 // Phrase: a piano down the side. Playing: the notes this track is really sounding now (sndKeep), whichever phrase or
 // row the editor shows, transposes and all (owner, 19 Oct: it showed the phrase in the window). Stopped: the cursor's
@@ -39946,10 +39971,10 @@ try { new ResizeObserver(() => { arrBoxKey = ''; arrBoxes(); }).observe(arrGrid)
 function arrBoxes(){
   let host = arrEl.querySelector('.agboxes');
   const ms = asongOn(), buses = [...$('tArrTh').querySelectorAll('i.bus')];
-  if ((!ms && !buses.length) || !arrEl.offsetWidth){ if (host) host.hidden = true; arrBoxKey = ''; return; }
+  if ((!ms && !buses.length) || !arrEl.offsetWidth){ anGeo = null; if (host) host.hidden = true; arrBoxKey = ''; return; }
   if (!host){ host = el('div', 'agboxes'); host.setAttribute('aria-hidden', 'true'); arrEl.append(host); }
   host.hidden = false;
-  const key = [ms, buses.map(i => i.dataset.t).join(), arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
+  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
   if (key === arrBoxKey) return; arrBoxKey = key;
   const a = arrEl.getBoundingClientRect(), gp = $('tArrGp').getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), G = {gm:[], gp:[], gx:[]};
   for (const i of $('tArrTh').querySelectorAll('i')) G[i.classList.contains('gx') ? 'gx' : i.classList.contains('gp') ? 'gp' : 'gm'].push(i.getBoundingClientRect());
@@ -39971,6 +39996,7 @@ function arrBoxes(){
     const l = L[0].left - a.left - 4, r = L[L.length - 1].right - a.left + 4;
     html += `<div class="agbox ${k}" style="left:${l.toFixed(1)}px;top:${top.toFixed(1)}px;width:${(r - l).toFixed(1)}px;height:${(bot - top).toFixed(1)}px"></div>`; }
   host.innerHTML = html;
+  if (anSwOn('bus') && buses.length) anBusGeo(host, a, g, arrBusBot(g) - a.top); else anGeo = null;
 }
 // ARRANGE and the Song screen show the same rows: the panel's top row is always the Song screen's top row, and
 // scrolling the panel scrolls the Song screen with it (they used to scroll apart, e.g. the panel at row 000, Song at 002).
