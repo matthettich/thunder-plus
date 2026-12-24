@@ -4,7 +4,14 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## NEWEST (24 Dec 2026, midday Central): beta = build 886
+## NEWEST (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
+
+- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
+- Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 887 still drop such a slot.
+- The song's own presets of such an effect are kept too (`normFxPre`). **Not kept:** saving a PERFORM part again leaves a newer effect's values out of that part.
+- Owner's punch list (24 Dec): **Phone, build 887:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
+
+## Before it (24 Dec 2026, midday Central): beta = build 886
 
 - **Live:** web beta 886 (the MONO / POLY TRACKS sliders, entry below). Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
 - **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
