@@ -167,7 +167,6 @@ for (const ed of ['chains', 'waves']){
     E.ev("window.__real = jackPos; jackPos = (id, dir, port) => { const q = __real(id, dir, port); if (q && nodes.get(id).m.collapsed) q.y += 3; return q; }; store.undo.length = 0; foldToggle(nodes.get('f'))");
     assert.ok(square(T.ends(0), T.cab(0).pts), JSON.stringify([T.ends(0), T.cab(0).pts])); assert.equal(T.undos(), 1);
     E.ev("setSel('f', true); nudgeAt = -1e9"); T.key('ArrowDown'); assert.ok(square(T.ends(0), T.cab(0).pts), 'and after the move');
-    assert.match(H.read(ed + '/index.html'), /reSquare\(sq, \(\) => store\.snapshot\(\)\); markScene\(\); store\.touch\(\);/, 'a section fold does the same');
   });
   test(ed + ': a bend handle keeps the other picks with Select on, and leaves a Mac Ctrl+click to the menu', () => {
     const T = open(ed), { E } = T;
@@ -188,5 +187,18 @@ for (const ed of ['chains', 'waves']){
   });
   test(ed + ': the ? card puts nothing, not "null", where a module has no examples', () => {
     assert.match(H.read(ed + '/index.html'), /h\('code', \{text:f\}\)\)\)\) : ''\);/);
+  });
+  test(ed + ': a section fold that moves a jack is one undo step, back to the old fold and the old bends', () => {
+    const { E } = open(ed);
+    // any long module (cut into sections) with a cable into its first input
+    const port = E.ev(`(() => { for (const t of Object.keys(MODULES)){ const d = MODULES[t], inp = Object.keys(d.inputs || {})[0]; if (!inp || !secPlan(t, Object.keys(d.params).filter(k => k[0] !== '_'), k => k)) continue;
+      addItem(t, 500, 500); const n = [...nodes.values()].pop(); if (!n.secs){ removeModule(n.m.id); continue; } window.__id = n.m.id; return inp; } })()`);
+    assert.ok(port, 'a module with sections');
+    E.ev(`const q = jackPos; jackPos = (id, dir, p) => { const r = q(id, dir, p); if (r && id === __id) r.y += 40 * secMask(id); return r; }; connect(['n', Object.keys(MODULES[nodes.get('n').m.type].outputs)[0]], [__id, '${port}']); drawCables(); segmentCables([doc.cables.at(-1)]); store.undo.length = 0`);
+    const state = () => plain(E.ev('[secMask(__id), doc.cables.at(-1).pts]')), was = state();
+    assert.ok(was[1].length);
+    E.fire(E.ev('nodes.get(__id).secs[0].hd'), 'click');
+    const now = state(); assert.notEqual(now[0], was[0]); assert.notDeepEqual(now[1], was[1]); assert.equal(E.ev('store.undo.length'), 1);
+    E.ev('store.back()'); assert.deepEqual(state(), was);
   });
 }

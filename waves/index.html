@@ -2336,10 +2336,10 @@ function secWrap(n, rows, plan){
     const box = h('div', { class:'sec' + (open ? '' : ' shut'), 'data-i':String(i) }, hd, h('div', { class:'secbody' }, p.keys.map(k => rows.get(k))));
     hd.addEventListener('click', () => {
       if (playBlocked()) return;   // folding a section changes the view that is saved with the patch: not in Play
-      const v = view(), nxt = secMask(n.m.id) ^ (1 << i), on = !!((nxt >> i) & 1);
+      const v = view(), was = secMask(n.m.id), nxt = was ^ (1 << i), on = !!((nxt >> i) & 1);
       const sq = squareWatch([n.m.id]);
       (v.sec || (v.sec = {}))[n.m.id] = nxt;
-      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); reSquare(sq, () => store.snapshot()); markScene(); store.touch();
+      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); reSquare(sq, () => { v.sec[n.m.id] = was; store.snapshot(); v.sec[n.m.id] = nxt; });   // (the undo step holds the old fold with the old bends) markScene(); store.touch();
     });
     return { box, hd, keys:p.keys, mk:hd.lastChild, shown:'' };
   });
