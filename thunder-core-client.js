@@ -991,7 +991,8 @@
     try { cur = liveSnap(o); } catch (e) { log('native core client: live diff failed', e); return; }
     if (!cur) return;
     // TRACKS MOVED (build 884): no per-track messages, the core still has the old numbers. The song goes now; the engine moves the sequencer, voices, mixer and effects as it takes it.
-    if (cur.tid !== o.tid) { L.sent = null; L.ops.clear(); L.moveRev = revN; clearTimeout(publishT); publishT = 0; publish(); return; }
+    // (An engine without caps.trackMove does not move them: it keeps getting the per-track messages, as before.)
+    if (cur.tid !== o.tid && NC.caps && NC.caps.trackMove) { L.sent = null; L.ops.clear(); L.moveRev = revN; clearTimeout(publishT); publishT = 0; publish(); return; }
     // A song that is out and not yet answered will become the baseline: it must also hear what is sent now, or a value changed back to its old one in that gap would never be sent.
     var n = verdict && verdict.pending && verdict.snap && verdict.snap.ref === S && verdict.snap !== o ? verdict.snap : null;
     // the mixer: one mix.set per track and key (the page's 12 ms law; the mute glide as frames)
