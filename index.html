@@ -386,7 +386,7 @@ select{background:var(--panel); border:1px solid var(--line); min-height:34px; p
 input[type=text]{background:var(--panel); border:1px solid var(--line); min-height:34px; padding:0 9px; min-width:0}
 input[type=range]{width:100%; accent-color:var(--ink); height:30px; margin:0; touch-action:pan-y}
 /* Fit and finish (2 Nov): on a computer the sliders and drop-downs match the tracker (square, hairline, ink) instead of
-   the browser's rounded controls. Phones keep the native ones: their thumbs are sized for fingers. */
+   the browser's rounded controls. Phones: see SQUARE SLIDERS below (the script does the dragging there, so the handle is only drawn). */
 @media (pointer:fine){
   input[type=range]{-webkit-appearance:none; appearance:none; background:transparent; cursor:pointer}
   input[type=range]::-webkit-slider-runnable-track{height:2px; background:color-mix(in srgb, var(--ink) 28%, transparent)}
@@ -399,6 +399,32 @@ input[type=range]{width:100%; accent-color:var(--ink); height:30px; margin:0; to
   select{-webkit-appearance:none; appearance:none; border-radius:0; padding-right:24px; cursor:pointer;
     background-image:linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position:right 12px center, right 7px center; background-size:5px 5px; background-repeat:no-repeat}
+}
+/* SQUARE SLIDERS (24 Dec, approved mockups): a 6 px outlined track, the accent filling it up to a square handle. Every slider on a
+   touch screen (13x22 handle, the row stays 40 px); the Synth page on a computer too (9x16). WebKit has no progress part, so the fill is
+   a gradient up to --sf (0 to 1, the handle's place: sldFill in the script sets it at every write; unset = no fill). Not the drag cells
+   (.vcell, .fmgrid: invisible on purpose), Flat grip's dock or the bottom panel's compact rows. On a computer Level and Tune are plain
+   sliders (.vcell is only a cell in the Mobile setup, where their slider is opacity 0 anyway). */
+@media (pointer:coarse){
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *){-webkit-appearance:none; appearance:none; background:transparent; --sw:13px; --sh:22px; --st:-9px}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *):disabled{opacity:.4}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-runnable-track{box-sizing:border-box; height:6px; border:1px solid var(--ink); border-radius:0;
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-track{box-sizing:border-box; height:6px; border:1px solid var(--ink); border-radius:0;
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-progress{background:transparent}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-thumb{-webkit-appearance:none; box-sizing:border-box; width:var(--sw); height:var(--sh); margin-top:var(--st); background:var(--acc); border:1px solid var(--ink); border-radius:0}
+  input[type=range]:not(:where(.vcell, .fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-thumb{box-sizing:border-box; width:var(--sw); height:var(--sh); background:var(--acc); border:1px solid var(--ink); border-radius:0}
+}
+@media (pointer:fine){
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *){--sw:9px; --sh:16px; --st:-6px}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-runnable-track{box-sizing:border-box; height:6px; border:1px solid var(--ink);
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-track{box-sizing:border-box; height:6px; border:1px solid var(--ink);
+    background:linear-gradient(to right, var(--acc) calc(var(--sw) / 2 + (100% - var(--sw)) * var(--sf, 0)), color-mix(in srgb, var(--ink) 8%, transparent) 0)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-progress{background:transparent}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-webkit-slider-thumb{box-sizing:border-box; margin-top:var(--st); border:1px solid var(--ink)}
+  :is(#main, #synRight) input[type=range]:not(:where(.fmgrid, #fgDock, .dkcg, .dkrows) *)::-moz-range-thumb{box-sizing:border-box; border:1px solid var(--ink)}
 }
 .sp{flex:1}
 
@@ -9932,6 +9958,15 @@ class PitchFxCore {
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+/* SQUARE SLIDERS (24 Dec): --sf (0 to 1) on a range input says where its handle is; the track's gradient fills up to it (see the CSS).
+   Set at every write of the value: the value setter is wrapped, so presets, undo, MIDI, typed values, pad switches and song loads need
+   no call of their own, and a drag the browser does itself comes through 'input'. A style write only, and only when it changes. */
+function sldFill(r){ const mn = r.min === '' ? 0 : +r.min, mx = r.max === '' ? 100 : +r.max, f = mx > mn ? String(Math.round((r.value - mn) / (mx - mn) * 1e4) / 1e4) : '0';
+  if (f !== r._sf){ r._sf = f; r.style.setProperty('--sf', f); } }
+{ const P = HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(P, 'value');
+  Object.defineProperty(P, 'value', {configurable:true, enumerable:d.enumerable, get:d.get, set(v){ d.set.call(this, v); if (this.type === 'range') sldFill(this); }}); }
+document.addEventListener('input', e => { if (e.target.type === 'range') sldFill(e.target); }, true);
+for (const r of document.querySelectorAll('input[type=range]')) sldFill(r);
 // GOOGLE DRIVE (23 Nov, build 668; web only): the Web application OAuth client ID from the Google Cloud console, pasted here
 // (it is not a secret). Setup: docs/GOOGLE-DRIVE-SETUP.md. Empty: the File ▾ Drive items say it isn't set up yet.
 const DRIVE_CLIENT_ID = '619815961895-bjn84v7u0oavpemeu5ip2ii4s9eb8h3l.apps.googleusercontent.com';
