@@ -1403,11 +1403,11 @@ const PAL_LAYOUT = [
   ['Building blocks', '#5f8f6f', ['onepole', 'allpass', 'dline', 'dcblock', 'midside']],
   ['Drive and lo-fi', '#d23c3c', ['saturation', 'odrive', 'drive', 'tube', 'folder', 'cab', 'crush', 'lofi', 'degrade', 'tape', 'vinyl', 'dub']],
   ['Modulation effects', '#c04ab8', ['chorus', 'ensemble', 'dimension', 'flanger', 'phaser', 'tremolo', 'autopan', 'rotary', 'ringmod', 'xmod', 'fshift', 'meta']],
-  ['Delays', '#3a8ee0', ['sdelay', 'delay', 'pingpong', 'bbd', 'gdelay', 'pdelay', 'reverse']],
+  ['Delays', '#3a8ee0', ['sdelay', 'delay', 'pingpong', 'bbd', 'pdelay', 'reverse']],
   ['Reverbs', '#4a55c8', ['reverb', 'room', 'plate', 'lverb', 'spring', 'space', 'preverb', 'convolve']],
   ['Resonators', '#8a9a1a', ['comb', 'reson', 'rings']],
   ['Pitch and voice', '#e0609a', ['pshift', 'harm', 'autotune', 'vocoder']],
-  ['Granular and spectral', '#9a6ad6', ['clouds', 'beads', 'spectral', 'stretch', 'morph']],
+  ['Granular and spectral', '#9a6ad6', ['clouds', 'beads', 'gdelay', 'spectral', 'stretch', 'morph']],
   ['Rhythmic effects', '#d9b30f', ['pump', 'tgate', 'sgate', 'repeat', 'retrig', 'flex']],
   ['§Control'],
   ['Notes and MIDI', '#a0703a', ['hostIn', 'seq']],
@@ -2995,7 +2995,7 @@ class WavesBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './waves-worklet.js?v=58';
+    const url = opts.url || './waves-worklet.js?v=59';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), WavesBridge.wasm()]).then(([, [dspBytes, tfxBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'waves', {
