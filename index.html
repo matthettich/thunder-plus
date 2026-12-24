@@ -17551,9 +17551,10 @@ function drawWave(){
    and screen-reader way in: the handles are pointer only. */
 /* SHAPE MATHS BEGIN (pure: tests/synth-shape.test.js) */
 function shapeRange(p){ return Math.max(10, 10 / 3 * Math.max(+p.tdec || 1, +p.bendT || 1, +p.nLev > 0 ? +p.nDec || 1 : 0)); }
-// a bend in semitones as a share of the plot's height, and back (the drag)
-function shapeBend(st){ return Math.sign(st) * 0.66 * Math.sqrt(Math.abs(st) / 24); }
-function shapeBendSt(f){ return Math.sign(f) * 24 * (f / 0.66) * (f / 0.66); }
+// Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
+// and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
+function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
+function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
 // params, the plot's size, {pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
   o = o || {};
@@ -17565,10 +17566,10 @@ function shapePts(p, w, h, o){
   const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
   // about six points a curve: the start, a quarter, ONE (the knee), two and four time constants, the end of the axis
   const times = tau => { const a = [0, tau / 4, tau, tau * 2, tau * 4].filter(t => t < T); a.push(T); return a; };
-  // pitch: a height for the pitch itself, and above (or below) it the bend, drawn on a square root so a few semitones still show; the top holds anything higher
-  const baseF = 0.2 + 0.3 * c01(Math.log(pitch / 20) / Math.log(200));
-  const yP = t => base - c01(baseF + shapeBend(bend * Math.exp(-t / bendT))) * H;
-  const amp = H * 0.8, yL = (lev, tau) => t => base - lev * Math.exp(-t / tau) * amp;
+  // pitch: a height for the pitch itself, and above or below it the bend (shapeBend; it dies away in semitones, as the sound's does)
+  const baseF = 0.25 + 0.3 * c01(Math.log(pitch / 20) / Math.log(200));
+  const yP = t => base - c01(baseF + shapeBend(bend * Math.exp(-t / bendT), baseF)) * H;
+  const amp = H * 0.76, yL = (lev, tau) => t => base - lev * Math.exp(-t / tau) * amp;
   const line = (tau, f) => times(tau).map(t => [Math.min(x1, X(t)), f(t)]);
   const toneY = yL(tLev, tdec), noiseY = yL(nLev, nDec), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
   const handles = [at('ps', 0, yP(0)), at('pk', bendT, yP(bendT)), at('ls', 0, toneY(0)), at('lk', tdec, toneY(tdec))];
@@ -17580,7 +17581,7 @@ function shapePts(p, w, h, o){
     const label = t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : '');
     ticks.push({t, x, label, unit:!!unit});
   }
-  return {T, x0, x1, top, base, H, amp, pitch:line(bendT, yP), tone:line(tdec, toneY), noise:nLev > 0 ? line(nDec, noiseY) : null, handles, ticks};
+  return {T, x0, x1, top, base, H, amp, baseF, pitch:line(bendT, yP), tone:line(tdec, toneY), noise:nLev > 0 ? line(nDec, noiseY) : null, handles, ticks};
 }
 // The handle under (x, y): the nearest whose square (half a side: r) holds the point; level pegging goes to the one last used.
 function shapePick(handles, x, y, r, last){
@@ -17599,6 +17600,7 @@ function shapeSoon(){
   const box = $('vShape'); if (!box || view !== 'synth') return;
   const m = isMobile(), on = V().engine === 'tone' && (!m || document.documentElement.dataset.unfold === 'flatgrip');
   if (on){ const scr = $('wave').parentNode, home = m ? scr : $('vRight'); if (box.parentNode !== home){ if (m) scr.insertBefore(box, $('wave')); else $('vRows').after(box); } }
+  shTypeDrop(on);
   if (box.hidden === on){ box.hidden = !on; if (!on && m) requestAnimationFrame(() => drawWave()); }
   if (!shRO && window.ResizeObserver){ shRO = new ResizeObserver(() => shapeSoon()); shRO.observe($('shPlot')); }
   if (on && !shRaf) shRaf = requestAnimationFrame(shapeDraw);
@@ -17656,10 +17658,15 @@ function shSet(key, v){
 function shReset(key){ const row = shRow(key); if (row && row.def.d != null) row.set(row.def.d); }
 function shType(key, id){
   const row = shRow(key), plot = $('shPlot'), k = shGeo && shGeo.handles.find(q => q.id === id); if (!row || !k || plot.querySelector('.shtype')) return;
-  const box = el('div', 'shtype'); plot.append(box);
+  const box = el('div', 'shtype'), pad = cur, here = () => cur === pad && V().engine === 'tone'; box.dataset.pad = pad; plot.append(box);
   box.style.left = clamp(k.x + 10, 0, Math.max(0, plot.clientWidth - 96)) + 'px'; box.style.top = clamp(k.y - 14, 0, Math.max(0, plot.clientHeight - 30)) + 'px';
-  // the sliders' own type box (rowTypeBox), shown at the handle: its refresh is the row's, then the box goes
-  rowTypeBox({def:row.def, key, getObj:row.getObj, fmt:row.fmt, out:box, inp:row.inp, refresh(){ box.remove(); row.refresh(); }}, {});
+  // the sliders' own type box (rowTypeBox), shown at the handle. Its pad or engine gone, it writes nowhere and touches no row (XEV would throw on a Layers pad)
+  rowTypeBox({def:row.def, key, getObj:() => here() ? row.getObj() : {}, fmt:row.fmt, out:box, inp:row.inp, refresh(){ box.remove(); if (here()) row.refresh(); }}, {on:() => { if (here()) changed(cur, true); }});
+}
+// Another pad or engine: an open type box goes (its blur first, while there is something to blur).
+function shTypeDrop(on){
+  const box = $('shPlot').querySelector('.shtype'); if (!box || (on && +box.dataset.pad === cur)) return;
+  const i = box.querySelector('input'); if (i) i.blur(); box.remove();
 }
 (function shapeInit(){
   const plot = $('shPlot'); let tap = null;
@@ -17668,26 +17675,31 @@ function shType(key, id){
     if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
     const k = hitAt(e); if (!k) return;   // off a handle: a swipe scrolls the page
     e.preventDefault(); e.stopPropagation(); shLast = k.id;
+    // a text box lets go, as it does for a slider drag (which takes the focus): or Ctrl+Z and Space would go on into it. An open type box commits here.
+    const a = document.activeElement; if (a && a.matches('input:not([type=range]), textarea, select')){ a.blur(); shapeDraw(); }
     if (ctxPress(e)) return;   // Ctrl+click on a Mac is the right-click
     const touch = e.pointerType === 'touch', d = SHAPE_H[k.id], p = shParams();
     if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
-    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, pid:e.pointerId, T:G.T, x:k.x, p, moved:false};
+    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
+    // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
+    const v0 = d.y && p[d.y], per = d.y === 'tLev' ? G.amp : Math.max(100, G.H);
+    const yAt = v => d.y === 'bend' ? (shapeBend(v0, G.baseF) - shapeBend(v, G.baseF)) * G.H : d.y === 'pitch' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
+    const yVal = dy => d.y === 'bend' ? shapeBendSt(shapeBend(v0, G.baseF) - dy / G.H, G.baseF) : d.y === 'pitch' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
+    // travel stops at the row's ends, as a slider's does: coming back answers at once
+    const xAt = t => G.x0 + Math.sqrt(t / dr.T) * (G.x1 - G.x0), D = shRows();
+    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, xAt(D[d.x].max) - dr.x) : 0, holdY = v => d.y ? clamp(v, yAt(D[d.y].max), yAt(D[d.y].min)) : 0;
     // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
     const slop = touch ? 8 : 3; let ax = 0, ay = 0, onX = false, onY = false, lx = e.clientX, ly = e.clientY; const sx = lx, sy = ly;
     try { plot.setPointerCapture(e.pointerId); } catch(_){}
     const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || V().engine !== 'tone') return end(ev);
       const mul = dragMul(ev), dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
-      if (onX) ax += dx * mul; else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = (ev.clientX - sx) * mul; }   // (joining, it takes all of its way: the handle is under the pointer)
-      if (onY) ay += dy * mul; else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = (ev.clientY - sy) * mul; }
+      if (onX) ax = holdX(ax + dx * mul); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = holdX((ev.clientX - sx) * mul); }   // (joining, it takes all of its way: the handle is under the pointer)
+      if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
       if (!onX && !onY) return; dr.moved = true; tap = null;
       // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
       if (onX && ax){ const u = Math.max(0, dr.x + ax - G.x0) / (G.x1 - G.x0); shSet(d.x, dr.T * u * u); }
-      if (onY && ay){ const v0 = dr.p[d.y];
-        if (d.y === 'bend') shSet(d.y, shapeBendSt(shapeBend(v0) - ay / G.H));
-        else if (d.y === 'tLev') shSet(d.y, v0 - ay / G.amp);
-        else if (d.y === 'nLev') shSet(d.y, v0 - ay / Math.max(100, G.H));
-        else shSet(d.y, v0 * Math.pow(200, -ay / 200)); }   // Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
+      if (onY && ay) shSet(d.y, yVal(ay));
       shapeSoon(); };
     const end = ev => { if (ev.pointerId !== dr.pid) return; plot.removeEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.removeEventListener(t, end); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
       shDrag = null; shapeSoon();   // the axis takes its new range now
