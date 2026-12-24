@@ -149,13 +149,13 @@ int main(int argc, char** argv) {
     // Clouds hands its output over as int16 (the page's own wasm is built with -ffast-math, this host strict): a sample may land on the neighbouring step, on either channel, and the page's
     // mean of the two and its resample from 32 kHz leave at most 1.5 steps (test_fx.cpp's e_clouds_alt rule, one step per channel). Rings: fast-math rounding in a resonator bank, -88 dB measured.
     const bool clouds = std::strstr(G.name, "clouds") != nullptr;
-    const bool pass = (clouds ? maxe <= 1.6 / 32768.0 : db <= ((std::strstr(G.name, "rings") ? -80.0 : std::strstr(G.name, "beads_media") ? -50.0 : gate))) && hashOk;
+    const bool pass = (clouds ? maxe <= 1.6 * 2.828427 / 32768.0 : db <= ((std::strstr(G.name, "rings") ? -80.0 : std::strstr(G.name, "beads_media") ? -50.0 : gate))) && hashOk;
     if (same) exact++; else if (db > worst) { worst = db; worstName = G.name; }
     char b[24]; if (same) std::snprintf(b, sizeof b, "exact"); else std::snprintf(b, sizeof b, "%.1f dB", db);
     std::printf("%-26s %-10s%s%s\n", G.name, b, hashOk ? "" : "  [committed hash disagrees with the reference run]", pass ? "" : "  FAIL");
     if (!pass) fails++;
   }
-  std::printf("padfx: %d cases skipped (no effects library), %d cases run, %d bit-exact, worst %s (%s), %d failed (gate -100 dB RMS; pshift -70, rings and pad_three -80, Beads media 0 (Dirty tape) -50 (measured -58); clouds 1.6 int16 steps)\n", skipped, ran, exact, worst < -900 ? "exact" : (std::to_string(worst) + " dB").c_str(), worstName.c_str(), fails);
+  std::printf("padfx: %d cases skipped (no effects library), %d cases run, %d bit-exact, worst %s (%s), %d failed (gate -100 dB RMS; pshift -70, rings and pad_three -80, Beads media 0 (Dirty tape) -50 (measured -58); clouds 1.6 int16 steps before its 2.828427 make-up gain)\n", skipped, ran, exact, worst < -900 ? "exact" : (std::to_string(worst) + " dB").c_str(), worstName.c_str(), fails);
   fails += fuzz();
   fails += trackBeads();
   return fails ? 1 : 0;

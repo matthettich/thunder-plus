@@ -355,6 +355,7 @@ void FxHost::slotRun(Slot& s, int n) {
   }
   // (the worklet's "state went bad" test, |x| > 1e4, cannot fire after that guard)
   if (s.wi >= 0) { const double dg = s.rvDry, wg = s.rvWet; for (int k = 0; k < n; k++) { Lb_[k] = (float)((double)cL_[k] * dg + (double)Lb_[k] * wg); Rb_[k] = (float)((double)cR_[k] * dg + (double)Rb_[k] * wg); } }   // REVERB MIX
+  if (s.t == 1) for (int k = 0; k < n; k++) { Lb_[k] = (float)((double)Lb_[k] * 2.828427); Rb_[k] = (float)((double)Rb_[k] * 2.828427); }   // CLOUDS MAKE-UP (+9.03 dB): the module's code puts out its dry at -9 dB, which its analog stage made up
 }
 constexpr float kCabFloor = 1e-4f;   // -80 dB: over the limit cycle seen (1.4e-5), under any tail worth hearing
 constexpr double kCabNapS = 1.0;

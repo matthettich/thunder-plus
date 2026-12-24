@@ -32,7 +32,7 @@ static int fails = 0, steps = 0;
 //     nothing accumulating). It passes when no sample is further than that one step from the reference.
 //   e_pshift_def: -68.5 dB (the pitch shifter's two crossfaded delay taps). Gate -66 dB.
 // Everything else: -80 dB.
-static bool oneInt16Step(const char* n, double err) { return std::strstr(n, "clouds") && err <= 1.0001 / 32768.0; }
+static bool oneInt16Step(const char* n, double err) { return std::strstr(n, "clouds") && err <= 1.0001 * 2.828427 / 32768.0; }   // (the step is Clouds' own: the slot's make-up gain, web build 883, comes after it)
 static double gateOf(const char* n) { return std::strcmp(n, "e_pshift_def") ? -80.0 : -66.0; }
 
 static int laneIndex(std::string_view k) { if (k.size() == 3 && k.substr(0, 2) == "sw") return k[2] - '0'; if (k == "flx") return 8; if (k == "gat") return 9; if (k == "rtg") return 10; return -1; }

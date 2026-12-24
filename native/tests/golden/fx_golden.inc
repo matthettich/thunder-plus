@@ -4,8 +4,8 @@ struct FxGolden { const char* name; unsigned long long hash; int floats; };
 static const FxGolden kFxGolden[] = {
   {"e_rings_def", 0xeda95f7399f6d096ull, 65536},
   {"e_rings_alt", 0x9d0d47dd24b9f006ull, 65536},
-  {"e_clouds_def", 0x405cd4d2bee08c71ull, 65536},
-  {"e_clouds_alt", 0x3afbcfb4f5b55a6dull, 65536},
+  {"e_clouds_def", 0x03644a6096e43575ull, 65536},
+  {"e_clouds_alt", 0x0312541eaf6256e9ull, 65536},
   {"e_density_def", 0xd7633899a6823c7bull, 65536},
   {"e_density_alt", 0x23403e2c4d2417c8ull, 65536},
   {"e_tape_def", 0x61036f59b24b1a8full, 65536},
