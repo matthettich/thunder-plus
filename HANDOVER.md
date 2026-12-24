@@ -9,6 +9,16 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 892: the Synth page on the unfolded phone
+
+- Step 3 of the design build. `ufSynBar` moves #vName, #vPlay, #vAud and #vMore into `.top` on the Synth screen in Flat grip and back on leaving (the same elements, no copies); called by `applyUnfold` and `setView`. CSS "UNFOLDED SYNTH". The waveform sits beside Level over Tune; step 5 puts the Shape panel in its box.
+- Slider rows are 35 px there (40 elsewhere on touch), as in the mockup. Folded: no layout change; at 416x657 five sliders show, not six.
+- Tests: `tests/synth-unfolded.test.js`; `synth-compact-header` expects the new Flat grip header.
+- Owner's punch list:
+  - [ ] Unfolded phone (Flat grip), Synth: scroll the sliders down. Pass: the name, Play, Audition and Pad menu stay in the top bar. (892)
+  - [ ] Unfolded phone: go to Tracker and back, fold and unfold. Pass: the four controls move with the Synth page and none is missing or doubled. (892)
+  - [ ] Unfolded phone: drag a few sliders. Pass: the slightly closer rows are still easy to hit. (892)
+
 ### Build 891: the playback report covers hand-played sound (Mac app silence)
 
 - Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
