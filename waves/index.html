@@ -1438,15 +1438,73 @@ function organizePalette(palette, groupFam){
   if (rest.length){ rest.forEach(([t]) => CAT_COLOR[t] = PAL_COLOR.More); out.push(['More', rest]); if (groupFam) groupFam.More = 'util'; }
   palette.splice(0, palette.length, ...out);
 }
-// The colour styling: list items and group headers carry --cat; modules on the patch take it as their edge and tint.
+// The colour styling: list items and group headers carry --cat. A module on the patch is ONE COLOUR, title bar and body, with ink
+// border and ink text (24 Dec 2026, owner: "the colour covers the whole module"). Its ground, ink and groove are worked out per skin
+// below (--nbg, --nfg, --ngroove …), so every text on every group colour keeps 4.5 : 1; inside a module --ink, --muted and --edge
+// all mean that one ink. The !important rules answer the ones the app's terminal skins write into this frame.
 {
   const css = `.pgroup.cat{--edge:var(--cat); box-shadow:inset 6px 0 0 var(--cat)}
 .pitem.cat{--edge:var(--cat)} .pitem.cat .sw{background:var(--cat)} .pghost.cat{--edge:var(--cat)} .pghost.cat .sw{background:var(--cat)}
-.node.cat{--edge:var(--cat); background:color-mix(in srgb, var(--panel) 87%, var(--cat) 13%)}
-.node.cat > header{background:color-mix(in srgb, var(--panel) 70%, var(--cat) 30%)}`;
+.node[data-nc]{--ink:var(--nfg); --muted:var(--nfg); --edge:var(--nfg); background:var(--nbg); color:var(--nfg); border-width:2px; border-color:var(--nfg) !important}
+.node[data-nc] > .ports{border-bottom-width:1px}
+.node[data-nc] > header, .node[data-nc] > .ports{border-bottom-color:var(--nfg) !important}
+.node[data-nc].selected > header{background:var(--nsel) !important}
+.node[data-nc] > header button:is(.fold, .x, .mq, .byp, .mopen){background:transparent !important; color:var(--nfg); border-color:var(--nfg) !important}
+.node[data-nc] > header button:is(.fold, .x, .mq):hover, .node[data-nc] > header button.mq[aria-expanded="true"]{box-shadow:inset 0 0 0 1px var(--nfg)}
+.node[data-nc] > header button.byp.on{background:var(--nfg) !important; color:var(--nbg) !important}
+.node[data-nc] :is(select, .presel, .numsmall, .sechd, textarea, input[type=text], input[type=number], .btn){background:var(--ngroove) !important; color:var(--nfg) !important; border:1px solid var(--nfg) !important}
+.node[data-nc] .row.modded .val, .node[data-nc] .cs-i.modded .cs-v, .node[data-nc] .sechd .secm, .node[data-nc] .port.stub > .pl{color:var(--nmod)}
+.node[data-nc] :is(.mk.cc, .mcnt, .mpoly){color:var(--nfg)} .node[data-nc] .row.sl.mapped > .lbl::after{color:var(--nfg)}
+.node[data-nc] .cmval{background:var(--nfg); color:var(--nbg)}
+.node[data-nc] .presel i{opacity:1}
+.node[data-nc] .row.sl.pan > span:first-child{opacity:var(--npan)}
+/* square sliders on a near-white groove (the skin's own ground in a dark skin); --fp is the filled part, written by slider() */
+.node .rng{--th:8px; --tv:16px}
+.node input[type=range]{-webkit-appearance:none; appearance:none; height:16px; background:transparent; cursor:pointer}
+.node input[type=range]::-webkit-slider-runnable-track{height:6px; border:1px solid var(--nfg); background:linear-gradient(90deg, var(--nfg) var(--fp, 0%), var(--ngroove) var(--fp, 0%))}
+.node input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:var(--th); height:var(--tv); margin-top:calc((4px - var(--tv)) / 2); border:1px solid var(--nfg); border-radius:0; background:var(--nfg)}
+.node input[type=range]::-moz-range-track{height:4px; border:1px solid var(--nfg); background:var(--ngroove)}
+.node input[type=range]::-moz-range-progress{height:4px; background:var(--nfg)}
+.node input[type=range]::-moz-range-thumb{width:var(--th); height:var(--tv); border:0; border-radius:0; background:var(--nfg)}
+@media (pointer: coarse){ .node .rng{--th:13px; --tv:22px} .node input[type=range]{height:34px} }`;
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
 }
-const catStyle = (el, type) => { const c = CAT_COLOR[type]; if (c){ el.classList.add('cat'); el.style.setProperty('--cat', c); } return el; };
+/* MODULE COLOURS (24 Dec 2026). ncColours is pure (rgb arrays 0–255 in and out): the group colour mixed into the skin's panel, as
+   strong as the skin's ink allows (38 % down to 22 %); where that is not enough the ink moves towards black (light skin) or white
+   (dark skin). 5 : 1 is aimed for, so the dimmed overlays still leave 4.5. */
+const NC_GRP = '#8a73c9';   // a module of no palette group (a macro)
+const ncMix = (a, b, p) => a.map((v, i) => Math.round(v + (b[i] - v) * p));
+const ncLum = c => c.reduce((t, v, i) => { const x = v / 255; return t + [.2126, .7152, .0722][i] * (x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4)); }, 0);
+const ncRatio = (a, b) => { const x = ncLum(a), y = ncLum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function ncColours(panel, ink, mod, selc, cat){
+  const light = ncLum(panel) > ncLum(ink), away = light ? [0, 0, 0] : [255, 255, 255], pole = light ? [255, 255, 255] : [0, 0, 0];
+  let share = .38, bg = ncMix(panel, cat, share), fg = ink;
+  while (share > .22 && ncRatio(ink, bg) < 5) bg = ncMix(panel, cat, share -= .02);
+  for (let k = 1; k <= 20 && ncRatio(fg, bg) < 5; k++) fg = ncMix(ink, away, k / 20);
+  for (let k = 1; k <= 20 && ncRatio(fg, bg) < 5; k++) bg = ncMix(ncMix(panel, cat, share), pole, k / 20);   // (a mid-tone ink on a mid-tone panel)
+  let m = mod; for (let k = 1; k <= 20 && ncRatio(m, bg) < 5; k++) m = ncMix(mod, fg, k / 20);
+  let sel = ncMix(bg, selc, .16); if (ncRatio(fg, sel) < 5) sel = ncMix(bg, pole, .3);   // the selected title bar: darker as before, lighter where the ink needs it
+  return { nbg:bg, nfg:fg, nmod:m, nsel:sel, ngroove: light ? ncMix(panel, [255, 255, 255], .65) : panel, npan: ncRatio(ncMix(bg, fg, .75), bg) >= 5 ? .75 : 1 };
+}
+// The skin's variables as rgb (whatever way the skin wrote them), and one rule per group colour; again whenever a skin lands in <head>.
+function ncPaint(){
+  if (typeof getComputedStyle !== 'function') return;
+  const probe = document.createElement('i'); probe.hidden = true; document.documentElement.append(probe);
+  const rgb = css => { probe.style.color = css; const t = getComputedStyle(probe).color || '', v = (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return t.startsWith('color(') ? v.map(x => Math.round(x * 255)) : v; };
+  const panel = rgb('var(--panel)'), ink = rgb('var(--ink)'), mod = rgb('var(--mod)'), selc = rgb('var(--selc)');
+  if (ink.length < 3 || panel.length < 3){ probe.remove(); return; }   // (no styles to read: a headless test page)
+  const out = [...new Set([...PAL_LAYOUT.map(q => q[1]).filter(Boolean), PAL_COLOR.More, NC_GRP])].map(cat => {
+    const c = ncColours(panel, ink, mod, selc, rgb(cat)), v = k => Array.isArray(c[k]) ? 'rgb(' + c[k].join(',') + ')' : c[k];
+    return `.node[data-nc="${cat}"]{` + Object.keys(c).map(k => `--${k}:${v(k)}`).join(';') + '}';
+  }).join('\n');
+  probe.remove();
+  let st = document.getElementById('ncss'); if (!st){ st = document.createElement('style'); st.id = 'ncss'; document.head.append(st); }
+  if (st.textContent !== out) st.textContent = out;
+}
+ncPaint();
+if (typeof MutationObserver === 'function') new MutationObserver(ncPaint).observe(document.head, {childList:true, subtree:true, characterData:true});
+const catStyle = (el, type) => { const c = CAT_COLOR[type]; if (c){ el.classList.add('cat'); el.style.setProperty('--cat', c); }
+  if (c) el.dataset.nc = c; else if (el.classList.contains('fam-grp')) el.dataset.nc = NC_GRP; return el; };
 /* The ? on each module's title bar (owner, 21 Oct): what the module does (the Help page's text: the page's PAGE_ABOUT,
    SHARED_ABOUT, or the module's own about) and a short example of using it (MODULE_USE, every type on both pages; a
    page can override one in PAGE_USE). With a mouse it shows on hover; a click or tap keeps it open; a second click,
@@ -1674,7 +1732,8 @@ function mhelpShow(btn, type, title, pin){
   if (mhelpBtnOn && mhelpBtnOn !== btn){ mhelpBtnOn.setAttribute('aria-expanded', 'false'); mhelpBtnOn.removeAttribute('aria-describedby'); }
   const about = modAbout(type), use = modUse(type);
   const exs = modExamples(type);
-  mhelpEl.replaceChildren(h('h4', {text:title}), h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : null,
+  const nd = btn.closest('.node'), at = nd && nodes.get(nd.dataset.id), own = HELP[type], note = own && at ? (typeof own === 'function' ? own(at.m) : own) : '';   // this module's own help (its track, its bus)
+  mhelpEl.replaceChildren(h('h4', {text:title}), note ? h('p', {class:'mnote-help', text:note}) : '', h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : null,
     exs ? h('div', {class:'use exs'}, h('b', {text:'Worked examples'}), ...exs.map(([what, f]) => h('div', {class:'ex'}, h('p', {text:what}), h('code', {text:f})))) : null);
   const c = CAT_COLOR[type]; if (c) mhelpEl.style.setProperty('--cat', c); else mhelpEl.style.removeProperty('--cat');
   mhelpEl.hidden = false; mhelpBtnOn = btn; mhelpPinned = !!pin;
@@ -2733,13 +2792,16 @@ const PORT_LABEL = { pitch:'Pitch', gate:'Gate', vel:'Velocity', fm:'FM', out:'O
   cutoff:'Cutoff', timbre:'Timbre', morph:'Morph', harmonics:'Harmonics', aux:'Aux', index:'Index', strength:'Strength', clock:'Clock',
 };
 for (let k = 1; k <= MIXN; k++) PORT_LABEL['in' + k] = 'In ' + k;
-const NOTES = {
+// HELP (24 Dec 2026, owner): a module's own help text is shown by its ? (closed until asked for); NOTES is only what is wrong, on the module.
+const HELP = {
   hostIn:'The notes (pitch, gate, velocity) of whichever instrument is playing this patch. Not tied to an instrument number.',
   seq:'Plays its steps through Notes In, like a keyboard. Set the tempo in Settings.',
-  plaits: () => WASM_OK.dsp ? null : 'Couldn’t load the Plaits sound engine.',
-  elements: () => WASM_OK.dsp ? null : 'Couldn’t load the Elements sound engine.',
   out: m => EMBED ? 'The patch comes out on Bus ' + m.params.slot + '. A waves instrument (Synth page) set to Bus ' + m.params.slot + ' plays it.'
     : 'Comes out on Bus ' + m.params.slot + '. On its own, waves plays every output through your speakers. Patch only In for mono.'
+};
+const NOTES = {
+  plaits: () => WASM_OK.dsp ? null : 'Couldn’t load the Plaits sound engine.',
+  elements: () => WASM_OK.dsp ? null : 'Couldn’t load the Elements sound engine.'
 };
 for (const t in MODULES) if (MODULES[t].fx && !NOTES[t]) NOTES[t] = () => WASM_OK.tfx ? null : 'Couldn’t load the effects code (dsp/tfx.wasm), so this passes sound through unchanged.';
 NOTES.send = NOTES.recv = m => srStatus(m) || null;   // SEND / RECEIVE: what the label does not find
@@ -3180,7 +3242,8 @@ function slider(n, key, spec){
   const [def, min, max, step] = spec, fmt = fmtOf(n.m.type, key), label = plabel(n.m.type, key);
   const out = h('span', {class:'val', title:'Tap (or double-click) to type a value'}), mark = h('span', {class:'mark', hidden:true});
   const inp = h('input', {type:'range', min, max, step, 'aria-label': label});
-  const show = () => { inp.value = n.m.params[key]; if (!out.querySelector('input') && !r.classList.contains('modded')) out.textContent = fmt(+n.m.params[key]); if (n.m.collapsed) paintSum(n); };
+  const fill = () => inp.style.setProperty('--fp', (max > min ? (inp.value - min) / (max - min) * 100 : 0) + '%');   // the track's filled part
+  const show = () => { inp.value = n.m.params[key]; fill(); if (!out.querySelector('input') && !r.classList.contains('modded')) out.textContent = fmt(+n.m.params[key]); if (n.m.collapsed) paintSum(n); };
   n.ctl[key] = { show, range:{min, max, step} };
   const typeBox = () => {
     if (out.querySelector('input')) return;
@@ -3197,7 +3260,7 @@ function slider(n, key, spec){
         if (v == null){ v = parseFloat(txt.replace('−', '-')); v = isNaN(v) ? null : Math.max(min, Math.min(max, v)); }   // (a readout that is not a number, such as a note name: the raw parameter)
         if (v != null && v !== +n.m.params[key]){ store.snapshot(); setParam(n, key, +v.toFixed(6), true); inp.value = v; }
       }
-      out.textContent = fmt(+n.m.params[key]);
+      out.textContent = fmt(+n.m.params[key]); fill();
     };
     ed.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
     ed.addEventListener('blur', () => finish(true));
@@ -3275,7 +3338,7 @@ function slider(n, key, spec){
       for (const t of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) inp.removeEventListener(t, t === 'pointermove' ? mv : end); };
     inp.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) inp.addEventListener(t, end);
   });
-  inp.addEventListener('input', () => { snapOnce(); setParam(n, key, +inp.value, true); out.textContent = fmt(+inp.value); });
+  inp.addEventListener('input', () => { snapOnce(); setParam(n, key, +inp.value, true); fill(); out.textContent = fmt(+inp.value); });
   inp.addEventListener('dblclick', reset);
   inp.title = 'Drag to change (Shift: fine) · double-click or Alt-click to reset · on a touch screen: drag sideways (drag up or down away from it for fine steps), double-tap to reset';
   const r = h('div', {class:'row sl', 'data-jackhost':'', 'data-id': n.m.id, 'data-key': key},
@@ -5279,7 +5342,7 @@ function paintMods(list){
     if (c.out){
       const [, mn, mx] = defOf(n.m.type).params[k];
       if (!c.out.querySelector('input')) c.out.textContent = c.fmt(v);
-      c.mark.hidden = false; c.mark.style.left = `calc(8px + (100% - 16px) * ${Math.max(0, Math.min(1, (v - mn) / (mx - mn)))})`;
+      c.mark.hidden = false; c.mark.style.left = `calc(var(--th) / 2 + (100% - var(--th)) * ${Math.max(0, Math.min(1, (v - mn) / (mx - mn)))})`;
     } else if (c.tag){
       const o = c.opts.find(q => q[0] === Math.round(v)); c.tag.textContent = o ? o[1] : ''; c.tag.hidden = !o || Math.round(v) === Math.round(n.m.params[k]);
     }
