@@ -88,11 +88,15 @@ double relOfVoice(thunder::Json V) {
   return (r > 0 ? std::fmax(1, r) : 30) / 1000;
 }
 
-bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* rel) {
+namespace {
+bool slotsPerTrack(TrackSlots ts, size_t voices) { return ts == TrackSlots::Guess ? voices > 16 : ts == TrackSlots::On; }   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
+}
+
+bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* rel, TrackSlots ts) {
   const thunder::Json voices = kit.arr("voices");
   const thunder::Json v = voices.at(slot);
   if (!v.isObj()) return false;
-  const bool vtrk = voices.size() > 16;   // GUESS, as in renderPads
+  const bool vtrk = slotsPerTrack(ts, voices.size());
   const thunder::Json held = kit.arr("held");
   const bool s = (!vtrk && held.isArr() && held.at(slot).isBool()) ? held.at(slot).asBool() : slot >= 8;
   *choke = (int)v.num("choke"); *syn = s; *rel = s ? std::fmin(60.0, relOfVoice(v)) : 0;
@@ -287,11 +291,11 @@ struct RenderCtx {
   bool isSyn(size_t i) const { if (!vtrk && held.isArr() && held.at(i).isBool()) return held.at(i).asBool(); return i >= 8; }   // index.html:4924, NPAD = 8
 };
 
-bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, double bpm, double lpb, double sr) {
+bool openKit(thunder::JsonDoc& doc, std::string_view kitJson, RenderCtx* c, double bpm, double lpb, double sr, TrackSlots ts) {
   if (!doc.parse(kitJson)) return false;
   const thunder::Json kit = doc.root(); c->voices = kit.arr("voices");
   if (!kit.isObj() || !c->voices.isArr()) return false;
-  c->vtrk = c->voices.size() > 16;   // GUESS: index.html:20438 sets vtrk for a loaded project with more than 16 voices
+  c->vtrk = slotsPerTrack(ts, c->voices.size());
   c->held = kit.arr("held"); c->waves = kit.obj("waves");
   c->bpm = bpm; c->lpb = lpb; c->sr = sr;
   thunder::eng_init();
@@ -404,20 +408,20 @@ void jsonKey(std::string_view k, std::string& out) {
 
 }  // namespace
 
-bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out) {
+bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out, TrackSlots ts) {
   const auto t0 = std::chrono::steady_clock::now();
   thunder::JsonDoc doc; RenderCtx c;
-  if (!openKit(doc, kitJson, &c, bpm, lpb, sr)) return false;
+  if (!openKit(doc, kitJson, &c, bpm, lpb, sr, ts)) return false;
   const size_t cnt = c.voices.size() < (size_t)THUNDER_LIVE_PADS ? c.voices.size() : (size_t)THUNDER_LIVE_PADS;
   for (size_t i = 0; i < cnt; i++) renderSlot(c, i, out);
   out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return true;
 }
 
-bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out) {
+bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out, TrackSlots ts) {
   const auto t0 = std::chrono::steady_clock::now();
   thunder::JsonDoc doc; RenderCtx c;
-  if (!openKit(doc, kitJson, &c, bpm, lpb, sr)) return false;
+  if (!openKit(doc, kitJson, &c, bpm, lpb, sr, ts)) return false;
   if (slot >= (size_t)THUNDER_LIVE_PADS || slot >= c.voices.size() || !c.voices.at(slot).isObj()) return false;
   renderSlot(c, slot, out);
   out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

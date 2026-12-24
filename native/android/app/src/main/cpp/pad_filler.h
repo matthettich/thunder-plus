@@ -65,12 +65,15 @@ struct PadSet {
   ~PadSet();                        // frees every block not taken (block == nullptr after a take)
 };
 
+// "A kit slot per track" (index.html vtrk): On: which slots are held goes by position (slot 8 and up). Off: by kit.held where it says. Guess: On for a kit of more than 16 voices (no song to ask).
+enum class TrackSlots { Guess, On, Off };
+
 // Renders every voice of kit `kitJson` (the `kit` member of a .thunder file) at `sr` Hz. bpm / lpb: the song's (songBpm(), songLpb()). Returns false only for an unreadable kit.
-bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out);
+bool renderPads(std::string_view kitJson, double bpm, double lpb, double sr, PadSet* out, TrackSlots ts = TrackSlots::Guess);
 
 // PER-PAD LIVE UPDATE (pad.set): renders ONLY voice `slot` of kit `kitJson` (the whole kit is the context: held / voice count decide `syn`), the same as renderPads gives that slot. At most one pad in
 // out->pads and one entry in out->live (a live engine); a voice the core cannot render is counted in out->skipped. Returns false for an unreadable kit or a slot that is not a voice object. Same thread rules as renderPads.
-bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out);
+bool renderOnePad(std::string_view kitJson, size_t slot, double bpm, double lpb, double sr, PadSet* out, TrackSlots ts = TrackSlots::Guess);
 // The kit text with voice `slot` replaced by `voiceJson` (a JSON object), every other member written back unchanged (JSON.stringify's compact form). false: unreadable kit / voice, or the slot is not an
 // existing voice object (the voice LIST changes go by kit.load).
 bool kitWithVoice(std::string_view kitJson, size_t slot, std::string_view voiceJson, std::string* out);
@@ -147,7 +150,7 @@ int liveKindOf(std::string_view engine);
 
 // The kit entry of slot i as the page's coreKitV makes it (index.html:23537): choke, syn (isSyn, index.html:4924: kit.held[i] when the project has no voice-per-track, else i >= 8), rel (relOf, seconds, 0 unless syn).
 // false for a slot with no voice. `kit` is the kit object (voices array, optional held).
-bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* rel);
+bool kitEntryOf(thunder::Json kit, size_t slot, int* choke, bool* syn, double* rel, TrackSlots ts = TrackSlots::Guess);
 
 // The page's engFx rule (index.html:4967, applied in renderVoice index.html:4981-4983): pad effects run on Layers, Blip and every X engine that is not `live`; Bass, Voice, Acid, Machine (and the waves live
 // engine) play live in the song, so their pads are DRY on the page too. `engine` is the voice's `engine` string ("" = layers). The core's own twin is anyFxOn in xeng_voice.cpp.
