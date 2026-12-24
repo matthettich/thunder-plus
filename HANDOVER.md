@@ -586,6 +586,18 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 23 Dec: build 884, stale playhead rows, tracks that move while playing, Mutable Instruments levels (owner's screenshots and reports from the Fold 8; written by Sonnet 5.6, reviewed by Opus 5.6)
+- **Rows that stayed pink:** `tp.pos` keeps a track's last spot, so a bus or the master with a block every few rows lit its last one until the next. Every playhead mark, FOLLOW and the resume spot now read `posNow()`: a track counts until 1.6 × its step has passed (`noteStep`). Reported with 883's list, fixed here.
+- **Adding a mono track while playing left the first poly track without its effects:** everything kept per track number stayed behind when the numbers shifted. `S.tid` records which track is at each number. Web: `makeSeq` moves its state, the song goes to the core at once, voices on a moved number are cut. Native: sequencer state, voices, mixer and effect hosts move in the quantum that adopts the song (`live_trackmove`, and stacked changes while stopped or asleep); the client skips per-track messages only with `caps.trackMove`. Not proven on a phone. Live-engine synth voices on a moved number are cut.
+- **Mutable Instruments, measured:** Clouds in …chains / …waves lost 9 dB as the tracker's did: +9.03 dB, saved patches get louder. Cross-mod's default was +14 dB: new ones start at 0.3 / 0.3, a saved one without levels keeps 0.8 (`was`). Left alone: Rings leans left (odd / even outputs), Beads −2.5 dB dry, Plaits models 2 to 4 dB under the engine median, pad Rings and Beads differ from the track effect (mono fold).
+- **Android:** `textZoom = 100`, owner's yes (23 Dec): the page's Text size decides, not the phone's font setting. Native branch only.
+- **Audio-thread code:** `makeSeq` `moveTracks`, the Clouds gain in the chains / waves worklets; native `LiveHost::adopt`, `tracksMoved`, `takeMove`, `commitMoves`, `FxBank::moveAudio`, `Mixer::moveLanes`, `VoicePool` / `SfPool::moveTracks`, `Seq::takeOver`.
+- **Owner likes the effect animations in Arrange and asked for more ideas.** Suggested: a fill showing how far a playing block has got (first pick), a shutter on mute, a pulse along bus lines, a moving dot on envelope and LFO shapes, a flick when a loop wraps. Waiting for his answer.
+  - [ ] **Fold, Song, a song with a sparse bus track, playing:** only the row being played is pink.
+  - [ ] **Fold, playing:** Settings, Quick, MONO TRACKS + and −, several times: the poly tracks keep their effects and level, nothing plays dry.
+  - [ ] **Ears:** Clouds in …chains in and out at the same level; a new Cross-mod is not a jump in level; an old song with Cross-mod sounds as before.
+  - [ ] **Android app:** the text is the same size as in the web beta, whatever the phone's font size.
+
 ### 23 Dec: build 883, the owner's evening list from the Fold 8 (written by Sonnet 5.6, reviewed by Opus 5.6; audio-thread code: `ThunderFx.slotRun` Clouds gain, `PitchFxCore` pitch delay)
 - **Presets:** the sheet reaches under the Play / Audition row (two columns from 600 px). Choosing an engine drops the pad's old pick, so ◀ ▶ start at that engine's presets (`forgetPadPick`, `engLayerStart`); FM 4-op, FM 6-op, Genesis, SoundBlaster, Arcade and Nuked OPL3 have none and say so.
 - **Tempo typing** switched to Flat grip and lost the box: the keyboard shrinks an upright unfolded phone to landscape. The layout holds while a text box has focus at the same width (`ufRefit`). The background colour change was not reproduced; probably the same switch.

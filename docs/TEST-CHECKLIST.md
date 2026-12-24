@@ -32,9 +32,16 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 883: presets, tempo box, Auto Master, levels
+### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
 
 *The newest build.*
+
+- [ ] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884)
+- [ ] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884)
+- [ ] Ears: Clouds in …chains on and off keeps its level; a new Cross-mod does not jump in level; an old song with Cross-mod sounds as before. (884)
+- [ ] Android app: the text is the same size as in the web beta, whatever the phone's font size. (884)
+
+### New in build 883: presets, tempo box, Auto Master, levels
 
 - [ ] Phone, unfolded: Synth, open Presets. Pass: ten or more rows show; after choosing another engine, ◀ ▶ step through that engine's presets. (883)
 - [ ] Phone, unfolded, both layouts, also held upright: tap BPM and type a tempo. Pass: the layout and colours stay and the tempo changes. (883)
