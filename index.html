@@ -6397,7 +6397,9 @@ function applyFx(f, a, sr){
         const L = new Float32Array(x.memory.buffer, x.cl_l(), B), R = new Float32Array(x.memory.buffer, x.cl_r(), B);
         for (let i = 0; i < B && off + i < wet.length; i++) wet[off + i] = (L[i] + R[i]) * 0.5;
       }
-      const back = resample(wet, 32000, sr), out = new Float32Array(a.length); out.set(back.subarray(0, a.length)); return out;
+      const back = resample(wet, 32000, sr), out = new Float32Array(a.length); out.set(back.subarray(0, a.length));
+      for (let i = 0; i < out.length; i++) out[i] *= 2.828427;   // CLOUDS MAKE-UP, as the track effect's (slotRun)
+      return out;
     }
     case 'density': return chunked(a, 4032, x.fx_in(), (n, first) => x.aw_density(first ? 1 : 0, sr, 0.2 + f.drive * 0.8, f.highpass, f.output, f.mix, n), [x.fx_l()]);
     case 'tape': return chunked(a, 4032, x.fx_in(), (n, first) => x.aw_totape(first ? 1 : 0, sr, f.input, f.soften, f.bump, f.flutter, f.output, f.mix, n), [x.fx_l()]);
@@ -24197,6 +24199,7 @@ class ThunderFx extends AudioWorkletProcessor {
       if (this.buf !== x.memory.buffer){ this.buf = x.memory.buffer; this.L = new Float32Array(this.buf, x.tfx_l(), 128); this.R = new Float32Array(this.buf, x.tfx_r(), 128); }
       this.L.set(this.cL); this.R.set(this.cR); return; }
     if (s.wi >= 0){ const dg = s.rv[0], wg = s.rv[1], cL = this.cL, cR = this.cR; for (let k = 0; k < n; k++){ L[k] = cL[k] * dg + L[k] * wg; R[k] = cR[k] * dg + R[k] * wg; } }   // REVERB MIX
+    if (s.t === 1) for (let k = 0; k < n; k++){ L[k] *= 2.828427; R[k] *= 2.828427; }   // CLOUDS MAKE-UP (+9.03 dB): the module's code puts out its dry at -9 dB (xfade -3, output converter -6), which its analog stage made up
   }
   process(inputs, outputs, params){ return outputs[0][0].length <= 128 ? this.p1(inputs, outputs, params) : tcChunks(this, inputs, outputs, params, 128, this.p1); }   // (any block length: the code below is for at most 128 frames)
   p1(inputs, outputs, params){
