@@ -1031,6 +1031,9 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .pbs.pbdock{background:none; pointer-events:none; padding:0; align-items:flex-end; justify-content:center}
 .pbs.pbdock .pbox{pointer-events:auto}
 .pbs.pbsheet .pbox{width:100%; height:50vh; height:50dvh; max-height:50%; border-width:1px 0 0; box-shadow:0 -4px 18px rgba(0,0,0,.3)}
+/* (build 883, owner: "preset picker only shows 2 presets on unfolded") From 600 px wide the sheet goes up to just under the Synth page's Play / Audition row, and the presets sit in two columns. */
+@media (min-width:600px){ .pbs.pbsheet .pbox{height:max(calc(100vh - 124px), min(100vh, 420px)); height:max(calc(100dvh - 124px), min(100dvh, 420px)); max-height:100%}
+  .pbs.pbsheet .plist{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start} .pbs.pbsheet .plist > :not(.pit){grid-column:1 / -1} }
 .pbs.pbside{justify-content:flex-end; align-items:stretch; padding-top:52px}
 .pbs.pbside .pbox{width:min(380px, 100%); height:100%; max-height:none; border-width:0 0 0 1px; box-shadow:-4px 0 18px rgba(0,0,0,.25)}
 .pbs .pscope{padding:6px 12px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:4px; align-items:flex-start}
