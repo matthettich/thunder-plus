@@ -81,3 +81,38 @@ test('folded passport 475x694: six slider rows of the Tone drum above the pads',
   const t = await open(475, 694, st({ 'thunderplus-passport-v1': '1', 'thunderplus-mobile-waves-v1': '0', 'thunderplus-mobile-chains-v1': '0' }));
   try { const n = await rows(t.p); assert.ok(n.reduce((a, b) => a + b, 0) >= 6, n.join()); assert.equal(await where(t.p), 'bar,bar,bar,bar'); } finally { await t.B.close(); }
 });
+test('Flex with Arrange, half-open on the Tracker then Synth: the controls stay where the layout is, also opened flat again', { skip, timeout: 120000 }, async () => {
+  const t = await open(843, 543, st({ 'thunderplus-unfold-v1': '1' })), p = t.p;
+  try {
+    const look = () => p.evaluate(() => { const fg = document.documentElement.dataset.unfold === 'flatgrip', b = [...document.querySelectorAll('.vbar button, .vbar input')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
+      return { fg, lap: b.filter((q, i) => b.some((r, j) => j > i && q.left < r.right - .5 && r.left < q.right - .5 && q.top < r.bottom - .5 && r.top < q.bottom - .5)).length }; });
+    await t.app(`setView('tracker'); setFlexArr(true); tpSetFold({posture:'half', orientation:'horizontal', top:270, bottom:272}); 0`); await p.waitForTimeout(600);
+    await t.app(`setView('synth'); 0`); await p.waitForTimeout(600);
+    let a = await look(); assert.equal(await where(p), a.fg ? 'top,top,top,top' : 'bar,bar,bar,bar', 'half-open'); assert.equal(a.lap, 0, 'half-open header');
+    await t.app(`tpSetFold(null); 0`); await p.waitForTimeout(600);
+    a = await look(); assert.deepEqual([a.fg, a.lap], [true, 0], 'flat again'); assert.equal(await where(p), 'top,top,top,top');
+    assert.deepEqual(t.errors(), []);
+  } finally { await t.B.close(); }
+});
+for (const [w, upd] of [[600, true], [640, true], [657, true], [699, true], [600, false]]) {
+  test(`${w}x416 Flat grip, Waves and Chains shown${upd ? ', Update showing' : ''}: the top bar does not overflow`, { skip, timeout: 120000 }, async () => {
+    const t = await open(w, 416, st({ 'thunderplus-unfold-v1': '1' }));
+    try {
+      assert.equal(await where(t.p), 'top,top,top,top');
+      await t.app(`$('bUpd').hidden = ${!upd}; $('tCpu').querySelector('span').textContent = '100%'; 0`); await t.p.waitForTimeout(300);
+      const r = await t.p.evaluate(() => ({ over: document.querySelector('.top').scrollWidth - document.querySelector('.top').clientWidth, out: [...document.querySelectorAll('.top button, .top input')].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + .5).length, name: document.getElementById('vName').getBoundingClientRect().width }));
+      assert.deepEqual([r.over, r.out], [0, 0], JSON.stringify(r)); if (!upd) assert.ok(r.name >= 60, 'name ' + r.name);
+    } finally { await t.B.close(); }
+  });
+}
+test('843x543 Flat grip: Off / On switches fit their rows, Random / Init take 40 px of finger', { skip, timeout: 120000 }, async () => {
+  const t = await open(843, 543, st({ 'thunderplus-unfold-v1': '1' }));
+  try {
+    await t.app(`setEngine('ppoly'); 0`); await t.p.waitForTimeout(700);
+    const r = await t.p.evaluate(() => { const b = [...document.querySelectorAll('#main .basscard .row .seg button')].filter(e => e.getClientRects().length);
+      const tall = b.filter(e => e.getBoundingClientRect().height > e.closest('.row').getBoundingClientRect().height + .5).length;
+      const hit = [...document.querySelectorAll('#main .basscard .acts>button')].filter(e => e.getClientRects().length).map(e => { const q = e.getBoundingClientRect(), x = q.left + q.width / 2; let n = 0; for (let y = q.top - 12; y < q.bottom + 12; y += .5) if (document.elementFromPoint(x, y) === e) n += .5; return n; });
+      return { n: b.length, tall, hit }; });
+    assert.ok(r.n >= 6); assert.equal(r.tall, 0); assert.ok(r.hit.length >= 2 && r.hit.every(h => h >= 39.5), r.hit.join());
+  } finally { await t.B.close(); }
+});
