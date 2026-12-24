@@ -9,6 +9,17 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 896: Waves and Chains modules in full colour
+
+- Step 7 of the design build, the same code in both editors. `ncColours` (pure) works out each group's ground, ink, groove and modulation ink for the current skin, aiming for 5:1; `ncPaint` writes them again when a skin lands. The group colour is 30 % in light skins, 38 % in dark ones.
+- Help text moved from `NOTES` to `HELP`, shown in the ? card. Warnings (an engine that did not load, SEND / RECEIVE status) stay on the module.
+- The ? card no longer ends in the word null.
+- Tests: `tests/design-module-colour.test.js` measures every text on every group colour in every skin (4.5:1).
+- Owner's punch list:
+  - [ ] Computer, Waves and Chains, in the skins you use most: read the modules at your usual zoom. Pass: every label is easy to read on its colour. (896)
+  - [ ] Any module: press ?. Pass: the help shows there, and closes on a second press. (896)
+  - [ ] Unfolded phone, Chains: drag a few sliders. Pass: they follow your finger as before. (896)
+
 ### Build 895: the computer FX screen
 
 - Step 6 of the design build. The fold is worked out from the song on every redraw (`deckMiniWant` / `deckMiniSet` / `deckMiniDraw`, `#dkMini`) and never saved: `thunderplus-deck-v1` stays as the user left it. Only the FX screen, only the computer; master and bus tracks by the same rule. A switched-off effect, or one from a newer version, counts.
