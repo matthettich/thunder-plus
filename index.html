@@ -18743,8 +18743,26 @@ let rbT = 0;
 // the dancing dogs (Song, Project, Phrase and the DOGS stage), the FX bar's effect pictures (rooms, grains, springs, swirls ...) and the Simple rainbow dynamic skin's colour drift.
 // Meters, scopes, playheads and the piano / spectrum / chain displays are functional and stay. Per device (localStorage). var: rbWheel() can run before this line is passed.
 var animOn = (() => { try { return localStorage.getItem('thunderplus-anim-v1') !== '0'; } catch(e){ return true; } })();
+/* ARRANGE ANIMATIONS (build 885, owner: "that detail feels very professional … make it so we can disable any of them"): one switch each (thunderplus-anim-<name>-v1, ON unless '0'),
+   all under ANIMATIONS (animOn, the master). A switch that is off runs none of its code. All motion is Web Animations on transform / opacity, run by the compositor: no frame loop of
+   its own, no layout reads while playing, and nothing written on the Tracker, body or root. Nothing in LOW POWER, with reduced motion or while the screen is hidden. */
+var ANK = ['fill', 'mute', 'bus', 'dot', 'loop', 'fx'];
+var anSw = (() => { const o = {}; for (const k of ['fill', 'mute', 'bus', 'dot', 'loop', 'fx']){ try { o[k] = localStorage.getItem('thunderplus-anim-' + k + '-v1') !== '0'; } catch(e){ o[k] = true; } } return o; })();
+var anSwOn = k => animOn && anSw[k];   // the switch (and the master)
+var anOffNote = () => animOn ? '' : ' (All animations is off)';
+var anRM = matchMedia('(prefers-reduced-motion: reduce)');
+var anOn = k => anSwOn(k) && !lpOn && !document.hidden && !anRM.matches && typeof Element.prototype.animate === 'function';   // may it move now
+function anSet(k, on){
+  anSw[k] = !!on; try { localStorage.setItem('thunderplus-anim-' + k + '-v1', on ? '1' : '0'); } catch(e){}
+  anRefresh(); draw();
+}
+function anRefresh(){   // a switch changed: what is on screen goes, and what is measured or built once is done again
+  try { anStop(); } catch(e){} try { arrBoxKey = ''; } catch(e){} try { dkFbSig = ''; fgdSpaceDirty = true; fgdSig = ''; fgdKey = ''; } catch(e){}
+}
+function anStop(){}
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
+  anRefresh();
   try { rbWheel(); } catch(e){} try { stageLayout(); } catch(e){} try { dkFbSig = ''; } catch(e){}
   if (say) toast(animOn ? 'Animations are on.' : 'Animations are off. Settings → Screen → Show animations turns them back on.', 3600);
   draw();
@@ -32334,8 +32352,14 @@ function projRows(){
       info:() => 'Only in KEYS mode (INPUT) with the on-screen keypad off; in PAD mode the pad takes its place. A panel at the bottom with a spectrum of the master, quick controls for the current instrument, its chains and the current track’s effects, and a channel strip for the current track. Click INST, …CHAINS or FX to fold that part to a narrow strip; click the strip to open it again'},
     {l:'STAGE', opts:true, get:() => STG.indexOf(stage), set:v => setStage(STG[v]), min:0, max:STG.length - 1, d:smallScr() ? 2 : 0, fmt:v => STG_NAMES[v],
       info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum; FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
-    {l:'ANIMATIONS', ck:'Show animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'ON: the dancing dogs (Song, Project, Phrase), the pictures on the FX bar’s effects and the Simple rainbow dynamic skin’s moving colours. OFF: none of them is drawn and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
+    {l:'ANIMATIONS', ck:'All animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'The master switch. OFF: the dancing dogs, the Simple rainbow dynamic skin’s moving colours and every animation below are off, and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
+    {l:'PLAYING BLOCK FILL', ck:'Fill the playing blocks', get:() => anSw.fill ? 1 : 0, set:v => anSet('fill', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange and Song: the block that is playing fills from top to bottom with its pattern’s progress' + anOffNote()},
+    {l:'MUTE SHUTTER', ck:'Wipe on mute', get:() => anSw.mute ? 1 : 0, set:v => anSet('mute', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Muting or unmuting a block or a track wipes across its cells in Arrange' + anOffNote()},
+    {l:'BUS PULSE', ck:'Pulse to the bus', get:() => anSw.bus ? 1 : 0, set:v => anSet('bus', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'When a track that feeds a bus or send plays a note, a small pulse runs from its column to the bus’s line in Arrange' + anOffNote()},
+    {l:'LIVE DOT', ck:'Dot on the sounding shape', get:() => anSw.dot ? 1 : 0, set:v => anSet('dot', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Synth page: a dot runs along the pad’s waveform as it sounds. MOD: the dot of a note-triggered LFO starts again on each note' + anOffNote()},
+    {l:'LOOP FLICK', ck:'Flick when the loop wraps', get:() => anSw.loop ? 1 : 0, set:v => anSet('loop', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange: the edges of the looped rows flick each time playback goes back to the top of the loop' + anOffNote()},
+    {l:'EFFECT PICTURES', ck:'Moving pictures on effects', get:() => anSw.fx ? 1 : 0, set:v => anSet('fx', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'The animations on the FX bar’s effects and in the Arrange dock' + anOffNote()},
     // REC, METRONOME AND COUNT-IN (kept on this device, like the rows above)
     {l:'METRONOME', sec:'Record & play', gap:true, opts:true, get:() => recS.met, set:v => setMet(v), min:0, max:2, d:1, fmt:v => ['OFF', 'WHILE RECORDING', 'ALWAYS'][v],
       info:() => 'A click on every beat, higher on the first of the bar (CLICK on the top strip, Alt+M). WHILE RECORDING: only with REC on'},
@@ -38010,7 +38034,7 @@ function deckFxBar(){
   let bar = $('dkFxBar');
   if (!bar){ bar = el('div', 'dkfxbar'); bar.id = 'dkFxBar'; $('dkFxSlots').parentElement.append(bar); dkFbSig = ''; }
   $('dkFxSlots').hidden = $('dkFxRows').hidden = true;
-  const sig = (animOn ? 'a' : 'n') + t + ':' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
+  const sig = (anSwOn('fx') ? 'a' : 'n') + t + ':' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
   if (sig !== dkFbSig){
     dkFbSig = sig; bar.replaceChildren(); dkFbVals = [];
     const goFx = k => { cFxT = isMaster ? MT : dkTrack(); cFxS = k; cs.fx.y = A[k] ? FXSLOTS + 1 : k + 1; go('fx'); };
@@ -38054,7 +38078,7 @@ function deckFxBar(){
         addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); });
       col.addEventListener('click', e => { if (col._lpT && performance.now() - col._lpT < 800){ e.stopPropagation(); e.preventDefault(); } }, true);   // the release after a long press is not a tap
       const vz = el('div', 'fviz'); vz.append(document.createElement('canvas')); col.append(vz); col._h = new Float32Array(90); col._w = 0; col._q = 0;
-      if (!animOn){}   // ANIMATIONS OFF: no picture behind the values
+      if (!anSwOn('fx')){}   // ANIMATIONS (or EFFECT PICTURES) OFF: no picture behind the values
       else if (isSpringFx(f)){ col.classList.add('spr'); const sc = document.createElement('canvas'); sc.className = 'fspr'; col.prepend(sc); col._spr = {cv:sc, e:0, t:0}; }   // SPRING
       else { const ak = fxAnimKind(f); if (ak){ col.classList.add('spr'); const sc = document.createElement('canvas'); sc.className = 'fspr'; col.prepend(sc); col._spr = {cv:sc, e:0, t:0, kind:ak, P:[]}; } }   // FX ANIMATIONS
       if (isFxDyn(f.type)){ col.classList.add('dyn'); const dm = document.createElement('canvas'); dm.className = 'fdm'; dm.title = FXLV.has(f.type) ? 'IN, the change in level, OUT' : 'IN level, gain reduction (0 to 24 dB) and OUT level; the line is the threshold'; col.append(dm); }
@@ -39547,7 +39571,7 @@ function fgdGap(){
 if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => fgdGap()); ro.observe(arrEl); if (fgdTinfo) ro.observe(fgdTinfo); }
 // THE EFFECT ANIMATIONS IN THE EMPTY SPACE (owner, 16 Dec; they replaced the dogs): one tile per effect of the current track that has an animation (fxAnimKind; a spring has its own), side by side, drawn by the FX BAR's own renderers (fxAnimDraw / fxSpringDraw). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
 let fgdWantWas = null, fgdAn = [], fgdAnKey = '', fgdAnStill = false, fgdAnT = 0;
-function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function fgdFunWant(){ return anSwOn('fx') && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
 const fgdFunNode = () => { const isMaster = dkMaster(); return fxDynNodeOf(isMaster ? -1 : dkTrack()); };
 const fgdAnFx = () => (dkMaster() ? S.mfx : S.tfx[dkTrack()]) || [];
 function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
@@ -43312,7 +43336,8 @@ const SHEETS = {
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
-    ['Look', ['skin', 'SCREEN', 'STEP NUMBERS', 'ANIMATIONS']],
+    ['Look', ['skin', 'SCREEN', 'STEP NUMBERS']],
+    ['Animations', ['ANIMATIONS', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES']],
     ['Hints', ['KEY HINTS', 'MENU HELP', 'POP-UP MESSAGES']]]},
 };
 // The top of the menu (on a computer: View has the first two, Settings the other three).
@@ -43340,7 +43365,7 @@ const MENU_NAMES = {
   'SONG STRIP':'Song row strip (phone)', 'NEIGHBORS':'Show neighbor tracks', 'ARRANGE FOCUS':'Page into Arrange',
   'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
   'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
-  'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings',
+  'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings', 'ANIMATIONS':'All animations',
   'SCREEN':'Screen colour', 'BOTTOM':'Bottom of the screen', 'BOTTOM BAR':'Bottom panel style',
 };
 // Menu-only value text (key: projRows label, then the value as the tracker shows it).
