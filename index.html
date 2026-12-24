@@ -20,6 +20,8 @@
     if (k && /^[a-z0-9]+$/.test(k) && k !== 'minimal'){ de.setAttribute('data-skin', k); de.setAttribute('data-skinbase', localStorage.getItem('thunderplus-skinbase-v1') || k); }
     var bg = localStorage.getItem('thunderplus-skinbg-v1'); if (bg && /^(#[0-9a-f]{3,8}|rgba?\([0-9 ,.%\/]+\))$/i.test(bg)) de.style.setProperty('--bootbg', bg);
   } catch(e){}
+  // (24 Dec, folded Phrase) a new install: nothing of this app is saved yet, read before anything here writes (see KEY HINTS)
+  try { window.tpFresh = !Object.keys(localStorage).some(function(k){ return k.indexOf('thunder') === 0; }); } catch(e){}
   de.classList.add('booting'); window.__bootT = setTimeout(function(){ de.classList.remove('booting'); }, 3000);
 })();
 </script>
@@ -3889,6 +3891,61 @@ body.apfs #apStrip .apsh span{color:var(--ts-bg)}
 body.apfs #apStrip .apsh i{background:#9a63ff; border-color:#9a63ff; color:#fff}
 body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
 /* ===== END ARRANGE PAGING ===== */
+/* FOLDED PHRASE (24 Dec, design step 9, owner-approved mockup): the plain Phrase view on a phone under 600 px read at about 7 px. body.foldph (phRuleSync: PHRASE view,
+   Mobile setup, under 600 px; never Pattern view, unfolded or the computer): 16 rows of about 12 px with the columns across the full width, the song strip as one row, PIN
+   on the title line and the key hints behind "?". Title (28 px), strip (28 px) and status (23 px) are fixed, so the room for the rows, and so the text size, does not depend
+   on what they hold (PH_FOLDED.chrome). Text in the grid is em, so TEXT SIZE scales it. */
+.fppin, #fpQ, #fpHelp{display:none}
+body.foldph .tscr{padding:0 12px}
+body.foldph .tscr .thd{height:28px; align-items:center; font-size:14px; gap:8px}
+body.foldph .tscr .thl{flex:1 1 auto; align-items:center; gap:8px; height:28px}
+body.foldph .tscr #tTitle{margin-right:auto; font-weight:800; overflow:hidden; text-overflow:ellipsis}
+body.foldph .tscr :is(#tSub, .aptag){display:none}
+body.foldph .tscr .thl .fppin:not([hidden]), body.foldph .tscr .thl .pvseg button{position:relative; font:700 11.5px/1 var(--mono); letter-spacing:.02em; min-height:0; height:24px; padding:0 9px; border-radius:0}
+body.foldph .tscr .thl .fppin:not([hidden]){display:inline-block; order:1; flex:none; border:1px solid var(--ts-ink); background:transparent; color:var(--ts-ink); box-shadow:none; cursor:pointer}
+body.foldph .tscr .thl .fppin.on:not([hidden]){background:var(--ts-ink); color:var(--ts-bg)}
+body.foldph .tscr .thl .pvseg{order:2; font-size:11.5px; flex:none}
+body.foldph .tscr .thl .pvseg[hidden]{display:none}
+/* touch areas: the title buttons take the whole row and the gap above the strip's cells (the rows are 28 px: more would take the strip's taps); "?" takes 40 px, upward */
+body.foldph .tscr .thl :is(.fppin, .pvseg button)::before{content:''; position:absolute; left:0; right:0; top:-3px; height:34px}
+body.foldph #fpQ::before{content:''; position:absolute; left:-12px; right:-1px; bottom:-4px; height:40px}
+/* the strip: one row, no header line; an ink frame while it has the keys (PIN filled shows pinned) */
+body.foldph #apStrip{height:28px; box-sizing:border-box; margin:0; border:0; border-radius:0; padding:3px 0; overflow:visible; position:relative}
+body.foldph #apStrip .apsb{position:relative; padding:1px 0}
+body.foldph #apStrip .apsr, body.foldph #apStrip .apsr.now{height:20px; margin:0; background:none; border-radius:0}
+body.foldph #apStrip .apsr u{font-size:11.5px; font-weight:800; line-height:20px; text-align:left; padding:0; color:var(--ts-ink)}
+body.foldph #apStrip .apsr b{font-size:10px; letter-spacing:-.3px; line-height:20px; height:20px; border-radius:0}
+body.foldph #apStrip .apsr b.c{outline:2px solid var(--ts-cur-bg); outline-offset:1px}
+body.foldph #apStrip .apsr b.pg{background:transparent; color:var(--ts-ink); box-shadow:inset 0 0 0 1px var(--ts-ink)}
+body.foldph.apfs #apStrip{outline:2px solid var(--ts-ink); outline-offset:0}
+/* the grid: each column takes its share of the width, so it is wide under the finger. The spaces between the spans drop out of a flex line. */
+body.foldph .tscr .tgrid{padding-top:0}
+body.foldph .tscr .tgrid .ln{display:flex; height:var(--fprh); line-height:var(--fprh); min-width:fit-content}
+body.foldph .tscr .tgrid .ln>span{flex:0 0 auto; height:auto; overflow:hidden; white-space:pre}
+body.foldph .tscr .tgrid .ln:first-child{font-size:.92em}
+body.foldph .tscr .tgrid .ln:first-child::before{content:''; flex:0 0 2.54em}
+body.foldph .tscr .tgrid .ln>.rn{flex-basis:2.33em}
+body.foldph .tscr .tgrid .ln>span.gc{flex-basis:3.83em; margin:0; padding:0 .12em}
+body.foldph .tscr .tgrid .ln>span.hn{flex-basis:4.17em; padding:0 .13em}
+body.foldph .tscr .tgrid.fpoly .ln>span.gc{flex-basis:2.15em; padding:0 .05em}
+body.foldph .tscr .tgrid.fpoly .ln>span.hn{flex-basis:2.34em; padding:0 .05em}
+body.foldph .tscr .tgrid .ln>:is([data-x="4"], [data-x="5"]){flex-basis:2.83em; padding-left:.3em; box-sizing:border-box}
+body.foldph .tscr .tgrid .ln>:is(.hv, .hi){flex-basis:3.08em; padding-left:.33em; box-sizing:border-box}
+body.foldph .tscr .tgrid .ln>:is([data-x="6"], [data-x="8"], [data-x="10"]){flex-basis:2.5em; box-sizing:border-box}
+body.foldph .tscr .tgrid .ln>:is([data-x="7"], [data-x="9"], [data-x="11"]){flex:1 1 0; min-width:1.5em}
+body.foldph .tscr .tgrid .ln>.hf{flex:1 1 2.72em; min-width:4.35em}
+body.foldph .tscr .tgrid .ln>.nb{flex-basis:2.6em}
+body.foldph .tscr .tgrid.fnbp .ln>.nb{flex-basis:3.2em}
+/* the status line (two short lines if it must), "?" at its right; KEY HINTS on keeps the hint lines under it */
+body.foldph .tscr .tinfo{display:grid; grid-template-columns:minmax(0,1fr) auto; grid-auto-rows:auto; align-items:center; column-gap:8px; margin:0; padding:0; border-top:1px solid var(--ts-ink); font-size:11.5px}
+body.foldph .tscr #tInfo{height:22px; line-height:11px; font-size:11px; align-content:center}
+body.foldph .tscr #tHint{grid-column:1 / -1; font-size:9.6px; line-height:1.35; height:2.7em}
+body.foldph .tscr #tHint.open{height:auto}
+body.foldph.nohints #fpQ{display:block; position:relative; min-width:24px; min-height:0; height:18px; padding:0 7px; font:700 11.5px/1 var(--mono); border:1px solid var(--ts-ink); border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; cursor:pointer}
+body.foldph.nohints #fpHelp:not([hidden]){display:flex; position:absolute; left:6px; right:6px; bottom:25px; max-height:calc(100% - 31px); z-index:6; flex-direction:column; background:var(--ts-bg); color:var(--ts-ink); border:2px solid var(--ts-ink); font:400 12px/1.5 var(--mono)}
+#fpHelp .fphh{display:flex; align-items:center; justify-content:space-between; flex:none; padding-left:10px; font-weight:700; border-bottom:1px solid var(--ts-ink)}
+#fpHelp .fphh button{min-width:40px; min-height:40px; border:0; border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; font:700 18px/1 var(--mono)}
+#fpHelp .fphl{overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain; padding:4px 10px}
 </style>
 <script>
 /* DIAGNOSTICS: tpLog(where, err) is for catches that used to swallow a failure that matters (a wasm that would not
@@ -10213,7 +10270,9 @@ const KHK = 'thunderplus-keyhints-v1';
 let keyHints = (() => { try { return localStorage.getItem(KHK) !== '0'; } catch(e){ return true; } })();
 function keyHintsApply(){ document.body.classList.toggle('nohints', !keyHints); }
 function setKeyHints(on){ keyHints = !!on; try { localStorage.setItem(KHK, on ? '1' : '0'); } catch(e){} keyHintsApply(); try { scheduleRefit(true); draw(); } catch(e){} }
-setTimeout(keyHintsApply, 0);
+// (24 Dec, folded Phrase) a new install on a phone starts with KEY HINTS off (the folded Phrase view has "?" for them); a saved choice, or an install that never chose, keeps what it shows now
+try { if (window.tpFresh && isMobile() && localStorage.getItem(KHK) == null){ keyHints = false; localStorage.setItem(KHK, '0'); } } catch(e){}
+keyHintsApply(); setTimeout(keyHintsApply, 0);   // at once too: applied only a tick later, the start's first layout was measured with the hint lines still there
 // Settings → App: Mobile normally hides the waves and chains editors (they still play). Two ticks bring them back one at a
 // time (owner, 21 Oct: chains may fit on the unfolded Fold, waves stays hidden). Both off by default. The old single tick
 // (thunderplus-mobile-editors-v1) turned both on, so a '1' there starts both ticks on.
@@ -31334,6 +31393,16 @@ const SIMPK = 'thunderplus-simplephrase-v1';
 var spOn = (() => { try { return localStorage.getItem(SIMPK) === '1'; } catch(e){ return false; } })();
 const spActive = () => spOn && view === 'tracker' && tv === 'phrase';
 function setSp(on){ spOn = !!on; try { localStorage.setItem(SIMPK, spOn ? '1' : '0'); } catch(e){} if (spOn && apF) apFocus(null); spSync(); fit(); draw(); }
+/* PHRASE SIZE RULE (24 Dec, design step 9): how the plain Phrase view's text is sized where it is not the old 18 rows / 7 px floor. rows: rows to fit; min / max: text px at
+   TEXT SIZE 100 % (a screen too short for `rows` shows fewer, never smaller text); lh: row height per text px; cols: characters that must fit across (poly, four notes);
+   chrome: px of title, strip and status around the grid. A new layout (the unfolded phone, step 10) adds its own entry and its test in phRule. */
+const PH_FOLDED = {id:'fp', rows:16, min:11, max:13, lh:13 / 12, cols:38, chrome:79};
+let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
+const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && isMobile() && !mqUnfolded.matches && !pvActive() ? PH_FOLDED : null;
+function phRuleSync(){ const on = !!phRule(), B = document.body.classList; if (B.contains('foldph') === on) return false; B.toggle('foldph', on);
+  if (!on){ fpRH = 0; grid.style.removeProperty('--fprh'); const h = $('fpHelp'); if (h) h.hidden = true; }
+  if (apReady) apStrip(apStripOk());   // the strip is one row or three: drawn so before anything is measured (else PATTERN was sized under the one-row strip)
+  return true; }
 // Puts the body class on (Arrange hides) and returns true when it changed, so the text is sized again.
 function spSync(){ const on = spActive(), B = document.body.classList; if (B.contains('simpleph') === on) return false; B.toggle('simpleph', on); return true; }
 // The phrase line's width in characters (row number, notes, V, I, FX1–3, neighbours), plus a little room.
@@ -36187,11 +36256,13 @@ let phraseFitBase = null, phraseFitScale = -1;
 function fit(){
   if (view !== 'tracker') return;
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
+  phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
-  for (let i = 0; i < 6; i++){
+  if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), W / (rule.cols * CW)));
+  for (let i = 0; i < 6 && !rule; i++){
     scr.style.fontSize = fs.toFixed(2) + 'px';
     const gh = grid.clientHeight, fit = gh / (fs * 1.3);
     if (!gh || fit >= ROWS + 0.2 || fs <= 7) break;
@@ -36201,7 +36272,7 @@ function fit(){
   if (phraseView){
     // Held through resizes, but not across PHRASE ↔ PATTERN or a change of font (FIX 26 Oct: keyed on TEXT SIZE alone, the
     // size fitted for one stayed on the other: PATTERN's smaller text stuck on PHRASE, PHRASE's on PATTERN, until a Mixer visit).
-    const key = sc + '|' + (pvActive() ? 'pv' : 'ph') + '|' + CW;
+    const key = sc + '|' + (pvActive() ? 'pv' : 'ph') + '|' + CW + (rule ? '|' + rule.id + scr.clientWidth + 'x' + scr.clientHeight : '');   // (rule: its size comes from the room alone, so it follows the room; folding through a half-made layout stuck it at 11 px)
     if (phraseFitBase == null || phraseFitScale !== key){
       if (pvActive()) fs = pvFit(fs, W);
       phraseFitBase = fs; phraseFitScale = key;
@@ -36210,6 +36281,7 @@ function fit(){
     if (pvZoomed() && pvActive()){ pvApplyRH(); return; }   // PATTERN ZOOM: its own size, whole pixels a row (TEXT SIZE does not multiply it)
   } else { phraseFitBase = null; phraseFitScale = -1; }
   scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
+  if (rule){ fpRH = Math.round(Math.max(5, fs * sc / 100) * rule.lh); grid.style.setProperty('--fprh', fpRH + 'px'); }
 }
 // FLAT GRIP DEFAULT SPLIT: the plain Phrase text's width (see fgDefW); read after the grid is drawn and sized. A change re-runs the layout, which sets Arrange's default width.
 function fgPhMeasure(){
@@ -36221,7 +36293,8 @@ function fgPhMeasure(){
   fgPhW = w; requestAnimationFrame(() => arrLayout(false));
 }
 // Song shows 16 rows, more when the screen is tall (unfolded in portrait).
-function songRows(){ const fs = parseFloat(scr.style.fontSize) || 14, h = grid.clientHeight - (grid.classList.contains('grp') ? fs * 1.15 + fs * .12 + 3 : fs * .25); return h > 0 ? clamp(Math.floor(h / (fs * 1.3) + 0.02) - 1, 8, 48) : 16; }
+function songRows(){ if (fpRH && tv === 'phrase') return clamp(Math.floor(grid.clientHeight / fpRH + 0.02) - 1, 4, 48);   // FOLDED PHRASE: its own row height (the header is one row)
+  const fs = parseFloat(scr.style.fontSize) || 14, h = grid.clientHeight - (grid.classList.contains('grp') ? fs * 1.15 + fs * .12 + 3 : fs * .25); return h > 0 ? clamp(Math.floor(h / (fs * 1.3) + 0.02) - 1, 8, 48) : 16; }
 // After drawing: if the last line (or the MONO / POLY outline) pokes out of the bottom of the grid, take the
 // text down by just enough so it ends inside. A few tries at most, reset by every fit().
 let fitTries = 0;
@@ -36388,6 +36461,7 @@ function draw(){
   if (arrPlace()) scheduleRefit(false);   // Arrange moved into (or out of) the Song screen: size the text again next frame
   if (spSync()) fit();   // SIMPLE PHRASE: on or off for this screen, so the phrase is sized again (and Arrange hides)
   pvSync();   // PATTERN VIEW: its buttons and bar, and the text size when it turns on or off
+  if (phRuleSync()) fit();   // FOLDED PHRASE: on or off for this screen
   flxSync();   // FLEX WITH ARRANGE: the mute / solo row (only while it is active)
   { const m = S.mix[dkTrack()], a = $('kMute'), b = $('kSolo'); if (a) a.classList.toggle('lt', !!(m && m.mute)); if (b) b.classList.toggle('lt', !!(m && m.solo)); }
   { const mu = S.mix.some(x => x && x.mute), so = S.mix.some(x => x && x.solo), a = $('kMute'), b = $('kSolo'); if (a) a.classList.toggle('any', mu); if (b) b.classList.toggle('any', so);   // (12 Nov, owner: the pad's MUTE / SOLO also light while ANY track is muted / soloed, a ring, the fill stays for this track)
@@ -36458,9 +36532,10 @@ function draw(){
     }
     const nbW = pl => pl ? (nbWide ? NCOL * 4 - 1 : NCOL) : 3;   // the cell's width, before its trailing space
     const nbHead = (has, t, pl) => (has ? d2(t + 1) : '  ').padEnd(nbW(pl) + 1);
-    if (isMaster) L.push(['   ', {t:'FX1   ', cls:'th'}, ' ', {t:'FX2   ', cls:'th'}, ' ', {t:'FX3', cls:'th'}]); else
-    L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(poly ? [{t:'N1  N2  N3  N4 ', cls:'th'}] : [{t:'N  ', cls:'th'}]), ' ',
-      ...(nbOn ? [{t:nbHead(nbHasR, cTrack + 1, nbPR), cls:'nb nbr'}] : []), {t:'V ', cls:'th'}, ' ', {t:'I ', cls:'th'}, ' ', {t:'FX1   ', cls:'th'}, ' ', {t:'FX2   ', cls:'th'}, ' ', {t:'FX3', cls:'th'}]);
+    const fp = !!fpRH; grid.classList.toggle('fpoly', fp && !!poly); grid.classList.toggle('fnbp', fp && !!(nbPL || nbPR)); if (fp) nbWide = false;   // FOLDED PHRASE: the classes on the header cells size its columns; a poly neighbour is one letter a voice
+    if (isMaster) L.push(['   ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]); else
+    L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(!poly ? [{t:'N  ', cls:'th hn'}] : fp ? [1, 2, 3, 4].map(n => ({t:'N' + n, cls:'th hn'})) : [{t:'N1  N2  N3  N4 ', cls:'th'}]), ' ',
+      ...(nbOn ? [{t:nbHead(nbHasR, cTrack + 1, nbPR), cls:'nb nbr'}] : []), {t:'V ', cls:'th hv'}, ' ', {t:'I ', cls:'th hi'}, ' ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]);
     const VR = Math.max(4, songRows()); if (c.top == null) c.top = 0;
     if (c.y >= 0 && !(c.pg && followOn && tp.on)){ c.pg = false; if (c.y < c.top) c.top = c.y; if (c.y > c.top + VR - 1) c.top = c.y - VR + 1; }   // (c.pg: EDIT WHILE FOLLOWING)
     c.top = clamp(c.top, 0, Math.max(0, len - VR));
@@ -37059,7 +37134,7 @@ function thdFit(){
   if (COARSE && tp.on) return;   // (as hintFit)
   const hd = scr.querySelector('.thd'); if (!hd || !hd.offsetParent) return;
   const sw = $('tStagePs'), sub = $('tSub');
-  const sig = [thdW, tv === 'mixer' ? mixScale : tScale, $('tTitle').textContent, psetHTML, sub.textContent, pvSeg.hidden, sw.hidden, [...sw.querySelectorAll('button')].map(b => b.hidden ? 0 : 1).join(''), [...scr.querySelector('.thl').children].map(e => e.hidden ? 0 : e.textContent.length).join(',')].join('|');   // (Arrange's FOLLOWS / PINNED tag too)
+  const sig = [thdW, tv === 'mixer' ? mixScale : tScale, $('tTitle').textContent, psetHTML, sub.textContent, pvSeg.hidden, !!scr.querySelector('.fppin:not([hidden])'), sw.hidden, [...sw.querySelectorAll('button')].map(b => b.hidden ? 0 : 1).join(''), [...scr.querySelector('.thl').children].map(e => e.hidden ? 0 : e.textContent.length).join(',')].join('|');   // (Arrange's FOLLOWS / PINNED tag too)
   if (sig === thdSig) return; thdSig = sig;
   const F = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']; hd.classList.remove(...F);
   const over = () => hd.scrollWidth > hd.clientWidth + 1, cut = () => !!sub.textContent && sub.scrollWidth > sub.clientWidth + 1;
@@ -42613,6 +42688,8 @@ scr.insertBefore(apStripEl, grid);
 apStripEl.addEventListener('pointerdown', e => {
   e.stopPropagation();   // not the phrase's tap (scr scrolls the rows and takes the keys back)
   if ((e.button && e.button > 0) || e.target.closest('.appin')) return;
+  const pg = e.target.closest('b[data-pg]');   // FOLDED PHRASE, more than 16 tracks: the other page, at the same place in it
+  if (pg){ if (apF !== 'strip') apFocus('strip', true); cs.song.x = +pg.dataset.pg; apFollow(); draw(); return; }
   if (apF !== 'strip'){ apFocus('strip', true); draw(); return; }
   const b = e.target.closest('b[data-y]'); if (!b) return;
   cs.song.x = +b.dataset.t; cs.song.y = +b.dataset.y; apFollow(); draw();
@@ -42623,6 +42700,11 @@ const apPinB = el('button', 'appin', 'PIN'); apPinB.type = 'button'; apPinB.hidd
 apPinB.title = 'PIN: keep this phrase up while you move around the song';
 { const r = arrEl.querySelector('.tahr'); if (r) r.prepend(apPinB); }
 apPinB.addEventListener('click', () => apPinToggle(apPinB));
+// FOLDED PHRASE: PIN on the title line (the one-row strip has no header of its own); filled when pinned.
+const apPinT = el('button', 'appin fppin', 'PIN'); apPinT.type = 'button'; apPinT.hidden = true; apPinT.setAttribute('aria-pressed', 'false');
+apPinT.title = apPinB.title; $('tPset').after(apPinT);
+apPinT.addEventListener('pointerdown', e => e.stopPropagation()); apPinT.addEventListener('click', () => apPinToggle(apPinT));
+let apPage = 0;   // the one-row strip's page of 16 tracks
 function apPinToggle(b){
   apPin = !apPin; if (b) b.blur();
   if (!apPin && apF){ apLastKey = ''; apFollow(); }
@@ -42655,7 +42737,7 @@ arrGrid.addEventListener('contextmenu', e => {
 function apSongItems(){ const w = it => it && (it.sub ? Object.assign({}, it, {sub:it.sub.map(w)}) : Object.assign({}, it, {f:() => apRun(it.f, [])})); return apAsSong(() => cmdItems(true)).map(w); }
 // A tap on the phrase (anywhere on the screen but the strip) gives the keys back to it.
 // Not the command bar (it acts on whatever has the keys: its tag says ARRANGE), the info and hint lines, or the stage.
-scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #tStage, #tStagePs, #tInstSw, #fxPick')){ apFocus(null); draw(); } }, true);   // #fxPick: the effect list the Arrange dock's + ADD FX opens is inside this screen; a tap on it used to give the keys back to the phrase, which closed the list before the pick (19 Dec)
+scr.addEventListener('pointerdown', e => { if (apF && !apStripEl.contains(e.target) && !e.target.closest('#tCmd, .tinfo, #fpHelp, .fppin, #tStage, #tStagePs, #tInstSw, #fxPick')){ apFocus(null); draw(); } }, true);   // #fxPick: the effect list the Arrange dock's + ADD FX opens is inside this screen; a tap on it used to give the keys back to the phrase, which closed the list before the pick (19 Dec)
 // arrGo's hook: on Phrase a tap on a block moves the song cursor there and the phrase follows; a second tap on the same
 // block edits its phrase (the keys go back to the phrase). False when the setting is off or it doesn't apply.
 function apArrGo(y, t){
@@ -42695,6 +42777,7 @@ function apAfterDraw(){
   if (apF) apSongLines();
   apFoot(arrOk);
   apStrip(apStripOk());
+  fpHelpFill();
 }
 function apMarkSel(){   // the song selection in the panel (drawArr marks it only on the Song screen; arrMark clears it)
   const r = apAsSong(selRect);
@@ -42744,9 +42827,14 @@ function apStrip(want){
   if (want !== apStripVis){ apStripVis = want; apStripEl.hidden = !want; apStripSig = '';
     // The phrase's grid got shorter (or taller again): size the text again so its rows still fit.
     if (!apRefit) apRefit = requestAnimationFrame(() => { apRefit = 0; fit(); draw(); }); }
+  const one = want && document.body.classList.contains('foldph');   // FOLDED PHRASE: the current row only
+  apPinT.hidden = !one; apPinT.classList.toggle('on', apPin); apPinT.setAttribute('aria-pressed', String(apPin));
   if (!want) return;
   const NA = ntr(), PF = polyFrom(), c = cs.song, PH = playhead(), on = apF === 'strip', sr = on && apSel ? apAsSong(selRect) : null;
-  const cols = `2.6em repeat(${PF},minmax(0,1fr)) 3px repeat(${NA - PF},minmax(0,1fr)) 3px minmax(0,1fr)`;
+  const pages = one ? Math.ceil(NA / 16) : 1; if (c.x !== MT) apPage = Math.floor(c.x / 16); apPage = clamp(apPage, 0, pages - 1);
+  const lo = pages > 1 ? apPage * 16 : 0, hi = pages > 1 ? Math.min(NA, lo + 16) : NA;
+  const cols = one ? '30px ' + [clamp(PF, lo, hi) - lo, hi - clamp(PF, lo, hi), 1].filter(n => n > 0).map(n => `repeat(${n},minmax(0,1fr))`).join(' 3px ') + (pages > 1 ? ' 3px minmax(0,1.4fr)' : '')
+    : `2.6em repeat(${PF},minmax(0,1fr)) 3px repeat(${NA - PF},minmax(0,1fr)) 3px minmax(0,1fr)`;
   const cell = (y, t) => {
     const v = S.song[y][t]; let cls = (t === MT ? 'gx' : t < PF ? 'gm' : 'gp') + (isBusT(t) ? ' bus' : ''), lab = '';
     if (v >= 0){ const ph = firstPhrase(v); lab = t === MT ? hp(songShown(v)) : sectsOn || ph < 0 ? hp(v) : hp(ph);
@@ -42759,16 +42847,17 @@ function apStrip(want){
   // the first track playing), the song cursor stays where it is; when the strip has the keys it shows the cursor's row.
   let cy = c.y;
   if (tp.on && tp.mode === 'song' && PH && !on){ const r = PH[c.x] >= 0 ? PH[c.x] : PH.find(v => v >= 0); if (r >= 0) cy = r; }
-  let h = `<div class="apsh"><b>SONG</b><span>ROW ${rS(c.y, 3)} · ${c.x === MT ? 'MASTER' : 'TRACK ' + d2(c.x + 1)}${cy !== c.y ? ' · ▶ ' + rS(cy, 3) : ''}</span><i>${on ? (apPin ? 'PINNED' : 'MOVING') : 'TAP'}</i>`
+  let h = one ? '<div class="apsb">' : `<div class="apsh"><b>SONG</b><span>ROW ${rS(c.y, 3)} · ${c.x === MT ? 'MASTER' : 'TRACK ' + d2(c.x + 1)}${cy !== c.y ? ' · ▶ ' + rS(cy, 3) : ''}</span><i>${on ? (apPin ? 'PINNED' : 'MOVING') : 'TAP'}</i>`
     + `<button type="button" class="appin${apPin ? ' on' : ''}" aria-pressed="${apPin}" title="PIN: keep this phrase up while you move around the song">PIN</button></div><div class="apsb">`;
-  for (let y = cy - 1; y <= cy + 1; y++){
+  for (let y = one ? cy : cy - 1; y <= (one ? cy : cy + 1); y++){
     h += `<div class="apsr${y === cy ? ' now' : ''}" style="grid-template-columns:${cols}">`;
-    if (y >= 0 && y < 256){ h += `<u>${rS(y, 3)}</u>`; for (let t = 0; t < NA; t++){ if (t === PF) h += '<i></i>'; h += cell(y, t); } h += '<i></i>' + cell(y, MT); }
+    if (y >= 0 && y < 256){ h += `<u>${rS(y, 3)}</u>`; for (let t = lo; t < hi; t++){ if (t === PF && (!one || t > lo)) h += '<i></i>'; h += cell(y, t); } h += '<i></i>' + cell(y, MT);
+      if (pages > 1){ const n = (apPage + 1) % pages * 16; h += `<i></i><b class="pg" data-pg="${Math.min(NA - 1, n + (c.x === MT ? 0 : c.x % 16))}" title="Tracks ${n + 1}–${Math.min(NA, n + 16)}">${n ? '›' : '‹'}${d2(n + 1)}</b>`; } }
     h += '</div>';
   }
   h += '</div>';
   if (h !== apStripSig){ apStripSig = h; apStripEl.innerHTML = h; }
-  apStripEl.classList.toggle('nolab', NA > 20);
+  apStripEl.classList.toggle('nolab', !one && NA > 20);
 }
 apReady = true;
 /* ===== END ARRANGE PAGING ===== */
@@ -42857,6 +42946,7 @@ addEventListener('popstate', () => {
   try { if (PumpFX.backHook && PumpFX.backHook()){ trap(); return; } } catch(e){}   // …PUMP: Back closes a pop-up window
   if (mwOpenNow){ closeMst(); trap(); return; }   // Back closes the mastering window
   if (helpOpen()){ hideHelp(); trap(); return; }
+  if (fpHelp.offsetParent){ fpHelpSet(false); trap(); return; }   // Back closes the folded Phrase view's hints
   if (gsetOpen()){ gsetToggle(false); trap(); return; }
   flushSong(); saveCur();
   if (view === 'tracker'){
@@ -43570,6 +43660,18 @@ $('helpNew').addEventListener('click', () => { hideHelp(); whatsNew(true); });
   let on0 = false; try { on0 = localStorage.getItem('thunderplus-legon') === '1'; } catch(e){}
   set(on0); B.addEventListener('click', () => { const on = !document.body.classList.contains('legon'); set(on); try { localStorage.setItem('thunderplus-legon', on ? '1' : '0'); } catch(e){} }); }
 $('tHint').addEventListener('click', () => { const h = $('tHint'); if (h.classList.contains('more') || h.classList.contains('open')){ const op = h.classList.toggle('open'); if (op) h.textContent = h.dataset.full || h.textContent; else { const t = h.dataset.full; h.dataset.full = ''; hintFit(h, t); } scheduleRefit(false); } });
+/* FOLDED PHRASE "?" (24 Dec): with KEY HINTS off, the same hint text one gesture a line, over the rows; "?" again or × closes it. (Hidden everywhere else: CSS.) */
+const fpQ = el('button', null, '?'); fpQ.type = 'button'; fpQ.id = 'fpQ'; fpQ.title = 'Key hints'; fpQ.setAttribute('aria-label', 'Key hints'); fpQ.setAttribute('aria-expanded', 'false'); $('tInfo').after(fpQ);
+const fpHelp = el('div'); fpHelp.id = 'fpHelp'; fpHelp.hidden = true; fpHelp.setAttribute('role', 'dialog'); fpHelp.setAttribute('aria-label', 'Key hints');
+{ const top = el('div', 'fphh'), x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => fpHelpSet(false)); top.append(el('span', null, 'KEYS'), x); fpHelp.append(top, el('div', 'fphl')); }
+$('tScr').append(fpHelp);
+for (const e of [fpQ, fpHelp]){ e.addEventListener('pointerdown', v => v.stopPropagation()); e.addEventListener('wheel', v => v.stopPropagation()); }   // not a swipe of the rows
+function fpHelpFill(){
+  const P = $('fpHelp'); if (!P || P.hidden) return; const h = $('tHint'), txt = h.dataset.full || h.textContent, L = P.lastChild;   // ($: draw() can run before this block has)
+  if (L._t !== txt){ L._t = txt; L.replaceChildren(...txt.split(' · ').map(t => el('div', null, t))); }
+}
+function fpHelpSet(on){ fpHelp.hidden = !on; fpQ.setAttribute('aria-expanded', String(on)); fpHelpFill(); }
+fpQ.addEventListener('click', () => { fpQ.blur(); fpHelpSet(fpHelp.hidden); });
 $('helpX').addEventListener('click', hideHelp);
 // Runs before the synth and tracker key handlers: ? or F1 toggles help, and while it is open the keys
 // only scroll it (Esc closes).
@@ -44038,7 +44140,7 @@ function pvApplyRH(){   // fit(): the Pattern view's size when it is zoomed; set
   for (; r > PV_RH_MIN; r--){ set(r); if (grid.clientHeight >= need(r) - 0.01) break; }
   set(r); pvFitShort = grid.clientHeight < need(r) - 0.01;
 }
-const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : (parseFloat(scr.style.fontSize) || 14) * 1.3;
+const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : fpRH && tv === 'phrase' ? fpRH : (parseFloat(scr.style.fontSize) || 14) * 1.3;
 function pvZoomSet(fitOn, rh, say){
   pvFitOn = !!fitOn; pvRH = fitOn ? 0 : rh; pvSave(); phraseFitScale = -1; fit(); draw();
   if (say) toast(pvFitOn ? (pvFitShort ? pvRows + ' rows don\u2019t fit \u00b7 showing ' + pvVR() : 'Fit ' + pvRows + ' rows \u00b7 ' + pvRHnow + ' px rows') : pvRH ? 'Pattern text \u00b7 ' + pvRH + ' px rows' : 'Pattern text \u00b7 automatic');
