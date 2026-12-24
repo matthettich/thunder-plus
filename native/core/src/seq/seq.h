@@ -147,6 +147,7 @@ struct SeqCountChunk { uint32_t nth[kSeqTracks * kSeqChunkSlots]; uint32_t gen[k
 
 class Seq {
  public:
+  const Song& song() const { return S_; }
   // Control thread. The Song and the vars must outlive the sequencer and must not change while it lives.
   // This constructor makes a private one-Seq session (the Seq owns it): the renderer, the goldens and the tests use it as before.
   Seq(const Song& song, const SeqVars& vars, SeqMode mode, const SeqOpts& opts);

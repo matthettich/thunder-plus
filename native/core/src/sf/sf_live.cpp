@@ -205,6 +205,19 @@ void SfPool::stp(const SeqEvent& e) {
   for (int k = 0; k < kVoiceTracks; k++) if (e.flag || k == e.track) { for (int q = 0; q < nT_[k]; q++) kill(T_[k][q], e.t, 0.004); nT_[k] = 0; }
 }
 
+void SfPool::moveTracks(const int* from) {
+  int to[kVoiceTracks]; for (int t = 0; t < kVoiceTracks; t++) to[from[t]] = t;
+  uint64_t done = 0;
+  for (int s = 0; s < kVoiceTracks; s++) {   // cycle by cycle, one track's list held aside
+    if ((done >> s & 1u) || from[s] == s) continue;
+    int hold[kVoiceTrackCap]; const int hn = nT_[s]; std::memcpy(hold, T_[s], sizeof hold);
+    int t = s;
+    for (;;) { done |= (uint64_t)1 << t; const int f = from[t]; if (f == s) break; std::memcpy(T_[t], T_[f], sizeof T_[t]); nT_[t] = nT_[f]; t = f; }
+    std::memcpy(T_[t], hold, sizeof hold); nT_[t] = hn;
+  }
+  for (int ai = 0; ai < nAlive_; ai++) { Voice& v = V_[(size_t)alive_[ai]]; if (v.track >= 0 && v.track < kVoiceTracks) v.track = to[v.track]; }
+}
+
 void SfPool::stopTrack(int track, double t) {
   if (!(track >= 0 && track < kNT)) return;
   const double at = jmax(now_, t == t ? t : 0.0);

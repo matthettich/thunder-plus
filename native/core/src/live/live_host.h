@@ -603,6 +603,15 @@ class LiveHost {
   PadsHost* padsHost_ = nullptr;                     // PadsHost::publish / collect: control; beginQuantum: audio (pads_snap.h): its own atomics (board_) and SnapSlot
   // ---- AUDIO -> CONTROL ----
   Spsc<PlayPlan*, 8> playBack_;                      // spent PlayPlans (audio pushes, control pops in collect)
+  // TRACKS MOVED (web 884): a song publish whose MONO / POLY counts changed also moves the effect hosts (FxBank::moveAudio) and may renumber sidechain keys (fresh plans, which reuse the effects). Offered BEFORE
+  // the snapshot (so it is visible whenever the snapshot is), taken by the audio side and done in the quantum that adopts that snapshot. Plans return one by one through fxBack_; the box through moveBack_.
+  struct TrackMove { uint64_t ord = 0; TrackMove* prev = nullptr; int from[kSongNT + 1] = {0}; FxPlan* fx[kSongNT + 1] = {nullptr}; };   // prev: an older move the audio side never took (done first)
+  static void dropMove(TrackMove* m);                 // CONTROL / teardown: frees a box and what it holds
+  std::atomic<TrackMove*> moveBox_{nullptr}; TrackMove* moveHeld_ = nullptr;   // moveHeld_: AUDIO ONLY, taken but its snapshot not adopted yet
+  Spsc<TrackMove*, 8> moveBack_;
+  void commitMove(TrackMove* m, int64_t qStart);      // AUDIO
+  void takeMove(int64_t qStart);                      // AUDIO
+  void tracksMoved(const uint8_t* was, int64_t qStart);   // AUDIO: the adopted song has other tracks at these numbers than `was`
   Spsc<FxPlan*, 64> fxBack_;                         // committed FxPlans (their `retired_` objects go with them)
   Spsc<ChainsPlan*, 4> chBack_;                      // committed ChainsPlans of a ChainsCommit command (a play's plan comes back inside its PlayPlan): ONE plan is in flight, so room is guaranteed. Pushed after the commit (release), popped by collect() before the settle (acquire)
   // ---- AUDIO -> CONSUMER ----

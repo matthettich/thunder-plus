@@ -51,7 +51,9 @@ class SfPool {
   void mod(const SeqEvent& e, const double* arp);
   void stp(const SeqEvent& e);
   void stopAll(double at);
-  void stopTrack(int track, double t);   // the reset-track message: VoicePool::stopTrack, same contract
+  void stopTrack(int track, double t);
+  // TRACKS MOVED (web 884): the voices of the track now numbered t are those that were on from[t] (a permutation of 0..kVoiceTracks-1); they sound on through that number's strip. Audio thread, no allocation.
+  void moveTracks(const int* from);   // the reset-track message: VoicePool::stopTrack, same contract
   // The poly cap across the two pools (VoicePool::stamp / liveOnTrack / oldestOnTrack / releaseOldest, same contract; verify-242 F3).
   void stamp(uint64_t serial) { stamp_ = serial; }
   int liveOnTrack(int track, double t);

@@ -143,6 +143,8 @@ LiveHost::~LiveHost() {
   delete stalledPlay_; stalledPlay_ = nullptr;
   for (int t = 0; t <= kSongNT; t++) { delete stagedFx_[t]; stagedFx_[t] = nullptr; }
   { FxPlan* fp; while (fxBack_.pop(fp)) delete fp; }
+  dropMove(moveHeld_); dropMove(moveBox_.exchange(nullptr)); moveHeld_ = nullptr;
+  { TrackMove* m; while (moveBack_.pop(m)) dropMove(m); }
   PlayPlan* pp; while (playBack_.pop(pp)) delete pp;
   { ChainsPlan* cp; while (chBack_.pop(cp)) dropChains(cp); }
   delete padsHost_; padsHost_ = nullptr;   // frees every buffer, whatever the voices say; Players is destroyed after this body and does not dereference its pads
@@ -173,6 +175,7 @@ int LiveHost::collect() {
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
+  { TrackMove* m; while (moveBack_.pop(m)) dropMove(m); }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
   if (chains_) chains_->serviceSpares();   // audit W-3: a …chains module that went NaN gets its fresh state made here (the audio side keeps it silent until then). C4: and the …chains pump modules' spares: the dead instances the audio side handed back are freed HERE and the next spare is made HERE (PumpMod::service; at most one make per pump module per collect, and only after a block of that module went bad)
@@ -250,7 +253,26 @@ int LiveHost::songPublish(const uint8_t* song, size_t n, const uint8_t* vars, si
       if (cr != THUNDER_LIVE_OK) { sess_->rollback(); delete bm; refreshCtl(); return cr; }
       if (cw.plan && cmds_.space() == 0) { chainsAbandon(cw); sess_->rollback(); delete bm; cmdBusy_.fetch_add(1, std::memory_order_relaxed); refreshCtl(); return THUNDER_LIVE_E_BUSY; }
     }
+    // TRACKS MOVED (web 884): the effect hosts go with their tracks. Room for the plans is checked here, before the last failure point.
+    bool moved = false; if (songCur_) for (int t = 0; t < kSongNT; t++) if (sp->tidAt(t) != songCur_->tidAt(t)) moved = true;
+    std::unique_ptr<TrackMove> mv;
+    if (moved && (flags_ & THUNDER_LIVE_F_EFFECTS) && fxBank_) {
+      mv.reset(new (std::nothrow) TrackMove());
+      if (!mv || fxOut_ + kSongNT + 1 > 64) { chainsAbandon(cw); sess_->rollback(); delete bm; refreshCtl(); if (!mv) return THUNDER_LIVE_E_MEMORY; cmdBusy_.fetch_add(1, std::memory_order_relaxed); return THUNDER_LIVE_E_BUSY; }
+    }
     { const int mr = postMidi(); if (mr != THUNDER_LIVE_OK) { chainsAbandon(cw); sess_->rollback(); delete bm; refreshCtl(); return mr; } }   // the last thing that can fail
+    if (mv) {
+      for (int t = 0; t <= kSongNT; t++) { mv->from[t] = t; if (t < kSongNT) for (int u = 0; u < kSongNT; u++) if (songCur_->tidAt(u) == sp->tidAt(t)) { mv->from[t] = u; break; } }
+      mv->ord = songOrd_ + 1;
+      mv->prev = moveBox_.exchange(nullptr, std::memory_order_acq_rel);
+      fxBank_->moveCtl(mv->from);
+      for (int t = 0; t <= kSongNT; t++) {   // every host: its chain as the new song has it (the effects are reused; renumbered sidechain keys and the per-number tables follow)
+        if (stagedFx_[t]) continue;
+        try { mv->fx[t] = fxBank_->ctlHost(t).planFromSong(t < kSongNT ? sp->tfx.at((size_t)t) : sp->mfx, sp->bpm, 0, nullptr); } catch (...) { mv->fx[t] = nullptr; }
+        if (mv->fx[t]) { noteFxPlanned(t, mv->fx[t]); fxOut_++; }
+      }
+      TrackMove* none = moveBox_.exchange(mv.release(), std::memory_order_acq_rel); assert(!none); (void)none;
+    }
     { const bool pub = songSlot_.publish(snap.get()); assert(pub); (void)pub; }   // (room checked above; this thread is the only producer)
     snap.release(); sess_->commit(); songOrd_++; songPublished_.store(songOrd_, std::memory_order_release);
     if (chains_) chainsFinish(cw, true);   // R7: the ChainsCommit goes right AFTER the snapshot (at = NOW: it never waits); then the param records; chainsSong_ / chainsBus_ / chainsFeed_ move forward (the call is OK from here)
@@ -946,10 +968,10 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     bool bad = false;
     try {
       modfx::SeedCounter seeds;
-      fxBank_->host(kSongNT).setLowLatency(lowLat_);   // LOW LATENCY: the master's pump MASTER slots, and RESONANCE's place in their path, are chosen by this plan (FxHost::setLowLatency)
-      plan->fx[kSongNT] = fxBank_->host(kSongNT).planFromSong(songCur_->mfx, songCur_->bpm, 0, &seeds);
+      fxBank_->ctlHost(kSongNT).setLowLatency(lowLat_);   // LOW LATENCY: the master's pump MASTER slots, and RESONANCE's place in their path, are chosen by this plan (FxHost::setLowLatency)
+      plan->fx[kSongNT] = fxBank_->ctlHost(kSongNT).planFromSong(songCur_->mfx, songCur_->bpm, 0, &seeds);
       ppNote(kSongNT, plan->fx[kSongNT]);   // PP
-      for (int t = 0; t < kSongNT && !bad; t++) { plan->fx[t] = fxBank_->host(t).planFromSong(songCur_->tfx.at((size_t)t), songCur_->bpm, 0, &seeds); noteFxPlanned(t, plan->fx[t]); }
+      for (int t = 0; t < kSongNT && !bad; t++) { plan->fx[t] = fxBank_->ctlHost(t).planFromSong(songCur_->tfx.at((size_t)t), songCur_->bpm, 0, &seeds); noteFxPlanned(t, plan->fx[t]); }
     } catch (...) { bad = true; }
     if (bad) { unwindFx(); chainsAbandon(cw); sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
     try {   // PDC: from the plans just made (FxPlan::entry), not from the audio thread's chains
@@ -1139,7 +1161,7 @@ int LiveHost::fxPlan(int track, const uint8_t* json, size_t n, double bpm) {
   try {
     JsonDoc doc; JsonError je;
     if (!doc.parse(reinterpret_cast<const char*>(json), n, &je) || !doc.root().isArr()) return THUNDER_LIVE_E_ARG;
-    pl = fxBank_->host(track).planFromSong(doc.root(), bpm, 0, nullptr);   // (the entries are copied: the document is not needed after)
+    pl = fxBank_->ctlHost(track).planFromSong(doc.root(), bpm, 0, nullptr);   // (the entries are copied: the document is not needed after)
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
   if (!pl) return THUNDER_LIVE_E_UNSUPPORTED;          // no effects library in this build
   stagedFx_[track] = pl; noteFxPlanned(track, pl);
@@ -2082,6 +2104,7 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   endStopAt_ = -1; songOverDone_ = false; stateA_ = THUNDER_LIVE_STATE_PLAYING; clearPend_ = true;   // a play that starts clears the waiting list
   postState(qStart, THUNDER_LIVE_ST_PLAYING, 0);
   // P3: the song's effects, the master chain and the PDC plan (SongRenderer's setEffects / setMasterChain / setPlan, in the order a render calls them). The tempo the effects were mapped for is the song's (FxBank::load(S, S.bpm)).
+  takeMove(qStart); if (moveHeld_) { commitMove(moveHeld_, qStart); moveHeld_ = nullptr; }
   if (fxBank_) { fxBank_->setBpm(p->song->bpm); commitWaitingFx(qStart); commitPlayFx(p, qStart); }   // a waiting FxCommit was planned before the play's own plans: it goes first
   bookChase(p, *sn);   // CHASE: after the plans are in (an FXC with no node yet waits for the track's commit), before the runner's first step
   if (mchain_ && p->hasMaster) mchain_->setLowLatency(p->lowLat);   // LOW LATENCY: taken at a play only (whatever the ordinals say: a master_config never carries it)
@@ -2400,8 +2423,42 @@ void LiveHost::noteSongAdopted(int64_t qStart) {
 }
 
 // Step 2.
+void LiveHost::tracksMoved(const uint8_t* was, int64_t qStart) {
+  const Song& S = runner_.seq()->song();
+  int from[kVoiceTracks]; uint32_t moved = 0;   // (the master's column, 32, stays)
+  for (int t = 0; t < kVoiceTracks; t++) { from[t] = t; if (t < kSongNT) for (int u = 0; u < kSongNT; u++) if (was[u] == S.tidAt(t)) { from[t] = u; break; } if (t < kSongNT && from[t] != t) moved |= 1u << t; }
+  if (!moved) return;
+  const double at = (double)qStart / sr_;
+  mix_->moveLanes(from);
+  players_->moveTracks(from, at);   // what is sounding (or booked a step ahead) follows its track, so it keeps that track's effects and level
+  for (int t = 0; t < kSongNT; t++) if (moved >> t & 1u) {
+    const SongMix& m = S.mix[t];
+    const struct { MixKey k; double v; } set[] = {{static_cast<MixKey>(THUNDER_LIVE_MIX_VOL), (double)m.vol}, {static_cast<MixKey>(THUNDER_LIVE_MIX_TRIM), (double)m.trim}, {static_cast<MixKey>(THUNDER_LIVE_MIX_PAN), (double)m.pan},
+                                                  {static_cast<MixKey>(THUNDER_LIVE_MIX_MUTE), m.mute ? 1.0 : 0.0}, {static_cast<MixKey>(THUNDER_LIVE_MIX_SOLO), m.solo ? 1.0 : 0.0}};
+    for (const auto& e : set) { MixSet x; x.tr = t; x.k = e.k; x.i = 0; x.v = e.v; x.ramp = 0; x.at = at; mix_->set(x); }   // AT ONCE: the audio moves to this strip in the same frame, so its level and pan are continuous
+  }
+}
+void LiveHost::commitMove(TrackMove* m, int64_t qStart) {
+  while (m) {   // oldest first (a chain: publishes faster than the audio side took them; at most a few)
+    TrackMove* first = m; TrackMove* after = nullptr; while (first->prev) { after = first; first = first->prev; }
+    if (after) after->prev = nullptr; else m = nullptr;
+    fxBank_->moveAudio(first->from, *mix_);
+    for (int t = 0; t <= kSongNT; t++) if (first->fx[t]) { commitWaitingFx(qStart, t); commitFxLive(t, first->fx[t], qStart); const bool ok = fxBack_.push(first->fx[t]); assert(ok); (void)ok; first->fx[t] = nullptr; }
+    const bool ok = moveBack_.push(first); assert(ok); (void)ok;
+  }
+}
+void LiveHost::takeMove(int64_t qStart) {
+  if (TrackMove* m = moveBox_.exchange(nullptr, std::memory_order_acq_rel)) { if (moveHeld_) commitMove(moveHeld_, qStart); moveHeld_ = m; }
+}
+void LiveHost::dropMove(TrackMove* m) { while (m) { TrackMove* p = m->prev; for (FxPlan* pl : m->fx) delete pl; delete m; m = p; } }
+
 void LiveHost::adopt(int64_t qStart) {
+  uint8_t was[kSongNT]; const Seq* had = runner_.seq(); if (had) for (int t = 0; t < kSongNT; t++) was[t] = (uint8_t)had->song().tidAt(t);
   if (!stalledPlay_ && seq_adopt(songSlot_, runner_)) noteSongAdopted(qStart);   // the newest snapshot; the Seq that was running hands its state to it (takeOver). Not while a play is stalled: only tryStartPlay adopts then (F9)
+  // TRACKS MOVED: the sequencer moved its own state in takeOver (above); here the voices, mixer and effects, in the same quantum, before anything is stepped or rendered.
+  if (had && runner_.seq() && runner_.seq() != had) tracksMoved(was, qStart);
+  takeMove(qStart);
+  if (moveHeld_ && moveHeld_->ord <= pub_[P_SONGADOPT].load(std::memory_order_relaxed)) { commitMove(moveHeld_, qStart); moveHeld_ = nullptr; }
   if (runner_.seq()) runner_.seq()->setLx(lxA_);   // LXP: a song_publish's successor Seq (takeOver copies lx_ too; this makes it not depend on that). One int store a quantum
   // seqGone() BEFORE beginQuantum when the Seq was dropped (stop, held, song ended and timed out): then a pads snapshot may be adopted with a null Seq (pads_snap.h)
   if (hadSeq_ && !runner_.seq()) { padsHost_->seqGone(); hadSeq_ = false; }

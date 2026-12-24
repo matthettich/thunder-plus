@@ -1630,6 +1630,10 @@ add_test(NAME live_fxparams COMMAND test_live_fxparams)
 # n1/live-fx-swap: a pump effect added / retyped / removed while the live host plays (fx_plan + fx_commit; docs/port/LIVE-FX-SWAP-NOTES.md)
 thunder_live_test(test_live_fxswap test_live_fxswap.cpp)
 add_test(NAME live_fxswap COMMAND test_live_fxswap)
+# web 884: the MONO / POLY counts change while the song plays: sequencer state, voices, mixer and effects move with the tracks in one quantum
+thunder_live_test(test_live_trackmove test_live_trackmove.cpp)
+add_test(NAME live_trackmove COMMAND test_live_trackmove)
+set_tests_properties(live_trackmove PROPERTIES SKIP_RETURN_CODE 77)
 set_tests_properties(live_fxswap PROPERTIES SKIP_RETURN_CODE 77)   # no effects / pump library (the MSVC core job): skipped, not failed
 # PP: thunder_live_fx_values, pump and modular slot knobs at once (docs/port/PP-NOTES.md)
 thunder_live_test(test_live_fxvalues test_live_fxvalues.cpp)

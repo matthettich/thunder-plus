@@ -18,7 +18,13 @@ namespace thunder {
 class FxBank {
  public:
   explicit FxBank(double sr);
-  FxHost& host(int t) { return *h_[t]; }              // 0..kSongNT-1 the tracks, kSongNT the master
+  FxHost& host(int t) { return *h_[t]; }              // 0..kSongNT-1 the tracks, kSongNT the master (the AUDIO side's numbering)
+  // TRACKS MOVED (web 884: the MONO / POLY counts changed while playing). A track's host (its effects with their state and tails, its lanes) goes with the track: the host now at t is the one that was at from[t]
+  // (a permutation of 0..kSongNT, the master fixed). Two views, so that neither thread reads what the other writes: CONTROL plans on ctlHost() (moveCtl at the song publish), AUDIO commits and renders on host()
+  // (moveAudio, in the quantum that adopts that song). No allocation.
+  FxHost& ctlHost(int t) { return *ctl_[t]; }
+  void moveCtl(const int* from);
+  void moveAudio(const int* from, Mixer& m);
   const FxHost& host(int t) const { return *h_[t]; }
   // Control thread: the song's S.tfx / S.mfx (normTfx + tfxChain, wasm effects only), committed now (offline: before the first block). bpm: the song's;
   // restartN: tgate's restart counter (the page's fxRestartN).
@@ -53,25 +59,25 @@ class FxBank {
   // FX1: the master's pump effects' latency in samples, as pass() adds it to a render's start (`pumpChainLatency(S.mfx, sr)`: a slot counts when it is ON or has a bypass of its own)
   int64_t masterPumpLatency() const;
   // FX1: slots of the song left out of a host, by reason (FxRefusal), over all hosts; FXV events for a pump slot (not played yet) and for slots that are not there
-  uint32_t refused(int why) const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->refused(why); return n; }
+  uint32_t refused(int why) const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->refused(why); return n; }
   uint32_t fxvRefused() const { return fxvRefused_; }
   // PS (1 Dec, the pump spare: fxpump.cpp): the live host switches the spares on for its hosts and services them from its control side (collect()); an offline render never does
-  void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSpares(on); }
+  void setSpares(bool on) { for (int t = 0; t <= kSongNT; t++) own_[t]->setSpares(on); }
   // SWAP FADE (fxhost.h): the live host's hosts crossfade a slot swapped while sounding; the ghosts are deleted by reapGhosts (control thread, collect())
-  void setSwapFade(bool on) { for (int t = 0; t <= kSongNT; t++) h_[t]->setSwapFade(on); }
-  int reapGhosts() { int n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->reapGhosts(); return n; }
+  void setSwapFade(bool on) { for (int t = 0; t <= kSongNT; t++) own_[t]->setSwapFade(on); }
+  int reapGhosts() { int n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->reapGhosts(); return n; }
   // PS (2 Dec, the lead's review): AT MOST ONE instance per call over all hosts (a prepare is milliseconds and megabytes; a song stopping rests every pump slot at once, and the burst of prepares used to run inside one collect(), so a control
   // task that arrived meanwhile waited for all of them). Every host is still called (budget 1, then 0 once an instance is made) so their hand-backs are freed. The scan starts at a rotating host (spareFrom_: control thread only), advanced
   // one per call, so host 0 cannot starve host 32. Returns the number made (0 or 1); the rest is served by the following collect() calls.
   int serviceSpares() {
     int n = 0, prep = 0; const int nh = kSongNT + 1;
-    for (int i = 0; i < nh; i++) { int pr = 0; n += h_[(spareFrom_ + i) % nh]->serviceSpares(prep >= 1 ? 0 : 1, &pr); prep += pr; }   // (the budget counts prepares run, not only instances kept)
+    for (int i = 0; i < nh; i++) { int pr = 0; n += own_[(spareFrom_ + i) % nh]->serviceSpares(prep >= 1 ? 0 : 1, &pr); prep += pr; }   // (the budget counts prepares run, not only instances kept)
     spareFrom_ = (spareFrom_ + 1) % nh; return n;
   }
-  uint32_t spareAdopts() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareAdopts(); return n; }
-  uint32_t spareDropped() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->spareDropped(); return n; }
-  uint32_t modRemakes() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->modRemakes(); return n; }
-  uint32_t modDead() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += h_[t]->modDead(); return n; }
+  uint32_t spareAdopts() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->spareAdopts(); return n; }
+  uint32_t spareDropped() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->spareDropped(); return n; }
+  uint32_t modRemakes() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->modRemakes(); return n; }
+  uint32_t modDead() const { uint32_t n = 0; for (int t = 0; t <= kSongNT; t++) n += own_[t]->modDead(); return n; }
   uint32_t pendDropped() const { return pendDropped_; }
   int pending() const { return nPend_; }
 
@@ -82,7 +88,9 @@ class FxBank {
   void flush(int track, double now);
   double sr_, bpm_ = 120, restartN_ = 0;
   const Mixer* mix_ = nullptr;   // attach(): the hooks read the beat clock each effects node hears (Mixer::beat) from it
-  std::unique_ptr<FxHost> h_[kSongNT + 1];
+  std::unique_ptr<FxHost> own_[kSongNT + 1];   // the hosts themselves, never moved (control-side sweeps go over these)
+  FxHost* h_[kSongNT + 1] = {nullptr};          // AUDIO: the host of each number
+  FxHost* ctl_[kSongNT + 1] = {nullptr};        // CONTROL: the same, ahead by a publish not yet adopted
   static constexpr int kPend = 256;
   Pend pend_[kPend]; int nPend_ = 0; uint32_t pendDropped_ = 0, fxvRefused_ = 0;
   Ov ov_[kSongNT + 1][kFxSlots];
