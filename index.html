@@ -26176,9 +26176,11 @@ function makeSeq(S, mode, o){
   // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
   // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
-  let tid = S.tid || null;
-  const moveTracks = () => { const now = S.tid || null; if (now === tid) return; const was = tid, old = tr.slice(); tid = now;
-    for (let t = 0; t < NT; t++){ const id = now ? now[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]) tr[t] = old[from]; } };
+  // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
+  let tid = S.tid ? S.tid.slice() : null;
+  const moveTracks = () => { const now = S.tid || null; if (!now && !tid) return; if (now && tid){ let i = 0; while (i < NT && now[i] === tid[i]) i++; if (i === NT) return; }
+    const was = tid, old = tr.slice(); tid = now ? now.slice() : null;
+    for (let t = 0; t < NT; t++){ const id = tid ? tid[t] : t, from = was ? was.indexOf(id) : id; if (from >= 0 && old[from]){ tr[t] = old[from]; if (from !== t) tr[t].eng = ''; } } };
   api.step = () => {
     moveTracks();
     if (api.base == null) api.base = api.time;
@@ -26315,7 +26317,7 @@ function makeSeq(S, mode, o){
     // by 2·(1 − sw). (Before song v6 this was pair·line·…, so every row lasted swB lines: SWING NOTE changed the speed.)
     const dur = gv ? gv[(T.g || 0) % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
       const ctsp = !T.empty && chRow ? chRow[1] : 0;
-      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid};
+      pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid, dur};
       // A muted song block still runs its rows (so tempo and timing carry on) but its notes are dropped.
       const muted = mutedAt(t, T.row), ev0 = evs.length;
       const ph = pid >= 0 ? S.phrases[pid] : null, r = T.phh && T.phv ? null : r0(T, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
@@ -28951,7 +28953,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1wh8au2';
+const CORE_REV = '1o9hsny';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -31241,12 +31243,15 @@ const posLive = i => !!(tp.pos && tp.pos[i] && (!tp.posAt || tp.posAt[i] >= (tp.
 /* PLAYING NOW (build 884, owner: "playhead caused every 4 labels to stay lit pink"): what every playhead mark reads. tp.pos, less the tracks that have stopped
    sending steps (waiting on an empty song cell), which used to light their last block and its row until their next one. */
 const posNow = () => tp.pos && tp.pos.map((q, i) => posLive(i) ? q : null);
-// A step's position arrives (before tp.pos[i] is replaced): how long it can stand with no next one. 1.6 of the longest of: a line at the phrase's LPB, the
-// song's line, and the time between this track's last two neighbouring steps (groove, TIC, LPB command); swing's long step is 1.5 lines.
+// A step's position arrives (before tp.pos[i] is replaced): how long it can stand with no next one. 1.6 of the longest of: the step's own length (q.dur: swing,
+// groove; the native engine's rows carry none, the other three decide there), a line at the phrase's LPB, the song's line, and the time between this track's last
+// two neighbouring steps. A position that had expired was a wait, not a step: no gap from it.
 function noteStep(i, q, e){
   const was = tp.pos[i], gap = tp.posGap || (tp.posGap = []), dur = tp.posDur || (tp.posDur = []);
-  if (was && was.row === q.row && was.cr === q.cr && Math.abs(q.step - was.step) <= 1) gap[i] = e.t - tp.posAt[i]; else if (!was) gap[i] = 0;
-  dur[i] = 1.6 * Math.max(gap[i] || 0, e.line || 0.125, q.phrase >= 0 ? 60 / (e.bpm || S.bpm || 120) / plpbOf(S, q.phrase) : 0) + 0.004;
+  if (!was || e.t - tp.posAt[i] > (dur[i] || Math.max(2, 16 * (tp.line || 0.125)))) gap[i] = 0;
+  else if (was.row === q.row && was.cr === q.cr && Math.abs(q.step - was.step) <= 1) gap[i] = e.t - tp.posAt[i];
+  const est = Math.max(gap[i] || 0, e.line || 0.125, q.phrase >= 0 ? 60 / (e.bpm || S.bpm || 120) / plpbOf(S, q.phrase) : 0);
+  dur[i] = 1.6 * Math.max(q.dur || 0, est) + 0.004;
 }
 function followPlay(){
   if (!tp.on || !tp.pos || sdrag || drag) return;

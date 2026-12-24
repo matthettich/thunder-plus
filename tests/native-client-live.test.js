@@ -293,3 +293,11 @@ test('an engine without caps.trackMove keeps getting the per-track messages when
   r.edit(S => { S.mix[9].pan = 20; S.tid = Array.from({ length: 32 }, (_, t) => t === 8 ? 15 : t >= 9 && t <= 15 ? t - 1 : t); }); await r.ck.advance(16);
   assert.equal(r.msgs('mix.set').length, 1);
 });
+test('a publish already on its way with the moved song (an earlier edit\'s timer) stays the baseline: live edits go on', async () => {
+  const r = await playing(); r.NC.caps.trackMove = true;
+  r.edit(S => { S.mix[1].vol = 90; }); await r.ck.advance(18);
+  r.edit(S => { S.tid = Array.from({ length: 32 }, (_, t) => t === 8 ? 15 : t >= 9 && t <= 15 ? t - 1 : t); }); await r.ck.advance(30); await flush();
+  assert.equal(r.songLoads().length, 1); assert.ok(r.songLoads()[0].S.tid, 'the publish of the first edit carried the move');
+  while (r.releases.length) r.releases.shift()(); await r.ck.advance(30); await flush(); r.clear();
+  r.edit(S => { S.mix[5].vol = 100; }); await r.ck.advance(16); assert.equal(r.msgs('mix.set').length, 1);
+});

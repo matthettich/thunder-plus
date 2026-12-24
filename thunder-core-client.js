@@ -992,7 +992,11 @@
     if (!cur) return;
     // TRACKS MOVED (build 884): no per-track messages, the core still has the old numbers. The song goes now; the engine moves the sequencer, voices, mixer and effects as it takes it.
     // (An engine without caps.trackMove does not move them: it keeps getting the per-track messages, as before.)
-    if (cur.tid !== o.tid && NC.caps && NC.caps.trackMove) { L.sent = null; L.ops.clear(); L.moveRev = revN; clearTimeout(publishT); publishT = 0; publish(); return; }
+    if (cur.tid !== o.tid && NC.caps && NC.caps.trackMove) {
+      // (a song already on its way that has this move, sent by an earlier edit's publish, stays good: its accept is the new baseline)
+      var has = verdict && verdict.pending && verdict.snap && verdict.snap.ref === S && verdict.snap.tid === cur.tid ? verdict.rev : 0;
+      L.sent = null; L.ops.clear(); L.moveRev = has ? has - 1 : revN; clearTimeout(publishT); publishT = 0; publish(); return;
+    }
     // A song that is out and not yet answered will become the baseline: it must also hear what is sent now, or a value changed back to its old one in that gap would never be sent.
     var n = verdict && verdict.pending && verdict.snap && verdict.snap.ref === S && verdict.snap !== o ? verdict.snap : null;
     // the mixer: one mix.set per track and key (the page's 12 ms law; the mute glide as frames)

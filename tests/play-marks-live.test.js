@@ -37,3 +37,17 @@ test('tracks legitimately on different rows, with swing and a slow phrase LPB, a
     const lit = c.playhead(); assert.equal(lit[0], Math.floor(n / 16), 'n ' + n); assert.equal(lit[1], Math.floor(n / 32), 'slow track, n ' + n);
   }
 });
+test('a wait of a whole song pass is not taken as the step gap: the track goes dark again one line after its block', () => {
+  const c = rig(); const feed = (t, a) => { const pos = new Array(33).fill(null); pos[1] = Q(0, Math.round(t / 0.125) % 16, 0); if (a) pos[0] = a; c.feed({ t, line: 0.125, bpm: 120, pos }); };
+  for (let n = 0; n < 64; n++) feed(n * 0.125, n === 0 || n === 32 ? Q(0, 0, 1) : null);   // track 0: a one-step block, again 4 s later
+  assert.equal(c.playhead()[0], -1);
+  c.tp.pos = null; c.tp.posGap = c.tp.posDur = undefined;
+  for (let n = 0; n <= 50; n++) feed(n * 0.125, n === 0 || n === 32 ? Q(0, 0, 1) : null);
+  assert.equal(c.posLive(0), false, 'lit ' + c.tp.posDur[0]);
+});
+test('a long groove step stays lit for its own length (q.dur)', () => {
+  const c = rig(), feed = (t, a, b) => { const pos = new Array(33).fill(null); if (a) pos[0] = Object.assign(a, { dur: a.step % 2 ? 0.0625 : 0.3125 }); if (b) pos[1] = b; c.feed({ t, line: 0.125, bpm: 120, pos }); };
+  feed(0, Q(0, 1, 0), Q(0, 0, 1)); feed(0.0625, Q(0, 2, 0), null);   // a short odd step, then the long even one
+  feed(0.0625 + 0.25, null, Q(0, 1, 1));   // another track's event, 0.25 s into it
+  assert.equal(c.playhead()[0], 0);
+});
