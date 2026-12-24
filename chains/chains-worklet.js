@@ -2484,7 +2484,7 @@ class PitchFxCore {
       const ra = mode === 2 ? Math.pow(2, (PitchFxCore.ARP[this.step] + p.pitch - 12) / 12) : r1;
       for (let ch = 0; ch < 2; ch++){
         const buf = this.dl[ch], x = ch ? Rb[i] : Lb[i];
-        let rp = this.dw - (mode === 4 ? (this.rev * 2 % tBase) : this.tsm) - (ch ? sr * 0.0007 : 0);
+        let rp = this.dw - (mode === 4 ? (this.rev * 2 % tBase) : this.tsm);   // the same delay both sides: a 0.7 ms later right side pulled the echo left and, read between samples, took ~2.4 dB of its highs
         while (rp < 0) rp += D; const j = Math.floor(rp), f = rp - j, a = buf[j % D], b = buf[(j + 1) % D];
         let y = a + (b - a) * f;
         if (mode === 4 && p.pitch !== 0) y = this.shift(this.sh[ch], y, r1, win);

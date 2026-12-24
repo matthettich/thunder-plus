@@ -343,7 +343,7 @@ class Win {
   constructor(t, k, info){
     this.t = t; this.k = k; this.type = info.type; this.key = info.key; this.id = 'pumpwin' + (++seq); this.D = defs[info.type];
     this.fx = PM.fx[this.type]; this.P = this.fx.params; this.I = {}; this.P.forEach((p, i) => this.I[p.s] = i);
-    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.lat = info.latency || 0; this.tname = FX.trackName(t);
+    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.edited = info.edited; this.lat = info.latency || 0; this.tname = FX.trackName(t);
     this.controls = []; this.status = ''; this.menu = null; this.help = false; this.active = null; this.bodyActive = false;
     this.depth = 0; this.pend = {}; this.liveQ = null; this.dirty = true; this.lastFrame = -1e9; this.lastPaint = 0; this.sr = 48000;
     this.th = themeFor(this.type); this.dark = this.th.dark; this.narrow = innerWidth < NARROW;
@@ -369,6 +369,7 @@ class Win {
     if (v === this.value(s)) return;
     this.vals[s] = v; this.dirty = true;
     if (p.flags & PF.NOUNDO){ FX.set(this.t, this.k, {[s]:v}, {src:this.id, keepPreset:true}); if (this.h.changed) this.h.changed(s, v); return; }   // a display setting (analyzer): not a preset change
+    if (this.preset) this.edited = true;   // the header's *
     if (this.depth > 0){ this.pend[s] = v; if (!this.liveQ){ this.liveQ = {}; queueMicrotask(() => { const q = this.liveQ; this.liveQ = null; if (q) FX.set(this.t, this.k, q, {live:true, src:this.id}); }); } this.liveQ[s] = v; }
     else FX.set(this.t, this.k, {[s]:v}, {src:this.id});
     if (this.h.changed) this.h.changed(s, v);
@@ -385,7 +386,7 @@ class Win {
     if (this.closed) return; const info = FX.get(this.t, this.k);
     if (!info || info.type !== this.type){ this.close(); return; }
     if (this.depth > 0) Object.assign(info.values, this.pend);   // a drag in progress keeps its values
-    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; if (info.latency != null) this.lat = info.latency; this.tname = FX.trackName(this.t);
+    this.vals = info.values; this.on = info.on; this.sel = info.sel; this.preset = info.preset; this.edited = info.edited; if (info.latency != null) this.lat = info.latency; this.tname = FX.trackName(this.t);
     if (this.h.reload) this.h.reload(); this.dirty = true;
   }
   onFrame(fr){
@@ -414,7 +415,7 @@ class Win {
     else if (r.kind === 'save') this.openNameEntry(this.presetMenu.r, this.preset && this.userPresets()[this.preset] ? this.preset : 'My preset', name => {
       name = name.trim(); if (!name){ this.status = 'Not saved: the name is empty'; return; }
       const all = lsGet(UPRE_KEY, {}); all[this.type] = Object.assign({}, all[this.type] || {}, {[name]:this.serialize()}); lsSet(UPRE_KEY, all);
-      FX.set(this.t, this.k, {}, {src:this.id, preset:name}); this.preset = name; this.status = 'Saved "' + name + '" (on this device)'; });
+      FX.set(this.t, this.k, {}, {src:this.id, preset:name}); this.preset = name; this.edited = false; this.status = 'Saved "' + name + '" (on this device)'; });
     else if (r.kind === 'del'){ const all = lsGet(UPRE_KEY, {}); if (all[this.type]) delete all[this.type][this.preset]; lsSet(UPRE_KEY, all); this.status = 'Deleted your preset "' + this.preset + '" (the settings stay)'; }
     this.dirty = true;
   }
@@ -439,7 +440,7 @@ class Win {
     pm.tip = 'Presets (the side arrows step through them; Save preset… at the end keeps your own on this device)';
     pm.itemsFn = () => this.presetRows();
     pm.getFn = () => { const items = this.presetRows(); for (let i = 0; i < this.pRows.length; i++){ const r = this.pRows[i]; if ((r.kind === 'f' || r.kind === 'u') && items[i] === this.preset) return i; } return -1; };
-    pm.setFn = i => this.pickPreset(i); pm.textFn = () => this.preset || 'Default';
+    pm.setFn = i => this.pickPreset(i); pm.textFn = () => this.preset ? this.preset + (this.edited ? ' *' : '') : 'Default';
     this.undoBtn = this.button('UNDO', () => this.undo(-1)); this.undoBtn.small = true; this.undoBtn.tip = 'Undo (Ctrl/Cmd+Z): Thunder’s undo, so the song’s last change';
     this.redoBtn = this.button('REDO', () => this.undo(1)); this.redoBtn.small = true; this.redoBtn.tip = 'Redo (Shift+Ctrl/Cmd+Z or Ctrl+Y)';
     this.abSeg = this.add(new Seg(null, ['A', 'B'])); this.abSeg.getFn = () => this.ab.sel; this.abSeg.setFn = i => this.selectAB(i); this.abSeg.tip = 'Compare two settings: A and B';
@@ -620,7 +621,7 @@ class Win {
     const st = this.status || (this.tname + ' · SLOT ' + (this.k + 1) + (!this.on ? ' · BYPASSED' : ''));
     this.clip(R(0, f.y, Math.max(0, this.W - 30 - iw), f.h), () => this.text(12, f.cy, st, 'label', 12, this.status ? t.ink : t.ink2, 'left', 0.6));
     this.text(this.W - 30, f.cy, info, 'label', 11.5, t.ink2, 'right', 0.6);
-    if (!this.narrow){ const g = this.grip(); for (let i = 1; i <= 3; i++) this.line(g.r - 3 - i * 4, g.b - 3, g.r - 3, g.b - 3 - i * 4, t.ink2, 1.2); }
+    if (!this.narrow && !this.full){ const g = this.grip(); for (let i = 1; i <= 3; i++) this.line(g.r - 3 - i * 4, g.b - 3, g.r - 3, g.b - 3 - i * 4, t.ink2, 1.2); }
   }
   grip(){ return R(this.W - 18, this.H - 18, 18, 18); }
   latencyText(){ const ms = this.lat / (this.sr || 48000) * 1000; return 'LATENCY ' + (this.lat ? ms.toFixed(ms < 10 ? 1 : 0) + ' MS' : '0'); }
@@ -670,8 +671,11 @@ class Win {
   place(first){
     const vw = innerWidth, vh = innerHeight, top = this.topBar(), narrow = vw < NARROW;
     if (narrow !== this.narrow){ this.narrow = narrow; this.layoutAll(); }
-    this.el.classList.toggle('narrow', narrow);
-    if (narrow){
+    // TOUCH (build 883, owner: the window ran off the right of the unfolded phone, and leaving it often pressed REC): a wider touch screen fills
+    // everything under the top bar too, so nothing of the tab line (REC) shows above or beside the ✕ for a finger to land on.
+    const fill = this.full = narrow || document.body.classList.contains('mob');
+    this.el.classList.toggle('narrow', fill);
+    if (fill){
       const aw = vw, ah = vh - top; this.scale = Math.min(aw / this.W, ah / this.H);
       this.ox = Math.round((aw - this.W * this.scale) / 2); this.oy = 0;
       Object.assign(this.el.style, {left:'0px', top:top + 'px', width:aw + 'px', height:ah + 'px'});
@@ -710,7 +714,7 @@ class Win {
       this.menu = null; return; }
     if (this.help){ this.help = false; return; }
     if (this.edit) this.commitEdit(false);
-    if (!this.narrow && this.grip().has(x, y)){ this.drag = {kind:'size', x:e.clientX, s:this.scale}; return; }
+    if (!this.narrow && !this.full && this.grip().has(x, y)){ this.drag = {kind:'size', x:e.clientX, s:this.scale}; return; }
     if (touch && btn === 0){ clearTimeout(this.lpT); this.lp = {x, y}; this.lpT = setTimeout(() => this.longPress(), 520); }
     for (let i = this.controls.length - 1; i >= 0; i--){
       const c = this.controls[i]; if (!c.visible || !c.enabled || !c.r.has(x, y)) continue;

@@ -586,6 +586,20 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 23 Dec: build 883, the owner's evening list from the Fold 8 (written by Sonnet 5.6, reviewed by Opus 5.6; audio-thread code: `ThunderFx.slotRun` Clouds gain, `PitchFxCore` pitch delay)
+- **Presets:** the sheet reaches under the Play / Audition row (two columns from 600 px). Choosing an engine drops the pad's old pick, so ◀ ▶ start at that engine's presets (`forgetPadPick`, `engLayerStart`); FM 4-op, FM 6-op, Genesis, SoundBlaster, Arcade and Nuked OPL3 have none and say so.
+- **Tempo typing** switched to Flat grip and lost the box: the keyboard shrinks an upright unfolded phone to landscape. The layout holds while a text box has focus at the same width (`ufRefit`). The background colour change was not reproduced; probably the same switch.
+- **Arrange cursor:** 3 px ring with a page-coloured inner line. **Auto Master / pump windows** fill the space under the top bar on touch. **Quick settings:** MONO TRACKS, POLY TRACKS. **FM:** ONE OP uses the ALL OPS cells, diagram 120 px (90 folded), `--acc`. Owner's idea, not started: a version of those cells for the whole Synth page.
+- **Sound, measured offline:** Clouds lost 9 dB (now ×2.828427, web track and pad effect; saved songs get louder there). Pitch delay's right side was 0.7 ms late and 2.4 dB down on noise. Dark wash brightness 60 to 100. Pump synths were 8 dB under the other engines (medians): a first pick starts at 0 dB, saved pads unchanged. Whole path with a centred mono pad: L = R exactly, web and native master. Ping-pong leans left by design (first echo on the left: 8.5 dB at 50% feedback). Pump LIFE leans right 6.2 dB and ZIP left 5.8 dB by the plugins' own design.
+- **Effect preset names** stay when a value changes, shown as `NAME *` (`pmod` in the song).
+- **Native needs the same two lines** (with the sync): Clouds make-up in `core/src/fx/fxhost.cpp`, the 0.7 ms offset out of `core/src/fx/u17cores.cpp`. The Clouds module in …chains / …waves has the same loss: not changed.
+- **Not reproduced, waiting on the owner:** (1) Song row labels, every 4th staying pink (needs a screenshot and the skin); (2) a poly track sounding when mono tracks are added: was the song playing? Likely the sequencer keeps per-track state by index when the split moves.
+  - [ ] **Fold, unfolded:** Synth, open Presets: ten or more rows; choose another engine, ◀ ▶ step through its presets.
+  - [ ] **Fold, unfolded, both layouts, also held upright:** tap BPM, type a tempo: the layout and colours stay, the tempo changes.
+  - [ ] **Fold, unfolded:** Auto Master: nothing cut off; closing it never arms REC.
+  - [ ] **Ears:** Clouds in and out at the same level; pitch delay centred; Dark wash at 100% wet is heard; a new pump synth pad is as loud as the others.
+  - [ ] **Fold:** the Arrange cursor is easy to find; Settings, Quick changes the mono and poly track counts.
+
 ### 23 Dec: build 882, select across tracks (owner: "if I try to select across tracks, my selection is cleared"; SEL "should apply to the same section of the new pattern if you change patterns"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
 - **Pattern view:** `selA.t0` is the track a selection started on; away from it the selection is WHOLE tracks × rows (`selSpan`, `selTracks`), back on it the column selection as before. Clear, transpose, copy, cut, paste (`clip.multi`), remove rows. Paste goes by track offset: a bus takes FX only, a mono track the first note, the master and tracks with no block are skipped and named in the toast. A phrase shared by two selected tracks is edited once. Single-track tools (interpolate, Euclid, GEN, drag-move, mix-paste) say so and do nothing.
 - **SEL stays on when the pattern changes** (`selCarry`): same rows and tracks, clamped to the new length and restored in a longer one; in the plain phrase view too. So with a selection on, tapping an Arrange block changes the pattern and Phrase keeps the keys, and STOP leaves the Pattern view where it is. Test: `tests/pattern-select-tracks.test.js`.
