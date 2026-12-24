@@ -208,6 +208,7 @@ function effect(type, id, params, map, cost, wetAt){
       const L2 = st.L, R2 = st.R;
       let bad = false; for (let i = 0; i < ctx.block; i++){ const a = L2[i], b = R2[i]; if (!(a > -1e4 && a < 1e4 && b > -1e4 && b < 1e4)){ bad = true; break; } }
       if (bad){ try { x.tfx_free(st.h); st.h = x.tfx_new(id, id === 20 ? Math.min(ctx.sr, 48000) : ctx.sr); } catch (e){ st.h = -1; } io.out.out.fill(0); io.out.outR.fill(0); return; }   // its state went bad: start it afresh
+      if (id === 1) for (let i = 0; i < ctx.block; i++){ L2[i] *= 2.828427; R2[i] *= 2.828427; }   // CLOUDS MAKE-UP (+9.03 dB), as the tracker's slotRun: the module's code puts out its dry at -9 dB
       if (wm >= 0){ const [dg, wg] = rvMix(wm, RVO), oL = io.out.out, oR = io.out.outR; for (let i = 0; i < ctx.block; i++){ oL[i] = L0[i] * dg + L2[i] * wg; oR[i] = R0[i] * dg + R2[i] * wg; } return; }
       cpTo(io.out.out, 0, L2, 0, ctx.block); cpTo(io.out.outR, 0, R2, 0, ctx.block);
     }
