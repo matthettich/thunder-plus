@@ -2338,6 +2338,14 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
    10 to 16 long tasks per 10 s, Phrase 21 to 41 -> 1 to 8, Song 10 -> 0 to 2. */
 .tagrid{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:3px 0 8px; touch-action:pan-y; isolation:isolate}
 .tagrid .ar{margin-bottom:2px}
+.tagrid .ar>.afk{position:absolute; left:4px; right:4px; top:-2px; height:3px; background:var(--ar-cur); opacity:0; pointer-events:none; z-index:1} .tagrid .ar>.afk.b{top:auto; bottom:-2px}   /* LOOP FLICK */
+
+.screen>.awd{position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; box-sizing:border-box; border:2px solid var(--screen-ink); border-radius:50%; background:var(--screen); opacity:0; pointer-events:none}   /* LIVE DOT */
+
+.agboxes>.abp{position:absolute; width:5px; height:5px; background:var(--ar-ink); pointer-events:none}   /* BUS PULSE */
+.tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
+.tagrid b.afh{isolation:isolate}
+.tagrid b>.afl{position:absolute; inset:0; transform-origin:50% 0; background:currentColor; opacity:.28; z-index:-1; pointer-events:none}   /* PLAYING BLOCK FILL: the block's own ink, faint, behind the number, ticks and stripes (every skin colours it) */
 /* EVERY 4 ROWS (owner, 2 Nov): a thin ink line, with even room above and below, over rows 4, 8, 12… so the song reads
    in groups of four patterns (option C of three; it was a grey bar tight against the row above) */
 .tagrid .ar{position:relative}
@@ -17206,6 +17214,7 @@ function drawWave(){
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const c = cache[cur], meta = $('wMeta');
+  if (anWave && anDots.some(p => p.c !== c)) anWaveStop();
   // IN USE (31 Oct): which tracks play this pad's sound (through which instruments)
   const inUse = () => { try { const u = padUses(cur), k = padUseText(cur), st = padUseState(cur), sp = el('span', st === 1 ? 'use inuse' : 'use', padUseShort(cur));
     sp.title = (k ? k + '. ' : 'No instrument in the song plays this pad. ') + (u.length ? 'This sound plays on ' + u.map(x => 'track ' + trkList(x.tracks) + ' through instrument ' + hx(x.i)).join(', ') + '. Changing it changes it there.' : ''); meta.append(sp); } catch(e){} };
@@ -17230,6 +17239,7 @@ function drawWave(){
   if (pk > 1) meta.append(el('span', 'ov', 'over 0 dB, normalized on export'));
   meta.append(el('span', 'tapx', (touchUi() ? 'tap' : 'click') + ' to play'));
   inUse(); pinDraw();
+  if (typeof anSwOn === 'function' && anSwOn('dot')) anBoxRead();
 }
 window.addEventListener('resize', () => drawWave());
 
@@ -17382,6 +17392,7 @@ function sndFrame(){
 // where in the render it starts (sample start, a slice) and whether it plays backwards. mono: a retrigger, so it
 // replaces the pad's earlier line.
 function sndHit(i, t0, rate, mono, ev){
+  if (anSwOn('dot')) anWaveHit(i, t0, rate, mono, ev);
   if (i !== cur || !sndOn()) return;
   const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !(rate > 0)) return;
   const dur = c.data.length / c.sr; let from = 0, to = dur;
@@ -18743,8 +18754,169 @@ let rbT = 0;
 // the dancing dogs (Song, Project, Phrase and the DOGS stage), the FX bar's effect pictures (rooms, grains, springs, swirls ...) and the Simple rainbow dynamic skin's colour drift.
 // Meters, scopes, playheads and the piano / spectrum / chain displays are functional and stay. Per device (localStorage). var: rbWheel() can run before this line is passed.
 var animOn = (() => { try { return localStorage.getItem('thunderplus-anim-v1') !== '0'; } catch(e){ return true; } })();
+/* ARRANGE ANIMATIONS (build 885, owner: "that detail feels very professional … make it so we can disable any of them"): one switch each (thunderplus-anim-<name>-v1, ON unless '0'),
+   all under ANIMATIONS (animOn, the master). A switch that is off runs none of its code. All motion is Web Animations on transform / opacity, run by the compositor: no frame loop of
+   its own, no layout reads while playing, and nothing written on the Tracker, body or root. Nothing in LOW POWER, with reduced motion or while the screen is hidden. */
+var ANK = ['fill', 'mute', 'bus', 'dot', 'loop', 'fx'];
+var anSw = (() => { const o = {}; for (const k of ['fill', 'mute', 'bus', 'dot', 'loop', 'fx']){ try { o[k] = localStorage.getItem('thunderplus-anim-' + k + '-v1') !== '0'; } catch(e){ o[k] = true; } } return o; })();
+var anSwOn = k => animOn && anSw[k];   // the switch (and the master)
+var anOffNote = () => animOn ? '' : ' (All animations is off)';
+var anRM = matchMedia('(prefers-reduced-motion: reduce)');
+var anOn = k => anSwOn(k) && !lpOn && !document.hidden && !anRM.matches && typeof Element.prototype.animate === 'function';   // may it move now
+function anSet(k, on){
+  anSw[k] = !!on; try { localStorage.setItem('thunderplus-anim-' + k + '-v1', on ? '1' : '0'); } catch(e){ tpLog('animation setting not saved', e); }
+  anRefresh(); draw();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) anStop(); else try { arrBoxKey = ''; } catch(e){} });
+function anRefresh(){   // a switch changed: what is on screen goes, and what is measured or built once is done again
+  try { anStop(); } catch(e){} try { anBox = null; if (anSwOn('dot') && view === 'synth') anBoxRead(); } catch(e){ tpLog('animation dot', e); } try { arrBoxKey = ''; arrInvalidate(); } catch(e){} try { dkFbSig = ''; fgdSpaceDirty = true; fgdSig = ''; fgdKey = ''; } catch(e){}
+}
+anRM.addEventListener('change', () => { if (anRM.matches) anStop(); });
+function anStop(){
+  anLp = null;
+  anWaveStop(); if (anTrig.length) anTrig = [];
+  for (const [i, a] of anShots){ a.cancel(); i.remove(); } anShots.clear();
+  if (anFill.length) anFill.forEach((f, t) => anFillDrop(t));
+}
+// The one-shots (shutter, pulse, flick): each is kept until it ends, so anStop can end it at once. (A rebuilt grid takes elements with it; those are let go here.)
+var anShots = new Map();
+function anShot(i, frames, opts){
+  for (const [e, a] of anShots) if (!e.isConnected){ a.cancel(); anShots.delete(e); }
+  const a = i.animate(frames, opts); anShots.set(i, a); a.onfinish = () => { anShots.delete(i); i.remove(); };
+}
+/* PLAYING BLOCK FILL: the playing block fills from top to bottom with its pattern. One Web Animation per track, a step of it per step of the phrase, run by the compositor; a
+   row from the sequencer only corrects it (a new block or phrase, a tempo change, a HOP, a rebuilt grid). */
+var anFill = [];
+function anFillDrop(t){ const f = anFill[t]; if (!f) return; anFill[t] = null; f.a.cancel(); f.i.remove(); }
+function anFillRows(hear){
+  const P = posNow(); if (!P) return;
+  const Y = tp.mode === 'song' ? null : playhead(), bpm = tp.bpm || S.bpm || 120;
+  for (let t = 0; t <= MT; t++){
+    const q = P[t], y = !q ? -1 : tp.mode === 'song' ? q.row : Y ? Y[t] : -1;
+    if (y < 0 || !(q.phrase >= 0) || !S.song[y] || !(S.song[y][t] >= 0)){ anFillDrop(t); continue; }
+    const len = plen(q.phrase), ms = 60000 / bpm / plpbOf(S, q.phrase), dur = len * ms, key = y + ':' + q.cr + ':' + q.phrase;
+    const at = q.step * ms + Math.max(0, Math.min(ms - 2, (hear - tp.posAt[t]) * 1000)) + 1;
+    let f = anFill[t];
+    if (f && (f.key !== key || f.len !== len || Math.abs(f.dur - dur) > dur * 0.01 || !f.i.isConnected)){ anFillDrop(t); f = null; }
+    if (!f){
+      const row = arrGrid.children[y], b = row && row.querySelector(`b[data-t="${t}"]`); if (!b) continue;
+      const i = document.createElement('i'); i.className = 'afl'; b.classList.add('afh'); b.append(i);
+      const a = i.animate([{transform:'scaleY(0)'}, {transform:'scaleY(1)'}], {duration:dur, easing:`steps(${len}, jump-start)`, fill:'both'}); a.currentTime = at; anFill[t] = {i, a, key, len, dur};
+    } else if (Math.abs(f.a.currentTime - at) > ms * 0.6) f.a.currentTime = at;
+  }
+}
+/* The playhead's rows have arrived (frame()): the only clock the Arrange animations have. */
+function anRows(hear){
+  if (anOn('loop')) anLoopRows(); else anLp = null;
+  if (anOn('fill')) anFillRows(hear); else if (anFill.length) anFill.forEach((f, t) => anFillDrop(t));
+}
+/* MUTE SHUTTER: asked only when Arrange's blocks are rebuilt (a mute always rebuilds them): what is heard now against the last rebuild; each cell that changed is wiped, left
+   to right going quiet, right to left coming back. At most 40 cells, from the top row shown. */
+var anMu = null;
+function anMuteCheck(NA){
+  const top = arrV.top || 0, y0 = Math.max(0, top - 8), y1 = Math.min(arrGrid.children.length, top + 48), aud = [], bm = new Set();
+  for (let t = 0; t < NA; t++) aud[t] = audible(t);
+  for (let y = y0; y < y1; y++) for (let t = 0; t <= MT; t++) if (S.song[y][t] >= 0 && (t === MT ? masterBlockMuted(S, y) : blockMuted(S, y, t))) bm.add(y * 64 + t);
+  const was = anMu; anMu = {S, NA, aud, bm, y0, y1};
+  if (!was || was.S !== S || was.NA !== NA || !anOn('mute')) return;
+  const cells = [];
+  for (let k = 0; k < y1 - y0 && cells.length < 40; k++){ const y = top + k < y1 ? top + k : y0 + (top + k - y1);   // the rows shown first
+    for (let t = 0; t <= MT && cells.length < 40; t++){
+      if (!(S.song[y][t] >= 0)) continue;
+      const trk = t < NA && aud[t] !== was.aud[t], blk = y >= was.y0 && y < was.y1 && bm.has(y * 64 + t) !== was.bm.has(y * 64 + t);
+      if (trk || blk) cells.push([y, t, trk ? !aud[t] : bm.has(y * 64 + t)]); } }
+  for (const [y, t, off] of cells){
+    const b = arrGrid.children[y] && arrGrid.children[y].querySelector(`b[data-t="${t}"]`); if (!b) continue;
+    const i = document.createElement('i'); i.className = 'ash'; b.append(i);
+    anShot(i, [{transform:`translateX(${off ? -101 : 101}%)`}, {transform:`translateX(${off ? 101 : -101}%)`}], {duration:150, easing:'linear', fill:'both'});
+  }
+}
+/* BUS PULSE: the places are measured with the bus bars (arrBoxes, when the layout changes); a note on a feeding track then costs one element and one animation. */
+var anGeo = null, anBusAt = [];
+function anBusGeo(host, a, g, bot){
+  const th = $('tArrTh'), rectOf = t => { const i = th.querySelector(`i[data-t="${t}"]`), r = i && i.getBoundingClientRect(); return r && r.width ? {i, r} : null; };
+  const inside = x => x >= g.left - 2 && x <= g.right + 2; anGeo = {host, t:new Map()};
+  for (const [t, L] of busPlan().targets){ const f = rectOf(t); if (!f) continue; const x0 = f.r.left + f.r.width / 2; if (!inside(x0)) continue;
+    const runs = [];
+    for (const b of L){ const u = rectOf(b); if (!u) continue; const x1 = x0 < u.r.left ? u.r.left - 1 : u.r.right + 1; if (!inside(x1)) continue;
+      const y = f.r.bottom - a.top; runs.push({x0:x0 - a.left, x1:x1 - a.left, y, h:clamp(bot - y, 0, 48), col:getComputedStyle(u.i).getPropertyValue('--bgc').trim()}); }
+    if (runs.length) anGeo.t.set(t, runs); }
+}
+function anPulse(t){
+  const L = anGeo && anGeo.t.get(t); if (!L || anGeo.host.hidden || !anOn('bus') || !audible(t)) return;
+  const now = performance.now(); if (now - (anBusAt[t] || 0) < 110 || anGeo.host.getElementsByClassName('abp').length >= 8) return; anBusAt[t] = now;
+  for (const r of L){ const d = document.createElement('i'); d.className = 'abp'; d.style.cssText = `left:${(r.x0 - 2.5).toFixed(1)}px;top:${(r.y - 2.5).toFixed(1)}px` + (r.col ? ';background:' + r.col : '');
+    anGeo.host.append(d); const dx = (r.x1 - r.x0).toFixed(1) + 'px';
+    anShot(d, [{transform:'translate(0,0)', opacity:1}, {transform:`translate(${dx},0)`, opacity:1, offset:0.6}, {transform:`translate(${dx},${r.h.toFixed(1)}px)`, opacity:0}], {duration:260, fill:'both'}); }
+}
+// A track's new note as it is heard (sndKeep).
+function anNote(t, q, at){   // at: the note's heard time (the drain's e.t; the drain itself can be late)
+  if (anSwOn('dot')) anTrig[t] = modScBeat(at);
+  if (anSwOn('bus')) anPulse(t);
+}
+/* LIVE DOT. Synth page: the pad's waveform is the one shape drawn there (its envelope), and its place is exact: the note's time, rate and start / end in the render (as the
+   sound view's line, sndHit). One dot, one animation per note. MOD: a TRIG NOTE LFO's dot counts from its track's last note instead of waiting at the start; TRIG COMMAND and
+   FINISHED can't be told from here, so those still wait. */
+var anWave = null, anDots = [], anBox = null, anTrig = [];   // anDots: the sounding dot and those booked ahead; anWave: the newest; anBox: the canvas's box
+function anBoxRead(){ const cv = $('wave'); anBox = cv && cv.clientWidth && cv.clientHeight ? {cv, w:cv.clientWidth, h:cv.clientHeight, x:cv.offsetLeft, y:cv.offsetTop} : null; }   // (drawWave: a resize, the page opening)
+function anDotDrop(n){ n.a.cancel(); if (n.cut) n.cut.cancel(); n.d.remove(); anDots = anDots.filter(p => p !== n); if (anWave === n) anWave = anDots[anDots.length - 1] || null; }
+function anWaveStop(){ while (anDots.length) anDotDrop(anDots[0]); }
+// p gives way at page time `at` (ms), when the next note is heard: not at its booking
+function anDotCut(p, at){
+  if (p.cut){ p.cut.onfinish = null; p.cut.cancel(); } p.end = at;
+  p.cut = p.d.animate([{visibility:'hidden'}, {visibility:'hidden'}], {delay:Math.max(0, at - performance.now()), duration:1, fill:'forwards'}); p.cut.onfinish = () => anDotDrop(p);
+}
+function anWaveHit(i, t0, rate, mono, ev){
+  if (i !== cur || view !== 'synth' || !anOn('dot') || !(rate > 0)) return;
+  const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !anBox) return;
+  const {cv, w, h} = anBox;
+  const D = c.data.length / c.sr; let from = 0, to = D;
+  if (ev){
+    const sl = ev.ofsSec != null, s0 = sl ? ev.ofsSec : clamp(ev.ofs || 0, 0, 255) / 256 * D, e0 = sl ? Math.min(D, ev.ofsSec + (ev.durSec || D)) : D;
+    if (ev.rev){ from = sl ? e0 : D - s0; to = sl ? s0 : 0; } else { from = s0; to = e0; }
+  }
+  let dur = Math.abs(to - from) / rate; if (ev && ev.cut != null) dur = Math.min(dur, ev.cut - t0);
+  let wait = t0 - heardNow(); if (!(Math.abs(wait) < 3)) wait = 0;
+  if (!(dur > 0) || dur + wait <= 0) return;
+  const E = waveEnv(c), slim = h < 64, top = slim ? 14 : 0, hh = slim ? h - 18 : h, amp = hh / 2 - (slim ? 0 : 8), mid = top + hh / 2;   // (drawWave's own places)
+  const N = 48, end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from)), half = Math.max(1, Math.round(WENV * Math.abs(end - from) / D / N / 2)), kf = [];
+  for (let k = 0; k <= N; k++){ const s = from + (end - from) * k / N, m = Math.round(clamp(s / D, 0, 1) * (WENV - 1)); let v = 0;
+    for (let j = Math.max(0, m - half); j <= Math.min(WENV - 1, m + half); j++) if (E.mx[j] > v) v = E.mx[j];
+    kf.push({transform:`translate(${(clamp(s / D, 0, 1) * w).toFixed(1)}px,${(mid - Math.min(1, v) * amp).toFixed(1)}px)`, opacity:1}); }
+  while (anDots.length >= 16) anDotDrop(anDots[0]);
+  const d = document.createElement('i'); d.className = 'awd'; d.style.left = anBox.x + 'px'; d.style.top = anBox.y + 'px'; cv.parentNode.append(d);
+  const now = performance.now(), a = d.animate(kf, {duration:dur * 1000, delay:wait * 1000}), n = {d, a, c, cut:null, t0:now + wait * 1000, end:now + (wait + dur) * 1000};
+  for (const p of anDots){ if (p.t0 <= n.t0){ if (n.t0 < p.end) anDotCut(p, n.t0); } else if (p.t0 < n.end) anDotCut(n, p.t0); }
+  anDots.push(n); anWave = n; a.onfinish = () => anDotDrop(n);
+}
+// beats since the note that restarted this LFO, or null when the dot goes as before
+function anDotBeat(L, bt){
+  if (!L || L.tm !== 1 || L.tf === 1 || (L.md !== 1 && L.ph === 1) || !anOn('dot')) return null;
+  const A = S.perf && S.perf.lfo; if (A) for (const t in anTrig) if (A[t] && A[t].includes(L)) return Math.max(0, bt - anTrig[t]);
+  return null;
+}
+/* LOOP FLICK: playback going back to the top of the looped rows. The row clock is the furthest row, then the place in its longest block (a short block repeating inside it is
+   not a wrap). */
+var anLp = null;
+function anLoopRows(){
+  const v = tp.loopV; if (tp.mode !== 'song' || (v !== 'song' && v !== 'pat') || (v === 'song' && !loopArm)){ anLp = null; return; }
+  const y0 = v === 'pat' ? patRow : Math.min(loopArm.y0, loopArm.y1), y1 = v === 'pat' ? patRow : Math.max(loopArm.y0, loopArm.y1); if (!(y0 >= 0)) return;
+  const P = posNow(); if (!P) return; let mx = -1, at = 0, best = -1;
+  for (let t = 0; t < MT; t++){ const q = P[t]; if (!q || !(q.row >= 0) || q.row < mx) continue; if (q.row > mx){ mx = q.row; best = -1; }
+    const ch = S.chains[S.song[mx][t]]; if (!ch) continue; let n = 0, x = q.step; for (let k = 0; k < ch.length; k++){ const l = plen(ch[k][0]); n += l; if (k < q.cr) x += l; }
+    if (n > best){ best = n; at = x; } }
+  if (best < 0) return;
+  const was = anLp; anLp = {mx, at, y0, y1};
+  if (was && was.y0 === y0 && was.y1 === y1 && (mx < was.mx || (mx === was.mx && at < was.at && at < 2))) anFlick(y0, y1);
+}
+function anFlick(y0, y1){
+  for (const [y, cls] of [[y0, 'afk'], [y1, 'afk b']]){ const row = arrGrid.children[y]; if (!row) continue;
+    const i = document.createElement('i'); i.className = cls; row.append(i);
+    anShot(i, [{opacity:1, transform:'scaleY(1)'}, {opacity:0, transform:'scaleY(.4)'}], {duration:240, fill:'both'}); }
+}
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
+  anRefresh();
   try { rbWheel(); } catch(e){} try { stageLayout(); } catch(e){} try { dkFbSig = ''; } catch(e){}
   if (say) toast(animOn ? 'Animations are on.' : 'Animations are off. Settings → Screen → Show animations turns them back on.', 3600);
   draw();
@@ -28091,7 +28263,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=884', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=885', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -28937,6 +29109,7 @@ function padBlink(e){
   if (view === 'tracker'){ if (inlWant() && e.ii != null) inlBlink(e); return; }   // INST LIST: the instrument flashes (3 Nov)
   if (!padEls[e.pad]) return;
   if (sndOn()){ let au = true; try { au = audible(e.track); } catch(err){} if (au) sndHit(e.pad, e.t, e.rate, false, e); sndWake(); }   // the sound view's line, and its scope
+  else if (anSwOn('dot') && audible(e.track)) anWaveHit(e.pad, e.t, e.rate, false, e);
   const ms = blinkMs(e);
   setTimeout(() => { if (tp.on && view !== 'tracker' && audible(e.track)) flash(e.pad); }, ms);
 }
@@ -29381,6 +29554,7 @@ function panic(){
 }
 function tStop(quiet){
   loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
+  anStop();
   if (!quiet) try { for (const b of liveNodes) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
@@ -31096,7 +31270,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 884;
+const BUILD = 885;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32334,8 +32508,14 @@ function projRows(){
       info:() => 'Only in KEYS mode (INPUT) with the on-screen keypad off; in PAD mode the pad takes its place. A panel at the bottom with a spectrum of the master, quick controls for the current instrument, its chains and the current track’s effects, and a channel strip for the current track. Click INST, …CHAINS or FX to fold that part to a narrow strip; click the strip to open it again'},
     {l:'STAGE', opts:true, get:() => STG.indexOf(stage), set:v => setStage(STG[v]), min:0, max:STG.length - 1, d:smallScr() ? 2 : 0, fmt:v => STG_NAMES[v],
       info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum; FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
-    {l:'ANIMATIONS', ck:'Show animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
-      info:() => 'ON: the dancing dogs (Song, Project, Phrase), the pictures on the FX bar’s effects and the Simple rainbow dynamic skin’s moving colours. OFF: none of them is drawn and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
+    {l:'ANIMATIONS', ck:'All animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'The master switch. OFF: the dancing dogs, the Simple rainbow dynamic skin’s moving colours and every animation below are off, and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
+    {l:'PLAYING BLOCK FILL', ck:'Fill the playing blocks', get:() => anSw.fill ? 1 : 0, set:v => anSet('fill', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange and Song: the block that is playing fills from top to bottom with its pattern’s progress' + anOffNote()},
+    {l:'MUTE SHUTTER', ck:'Wipe on mute', get:() => anSw.mute ? 1 : 0, set:v => anSet('mute', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Muting or unmuting a block or a track wipes across its cells in Arrange' + anOffNote()},
+    {l:'BUS PULSE', ck:'Pulse to the bus', get:() => anSw.bus ? 1 : 0, set:v => anSet('bus', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'When a track that feeds a bus or send plays a note, a small pulse runs from its column to the bus’s line in Arrange' + anOffNote()},
+    {l:'LIVE DOT', ck:'Dot on the sounding shape', get:() => anSw.dot ? 1 : 0, set:v => anSet('dot', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Synth page: a dot runs along the pad’s waveform as it sounds. MOD: the dot of a note-triggered LFO starts again on each note' + anOffNote()},
+    {l:'LOOP FLICK', ck:'Flick when the loop wraps', get:() => anSw.loop ? 1 : 0, set:v => anSet('loop', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange: the edges of the looped rows flick each time playback goes back to the top of the loop' + anOffNote()},
+    {l:'EFFECT PICTURES', ck:'Moving pictures on effects', get:() => anSw.fx ? 1 : 0, set:v => anSet('fx', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'The animations on the FX bar’s effects and in the Arrange dock' + anOffNote()},
     // REC, METRONOME AND COUNT-IN (kept on this device, like the rows above)
     {l:'METRONOME', sec:'Record & play', gap:true, opts:true, get:() => recS.met, set:v => setMet(v), min:0, max:2, d:1, fmt:v => ['OFF', 'WHILE RECORDING', 'ALWAYS'][v],
       info:() => 'A click on every beat, higher on the first of the bar (CLICK on the top strip, Alt+M). WHILE RECORDING: only with REC on'},
@@ -32519,6 +32699,7 @@ function modMix(items, bt, mid = 128, lpb = modLpb()){ let v = mid; for (const L
 /* Where the scope's dot is (a beat): a triggered LFO (the page does not see its triggers) waits at the start of its wave; a one-shot that nothing triggers runs once from PLAY
    and rests at its end; the rest wrap round the window as before. */
 function modDotBeat(items, bt, win, lpb = modLpb()){ const L = items.length === 1 ? items[0] : null;
+  const u = L && L.tm === 1 && typeof anDotBeat === 'function' ? anDotBeat(L, bt) : null; if (u != null) return L.md === 1 ? Math.min(u, lfoBpc(L, lpb)) : u - Math.floor(u / win) * win;
   if (L && (L.tm === 1 || L.tm === 2) && (L.md === 1 || L.ph !== 1)) return 0;
   if (L && L.md === 1) return Math.min(bt, lfoBpc(L, lpb));
   return bt - Math.floor(bt / win) * win; }
@@ -32537,7 +32718,7 @@ function modScGroups(){
 }
 var modSc = {el:null, pool:[], geo:'', on:false, t:0, moves:0, draws:0, col:'', n:0};
 function modScOff(){ if (modSc.el) modSc.el.style.display = 'none'; modSc.on = false; }
-function modScBeat(){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(tp.nc ? heardNow() : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }   // (build 797: tp.nc: the heard clock on performance.now, not the page context, row 27)
+function modScBeat(at){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(at != null ? at : tp.nc ? heardNow() : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }   // (build 797: tp.nc: the heard clock on performance.now, not the page context, row 27)
 function modScDraw(e, bt){
   const dpr = e.dpr, w = Math.round(e.ww * dpr), h = Math.round(e.wh * dpr); if (w < 4 || h < 4) return;
   const key = modScKey(e.items, e.ww, e.wh, dpr, modSc.col, bt); if (key === e.key) return; e.key = key; modSc.draws++;
@@ -36842,13 +37023,14 @@ function stagePreview(){
 // SOUNDING NOTES: what each track is really playing, kept from the sequencer's steps as they are heard (pos[t].sc: the
 // pitches a row starts by note column, transposes applied; pos[t].off: an OFF or a muted block). A mono track's new note
 // replaces the old; a poly track's column replaces that column's. tStart / tStop drop them (tp.snd = null).
-function sndKeep(i, q){
+function sndKeep(i, q, at){
   if (!q.off && !q.sc && !q.offc) return;
   if (!tp.snd) tp.snd = [];
   let m = tp.snd[i]; if (!m || q.off || !isPolyT(i)) m = tp.snd[i] = new Map();
   if (q.offc) for (const c of q.offc) m.delete(c);
   if (q.sc) for (const [c, n] of q.sc) m.set(c, n);
   if (q.sc && q.sc.length) dogsHit(i, q);   // DRUM: the dogs hit what is heard
+  if (q.sc && q.sc.length) anNote(i, q, at);
 }
 // Phrase: a piano down the side. Playing: the notes this track is really sounding now (sndKeep), whichever phrase or
 // row the editor shows, transposes and all (owner, 19 Oct: it showed the phrase in the window). Stopped: the cursor's
@@ -38010,7 +38192,7 @@ function deckFxBar(){
   let bar = $('dkFxBar');
   if (!bar){ bar = el('div', 'dkfxbar'); bar.id = 'dkFxBar'; $('dkFxSlots').parentElement.append(bar); dkFbSig = ''; }
   $('dkFxSlots').hidden = $('dkFxRows').hidden = true;
-  const sig = (animOn ? 'a' : 'n') + t + ':' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
+  const sig = (anSwOn('fx') ? 'a' : 'n') + t + ':' + Array.from({length:FXSLOTS}, (_, k) => A[k] ? A[k].type + (A[k].on ? 1 : 0) : '-').join(',');
   if (sig !== dkFbSig){
     dkFbSig = sig; bar.replaceChildren(); dkFbVals = [];
     const goFx = k => { cFxT = isMaster ? MT : dkTrack(); cFxS = k; cs.fx.y = A[k] ? FXSLOTS + 1 : k + 1; go('fx'); };
@@ -38054,7 +38236,7 @@ function deckFxBar(){
         addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true); });
       col.addEventListener('click', e => { if (col._lpT && performance.now() - col._lpT < 800){ e.stopPropagation(); e.preventDefault(); } }, true);   // the release after a long press is not a tap
       const vz = el('div', 'fviz'); vz.append(document.createElement('canvas')); col.append(vz); col._h = new Float32Array(90); col._w = 0; col._q = 0;
-      if (!animOn){}   // ANIMATIONS OFF: no picture behind the values
+      if (!anSwOn('fx')){}   // ANIMATIONS (or EFFECT PICTURES) OFF: no picture behind the values
       else if (isSpringFx(f)){ col.classList.add('spr'); const sc = document.createElement('canvas'); sc.className = 'fspr'; col.prepend(sc); col._spr = {cv:sc, e:0, t:0}; }   // SPRING
       else { const ak = fxAnimKind(f); if (ak){ col.classList.add('spr'); const sc = document.createElement('canvas'); sc.className = 'fspr'; col.prepend(sc); col._spr = {cv:sc, e:0, t:0, kind:ak, P:[]}; } }   // FX ANIMATIONS
       if (isFxDyn(f.type)){ col.classList.add('dyn'); const dm = document.createElement('canvas'); dm.className = 'fdm'; dm.title = FXLV.has(f.type) ? 'IN, the change in level, OUT' : 'IN level, gain reduction (0 to 24 dB) and OUT level; the line is the threshold'; col.append(dm); }
@@ -39175,7 +39357,7 @@ function dkModTick(){
   if (!deck.mod || !dkMd.rows.length || !tp.on || !animOn || lpOn || document.hidden || !ctx || !deckShown() || view !== 'tracker') return;
   const now = performance.now(); if (now - dkMd.t < 60) return; dkMd.t = now;
   const bt = modScBeat();
-  for (const e of dkMd.rows){ const x = (bt % e.win) / e.win, v = modMix([e.L], bt), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
+  for (const e of dkMd.rows){ const u = anDotBeat(e.L, bt), b = u == null ? bt : e.L.md === 1 ? Math.min(u, lfoBpc(e.L, modLpb())) : u, x = (b % e.win) / e.win, v = modMix([e.L], b), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
 }
 function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown()) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
 // More below / above: when the INST or FX section's controls don't fit, a small ▼ sits at the bottom right of the list and
@@ -39547,7 +39729,7 @@ function fgdGap(){
 if (typeof ResizeObserver === 'function'){ const ro = new ResizeObserver(() => fgdGap()); ro.observe(arrEl); if (fgdTinfo) ro.observe(fgdTinfo); }
 // THE EFFECT ANIMATIONS IN THE EMPTY SPACE (owner, 16 Dec; they replaced the dogs): one tile per effect of the current track that has an animation (fxAnimKind; a spring has its own), side by side, drawn by the FX BAR's own renderers (fxAnimDraw / fxSpringDraw). Shown only with room (>= 60 px), animations on and no reduced-motion setting.
 let fgdWantWas = null, fgdAn = [], fgdAnKey = '', fgdAnStill = false, fgdAnT = 0;
-function fgdFunWant(){ return animOn && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function fgdFunWant(){ return anSwOn('fx') && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
 const fgdFunNode = () => { const isMaster = dkMaster(); return fxDynNodeOf(isMaster ? -1 : dkTrack()); };
 const fgdAnFx = () => (dkMaster() ? S.mfx : S.tfx[dkTrack()]) || [];
 function fgdFunSpace(){   // measured when the dock's content or size changed, never per frame
@@ -39821,6 +40003,7 @@ function drawArr0(PH){
   if (sig !== arrSig){
     arrSig = sig; arrGrid.innerHTML = h; $('tArrTh').innerHTML = th; $('tArrGp').innerHTML = gp;
     arrLit = [];
+    if (anSwOn('mute')) anMuteCheck(NA); else anMu = null;
   }
   arrFastKey = fkey; arrFastN = N; arrFastR = lastR;
   }
@@ -39868,10 +40051,10 @@ try { new ResizeObserver(() => { arrBoxKey = ''; arrBoxes(); }).observe(arrGrid)
 function arrBoxes(){
   let host = arrEl.querySelector('.agboxes');
   const ms = asongOn(), buses = [...$('tArrTh').querySelectorAll('i.bus')];
-  if ((!ms && !buses.length) || !arrEl.offsetWidth){ if (host) host.hidden = true; arrBoxKey = ''; return; }
+  if ((!ms && !buses.length) || !arrEl.offsetWidth){ anGeo = null; if (host) host.hidden = true; arrBoxKey = ''; return; }
   if (!host){ host = el('div', 'agboxes'); host.setAttribute('aria-hidden', 'true'); arrEl.append(host); }
   host.hidden = false;
-  const key = [ms, buses.map(i => i.dataset.t).join(), arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
+  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
   if (key === arrBoxKey) return; arrBoxKey = key;
   const a = arrEl.getBoundingClientRect(), gp = $('tArrGp').getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), G = {gm:[], gp:[], gx:[]};
   for (const i of $('tArrTh').querySelectorAll('i')) G[i.classList.contains('gx') ? 'gx' : i.classList.contains('gp') ? 'gp' : 'gm'].push(i.getBoundingClientRect());
@@ -39893,6 +40076,7 @@ function arrBoxes(){
     const l = L[0].left - a.left - 4, r = L[L.length - 1].right - a.left + 4;
     html += `<div class="agbox ${k}" style="left:${l.toFixed(1)}px;top:${top.toFixed(1)}px;width:${(r - l).toFixed(1)}px;height:${(bot - top).toFixed(1)}px"></div>`; }
   host.innerHTML = html;
+  if (anSwOn('bus') && buses.length) anBusGeo(host, a, g, arrBusBot(g) - a.top); else anGeo = null;
 }
 // ARRANGE and the Song screen show the same rows: the panel's top row is always the Song screen's top row, and
 // scrolling the panel scrolls the Song screen with it (they used to scroll apart, e.g. the panel at row 000, Song at 002).
@@ -40972,10 +41156,11 @@ function frame(){
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
     const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
-    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
+    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q, e.t); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
+    if (ch && typeof anRows === 'function') anRows(hear);
     if (!tp.nc && !tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
   } else { plOwed = false; plBase = null; }
   if (lpSkip) return;
@@ -42621,6 +42806,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [885, '24 Dec', ['Animations while playing: a playing block fills from top to bottom with its pattern, muting wipes across the cells, a pulse runs to a bus when a track that feeds it plays, a dot rides the pad’s waveform and note-triggered LFOs, and a loop’s edges flick when it wraps.',
+    'Settings, Screen, Animations: one switch for all of them and one for each, the effect pictures too. A switched-off animation does no work at all.']],
   [884, '23 Dec', ['Song and Arrange light only the blocks that are playing: a track with few blocks no longer leaves old rows pink.',
     'Adding or removing mono and poly tracks while the song plays keeps every track’s effects and level with it.',
     'Clouds in …chains and …waves no longer drops the level (+9 dB: patches that use it get louder). A new Cross-mod starts about as loud as its input (it was about 14 dB louder); saved ones sound the same.']],
@@ -43312,7 +43499,8 @@ const SHEETS = {
     ['Panels', ['BOTTOM', 'BOTTOM BAR', 'PERFORM PART', 'ARRANGE', 'ARRANGE SIDE', 'SIDE PANEL', 'INST LIST', 'STAGE', 'COMMAND BAR']],
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
-    ['Look', ['skin', 'SCREEN', 'STEP NUMBERS', 'ANIMATIONS']],
+    ['Look', ['skin', 'SCREEN', 'STEP NUMBERS']],
+    ['Animations', ['ANIMATIONS', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES']],
     ['Hints', ['KEY HINTS', 'MENU HELP', 'POP-UP MESSAGES']]]},
 };
 // The top of the menu (on a computer: View has the first two, Settings the other three).
@@ -43340,7 +43528,7 @@ const MENU_NAMES = {
   'SONG STRIP':'Song row strip (phone)', 'NEIGHBORS':'Show neighbor tracks', 'ARRANGE FOCUS':'Page into Arrange',
   'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
   'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
-  'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings',
+  'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings', 'ANIMATIONS':'All animations',
   'SCREEN':'Screen colour', 'BOTTOM':'Bottom of the screen', 'BOTTOM BAR':'Bottom panel style',
 };
 // Menu-only value text (key: projRows label, then the value as the tracker shows it).

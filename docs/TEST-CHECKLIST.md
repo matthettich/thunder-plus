@@ -32,9 +32,14 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
+### New in build 885: animations while playing, each with a switch
 
 *The newest build.*
+
+- [ ] Phone, unfolded, both layouts, a song playing. Pass: blocks fill top to bottom in time and moving on Phrase stays smooth. If it stutters, switch the animations off one at a time (Settings → Screen → Animations) and say which one did it. (885)
+- [ ] Phone: mute a track, loop a few rows, play a track that feeds a bus, play a pad on the Synth page. Pass: each animation shows, and does not with its switch off. (885)
+
+### New in build 884: playhead rows, moving tracks, Mutable Instruments levels
 
 - [ ] Phone, Song screen, a song with a sparse bus track, playing. Pass: only the row being played is pink. (884)
 - [ ] Phone, playing: Settings → Quick → Mono tracks + and −, several times. Pass: the poly tracks keep their effects and level. (884)

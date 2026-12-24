@@ -9,8 +9,8 @@ test('source: one saved flag, a Settings row with an info line, and the gates on
   assert.match(src, /const stageKind = \(\) => \{ const k = stageKind0\(\); return animOn \|\|/, 'no dogs when off');
   assert.match(src, /\|\| !tp\.on \|\| \(!ctx && !tp\.nc\) \|\| !animOn\) return;/, 'the dogs\' beat work does not run');
   assert.match(src, /function dkOk\(\)\{ return animOn && /, 'the drum hits neither');
-  assert.match(src, /if \(!animOn\)\{\}[^\n]*\n\s*else if \(isSpringFx\(f\)\)/, 'no effect pictures on the FX bar');
-  assert.match(src, /const sig = \(animOn \? 'a' : 'n'\) \+ t/, 'the bar rebuilds when it flips');
+  assert.match(src, /if \(!anSwOn\('fx'\)\)\{\}[^\n]*\n\s*else if \(isSpringFx\(f\)\)/, 'no effect pictures on the FX bar');
+  assert.match(src, /const sig = \(anSwOn\('fx'\) \? 'a' : 'n'\) \+ t/, 'the bar rebuilds when it flips');
   assert.match(src, /animOn === false \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;\s*\n\s*rbT0 = /, 'the rainbow skin holds still');
   assert.match(src, /\{l:'Hide animations', f:\(\) => setAnim\(false, true\)\}/, 'the dogs\' and the card\'s menus');
 });
