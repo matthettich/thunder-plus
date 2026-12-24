@@ -18763,7 +18763,7 @@ var anOffNote = () => animOn ? '' : ' (All animations is off)';
 var anRM = matchMedia('(prefers-reduced-motion: reduce)');
 var anOn = k => anSwOn(k) && !lpOn && !document.hidden && !anRM.matches && typeof Element.prototype.animate === 'function';   // may it move now
 function anSet(k, on){
-  anSw[k] = !!on; try { localStorage.setItem('thunderplus-anim-' + k + '-v1', on ? '1' : '0'); } catch(e){}
+  anSw[k] = !!on; try { localStorage.setItem('thunderplus-anim-' + k + '-v1', on ? '1' : '0'); } catch(e){ tpLog('animation setting not saved', e); }
   anRefresh(); draw();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) anStop(); else try { arrBoxKey = ''; } catch(e){} });
