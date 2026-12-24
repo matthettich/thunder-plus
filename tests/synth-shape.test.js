@@ -40,7 +40,16 @@ test('range from the longest time, frozen on request; negative bend starts below
   assert.ok(shapeRange({ ...base, nDec: 3000, nLev: 0.5 }) > 9000);
   assert.equal(shapePts({ ...base, tdec: 4000 }, 700, 176, { range: 1500 }).T, 1500);
   const down = shapePts({ ...base, bend: -12, pitch: 400 }, 700, 176).pitch; assert.ok(down[0][1] > down[down.length - 1][1]);
-  for (const b of [-24, -1, 0, 7, 48]) assert.ok(Math.abs(shapeBendSt(shapeBend(b)) - b) < 1e-9);
+  for (const b of [-24, -1, 0, 7, 48]) for (const bf of [0.25, 0.55]) assert.ok(Math.abs(shapeBendSt(shapeBend(b, bf), bf) - b) < 1e-9);
+});
+test('every bend from -24 to +48 has its own place at every pitch, inside the box (review: it pinned from about +26 and below -6)', () => {
+  for (const pitch of [20, 55, 160, 1000, 4000]) for (const [w, h] of [[640, 100], [740, 176]]){
+    let last = Infinity;
+    for (let bend = -24; bend <= 48; bend++){
+      const G = shapePts({ ...base, pitch, bend }, w, h), y = G.handles[0].y;
+      assert.ok(y < last - 0.05 && y >= G.top - 1e-9 && y <= G.base + 1e-9, `${pitch} Hz ${bend} st: ${y} after ${last}`); last = y;
+    }
+  }
 });
 test('ticks: the decay with its unit, no two crowded', () => {
   const G = shapePts(base, 640, 100);
@@ -131,6 +140,34 @@ test('843x543 touch Flat grip: the Shape is in the waveform\'s box beside Level 
     // a swipe up that starts off a handle scrolls the page and changes nothing
     const s = await P.locator('#vShape').boundingBox(); await drag(s.x + s.width * 0.8, s.y + 25, 0, -90);
     assert.ok(await top() > 20, 'scrolled: ' + await top()); assert.deepEqual(await B.app(P0), p0);
+    assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
+});
+
+test('computer, review fixes: a text box lets go on a handle press, the type box goes with its pad, travel stops at the row\'s end', { skip, timeout: 180000 }, async () => {
+  const B = await open(1440, 900, false), P = B.page;
+  try {
+    await P.waitForSelector('#shPlot .shhit[data-h="lk"]'); await P.waitForTimeout(600);
+    const drag = async (id, dx) => { const a = await handle(B, id); await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y, { steps: 6 }); await P.mouse.up(); await P.waitForTimeout(600); };
+    // 1: the pad name doesn't keep the keys
+    await P.locator('#vName').fill('Kik'); await P.waitForTimeout(600); const t0 = (await B.app(P0)).tdec;
+    await drag('lk', 80); assert.notEqual(await P.evaluate(() => document.activeElement.id), 'vName');
+    await P.keyboard.press('Control+z'); await P.waitForTimeout(500);
+    assert.equal((await B.app(P0)).tdec, t0, 'Ctrl+Z undid the drag'); const nm = await P.locator('#vName').inputValue(); await P.keyboard.press('x'); assert.equal(await P.locator('#vName').inputValue(), nm, 'keys no longer type into the name');
+    // ... and an open type box commits and closes
+    let k = await handle(B, 'lk'); await P.mouse.dblclick(k.x, k.y); await P.locator('#shPlot .shtype input').fill('900'); await drag('ps', 0);
+    assert.equal(await P.locator('.shtype').count(), 0); assert.equal((await B.app(P0)).tdec, 900);
+    // 2: another pad (Layers, then another engine or not) takes the box with it, and nothing is written
+    const lay = await B.app("kit.voices.findIndex((v, i) => i && (!v.engine || v.engine === 'layers'))");
+    await B.app(`if (${lay} < 0) kit.voices[2] = mkVoice('x', [{type:'sine'}]); 0`);
+    k = await handle(B, 'lk'); await P.mouse.dblclick(k.x, k.y); await P.locator('#shPlot .shtype input').fill('777');
+    await B.app(`select(${lay < 0 ? 2 : lay}); 0`); await P.waitForTimeout(400);
+    assert.equal(await P.locator('.shtype').count(), 0); await B.app('select(0); 0'); await P.waitForTimeout(400);
+    assert.equal((await B.app(P0)).tdec, 900); assert.equal(await P.locator('.shtype').count(), 0);
+    k = await handle(B, 'lk'); await P.mouse.dblclick(k.x, k.y); assert.equal(await P.locator('#shPlot .shtype input').count(), 1, 'typing works again'); await P.keyboard.press('Escape');
+    // 4: 120 px past full, then 60 back: it answers at once (Tone level)
+    const a = await handle(B, 'ls'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x, a.y - 120, { steps: 6 }); assert.equal((await B.app(P0)).tLev, 1);
+    await P.mouse.move(a.x, a.y - 60, { steps: 4 }); assert.ok((await B.app(P0)).tLev < 0.7, 'back at once: ' + (await B.app(P0)).tLev); await P.mouse.up();
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
