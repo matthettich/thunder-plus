@@ -2345,7 +2345,7 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
 .agboxes>.abp{position:absolute; width:5px; height:5px; background:var(--ar-ink); pointer-events:none}   /* BUS PULSE */
 .tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
 .tagrid b.afh{isolation:isolate}
-.tagrid b>.afl{position:absolute; inset:0; transform-origin:50% 0; background:var(--ar-pl-ink); opacity:.3; z-index:-1; pointer-events:none}   /* PLAYING BLOCK FILL: behind the number, ticks and stripes */
+.tagrid b>.afl{position:absolute; inset:0; transform-origin:50% 0; background:currentColor; opacity:.28; z-index:-1; pointer-events:none}   /* PLAYING BLOCK FILL: the block's own ink, faint, behind the number, ticks and stripes (every skin colours it) */
 /* EVERY 4 ROWS (owner, 2 Nov): a thin ink line, with even room above and below, over rows 4, 8, 12… so the song reads
    in groups of four patterns (option C of three; it was a grey bar tight against the row above) */
 .tagrid .ar{position:relative}
@@ -29535,8 +29535,8 @@ function panic(){
   toast('Panic: every note let go' + (ports ? ' (and All Notes Off on ' + ports + ' MIDI port' + (ports > 1 ? 's' : '') + ')' : '') + '.', 3000);
 }
 function tStop(quiet){
-  anStop();
   loopQ = false; warmTok = null;   // 10 Nov: a STOP (or a restart) cancels a first PLAY still warming up
+  anStop();
   if (!quiet) try { for (const b of liveNodes) if (b.cl && b.node) b.node.port.postMessage({quiet:1}); } catch(e){}   // CHIP LIVE (review, 21 Dec): a patch that never dies away (Release 0) rang on after STOP: the node fades and resets its chip once no note is held
   // 10 Nov (audit): a throw in one step used to leave PLAYING over silence with no timer, or the Android background stream and the
   // screen lock held after STOP. Each step that can throw now runs through G (logged, then the next); the order is unchanged.
@@ -41142,7 +41142,7 @@ function frame(){
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }
-    if (ch) anRows(hear);
+    if (ch && typeof anRows === 'function') anRows(hear);
     if (!tp.nc && !tp.seq.alive() && !tp.q.length && ctx.currentTime > tp.seq.time + 0.3) tStop(); else if (ch || lpPend || plOwed){ if (lpSkip) lpPend = true; else { lpPend = false; followPlay(); playTick(); } }
   } else { plOwed = false; plBase = null; }
   if (lpSkip) return;
