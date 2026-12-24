@@ -1979,11 +1979,11 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>.acts+h3{min-height:30px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{height:28px; min-height:28px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
-:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -10px}   /* drawn 28 px (the heading row is 30), 40 px to the finger: mostly downwards, since the card clips what reaches above it */
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -2px}   /* drawn 28 px (the heading row is 30), about 32 px to the finger: no further down, or a touch on the first slider's end would press Random */
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{z-index:2}   /* the finger area lies over the first row, not under it */
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
-/* a narrow landscape (600-699 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
-@media (max-width:699px){
+/* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
+@media (max-width:759px){
   :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
@@ -2026,12 +2026,13 @@ html body:not(.mob) .vbar #vMore{flex:none; width:auto; padding-inline:10px}
 html body:not(.mob) .vbar #vPlay{flex:none; width:90px}
 html body:not(.mob) .vbar #vAud{flex:none; width:150px}
 html body:not(.mob) .vbar #vEngine > .enggrp, html body:not(.mob) .vbar .vact > .vprestep{order:2; flex:1 1 calc(50% - 5px); width:auto; min-width:0; align-items:stretch}
-html body:not(.mob) .vbar :is(.engbtn,.presel,.enggrp .engstep){height:40px!important; min-height:40px!important}
+html body:not(.mob) .vbar :is(#vEngine,.vact) :is(.engbtn,.presel,.engstep){height:40px!important; min-height:40px!important}   /* (the id outweighs the 44 px rule) */
 html body:not(.mob) .vbar .enggrp .engstep{flex:none; min-width:38px}
 html body:not(.mob) .vbar .enggrp>.stlab{width:auto; margin-right:8px}
 html body:not(.mob) .vbar .vact > .vprestep > .presel, html body:not(.mob) .vbar #vEngine > .enggrp > .engbtn{flex:1 1 0; width:auto}   /* the names take what the arrows leave (their length moves nothing) */
 @media (min-width:600px) and (max-width:1099.98px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; color:var(--muted); font-size:var(--fs-3)} }   /* one column page: room for the names */
 @media (min-width:1100px) and (max-width:1279.98px){ html body:not(.mob) .vbar{column-gap:8px} html body:not(.mob) .vbar #vKindSeg button{padding-inline:8px} html body:not(.mob) .vbar #vPlay{width:74px} html body:not(.mob) .vbar #vAud{width:104px} }
+@media (max-width:659.98px){ html body:not(.mob) .vbar #vName{flex-basis:100%} html body:not(.mob) .vbar #vPlay{flex:1 1 0; width:0} html body:not(.mob) .vbar #vAud{flex:1.5 1 0; width:0} }   /* a narrow window: the name on its own line, the rest share the next */
 html body:not(.mob) .vright{display:flex; flex-direction:column; gap:10px; margin:0}
 html body:not(.mob) .vright .screen{margin:0}
 html body:not(.mob) .vright .wave{height:84px!important}
@@ -11533,7 +11534,7 @@ var synUp = () => {
   // (design step 4, 24 Dec) the computer's row one is name, One-shot | Held, Pad ⋯, Play, Audition: the elements themselves move (Tab follows), and go back for the phone
   const vid = document.querySelector('.vbar .vid'), kind = $('vKindSeg'), kindHome = $('vKind').querySelector('.vrow');
   if (!m){ if (kind.parentNode !== vid) vid.append($('vName'), kind, more, pl, $('vAud')); }
-  else if (kind.parentNode !== kindHome){ kindHome.append(kind); vid.append($('vName'), pl, $('vAud')); $('vRand').parentNode.before(more); }
+  else if (kind.parentNode !== kindHome){ kindHome.append(kind); vid.append($('vName'), pl, $('vAud')); $('vRand').parentNode.before(more); ufSynBar(); }   // Flat grip's top bar takes them again (applyUnfold ran before this)
   more.textContent = fold ? '⋯' : 'Pad ⋯'; if (fold) more.setAttribute('aria-label', 'Pad menu'); else more.removeAttribute('aria-label');
   if (m) pl.setAttribute('aria-label', 'Play this pad'); else pl.removeAttribute('aria-label');
   document.body.dataset.padrows = padRows; layHeadUpd(); try { shapeSoon(); } catch(e){}
