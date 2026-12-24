@@ -1979,11 +1979,11 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>.acts+h3{min-height:30px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{height:28px; min-height:28px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
-:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -10px}   /* drawn 28 px (the heading row is 30), 40 px to the finger: mostly downwards, since the card clips what reaches above it */
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -2px}   /* drawn 28 px (the heading row is 30), about 32 px to the finger: no further down, or a touch on the first slider's end would press Random */
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{z-index:2}   /* the finger area lies over the first row, not under it */
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
-/* a narrow landscape (600-699 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
-@media (max-width:699px){
+/* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
+@media (max-width:759px){
   :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
