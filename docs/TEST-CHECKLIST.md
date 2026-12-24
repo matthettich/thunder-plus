@@ -35,7 +35,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 ### New in build 890: Synth labels and headers
 
 - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
-- [ ] Any device: Random and Init beside the first heading change the engine only; the pad's name and effects stay. (890)
+- [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
 - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
 
 ### New in build 888: square sliders

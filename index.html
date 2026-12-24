@@ -1958,7 +1958,7 @@ html body .basscard.eh-in>.secs{padding-top:0!important; margin-top:-1px}   /* t
 @media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0} html body.mob .basscard .sec>h3{min-height:40px; margin:0} }   /* side-by-side headings stay level */
 @media (max-width:599px){ html body.mob.synv .basscard .sec:has(>.acts){padding-top:2px!important} html body.mob.synv .cardwrap:has(>.basscard.eh-in){padding-top:2px!important} }   /* folded: the rows gained go to the sliders */
 html body .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px; padding:0}
-html body.mob .basscard .acts>button{height:40px; min-height:40px}
+html body.mob .basscard .acts>button{height:40px; min-height:40px; min-width:40px}
 html body.mob .basscard .sec>.acts+h3{min-height:40px}
 html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px}
 /* STEPPER NAMES (design step 2): "Engine" / "Preset" before the steppers where there is room (a computer); phones keep their layout and name them to a screen reader */
@@ -16247,7 +16247,8 @@ async function sfPanel(force){
   const list = SF.list || await sfList(), font = SF.fonts.get(v.sfFont || GM_FONT.id), P = xParams(v);
   const sig = [v.sfFont, list.map(x => x.id).join(','), font ? font.presets.length : -1, Math.round(P.bank), Math.round(P.prog), cur].join('|');
   if (sig === sfPanelSig && !force && box.childNodes.length) return; sfPanelSig = sig;
-  box.replaceChildren(el('h3', null, 'Font'));
+  for (const n of [...box.childNodes]) if (!n.classList.contains('acts')) n.remove();   // ENGINE HEADER: ?, Random, Init may sit in this box; taking them out would drop their focus
+  box.append(el('h3', null, 'Font'));
   const fs = el('select'); fs.setAttribute('aria-label', 'SoundFont');
   const haveGM = list.some(x => x.id === GM_FONT.id);
   fs.append(new Option(GM_FONT.name + (haveGM ? '' : ` (downloads ${GM_FONT.mb} MB once)`), GM_FONT.id));

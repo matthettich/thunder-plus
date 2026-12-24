@@ -17,7 +17,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Tests: `tests/synth-labels-headers.test.js`; `synth-compact-header` now pins the ? at 40 px beside the heading (was 44 in the old header).
 - Owner's punch list:
   - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
-  - [ ] Any device: Random and Init beside the first heading change the engine only; the pad's name and effects stay. (890)
+  - [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
   - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
 
 ### Build 888: square sliders
