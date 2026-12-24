@@ -140,7 +140,7 @@ test('folded 416x657: ⋯ menu items are finger sized and the menus fit; off lay
     }
     await t.app(`setEngine('bass'); 0`); await p.waitForTimeout(700);
     const q = await p.locator('#bassCard .aboutbtn').boundingBox(), r = await p.locator('#bassRand').boundingBox();
-    assert.ok(Math.abs(q.width - 44) <= 1 && Math.abs(q.height - 44) <= 1 && Math.abs(q.y - r.y) <= 1, JSON.stringify([q, r]));
+    assert.ok(Math.abs(q.width - 40) <= 1 && Math.abs(q.height - 40) <= 1 && Math.abs(q.y - r.y) <= 1, JSON.stringify([q, r]));   // design step 2 (24 Dec): no card header; ? Random Init are 40 px beside the first heading
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
