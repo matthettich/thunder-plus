@@ -32,9 +32,17 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
+### New in build 880: the Tracker is the right size the first time you open it
+
+*The newest build. Phone only; the computer is unchanged.*
+
+- [ ] Phone, folded: leave the app on the Synth page, close it fully, open it, tap Tracker. Pass: the text and song blocks are the same size as after going to Synth and back; nothing jumps. The same when the app is left on the Tracker. (880)
+- [ ] Phone, unfolded, Flat grip off: the same two checks. (880)
+- [ ] Phone, unfolded, Flat grip on: the same two checks. (880)
+
 ### New in build 878: the phone's Synth page header is much shorter
 
-*The newest build. Phone only; the computer is unchanged. For the layer checks (eight layers, the layer card, its ⋯), pick a pad whose engine is Layers. For One-shot / Held, turn Settings → Kit → "A kit slot per track" off first.*
+*Phone only; the computer is unchanged. For the layer checks (eight layers, the layer card, its ⋯), pick a pad whose engine is Layers. For One-shot / Held, turn Settings → Kit → "A kit slot per track" off first.*
 
 - [ ] Phone, folded, Synth page: name / Play / Audition / ⋯, engine and presets, a thin waveform, Level and Tune boxes, the eight layers in one row, then the layer card. Pass: layer sliders show above the pads without scrolling; nothing is cut off; tapping the waveform plays. (878)
 - [ ] Phone: drag Level and Tune sideways, double-tap one to type a number, swipe up or down over them. Pass: drag changes the value, the double tap opens the box, a vertical swipe only scrolls. (878)

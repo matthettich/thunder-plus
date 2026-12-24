@@ -586,6 +586,16 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 23 Dec: build 880, the Tracker is the right size on its first visit (owner, Galaxy Z Fold 8: "tracker text is very large when I open the app"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
+- **Cause:** with Synth or Chains as the saved screen, `fit()` and `arrSize()` measured the Tracker **before** its first draw, and the draw itself moved the layout (the command row and Arrange's headers appear); `refitSize` was then recorded after the draw, so nothing refitted. Measured before: 960×690 Flat grip off 15.2 px text for 12.8 (block labels 12 for 8), 480×701 13.25 for 8.62, 960×690 Flat grip on 8.87 for 17.09 (too small). Starting on the Tracker was right. Build 877 did the same.
+- **Fix:** `setView`, Mobile setup only: while what `fit()` / `arrSize()` measured differs from what is there after the draw, lay out again in the same task (3 passes at most, one needed), so no painted frame has the wrong size. Revisits run one pass, as before. Test: `tests/tracker-first-visit.test.js`.
+- **The computer has the same first-visit mismatch** (1440×900, saved Synth: 17.63 px first, 15.67 after Synth and back). Not changed: the owner to say if it should be.
+- Owner's decision (23 Dec): two pad rows in Flat grip is fine.
+- Checked in the Android app: MainActivity.kt never sets WebSettings.textZoom, so the WebView's text follows the phone's font-size setting on top of the page's own sizes; not changed, the owner to decide.
+  - [ ] **Fold, folded:** leave the app on the Synth page, close it fully, open it, tap Tracker: the text is the same size as after Synth and back. The same when you leave it on the Tracker.
+  - [ ] **Fold, unfolded (Flat grip off):** the same two checks.
+  - [ ] **Fold, unfolded, Flat grip on:** the same two checks.
+
 ### 23 Dec: build 879, the compact Synth header at a fresh start (owner's screenshot: build 878 opened on Synth showed the old tall header; written by Opus 5.6; page only)
 - **Cause:** at start the saved screen was applied with `setView` only when it was not Synth, so `body.synv` (every compact rule hangs on it) and the Song button were missing until the first screen change. The tests all called `setView('synth')` first. **Fix:** the start always calls `setView`. Test: "a fresh open on Synth" in `tests/synth-compact-header.test.js`.
   - [ ] **Fold, folded and unfolded:** leave the app on the Synth page, close it fully, open it: the short header is there at once.
