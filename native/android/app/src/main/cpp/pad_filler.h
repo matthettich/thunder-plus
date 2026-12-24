@@ -1,6 +1,6 @@
 // N2 H1a: fills the live host's pads WITHOUT the page, from a .thunder file's kit, with the core's own C++ pad renderers (engine/engine.h, engine/xeng.h). Docs: docs/port/N2-PLAN.md section 3.
 // What it is: the page's ensure(i) (index.html:8856-8862: renderVoice(v, padSR(), st, isSyn(i) ? v.len : 0)) done in the shell. What it is NOT: the page's pad effects other than the four
-// the core has (Degrade, Reson, Pitch delay, Pitch reverb: engine.h EngFx::Kind::Other is a no-op), wasm-backed engines (SoundFont voices are not rendered: they play live, applySfPads), sample layers' decoding, MUT / GEN variations, chop data.
+// the core has (Degrade, Reson, Pitch delay, Pitch reverb: engine.h EngFx::Kind::Other is a no-op), wasm-backed engines (SoundFont voices are not rendered: they play live, applySfPads), MUT / GEN variations, chop data.
 // Pure compute plus thunder_live_alloc: it may run on ANY thread (the JNI caller's), NOT the audio thread. No Android header: a Linux test runs it.
 #ifndef TPA_PAD_FILLER_H
 #define TPA_PAD_FILLER_H
