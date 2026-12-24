@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 142 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 144 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,10 +32,15 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
+### New in build 891: the playback report covers hand-played sound (Mac app silence)
+
+- [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
+- [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
+
 ### New in build 890: Synth labels and headers
 
 - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
-- [ ] Any device: Random and Init beside the first heading change the engine only; the pad's name and effects stay. (890)
+- [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
 - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
 
 ### New in build 888: square sliders
