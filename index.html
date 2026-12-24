@@ -3906,9 +3906,10 @@ body.foldph .tscr .thl .fppin:not([hidden]){display:inline-block; order:1; flex:
 body.foldph .tscr .thl .fppin.on:not([hidden]){background:var(--ts-ink); color:var(--ts-bg)}
 body.foldph .tscr .thl .pvseg{order:2; font-size:11.5px; flex:none}
 body.foldph .tscr .thl .pvseg[hidden]{display:none}
-/* touch areas: the title buttons take the whole row and the gap above the strip's cells (the rows are 28 px: more would take the strip's taps); "?" takes 40 px, upward */
+/* touch areas: the title buttons take the whole row and the gap above the strip's cells (the rows are 28 px: more would take the strip's taps); "?" takes the status line's
+   height and reaches left (40 px upward took the taps on the last row's FX3 value; downward is clipped) */
 body.foldph .tscr .thl :is(.fppin, .pvseg button)::before{content:''; position:absolute; left:0; right:0; top:-3px; height:34px}
-body.foldph #fpQ::before{content:''; position:absolute; left:-12px; right:-1px; bottom:-4px; height:40px}
+body.foldph #fpQ::before{content:''; position:absolute; left:-56px; right:-13px; top:-3px; bottom:-3px}
 /* the strip: one row, no header line; an ink frame while it has the keys (PIN filled shows pinned) */
 body.foldph #apStrip{height:28px; box-sizing:border-box; margin:0; border:0; border-radius:0; padding:3px 0; overflow:visible; position:relative}
 body.foldph #apStrip .apsb{position:relative; padding:1px 0}
@@ -31400,7 +31401,7 @@ const PH_FOLDED = {id:'fp', rows:16, min:11, max:13, lh:13 / 12, cols:38, chrome
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && isMobile() && !mqUnfolded.matches && !pvActive() ? PH_FOLDED : null;
 function phRuleSync(){ const on = !!phRule(), B = document.body.classList; if (B.contains('foldph') === on) return false; B.toggle('foldph', on);
-  if (!on){ fpRH = 0; grid.style.removeProperty('--fprh'); const h = $('fpHelp'); if (h) h.hidden = true; }
+  if (!on){ fpRH = 0; grid.style.removeProperty('--fprh'); const h = $('fpHelp'), q = $('fpQ'); if (h) h.hidden = true; if (q) q.setAttribute('aria-expanded', 'false'); }
   if (apReady) apStrip(apStripOk());   // the strip is one row or three: drawn so before anything is measured (else PATTERN was sized under the one-row strip)
   return true; }
 // Puts the body class on (Arrange hides) and returns true when it changed, so the text is sized again.
@@ -42986,7 +42987,8 @@ function welcome(force){
     ? `<h2>Three things to know</h2><ol><li><kbd>PLAY</kbd> plays the starter beat; again stops.</li><li>Move with <kbd>▲▼◀▶</kbd>. <kbd>EDIT</kbd> on an empty cell adds a note or block; <kbd>EDIT</kbd> twice makes a phrase.</li><li>Hold <kbd>EDIT</kbd> + <kbd>▲▼</kbd> to change a value; <kbd>SHIFT</kbd> + <kbd>▶</kbd> opens what’s under the cursor.</li></ol>`
     : `<h2>Three things to know</h2><ol><li>${playKeySwap() ? '<kbd>Space</kbd> plays the song, <kbd>Shift</kbd>+<kbd>Space</kbd> this phrase.' : '<kbd>Space</kbd> plays this screen, <kbd>Shift</kbd>+<kbd>Space</kbd> the song.'}</li><li>Arrows move; type a note (<kbd>Z</kbd>–<kbd>;</kbd>, <kbd>Q</kbd>–<kbd>P</kbd>) or hex to edit; <kbd>Enter</kbd> opens what’s under the cursor.</li><li><kbd>Synth</kbd> (top) holds the sounds; <kbd>?</kbd> opens Help.</li></ol>`;
   const foot = el('div', 'wfoot'), more = el('button', null, 'More in Help'), ok = el('button', 'ok', 'Got it'); more.type = ok.type = 'button';
-  foot.append(el('span', null, 'The hint line under the grid shows the keys for each screen.'), more, ok); box.append(foot); wrap.append(box);
+  foot.append(el('span', null, isMobile() && !keyHints ? (mqUnfolded.matches ? 'Settings → KEY HINTS shows the keys under each screen.' : 'On the Phrase screen, ? at the bottom right shows the keys.')   // (a new phone install starts with KEY HINTS off)
+    : 'The hint line under the grid shows the keys for each screen.'), more, ok); box.append(foot); wrap.append(box);
   const close = () => { wrap.remove(); try { localStorage.setItem(WLK, '1'); } catch(e){} };
   ok.addEventListener('click', close); more.addEventListener('click', () => { close(); showHelp('hStart'); });
   wrap.addEventListener('pointerdown', e => { if (e.target === wrap){ e.preventDefault(); close(); } });
