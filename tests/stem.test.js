@@ -128,8 +128,9 @@ test('songs load and save byte for byte: without STEM, and with it', () => {
 });
 test('pins: the funnel is first in saveSong (so it is one undo step), presets keep GROUP and LINK, the core has the map', () => {
   const src = H.read('index.html');
-  assert.match(src, /function saveSong\(\)\{ try \{ stemSync\(\); \}/);
+  assert.match(src, /function saveSong\(\)\{ try \{ stemSync\(\); \}[^\n]*try \{ markChange\(\);/);
   assert.match(src, /function fxChanged\(t\)\{ pumpSyncT\(t\); saveSong\(\)/);
   assert.match(src, /f\.type === 'stem' && \(q\.k === 'grp' \|\| q\.k === 'link'\)/);
+  assert.ok(src.includes("stemNeedsPage() ? 'STEM needs the old engine'"), 'a native PLAY falls back');
   assert.match(H.read('core/seq-core.js'), /"stem":f => \[stemGain\(f\.lvl\), stemLcHz\(f\.lc\), stemHcHz\(f\.hc\)\]/);
 });
