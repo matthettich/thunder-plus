@@ -5961,7 +5961,7 @@ const FX = {
     rows:{cut:{l:'Cutoff', min:30, max:16000, c:'log', d:1200, f:v => (v < 10 ? v.toFixed(2) : Math.round(v)) + ' Hz'}, res:{l:'Resonance', min:0, max:1.8, c:'lin', d:0.6, f:v => v.toFixed(2)}, drive:{l:'Drive', min:0, max:4, c:'lin', d:1, f:v => v.toFixed(2)}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
     init:{mode: 0}, map:f => [f.cut, f.res, f.drive, (f.mode | 0), f.mix]},
   xmod:{name:'Cross-mod', tx:19, segs:[['carrier','Carrier',[[0,'Input R'],[1,'Sine'],[2,'Triangle'],[3,'Saw']]]],
-    rows:{alg:{l:'Algorithm', min:0, max:1, c:'lin', d:0.3, f:v => ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]}, timbre:{l:'Timbre', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, note:{l:'Note', min:24, max:96, c:'int', d:48, f:v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1)}, clvl:{l:'Carrier lvl', min:0, max:1, c:'lin', d:0.8, f:v => Math.round(v * 100) + '%'}, mlvl:{l:'Input lvl', min:0, max:1, c:'lin', d:0.8, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
+    rows:{alg:{l:'Algorithm', min:0, max:1, c:'lin', d:0.3, f:v => ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]}, timbre:{l:'Timbre', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, note:{l:'Note', min:24, max:96, c:'int', d:48, f:v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1)}, clvl:{l:'Carrier lvl', min:0, max:1, c:'lin', d:0.3, f:v => Math.round(v * 100) + '%'}, mlvl:{l:'Input lvl', min:0, max:1, c:'lin', d:0.3, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:1, f:v => Math.round(v * 100) + '%'}},
     init:{carrier: 3}, map:f => [f.alg, f.timbre, f.clvl, f.mlvl, (f.carrier | 0), f.note, f.mix]},
   space:{name:'Space reverb', tx:20, segs:[],
     rows:{size:{l:'Size', min:0, max:1, c:'lin', d:0.5, f:v => Math.round(v * 100) + '%'}, decay:{l:'Decay', min:0, max:1, c:'lin', d:0.55, f:v => Math.round(v * 100) + '%'}, diff:{l:'Diffusion', min:0, max:1, c:'lin', d:0.7, f:v => Math.round(v * 100) + '%'}, mod:{l:'Modulation', min:0, max:1, c:'lin', d:0.4, f:v => Math.round(v * 100) + '%'}, tone:{l:'Tone', min:0, max:1, c:'lin', d:0.6, f:v => Math.round(v * 100) + '%'}, lowcut:{l:'Low cut', min:0, max:1, c:'lin', d:0.2, f:v => Math.round(v * 100) + '%'}, pre:{l:'Pre-delay', min:0, max:1, c:'lin', d:0.1, f:v => Math.round(v * 100) + '%'}, mix:{l:'Mix', min:0, max:1, c:'lin', d:0.35, f:v => Math.round(v * 100) + '%'}},
@@ -23258,7 +23258,7 @@ const TFX = {
       P_('cut', 'CUTOFF', 150, B => { const v = 30 * Math.pow(533.3333333333334, u8(B)); return (v < 10 ? v.toFixed(2) : Math.round(v)) + ' Hz'; }), P_('res', 'RESONANCE', 85, B => { const v = 0 + 1.8 * u8(B); return v.toFixed(2); }), P_('drive', 'DRIVE', 64, B => { const v = 0 + 4 * u8(B); return v.toFixed(2); }), EN('mode', 'MODE', 0, ['LP 24', 'LP 12', 'BP 24', 'BP 12', 'HP 24', 'HP 12']), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
     map:f => [(30 * Math.pow(533.3333333333334, u8(f.cut))), (0 + 1.8 * u8(f.res)), (0 + 4 * u8(f.drive)), f.mode, (0 + 1 * u8(f.mix))]},
   xmod:{n:'XMOD', long:'Cross-mod (Mutable Instruments Warps)', id:19, ps:[
-      P_('alg', 'ALGORITHM', 76, B => { const v = 0 + 1 * u8(B); return ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]; }), P_('timbre', 'TIMBRE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), EN('carrier', 'CARRIER', 3, ['INPUT R', 'SINE', 'TRIANGLE', 'SAW']), P_('note', 'NOTE', 48, v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1), 24, 96), P_('clvl', 'CARRIER LVL', 204, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mlvl', 'INPUT LVL', 204, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
+      P_('alg', 'ALGORITHM', 76, B => { const v = 0 + 1 * u8(B); return ['Crossfade','Fold','Analog ring','Digital ring','XOR','Compare','Morph','Vocoder','Vocoder'][Math.min(8, Math.round(v * 8))]; }), P_('timbre', 'TIMBRE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), EN('carrier', 'CARRIER', 3, ['INPUT R', 'SINE', 'TRIANGLE', 'SAW']), P_('note', 'NOTE', 48, v => ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][((v % 12) + 12) % 12] + (Math.floor(v / 12) - 1), 24, 96), Object.assign(P_('clvl', 'CARRIER LVL', 77, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), {was:204}), Object.assign(P_('mlvl', 'INPUT LVL', 77, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), {was:204}), P_('mix', 'MIX', 255, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
     map:f => [(0 + 1 * u8(f.alg)), (0 + 1 * u8(f.timbre)), (0 + 1 * u8(f.clvl)), (0 + 1 * u8(f.mlvl)), f.carrier, f.note, (0 + 1 * u8(f.mix))]},
   space:{n:'SPCE', long:'Space reverb (Cloud Seed by Ghost Note Audio)', id:20, ps:[
       P_('size', 'SIZE', 128, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('decay', 'DECAY', 140, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('diff', 'DIFFUSION', 178, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mod', 'MODULATION', 102, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('tone', 'TONE', 153, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('lowcut', 'LOW CUT', 51, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('pre', 'PRE-DELAY', 26, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; }), P_('mix', 'MIX', 89, B => { const v = 0 + 1 * u8(B); return Math.round(v * 100) + '%'; })],
@@ -23715,7 +23715,7 @@ function normTfx(o){
   if (!o || typeof o !== 'object' || !TFX[o.type]) return null;
   if (TFX[o.type].pump) return pumpNorm1(o);
   const f = freshTfx(o.type); f.on = o.on !== false;
-  for (const p of TFX[o.type].ps) f[p.k] = clamp(int(o[p.k], p.d), p.min, p.max);
+  for (const p of TFX[o.type].ps) f[p.k] = clamp(int(o[p.k], p.was ?? p.d), p.min, p.max);   // (was: the value a missing control loads as, where the default changed: saved work sounds the same)
   // WAITS FOR ITS COMMAND (3 Nov): a Flex or Step gate saved before STARTS existed played its PATTERN from PLAY: it keeps
   // doing so (AT PLAY). New slots start ON FLX / ON GAT.
   if ((o.type === 'flex' || o.type === 'sgate') && o.wait == null) f.wait = 0;
@@ -32066,7 +32066,7 @@ const FX_FACTORY = {
   ensemble:[['String machine', {mode:0, depth:180}], ['Classic I+II', {mode:3}]],
   dimension:[['Subtle', {mode:0}], ['Widest', {mode:3, width:230}]],
   rotary:[['Slow', {speed:1}], ['Fast drive', {speed:2, drive:150}]],
-  xmod:[['Bell ring', {carrier:1, note:60, mix:180}], ['Grit', {alg:200, timbre:200, mix:150}]],
+  xmod:[['Bell ring', {carrier:1, note:60, mix:180, clvl:204, mlvl:204}], ['Grit', {alg:200, timbre:200, mix:150, clvl:204, mlvl:204}]],
   preverb:[['Shimmer', {mode:0, mix:110}], ['Octave down wash', {mode:1, pitch:12, mix:120}]],
   air:[['Airy', {air:190}], ['Ground', {gnd:190, air:110}]],
   dub:[['Dub', {amt:200}]],
@@ -32077,7 +32077,7 @@ const FX_FACTORY_MORE = {
   preverb:[['Shimmer octave', {mode:0, size:200, fb:150, pitch:36, tone:180, mix:110}], ['Fifth pad', {mode:1, pitch:31, size:180, fb:130, mix:100}], ['Dual octaves', {mode:2, pitch:36, pitch2:12, size:210, fb:160, mix:120}], ['Dark sub swell', {mode:1, pitch:12, size:220, fb:170, tone:70, mix:110}]],
   folder:[['Soft warmth', {gain:80, offset:128, out:180, mix:200}], ['Bass growl', {gain:190, offset:110, out:130}], ['Parallel fold', {gain:220, offset:150, out:140, mix:110}]],
   autowah:[['Slow sweep', {wah:90, level:210}], ['Quack', {wah:230, level:190}], ['Parallel wah', {wah:170, mix:140}]],
-  xmod:[['Ring sine', {alg:40, carrier:1, note:60, mix:200}], ['Saw grind', {alg:150, timbre:180, carrier:3, note:36}], ['Fold tri', {alg:110, timbre:200, carrier:2, note:48}], ['Vocoder-ish', {alg:230, timbre:150, carrier:3, note:48, mix:220}]],
+  xmod:[['Ring sine', {alg:40, carrier:1, note:60, mix:200, clvl:204, mlvl:204}], ['Saw grind', {alg:150, timbre:180, carrier:3, note:36, clvl:204, mlvl:204}], ['Fold tri', {alg:110, timbre:200, carrier:2, note:48, clvl:204, mlvl:204}], ['Vocoder-ish', {alg:230, timbre:150, carrier:3, note:48, mix:220, clvl:204, mlvl:204}]],
   lofi:[['Crunchy', {rate:110, rez:90, hard:230}], ['Dust', {rate:200, rez:210, hard:80, mix:200}], ['Tape lo-fi', {rate:150, rez:150, hard:120, mix:180}]],
   drive:[['Gentle', {drive:60}], ['Glue', {drive:110}], ['Full', {drive:240}]],
   air:[['Sparkle', {air:190, gnd:128}], ['Dark and full', {air:70, gnd:180}], ['Open top', {air:170, gnd:110}], ['Thin', {air:150, gnd:60}]],
@@ -32202,7 +32202,7 @@ function fxUserPut(type, name, v){ fxUser[type] = fxUserList(type).filter(p => p
 function normFxPre(j){
   const o = {}; if (!j || typeof j !== 'object') return o;
   for (const type of Object.keys(j)) if (TFX[type] && !TFX[type].pump && Array.isArray(j[type]))
-    o[type] = j[type].filter(p => p && typeof p.name === 'string' && p.v && typeof p.v === 'object').slice(0, 200).map(p => ({name:p.name.slice(0, 40), v:Object.fromEntries(TFX[type].ps.map(q => [q.k, clamp(int(p.v[q.k], q.d), q.min, q.max)]))}));
+    o[type] = j[type].filter(p => p && typeof p.name === 'string' && p.v && typeof p.v === 'object').slice(0, 200).map(p => ({name:p.name.slice(0, 40), v:Object.fromEntries(TFX[type].ps.map(q => [q.k, clamp(int(p.v[q.k], q.was ?? q.d), q.min, q.max)]))}));
   return o;
 }
 // EQ WINDOW (owner, 30 Oct): the track's pump EQ in its pop-up window; with none yet, one goes in the first free slot.
