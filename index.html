@@ -617,21 +617,24 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 /* FM EDITOR (20 Dec 2026): summary line, algorithm diagram, ONE OP | ALL OPS grid, and the ? / ABOUT button that holds the long descriptions */
 .fmsum{font-size:var(--fs-3); color:var(--muted); margin:0 0 4px; letter-spacing:.02em}
 .fmdiag{margin:2px 0 6px} .fmdiag[hidden]{display:none}
-.fmdiag svg.fmd{display:block; width:100%; height:auto; max-height:170px}
-.fmd .fmbox{fill:var(--panel2); stroke:var(--ink); stroke-width:1.5} .fmd .fmop.car .fmbox{fill:var(--ink)}
-.fmd text{fill:var(--ink); font:600 12px var(--mono, monospace); pointer-events:none} .fmd .fmop.car text{fill:var(--bench)}
-.fmd .fmring{fill:none; stroke:var(--fam, var(--ink)); stroke-width:2.5} .fmd .fmop:focus{outline:none} .fmd .fmop:focus-visible .fmring, .fmd .fmop:focus-visible .fmbox{stroke:var(--fam, var(--ink)); stroke-width:3}
+.fmdiag svg.fmd{display:block; width:100%; height:auto; max-height:120px}
+@media (max-width:600px){ .fmdiag svg.fmd{max-height:90px} }
+.fmd .fmbox{fill:var(--panel2); stroke:var(--ink); stroke-width:1.5} .fmd .fmop.car .fmbox{fill:var(--acc); stroke:var(--acc)}
+.fmd text{fill:var(--ink); font:600 12px var(--mono, monospace); pointer-events:none} .fmd .fmop.car text{fill:var(--acc-on)}
+.fmd .fmring{fill:none; stroke:var(--acc); stroke-width:2.5} .fmd .fmop:focus{outline:none} .fmd .fmop:focus-visible .fmring, .fmd .fmop:focus-visible .fmbox{stroke:var(--acc); stroke-width:3}
 .fmd .fmlnk{stroke:var(--ink); stroke-width:1.5; fill:none} .fmd .fmarr{fill:var(--ink)} .fmd .fmout{stroke:var(--ink); stroke-width:3} .fmd .fmoutt{font:600 9px var(--mono, monospace); letter-spacing:.08em; fill:var(--muted)}
 .fmd .fmfb{stroke-dasharray:none}
 .fmscroll{overflow-x:auto; margin:2px 0 8px; -webkit-overflow-scrolling:touch} .fmscroll[hidden]{display:none}
 .fmgrid{--lw:76px; --cw:68px; display:grid; grid-template-columns:var(--lw) repeat(var(--n,4), minmax(var(--cw), 1fr)); min-width:calc(var(--lw) + var(--n,4) * var(--cw)); gap:2px; align-items:stretch; font-size:var(--fs-3)}
 .fmgrid>[hidden]{display:none}
+/* ONE OP (23 Dec): the same drag cells as ALL OPS, the one operator's registers in two columns (the Operator switch above names it) */
+.fmgrid.one{grid-template-columns:repeat(2, var(--lw) minmax(var(--cw), 1fr)); min-width:0} .fmgrid.one>:is(.fmcorner, .fmh){display:none}
 .fmgrid .fml{position:sticky; left:0; z-index:1; background:var(--panel); color:var(--muted); display:flex; align-items:center; line-height:1.1; padding-right:4px; overflow-wrap:anywhere}
 .fmgrid .fmh{font:inherit; color:var(--ink); background:var(--panel2); border:1px solid var(--line); border-radius:0; min-height:34px; padding:2px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; cursor:pointer}
 .fmgrid .fmh i{font-style:normal; font-size:var(--fs-1); letter-spacing:.08em; visibility:hidden} .fmgrid .fmh.car i{visibility:visible}
-.fmgrid .fmh.car{background:var(--ink); color:var(--bench)} .fmgrid .fmh.on{outline:2px solid var(--fam, var(--ink)); outline-offset:1px}
-.fmgrid .fmc{display:block; position:relative; min-height:34px; padding:0; background:linear-gradient(90deg, color-mix(in srgb, var(--fam, var(--ink)) 30%, transparent) var(--p, 0%), transparent var(--p, 0%)), var(--panel2); border:1px solid var(--line); touch-action:pan-y}
-.fmgrid .fmc.car{border-color:var(--ink)} .fmgrid .fmc.on{box-shadow:inset 0 0 0 1px var(--fam, var(--ink))}
+.fmgrid .fmh.car{background:var(--acc); color:var(--acc-on)} .fmgrid .fmh.on{outline:2px solid var(--acc); outline-offset:1px}
+.fmgrid .fmc{display:block; position:relative; min-height:34px; padding:0; background:linear-gradient(90deg, color-mix(in srgb, var(--acc) 40%, transparent) var(--p, 0%), transparent var(--p, 0%)), var(--panel2); border:1px solid var(--line); touch-action:pan-y}
+.fmgrid .fmc.car{border-color:var(--ink)} .fmgrid .fmc.on{box-shadow:inset 0 0 0 1px var(--acc)}
 .fmgrid .fmc label{display:none}
 .fmgrid .fmc output{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; font-size:var(--fs-3); pointer-events:none; white-space:normal; line-height:1.05}
 .fmgrid .fmc input[type=range]{position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize}
@@ -11595,13 +11598,12 @@ function fmSecUI(s, made, orow, c){
     sum.textContent = fmSumText(L);
     fmDrawDiagram(dg, T, op, k => { c.setOp(k); c.upd(); });
     for (const b of vg.children) b.classList.toggle('on', (b.dataset.sv === '1') === fmAll), b.setAttribute('aria-pressed', String((b.dataset.sv === '1') === fmAll));
-    orow.hidden = fmAll; scr.hidden = !fmAll;
-    if (fmAll){ for (let k = 1; k <= 4; k++) for (const ch of letters) if (made[c.pre + k + ch]) made[c.pre + k + ch].r.hidden = true; }
-    else { for (const ch of c.opk) if (made[c.pre + op + ch]) made[c.pre + op + ch].refresh(); }   // the operator shown now: its sliders jump to its stored values
+    orow.hidden = fmAll; grid.classList.toggle('one', !fmAll);
+    for (let k = 1; k <= 4; k++) for (const ch of letters) if (made[c.pre + k + ch]) made[c.pre + k + ch].r.hidden = true;   // the grid's cells are the operator rows in both views
     grid.style.setProperty('--n', String(T.n));
     heads.forEach((b, i) => { b.hidden = i >= T.n; b.classList.toggle('car', cars.includes(i + 1)); b.classList.toggle('on', i + 1 === op); b.setAttribute('aria-pressed', String(i + 1 === op)); b.title = 'Operator ' + (i + 1) + (cars.includes(i + 1) ? ' (heard)' : ' (modulator)') + ': show only this one'; });
     for (const lab of labs) lab.hidden = c.rowVis ? !c.rowVis(lab.dataset.k, L) : false;
-    for (const r of cells){ const cell = r.r, k = +cell.dataset.op; cell.hidden = k > T.n || (c.rowVis ? !c.rowVis(cell.dataset.k, L) : false); cell.classList.toggle('car', cars.includes(k)); cell.classList.toggle('on', k === op); if (!cell.hidden) r.refresh(); }
+    for (const r of cells){ const cell = r.r, k = +cell.dataset.op; cell.hidden = (fmAll ? k > T.n : k !== op) || (c.rowVis ? !c.rowVis(cell.dataset.k, L) : false); cell.classList.toggle('car', cars.includes(k)); cell.classList.toggle('on', k === op); if (!cell.hidden) r.refresh(); }
   }};
   fmUIs.push(ui); return ui;
 }

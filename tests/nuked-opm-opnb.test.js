@@ -291,7 +291,7 @@ for (const [name, w, h, touch, storage] of [['843x543 touch Flat grip', 843, 543
       const s = JSON.parse(await ev("JSON.stringify({on: V().layers.filter(l => l.on).map(l => l.type), key: engineKeyOf(V()), opm: !opmSec.hidden, opn: !opnSec.hidden, note: nkmNote.textContent})"));
       assert.deepEqual(s.on, ['nkopm']); assert.equal(s.key, 'L:nkopm'); assert.equal(s.opm, true); assert.equal(s.opn, false);
       assert.match(s.note, /Chip: Nuked OPM v1\.0/, 'the module loaded in the page: ' + s.note);
-      const hid = JSON.parse(await ev("JSON.stringify([1,2,3,4].map(k => { opmOp = k; opmUpd(); return [1,2,3,4].map(j => { const r = [...opmSec.querySelectorAll('.row')].find(x => x.textContent.startsWith('Op ' + j + ' Mult')); return r ? !r.hidden : null; }); }))"));
+      const hid = JSON.parse(await ev("JSON.stringify([1,2,3,4].map(k => { opmOp = k; opmUpd(); return [1,2,3,4].map(j => { const r = opmSec.querySelector('.fmc[data-k=M][data-op=\\'' + j + '\\']'); return r ? !r.hidden : null; }); }))"));
       for (let k = 0; k < 4; k++) assert.deepEqual(hid[k], [0, 1, 2, 3].map(j => j === k), 'operator ' + (k + 1) + ' only');
       const pk = JSON.parse(await ev("JSON.stringify((() => { const p = OPM_PRESETS[0], L = Object.assign({}, nkmPatch(p[1]), p[2]); const o = nkmOsc(L, 48000, L.a, L.b, Infinity); let m = 0, ok = true; for (let i = 0; i < 24000; i++){ if (!(i & 15)) o.blk(0, 1, 110 / 48000); const v = o.s(); if (!isFinite(v)) ok = false; m = Math.max(m, Math.abs(v)); } return {m, ok}; })())"));
       assert.ok(pk.ok && pk.m > 0.1 && pk.m < 1.3, 'peak ' + pk.m);
