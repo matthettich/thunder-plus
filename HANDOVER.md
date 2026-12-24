@@ -586,6 +586,33 @@ Short version, in plain words. Nuked OPL3 (the OPL3 (Nuked) layer engine, build 
 
 RENDER SEED: done in build 824 (entry below).
 
+### 23 Dec: build 882, select across tracks (owner: "if I try to select across tracks, my selection is cleared"; SEL "should apply to the same section of the new pattern if you change patterns"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
+- **Pattern view:** `selA.t0` is the track a selection started on; away from it the selection is WHOLE tracks × rows (`selSpan`, `selTracks`), back on it the column selection as before. Clear, transpose, copy, cut, paste (`clip.multi`), remove rows. Paste goes by track offset: a bus takes FX only, a mono track the first note, the master and tracks with no block are skipped and named in the toast. A phrase shared by two selected tracks is edited once. Single-track tools (interpolate, Euclid, GEN, drag-move, mix-paste) say so and do nothing.
+- **SEL stays on when the pattern changes** (`selCarry`): same rows and tracks, clamped to the new length and restored in a longer one; in the plain phrase view too. So with a selection on, tapping an Arrange block changes the pattern and Phrase keeps the keys, and STOP leaves the Pattern view where it is. Test: `tests/pattern-select-tracks.test.js`.
+  - [ ] **Fold, unfolded, Pattern view:** SEL, move right past the track's edge or tap another track: whole tracks light up; COPY, change song row, PST: they land there.
+  - [ ] **Fold:** with SEL on, tap another Arrange block: the same rows and tracks are selected in the new pattern; SEL again turns it off.
+
+### 23 Dec: build 881, choppy Flat grip, orphaned notes, hear transposes, New clears native effects (owner's evening reports from the Fold 8; written by Sonnet 5.6, reviewed by Opus 5.6; no audio-thread code)
+- **Choppy since build 856 (`1bd197f0`):** `fgListFit()` runs in every `draw()` and set `--fglx` on `.trk`, which restyled the whole Tracker (~6000 elements) 5 or 6 times a press. The owner's phone log showed ~190 ms per press in three blocks, and he found it began between the 17 Dec (852) and 21 Dec (857) apps. Now the variable sits on `#tInlPad` and `#fgMeters`, its only users. Style time per press, headless, playing, 960×690, Flat grip on: 1306 → 68 ms (852 was 86). Test: `tests/flatgrip-smooth.test.js`. **Rule:** never write a custom property or class on `.trk` / `body` / `:root` from a redraw unless it changed.
+  - Smaller costs seen, not fixed: an edit stringifies the whole song for undo and again for autosave (1.1 MB for the starter song); `mixFaders` alternates layout reads and writes per fader; native `recovery.put` stringifies the project about every 10 s while unsaved.
+- **Notes with no pattern:** `pendPlace` is memory only, so after a reload the open empty phrase was on no block and `slotBlock()` gave up. `pendOrphan()` makes it wait for the cursor's cell again (typing, EDIT, EDIT+arrows, step REC, paste, GEN, Pattern view too). A phrase already orphaned WITH notes stays off the song: copy its rows into a new pattern. Seen, not fixed: `rec.chord` survives an undo while step REC is on.
+- **Hear notes while transposing** (`thunderplus-xposehear-v1`, on by default; Settings, Editing, Input). EDIT+arrows on a note keeps PLAY NOTE ON ENTRY.
+- **Native: New clears the old song's effects.** The core keeps an effect plan (settings and tails) until the next PLAY; `NC.newSong` now sends one `fx.plan` per affected track, at most 31 before the engine is seen running (PLAY needs room for 33 of 64). Still stale until PLAY: mixer levels, master settings, …chains (needs the engine).
+  - [ ] **Fold, unfolded, Flat grip, song playing:** move and edit on Phrase, Pattern view and the Mixer: no stutter, the clock runs evenly. Native app and web beta.
+  - [ ] **Fold:** tap an empty Arrange cell, close the app fully, open it, enter a note on Phrase: a pattern appears in Arrange.
+  - [ ] **Fold:** SEMI − / + on a note in Phrase: you hear it at its new pitch; with the setting off, silent.
+  - [ ] **Android app:** play a song with long delay or reverb, press New, tap pads: dry at once.
+
+### 23 Dec: build 880, the Tracker is the right size on its first visit (owner, Galaxy Z Fold 8: "tracker text is very large when I open the app"; written by Sonnet 5.6, reviewed by Opus 5.6; page only)
+- **Cause:** with Synth or Chains as the saved screen, `fit()` and `arrSize()` measured the Tracker **before** its first draw, and the draw itself moved the layout (the command row and Arrange's headers appear); `refitSize` was then recorded after the draw, so nothing refitted. Measured before: 960×690 Flat grip off 15.2 px text for 12.8 (block labels 12 for 8), 480×701 13.25 for 8.62, 960×690 Flat grip on 8.87 for 17.09 (too small). Starting on the Tracker was right. Build 877 did the same.
+- **Fix:** `setView`, Mobile setup only: while what `fit()` / `arrSize()` measured differs from what is there after the draw, lay out again in the same task (3 passes at most, one needed), so no painted frame has the wrong size. Revisits run one pass, as before. Test: `tests/tracker-first-visit.test.js`.
+- **The computer has the same first-visit mismatch** (1440×900, saved Synth: 17.63 px first, 15.67 after Synth and back). Not changed: the owner to say if it should be.
+- Owner's decision (23 Dec): two pad rows in Flat grip is fine.
+- Checked in the Android app: MainActivity.kt never sets WebSettings.textZoom, so the WebView's text follows the phone's font-size setting on top of the page's own sizes; not changed, the owner to decide.
+  - [ ] **Fold, folded:** leave the app on the Synth page, close it fully, open it, tap Tracker: the text is the same size as after Synth and back. The same when you leave it on the Tracker.
+  - [ ] **Fold, unfolded (Flat grip off):** the same two checks.
+  - [ ] **Fold, unfolded, Flat grip on:** the same two checks.
+
 ### 23 Dec: build 879, the compact Synth header at a fresh start (owner's screenshot: build 878 opened on Synth showed the old tall header; written by Opus 5.6; page only)
 - **Cause:** at start the saved screen was applied with `setView` only when it was not Synth, so `body.synv` (every compact rule hangs on it) and the Song button were missing until the first screen change. The tests all called `setView('synth')` first. **Fix:** the start always calls `setView`. Test: "a fresh open on Synth" in `tests/synth-compact-header.test.js`.
 - In `native`: builds 878 and 879 synced on 23 Dec (branch `sync-beta-879`; web files only, no native code); Android release dispatched after the merge (owner asked for a test build).
