@@ -50,15 +50,17 @@ for (const [w, h, pp] of [[480, 701, '0'], [416, 657, '0'], [380, 850, '0'], [38
   });
 }
 for (const [w, h, fg] of [[960, 690, '1'], [960, 690, '0'], [843, 700, '1'], [843, 700, '0'], [700, 900, '0']]) {
-  test(`unfolded ${w}x${h}, Flat grip ${fg === '1' ? 'on' : 'off'}: one control row, then waveform + Level + Tune`, { skip, timeout: 120000 }, async () => {
+  test(`unfolded ${w}x${h}, Flat grip ${fg === '1' ? 'on: controls in the top bar, Engine + Preset' : 'off: one control row'}, then waveform + Level + Tune`, { skip, timeout: 120000 }, async () => {
     const t = await open(w, h, mob({ 'thunderplus-unfold-v1': fg }));
     try {
       const m = await measure(t.p);
-      assert.ok(m.hdr.height <= 120, 'header height ' + m.hdr.height);
+      // design step 3 (24 Dec): in Flat grip name / Play / Audition / ⋯ are in the top bar, and the header is Engine + Preset over a 104 px waveform with Level over Tune
+      assert.ok(m.hdr.height <= (fg === '1' ? 165 : 120), 'header height ' + m.hdr.height);
       assert.equal(m.over, 0); assert.deepEqual(m.small, []);
       assert.ok(m.shown.includes('bRecSmp') && m.shown.includes('lMore') && !m.shown.includes('vKindSeg') && !m.shown.includes('lCopy'), m.shown.join());
       const tops = await t.p.evaluate(() => ['vName', 'vPlay', 'vAud', 'vEngBtn', 'vPre', 'vMore'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top)));
-      assert.equal(new Set(tops).size, 1, 'one row: ' + tops);
+      if (fg === '1'){ assert.equal(new Set([tops[0], tops[1], tops[2], tops[5]]).size, 1, 'top bar: ' + tops); assert.equal(tops[3], tops[4], 'Engine and Preset share row two: ' + tops); assert.ok(tops[3] > tops[0] + 39); }
+      else assert.equal(new Set(tops).size, 1, 'one row: ' + tops);
       if (w === 960) {
         const vis = await t.p.evaluate(() => { const d = document.getElementById('dock').getBoundingClientRect().top; return [...document.querySelectorAll('#secs .sec>h3')].filter(e => e.getClientRects().length && e.getBoundingClientRect().bottom < d).map(e => e.textContent); });
         assert.ok(vis.includes('Source') && vis.includes('Pitch'), 'Source and Pitch above the pads: ' + vis);

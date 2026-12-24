@@ -1946,6 +1946,41 @@ html body .vright #vRows{order:0!important}
   html body .vright #vRows{padding:0!important; margin:0!important} html body .vright .row{grid-template-columns:3.2em minmax(0,1fr) 4.5em!important}
 }
 /* END PAD HEADER */
+/* UNFOLDED SYNTH (design step 3, 24 Dec; Flat grip on the Z Fold 8, 843x543): name, Play, Audition and Pad ⋯ in the top bar (ufSynBar); then Engine and Preset side by side, each with its name and ◀ ▶; then the waveform
+   with Level over Tune at its right (the Shape panel takes the waveform's box later); then the engine's rows, pitched tighter so five show above the pads. */
+:root[data-unfold="flatgrip"] body.mob.synv .top{padding-right:16px}
+:root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore){box-sizing:border-box; height:var(--tbh, 34px); min-height:var(--tbh, 34px); margin:0; white-space:nowrap}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vName{flex:1 1 0; width:0; min-width:0; margin-left:4px; padding:0 12px; font-size:var(--fs-4); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{flex:none; width:82px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vPlay .ic{width:12px; height:12px}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vAud{flex:none; width:104px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vMore{display:inline-flex; flex:none; align-items:center; justify-content:center; padding:0 10px; font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.mob.synv .top #vAud.on{background:var(--acc)!important; color:var(--acc-on)!important; border-color:var(--acc)}   /* as in the header (that rule is for #main) */
+:root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore):focus-visible{outline:2px solid var(--acc); outline-offset:2px}
+:root[data-unfold="flatgrip"] body.mob.synv .main > section.band.voice.synhdr{gap:6px; padding-top:6px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar{grid-template-columns:repeat(2,minmax(0,1fr))!important; column-gap:14px}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine > .enggrp{grid-column:1!important; grid-row:1!important; align-items:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vact > .vprestep{grid-column:2!important; grid-row:1!important; align-items:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .enggrp>.stlab{display:flex; flex:none; margin-right:8px; color:var(--muted); font-size:var(--fs-3)}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine .engstep{display:block!important}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(.engbtn,.presel,.engstep){height:40px!important; min-height:40px!important}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar :is(#vEngine,.vprestep) .engstep{flex:none; width:40px; min-width:40px; padding:0}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vEngine .engbtn{border-left:0; border-color:var(--mxline, var(--line))}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar .vprestep .presel{justify-content:center; text-align:center; font-size:var(--fs-3); font-weight:700}
+:root[data-unfold="flatgrip"] body.mob.synv .vbar #vPre .plab{justify-content:center}
+:root[data-unfold="flatgrip"] body.mob.synv .vright{align-items:stretch; height:104px}
+:root[data-unfold="flatgrip"] body.mob.synv .vright .screen{height:auto}
+:root[data-unfold="flatgrip"] body.mob.synv .vright #vRows{flex:0 0 164px; flex-direction:column; gap:6px}
+:root[data-unfold="flatgrip"] body.mob.synv .vright .row.vcell{flex:1 1 0; height:auto; min-height:0}
+:root[data-unfold="flatgrip"] body.mob.synv #main > :is(#xWrap,#bassWrap,#blipWrap,#voxWrap){padding-block:2px 4px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .sec:nth-child(-n+2){padding-top:2px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .row{height:35px; min-height:35px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>h3{min-height:30px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>.acts+h3{min-height:30px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{height:28px; min-height:28px}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-7px -3px}   /* drawn 28 px (the heading row is 30), 40 px to the finger */
+/* END UNFOLDED SYNTH */
 /* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
 html body .layercard.basscard>header.enghd{display:flex!important; justify-content:flex-end; align-items:center; padding:4px 10px}
 html body .basscard>header.enghd>:is(.ttl,.famtag,.sp){display:none!important}
@@ -10304,7 +10339,7 @@ var ufTypeW;   // (var: ufActive can be asked before this line has run)
 function ufHeld(){ return innerWidth === ufTypeW && ufTyping(document.activeElement); }
 function ufTyping(e){ return !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable === true || (e.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit|reset|file|color)$/.test(e.type))); }
 const ufActive = () => ufHeld() ? document.documentElement.dataset.unfold === 'flatgrip' : ufOn && isMobile() && mqUnfold.matches && !flxActive();   // half-open with Flex with Arrange on: that layout wins; while a text box is typed in, the layout there is (ufHeld)
-function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); }
+function applyUnfold(){ const R = document.documentElement; if (ufActive()) R.dataset.unfold = 'flatgrip'; else delete R.dataset.unfold; ufTopBar(ufActive()); ufSynBar(); }
 /* (build 831, owner: one top line in Flat grip) the tab bar (#tTabs), tempo (#tClk), rows (#tRowsBar) and REC (#tRecBar) move into .top right after the screen switch; the same elements, no copies. When Flat grip stops
    (setting off, folded, upright) they go back to the tab bar line, or, folded (under 600 px, the build 636 row), #tClk / #tRowsBar / #tLen back after the CPU meter where applyPlatform keeps them. */
 function ufTopBar(on){
@@ -10316,6 +10351,17 @@ function ufTopBar(on){
     if (isMobile() && !mqUnfolded.matches){ cp.after(ck); ck.after(rw); rw.after(len); }   // folded phone: its one row
     else { tpb.prepend(ck); ck.after(rw); }
   } }
+/* (design step 3, 24 Dec: the unfolded Synth page) on the Synth screen in Flat grip, the pad's name, Play, Audition and Pad ⋯ move into .top after the CPU meter, so they stay there however far the page is scrolled (#synPin is the folded phone's).
+   The same elements, no copies; they go back to the pad header on leaving Synth, folding, rotating or switching Flat grip off. Nothing moves twice, so a name being typed keeps the cursor. Called by applyUnfold and setView. */
+function ufSynBar(){
+  const cp = $('tCpu'), nm = $('vName'), pl = $('vPlay'), au = $('vAud'), more = $('vMore'), rand = $('vRand');
+  if (!cp || !nm || !pl || !au || !more || !rand) return;
+  const on = ufActive() && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
+  if (on === moved) return;
+  if (on) cp.after(nm, pl, au, more);
+  else { document.querySelector('.vbar .vid').append(nm, pl, au); rand.parentNode.before(more); }
+  try { drawWave(); } catch(e){}   // the header changed height: the waveform is drawn at its new size
+}
 function setUnfold(on){ ufOn = !!on; try { localStorage.setItem(UFK, ufOn ? '1' : '0'); } catch(e){ tpLog('unfolded layout setting not saved', e); } ufTypeW = 0; applyUnfold();
   if (ufOn && typeof pvMode !== 'undefined' && !pvMode){ pvMode = true; try { pvSave(); } catch(e){ tpLog('pattern view mode not saved', e); } }   // turning it on: the Phrase screen shows the Pattern view (the tall one in the middle)
   patFit(); fit(); draw(); try { arrLayout(true); } catch(e){ tpLog('arrange layout', e); } }
@@ -42806,6 +42852,7 @@ function setView(v){
   if (tr || wv || ch){ gsetToggle(false); gfileToggle(false); }
   document.body.classList.toggle('wvv', wv);
   document.body.classList.toggle('synv', view === 'synth');   // SYNTH PAGE: the phone keeps the Song button there (no PLAY key)
+  ufSynBar();   // the unfolded Synth page's name, Play, Audition and Pad ⋯ are in the top bar
   document.body.classList.toggle('chv', ch);
   document.body.classList.toggle('trv', tr);   // EDIT LOGO: the logo shows edit mode on the tracker
   if (wv) showWaves(); else if (was === 'waves') leaveWaves();
