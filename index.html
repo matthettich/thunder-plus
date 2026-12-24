@@ -4400,7 +4400,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>Alt+L</dt><dd>loop the pattern on/off: the song repeats the row it is on (LOOP, beside PLAY on a computer, in the tab bar on a phone)</dd>
         <dt>Shift+Alt+L</dt><dd>loop the selection on/off (LOOP SEL beside it, on a computer)</dd>
         <dt>TRANSPOSE ▲▼</dt><dd>top bar: arm it, then ▲/▼ transposes the selection (Esc cancels)</dd>
-        <dt>Alt+, Alt+.</dt><dd>transpose the phrase selection down / up a semitone (works on any cell); on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many</dd>
+        <dt>Alt+, Alt+.</dt><dd>transpose the phrase selection down / up a semitone (works on any cell); on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many. A phrase transpose plays the note as it moves (Settings → Editing → Hear notes while transposing, on by default)</dd>
         <dt>Alt+F1 Alt+F2</dt><dd>Renoise's keys: transpose the selection down / up a semitone (Option on a Mac); Alt+F11 Alt+F12 an octave. The same as Alt+, / Alt+.</dd>
         <dt>◀ ▶ on FX</dt><dd>open the slot's controls · back to the slot list</dd>
       </dl>
@@ -31162,6 +31162,10 @@ function setPatNav(on){ patNavOn = on; try { localStorage.setItem(PNK, on ? '1' 
 const POK = 'thunderplus-pnoe-v1';
 let pnoeOn = (() => { try { const v = localStorage.getItem(POK); if (v === '0' || v === '1') return v === '1'; } catch(e){} return true; })();
 function setPnoe(on){ pnoeOn = !!on; try { localStorage.setItem(POK, pnoeOn ? '1' : '0'); } catch(e){} }
+// Hear notes while transposing (owner, 23 Dec): a phrase transpose plays the note as it moves. On by default.
+const XHK = 'thunderplus-xposehear-v1';
+let xpHearOn = (() => { try { return localStorage.getItem(XHK) !== '0'; } catch(e){ return true; } })();
+function setXpHear(on){ xpHearOn = !!on; try { localStorage.setItem(XHK, xpHearOn ? '1' : '0'); } catch(e){} }
 // On-screen keypad (the bottom panel) in KEYS mode. On by default; off hides it but the computer keyboard
 // still types. Persisted per device, like the other Settings toggles.
 const KPOK = 'thunderplus-keyspad-v1';
@@ -32231,6 +32235,8 @@ function projRows(){
       info:() => 'With a song SCALE set (Song settings → Key), the notes you type and play from the computer keyboard go to the nearest note of the scale, in the tracker and on the Synth page. Notes already in phrases don’t change'},
     {l:'PLAY NOTE ON ENTRY', ck:'Pressing keys plays notes', get:() => pnoeOn ? 1 : 0, set:v => setPnoe(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'Typing a note into the phrase editor plays that instrument’s sound on the spot, so you hear what you enter. Off makes note entry silent'},
+    {l:'HEAR TRANSPOSE', ck:'Transposing plays the note', get:() => xpHearOn ? 1 : 0, set:v => setXpHear(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'Transposing in a phrase plays a note at its new pitch: the cursor’s note with no selection, else the first one moved. Block transposes on the Song and in Arrange stay silent; the TRANSPOSE ▲▼ lock always plays'},
     {l:'KEYS KEYPAD', ck:'Show on-screen keypad', get:() => kpOn ? 1 : 0, set:v => setKp(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'KEYS mode: show the on-screen keypad at the bottom for tapping in notes. Off hides it — the computer keyboard still types notes and hex, and the octave (OCT, top bar) stays. PAD mode is unchanged'},
     {l:'BOTTOM BAR', opts:true, get:() => deck.fxbar ? 1 : 0, set:v => setDeck('fxbar', !!v), min:0, max:1, d:isMobile() ? 0 : 1, fmt:v => v ? 'FX' : 'CLASSIC',
@@ -33753,17 +33759,24 @@ function toggleKeyTrans(){
 }
 function keyTransArrow(dir){   // dir 'up' | 'down' | other; true when the arrow was used up by the transpose lock
   if (!xposeArm) return false;
-  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true); xposeHear(); return true; }
+  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true, false, true); xposeHear(); return true; }   // (quiet: the lock plays it itself, once)
   xposeArm = false; keyVis(); return false;
 }
-// The first note of what was transposed, played short on its instrument (the one on its row, else the phrase's last one before it).
-function xposeHear(){
-  try { const sc = xposeScope(); if (!sc) return;
+// One note of what was transposed, played short on its instrument (the one on its row, else the phrase's last one before it):
+// with no selection the cursor's note if it is one, else the first. The one before it is let go first, so quick presses don't pile up.
+let xpNote = null, xpOffT = 0;
+function xposeHear(sc){
+  try { sc = sc || xposeScope(); if (!sc) return;
+    const play = (P, y, x) => { const row = P[y], n = row && row[x]; if (!(n >= 0 && n < 120)) return false;
+      let ii = row[IC]; for (let k = y; ii < 0 && k >= 0; k--) if (P[k] && P[k][IC] >= 0) ii = P[k][IC]; if (ii < 0) ii = defInst();
+      clearTimeout(xpOffT); if (xpNote) previewOff(xpNote);
+      xpNote = preview(ii, n, row[VC], false, null, true, -1, true);   // hand: the native core plays it, as a typed note (see aud)
+      if (xpNote){ const h = xpNote; xpOffT = setTimeout(() => previewOff(h), 280); }
+      return true; };
+    if (tv === 'phrase' && !(selA && selA.v === 'phrase')){ const q = sc.parts[0], c = cs.phrase;
+      if (q && q.p === cPhrase && q.cols.includes(c.x) && c.y >= q.y0 && c.y <= q.y1 && S.phrases[q.p] && play(S.phrases[q.p], c.y, c.x)) return; }
     for (const q of sc.parts){ const P = S.phrases[q.p]; if (!P) continue;
-      for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++){ const row = P[y]; if (!row) continue;
-        for (const x of q.cols){ const n = row[x]; if (!(n >= 0 && n < 120)) continue;
-          let ii = row[IC]; for (let k = y; ii < 0 && k >= 0; k--) if (P[k] && P[k][IC] >= 0) ii = P[k][IC]; if (ii < 0) ii = defInst();
-          const h = preview(ii, n, row[VC], false, null, true); if (h) setTimeout(() => previewOff(h), 280); return; } } } } catch(e){}
+      for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++) for (const x of q.cols) if (play(P, y, x)) return; } } catch(e){}
 }
 // The top bar's TRANSPOSE ▲▼ exists only in the tracker's KEYS mode (the pad has its own). Its old Loop twin is
 // gone: LOOP sits in the tab bar beside SEMI − +, so the top bar fits one row on the unfolded Fold.
@@ -33851,7 +33864,7 @@ function xposeTitles(){
     if (b.title === t) continue;   /* (draw() calls this every redraw: write only when it changes) */
     b.title = t; b.setAttribute('aria-label', n ? `Transpose the ${n} selected block${n > 1 ? 's' : ''} ${d} a semitone` : `Transpose selection ${d} a semitone`); }
 }
-function transposeSel(d, needSel, songOk){
+function transposeSel(d, needSel, songOk, quiet){
   // songOk (the pad's SEMI keys, 12 Nov): on the Song / Arrange they work without a selection too, on the block under the cursor
   if (needSel && !(selA && selA.v === tv) && !(tv === 'song' && (songOk || sxPicks.length))) return toast(`Select rows first (or ${keyHint('alt+,')} / ${keyHint('alt+.')} for the whole ${tv === 'song' ? 'block' : 'phrase'}).`);
   const sc = xposeScope(); if (!sc) return;
@@ -33861,6 +33874,7 @@ function transposeSel(d, needSel, songOk){
       for (const x of q.cols){ const v = row[x]; if (v >= 0 && v < 120){ const nv = clamp(v + d, 0, 119); if (nv !== v){ row[x] = nv; moved++; per.set(q.p, (per.get(q.p) || 0) + 1); } } } } }
   if (!moved) return toast('Nothing to transpose: no notes in ' + sc.where + '.');
   songEdit();   // ONE undo step for all of it (saveSong), the selection stays; a playing song is told as for a phrase (saveSong → coreSong)
+  if (!quiet && !sc.song && typeof xposeHear === 'function' && xpHearOn) xposeHear(sc);
   if (sc.song){ const n = per.size, el = [...per.keys()].filter(p => sc.also.has(p)).length;   // (12 Nov) the Song / Arrange: patterns, not notes, and the ones other blocks play too
     return toast(`Transposed ${n} pattern${n > 1 ? 's' : ''} ${d > 0 ? '+' : '−'}${Math.abs(d)}` + (el ? ` · ${el} ${el > 1 ? 'are' : 'is'} also used elsewhere` : ''), el ? 3000 : 1800); }
   const a = Math.abs(d);
@@ -43076,7 +43090,7 @@ const SHEETS = {
     ['Patterns', ['PATTERN LEN', '› ALL PHRASES TO']],
     ['Impulse responses', 'irs']]},
   edit:{title:'Editing', about:'How keys, taps and the mouse behave, following the playhead, recording and the metronome', groups:[
-    ['Input', ['PLAY NOTE ON ENTRY', 'SCALE MODE', 'EDIT STEP', 'STICKY KEYS', 'TAB', 'PATTERN NAV', 'UNIQUE PER TRACK']],
+    ['Input', ['PLAY NOTE ON ENTRY', 'HEAR TRANSPOSE', 'SCALE MODE', 'EDIT STEP', 'STICKY KEYS', 'TAB', 'PATTERN NAV', 'UNIQUE PER TRACK']],
     ['Following', ['FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'RESUME']],
     ['Recording', ['REC TIMING', 'REC VELOCITY', 'REC NOTE OFFS', 'METRONOME', 'CLICK LEVEL', 'COUNT-IN', 'LIVE TRANSPOSE']],
     ['Mouse', ['SONG MOUSE', 'LOOP DRAG']]]},
@@ -43109,7 +43123,7 @@ const MENU_NAMES = {
   'COMMAND BAR':'Command buttons', 'STAGE':'Side picture', 'FOLLOW':'Follow playhead',
   'PHRASE ON STOP':'After stop, cursor', 'ARRANGE ON STOP':'After stop, Arrange cursor',
   'REC TIMING':'Recorded notes', 'REC NOTE OFFS':'Record note releases', 'TAB':'Tab key moves',
-  'PATTERN NAV':'Alt / Option + arrows on Song', 'UNIQUE PER TRACK':'Unique patterns per track',
+  'HEAR TRANSPOSE':'Hear notes while transposing', 'PATTERN NAV':'Alt / Option + arrows on Song', 'UNIQUE PER TRACK':'Unique patterns per track',
   'SONG STRIP':'Song row strip (phone)', 'NEIGHBORS':'Show neighbor tracks', 'ARRANGE FOCUS':'Page into Arrange',
   'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
   'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
