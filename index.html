@@ -2400,6 +2400,11 @@ body .tarr.arout .tagrid .rn{font-size:var(--arn, 7px)}
 .tagrid b.tm{opacity:.35}
 .tagrid b.c{outline:2px solid var(--ar-cur); outline-offset:0; position:relative; z-index:1}
 .tagrid b.c:not(.f):not(.m):not(.z):not(.p){color:var(--ar-dim)}
+/* (build 883, owner: "hard to see which cell is under cursor on arrange") a 3 px ring in the cursor colour with a line of the page colour inside it: the ring shows on empty
+   blocks, the inner line on filled and coloured ones. Over the playhead's ring and block colours; not faded on a silent track. The Low power skins keep their own, stronger cursor. */
+.tarr .tagrid b.c:not(#zz){outline:3px solid var(--ar-cur); outline-offset:0; box-shadow:inset 0 0 0 2px var(--ar-bg), inset 0 0 0 3px var(--ar-cur)!important}
+.tarr .tagrid b.c.tm:not(#zz){opacity:.8}
+.tarr.arlow .tagrid b.c:not(#zz){outline-width:2px; box-shadow:inset 0 0 0 1px var(--ar-bg)!important}
 .tafx{display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden}
 body.nohints #tHint, body.nohints .tafoot{display:none}   /* KEY HINTS off */
 /* Zoom (pinch, Ctrl+wheel, or the − + in the header): the blocks get up to 3× bigger and the grid scrolls sideways; the
