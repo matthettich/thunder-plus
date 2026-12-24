@@ -2339,6 +2339,8 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
 .tagrid{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:3px 0 8px; touch-action:pan-y; isolation:isolate}
 .tagrid .ar{margin-bottom:2px}
 
+.screen>.awd{position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; box-sizing:border-box; border:2px solid var(--screen-ink); border-radius:50%; background:var(--screen); opacity:0; pointer-events:none}   /* LIVE DOT */
+
 .agboxes>.abp{position:absolute; width:5px; height:5px; background:var(--ar-ink); pointer-events:none}   /* BUS PULSE */
 .tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
 .tagrid b.afh{isolation:isolate}
@@ -17211,6 +17213,7 @@ function drawWave(){
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const c = cache[cur], meta = $('wMeta');
+  if (anWave && anWave.c !== c) anWaveStop();
   // IN USE (31 Oct): which tracks play this pad's sound (through which instruments)
   const inUse = () => { try { const u = padUses(cur), k = padUseText(cur), st = padUseState(cur), sp = el('span', st === 1 ? 'use inuse' : 'use', padUseShort(cur));
     sp.title = (k ? k + '. ' : 'No instrument in the song plays this pad. ') + (u.length ? 'This sound plays on ' + u.map(x => 'track ' + trkList(x.tracks) + ' through instrument ' + hx(x.i)).join(', ') + '. Changing it changes it there.' : ''); meta.append(sp); } catch(e){} };
@@ -17387,6 +17390,7 @@ function sndFrame(){
 // where in the render it starts (sample start, a slice) and whether it plays backwards. mono: a retrigger, so it
 // replaces the pad's earlier line.
 function sndHit(i, t0, rate, mono, ev){
+  if (anSwOn('dot')) anWaveHit(i, t0, rate, mono, ev);
   if (i !== cur || !sndOn()) return;
   const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !(rate > 0)) return;
   const dur = c.data.length / c.sr; let from = 0, to = dur;
@@ -18766,6 +18770,7 @@ function anRefresh(){   // a switch changed: what is on screen goes, and what is
   try { anStop(); } catch(e){} try { arrBoxKey = ''; } catch(e){} try { dkFbSig = ''; fgdSpaceDirty = true; fgdSig = ''; fgdKey = ''; } catch(e){}
 }
 function anStop(){
+  if (anWave) anWaveStop(); if (anTrig.length) anTrig = [];
   if (anFill.length) anFill.forEach((f, t) => anFillDrop(t));
 }
 /* PLAYING BLOCK FILL: the playing block fills from top to bottom with its pattern. One Web Animation per track, a step of it per step of the phrase, run by the compositor; a
@@ -18834,7 +18839,40 @@ function anPulse(t){
 }
 // A track's new note as it is heard (sndKeep).
 function anNote(t, q){
+  if (anSwOn('dot')) anTrig[t] = modScBeat();
   if (anSwOn('bus')) anPulse(t);
+}
+/* LIVE DOT. Synth page: the pad's waveform is the one shape drawn there (its envelope), and its place is exact: the note's time, rate and start / end in the render (as the
+   sound view's line, sndHit). One dot, one animation per note. MOD: a TRIG NOTE LFO's dot counts from its track's last note instead of waiting at the start; TRIG COMMAND and
+   FINISHED can't be told from here, so those still wait. */
+var anWave = null, anTrig = [];
+function anWaveStop(){ if (anWave){ anWave.a.cancel(); anWave.d.remove(); anWave = null; } }
+function anWaveHit(i, t0, rate, mono, ev){
+  if (i !== cur || view !== 'synth' || !anOn('dot') || !(rate > 0)) return;
+  const c = slotAt(cache, i), cv = $('wave'); if (!c || !c.data || !c.data.length) return;
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  const D = c.data.length / c.sr; let from = 0, to = D;
+  if (ev){
+    const sl = ev.ofsSec != null, s0 = sl ? ev.ofsSec : clamp(ev.ofs || 0, 0, 255) / 256 * D, e0 = sl ? Math.min(D, ev.ofsSec + (ev.durSec || D)) : D;
+    if (ev.rev){ from = sl ? e0 : D - s0; to = sl ? s0 : 0; } else { from = s0; to = e0; }
+  }
+  let dur = Math.abs(to - from) / rate; if (ev && ev.cut != null) dur = Math.min(dur, ev.cut - t0);
+  let wait = t0 - heardNow(); if (!(Math.abs(wait) < 3)) wait = 0;
+  if (!(dur > 0) || dur + wait <= 0) return;
+  const E = waveEnv(c), slim = h < 64, top = slim ? 14 : 0, hh = slim ? h - 18 : h, amp = hh / 2 - (slim ? 0 : 8), mid = top + hh / 2;   // (drawWave's own places)
+  const N = 48, end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from)), half = Math.max(1, Math.round(WENV * Math.abs(end - from) / D / N / 2)), kf = [];
+  for (let k = 0; k <= N; k++){ const s = from + (end - from) * k / N, m = Math.round(clamp(s / D, 0, 1) * (WENV - 1)); let v = 0;
+    for (let j = Math.max(0, m - half); j <= Math.min(WENV - 1, m + half); j++) if (E.mx[j] > v) v = E.mx[j];
+    kf.push({transform:`translate(${(clamp(s / D, 0, 1) * w).toFixed(1)}px,${(mid - Math.min(1, v) * amp).toFixed(1)}px)`, opacity:1}); }
+  anWaveStop();
+  const d = document.createElement('i'); d.className = 'awd'; d.style.left = cv.offsetLeft + 'px'; d.style.top = cv.offsetTop + 'px'; cv.parentNode.append(d);
+  const a = d.animate(kf, {duration:dur * 1000, delay:wait * 1000}); anWave = {d, a, c}; a.onfinish = () => { if (anWave && anWave.a === a) anWaveStop(); };
+}
+// beats since the note that restarted this LFO, or null when the dot goes as before
+function anDotBeat(L, bt){
+  if (!L || L.tm !== 1 || L.tf === 1 || (L.md !== 1 && L.ph === 1) || !anOn('dot')) return null;
+  const A = S.perf && S.perf.lfo; if (A) for (const t in anTrig) if (A[t] && A[t].includes(L)) return Math.max(0, bt - anTrig[t]);
+  return null;
 }
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
@@ -29031,6 +29069,7 @@ function padBlink(e){
   if (view === 'tracker'){ if (inlWant() && e.ii != null) inlBlink(e); return; }   // INST LIST: the instrument flashes (3 Nov)
   if (!padEls[e.pad]) return;
   if (sndOn()){ let au = true; try { au = audible(e.track); } catch(err){} if (au) sndHit(e.pad, e.t, e.rate, false, e); sndWake(); }   // the sound view's line, and its scope
+  else if (anSwOn('dot') && audible(e.track)) anWaveHit(e.pad, e.t, e.rate, false, e);
   const ms = blinkMs(e);
   setTimeout(() => { if (tp.on && view !== 'tracker' && audible(e.track)) flash(e.pad); }, ms);
 }
@@ -32620,6 +32659,7 @@ function modMix(items, bt, mid = 128, lpb = modLpb()){ let v = mid; for (const L
 /* Where the scope's dot is (a beat): a triggered LFO (the page does not see its triggers) waits at the start of its wave; a one-shot that nothing triggers runs once from PLAY
    and rests at its end; the rest wrap round the window as before. */
 function modDotBeat(items, bt, win, lpb = modLpb()){ const L = items.length === 1 ? items[0] : null;
+  const u = L && L.tm === 1 && typeof anDotBeat === 'function' ? anDotBeat(L, bt) : null; if (u != null) return L.md === 1 ? Math.min(u, lfoBpc(L, lpb)) : u - Math.floor(u / win) * win;
   if (L && (L.tm === 1 || L.tm === 2) && (L.md === 1 || L.ph !== 1)) return 0;
   if (L && L.md === 1) return Math.min(bt, lfoBpc(L, lpb));
   return bt - Math.floor(bt / win) * win; }
@@ -39277,7 +39317,7 @@ function dkModTick(){
   if (!deck.mod || !dkMd.rows.length || !tp.on || !animOn || lpOn || document.hidden || !ctx || !deckShown() || view !== 'tracker') return;
   const now = performance.now(); if (now - dkMd.t < 60) return; dkMd.t = now;
   const bt = modScBeat();
-  for (const e of dkMd.rows){ const x = (bt % e.win) / e.win, v = modMix([e.L], bt), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
+  for (const e of dkMd.rows){ const u = anDotBeat(e.L, bt), b = u == null ? bt : e.L.md === 1 ? Math.min(u, lfoBpc(e.L, modLpb())) : u, x = (b % e.win) / e.win, v = modMix([e.L], b), y = 2 + (1 - v / 255) * (e.H - 4); e.dot.style.display = ''; e.dot.style.transform = 'translate(' + (x * e.W).toFixed(1) + 'px,' + y.toFixed(1) + 'px)'; }
 }
 function deckDraw(){ deckLayout(); deckStrip(); if (!deckShown()) return; deckMetersPaint(); deckInst(); deckChains(); deckFx(); deckMod(); }
 // More below / above: when the INST or FX section's controls don't fit, a small ▼ sits at the bottom right of the list and
