@@ -184,7 +184,7 @@ body.mob .gsethead{top:-4px; margin:-4px -4px 0; padding:4px}
    wheel will move (it rested under the pointer) is outlined */
 input[type=range], .row:has(> input[type=range]), .acidr, .acidf:has(input[type=range]){touch-action:pan-y}
 @media (pointer:coarse){ input[type=range]:not(:is(#gset, .rlock) *){pointer-events:none} }
-.sldtip{position:fixed; z-index:140; transform:translate(-50%, calc(-100% - 6px)); padding:2px 7px; border-radius:4px; background:var(--ink, #222); color:var(--panel, #fff); font:600 12px/1.5 var(--font); pointer-events:none; white-space:nowrap}
+.sldtip{position:fixed; z-index:140; transform:translate(-50%, calc(-100% - 6px)); padding:2px 7px; border-radius:4px; background:var(--ink, #222); color:var(--panel, #fff); font:600 12px/1.5 var(--font); pointer-events:none; white-space:pre; text-align:center}
 input[type=range].wheelon, [data-wheel].wheelon{outline:2px solid var(--ink); outline-offset:2px; border-radius:4px}
 :is(#gset,.rlock) input[type=range].unl{outline:2px solid var(--ink); outline-offset:3px; border-radius:4px}
 .gset .tsr output{min-width:70px; font-variant-numeric:tabular-nums; font-size:var(--fs-3)}
@@ -18106,7 +18106,9 @@ function barDrag(e, r){
   // on a slow machine, TEMPO also re-times the effects) runs at most every LIVE ms, or 2x what it took, and once more on release.
   let dirty = false, lastC = 0, cost = 0, tm = 0;
   const commit = () => { clearTimeout(tm); tm = 0; if (!dirty || !r.isConnected) return; dirty = false; const t = performance.now(); r.dispatchEvent(new Event('input', {bubbles:true})); cost = performance.now() - t; lastC = t + cost; };
-  const put = v => { if (!r.isConnected || v === +r.value) return; r.value = String(v); changed = dirty = true; if (r._out && r._show) r._out.textContent = r._show(v); sliderTip(r, true);
+  const put = v => { if (r._lim) v = clamp(v, r._lim[0], r._lim[1]);   /* MONO / POLY TRACKS: the thumb stops at today's limit, not the bar's end */
+    if (!r.isConnected) return; if (v === +r.value){ if (r._lim) sliderTip(r, true); return; }   // (pushing on a limit already reached: the tip says why)
+    r.value = String(v); changed = dirty = true; if (r._out && r._show) r._out.textContent = r._show(v); sliderTip(r, true);
     const wait = Math.max(SD.LIVE, 2 * cost) - (performance.now() - lastC); if (wait <= 0) commit(); else if (!tm) tm = setTimeout(commit, wait); };
   const at = () => { if (!r.isConnected) return; const box = r.getBoundingClientRect();
     if (sdFineOn(touch, shift, y, box)){ if (!fine) fine = {x, v:+r.value}; put(sdFineValue(x, fine.x, fine.v, box, mn, mx, st).v); }
@@ -20417,9 +20419,10 @@ function sliderTip(r, on){
   if (!on){ if (sldTip) sldTip.hidden = true; return; }
   if (!sldTip){ sldTip = el('div', 'sldtip'); sldTip.setAttribute('aria-hidden', 'true'); document.body.append(sldTip); }
   const row = r.closest('.row'), o = r._out || (row && row.querySelector('output')) || (r.parentElement && r.parentElement.querySelector('output'));
-  sldTip.textContent = typeof r._show === 'function' ? r._show(+r.value) : o && o.textContent ? o.textContent : String(r.value);
+  sldTip.textContent = r._tip ? r._tip(+r.value) : typeof r._show === 'function' ? r._show(+r.value) : o && o.textContent ? o.textContent : String(r.value);
   const b = r.getBoundingClientRect(), mn = r.min === '' ? 0 : +r.min, mx = r.max === '' ? 100 : +r.max, f = mx > mn ? (+r.value - mn) / (mx - mn) : 0;
   sldTip.hidden = false; sldTip.style.left = Math.round(b.left + f * b.width) + 'px'; sldTip.style.top = Math.round(b.top) + 'px';
+  if (r._tip && sldTip.textContent.includes('\n')){ const half = sldTip.offsetWidth / 2 + 4; sldTip.style.left = Math.round(clamp(b.left + f * b.width, half, innerWidth - half)) + 'px'; }   // a tip with a reason is wide: kept on screen
 }
 addEventListener('blur', () => sliderTip(null, false));
 const sldReset = r => { if (typeof r._reset === 'function') r._reset(); else r.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); };
@@ -31270,7 +31273,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 885;
+const BUILD = 886;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -31767,12 +31770,15 @@ function tracksRowSet(mono, poly){
   const song = S;   /* a project dropped on the window while the question is open replaces the song: Hide must not hide tracks of the new one */
   askYes({title:'Hide ' + say + '?', body:(held.length > 1 ? 'They hold' : 'It holds') + ' notes, effects or other settings' + (all.length > held.length ? ' (' + sayHeld.replace(/^tracks? /, '') + ')' : '') + '. Nothing is deleted: ' + back + ' brings ' + (all.length > 1 ? 'them' : 'it') + ' back.'}, 'Hide').then(ok => { if (!ok) return; if (S !== song){ toast('The song changed: nothing was hidden.'); return; } apply(); });
 }
-/* the two rows' limits: each at least 1, 8 to 24 (32) tracks in all; a row stops at its limit and says why in its info line */
-function tracksLimits(kind){
+/* the two rows' limits: each at least 1, 8 to 24 (32) tracks in all; a row stops at its limit and says why in its info line. `bar` is the slider's range, the SAME for both rows whatever the counts
+   (build 886: with min/max as the range, changing one count moved the other row's thumb); only an old song over it (32 tracks with a voice per track) widens both. shown: the count the slider is showing, for `why` (the info line) and `tip`
+   (the few words in the value tip above the thumb: the info line is hidden unless MENU HELP is on) */
+function tracksLimits(kind, shown){
   const m = polyFrom(), p = ntr() - m, most = vtrk ? 24 : NT, own = kind === 'mono' ? m : p, other = kind === 'mono' ? p : m, oth = kind === 'mono' ? 'POLY' : 'MONO';
   const lo = Math.max(1, 8 - other), hi = most - other;
-  const why = own >= hi ? ` At the most: the song has ${most} tracks at the most${vtrk ? ' (a voice per track)' : ''}; lower ${oth} TRACKS to make room.` : own <= lo ? (lo > 1 ? ` At the least: the song needs 8 tracks in all; raise ${oth} TRACKS first.` : ' At the least: one of each kind.') : '';
-  return {lo, hi, why, n:m + p, most};
+  const v = shown == null ? own : shown, why = v >= hi ? ` At the most: the song has ${most} tracks at the most${vtrk ? ' (a voice per track)' : ''}; lower ${oth} TRACKS to make room.` : v <= lo ? (lo > 1 ? ` At the least: the song needs 8 tracks in all; raise ${oth} TRACKS first.` : ' At the least: one of each kind.') : '';
+  const tip = v >= hi ? `lower ${oth} TRACKS for more` : v <= lo ? (lo > 1 ? `raise ${oth} TRACKS for fewer` : 'at least one') : '';
+  return {lo, hi, why, tip, n:m + p, most, bar:[1, Math.max(most - 1, m, p)]};
 }
 // The window of tracks a Song or Mixer line has room for (each track takes 3 characters after a lab-wide label).
 let mixL = 0, mixN = 16, winTrk = 16;
@@ -32615,10 +32621,10 @@ function projRows(){
     {l:'NEIGHBORS', ck:'Show neighbor tracks', get:() => nbOn ? 1 : 0, set:v => setNb(!!v), min:0, max:1, tog:true, d:0, fmt:onOff,
       info:() => 'In Phrase, a faint copy of the notes the tracks either side play at the same song row: the track to the left in violet before the notes, the track to the right in mustard after them. A poly track shows its whole chord: all four notes when there is room (unfolded, desktop), otherwise one letter per voice (capital = natural, small = sharp, so CEGa is C E G A#; · is an empty voice, × a note off). Only to look at; they can’t be edited'},
     {l:'NAME', sec:'Song', gap:true, show:() => S.name, tap:async () => { const n = await askText({title:'Rename the song'}, S.name, 40, 'Rename'); if (n != null){ S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); } }, info:() => 'EDIT renames the song'},
-    {l:'MONO TRACKS', late:true, get:() => polyFrom(), set:v => tracksRowSet(v, ntr() - polyFrom()), min:tracksLimits('mono').lo, max:tracksLimits('mono').hi, big:4, d:8, fmt:v => v + ' mono',
-      info:() => { const L = tracksLimits('mono'); return `How many one-note-at-a-time tracks: tracks 1 to ${polyFrom()}. The poly tracks follow them and move up or down when this changes, with their notes, mixer and effects. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
-    {l:'POLY TRACKS', late:true, get:() => ntr() - polyFrom(), set:v => tracksRowSet(polyFrom(), v), min:tracksLimits('poly').lo, max:tracksLimits('poly').hi, big:4, d:8, fmt:v => v + ' poly',
-      info:() => { const L = tracksLimits('poly'), m = polyFrom(); return `How many chord tracks (four notes each), numbered after the mono ones: tracks ${m + 1} to ${L.n}. They move up or down with MONO TRACKS. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
+    {l:'MONO TRACKS', late:true, get:() => polyFrom(), set:v => tracksRowSet(v, ntr() - polyFrom()), min:tracksLimits('mono').lo, max:tracksLimits('mono').hi, bar:tracksLimits('mono').bar, tip:v => tracksLimits('mono', v).tip, big:4, d:8, fmt:v => v + ' mono',
+      info:v => { const L = tracksLimits('mono', v); return `How many one-note-at-a-time tracks: tracks 1 to ${polyFrom()}. The poly tracks follow them and move up or down when this changes, with their notes, mixer and effects. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
+    {l:'POLY TRACKS', late:true, get:() => ntr() - polyFrom(), set:v => tracksRowSet(polyFrom(), v), min:tracksLimits('poly').lo, max:tracksLimits('poly').hi, bar:tracksLimits('poly').bar, tip:v => tracksLimits('poly', v).tip, big:4, d:8, fmt:v => v + ' poly',
+      info:v => { const L = tracksLimits('poly', v), m = polyFrom(); return `How many chord tracks (four notes each), numbered after the mono ones: tracks ${m + 1} to ${L.n}. They move up or down with MONO TRACKS. Hidden tracks keep everything. Total ${L.n} of ${L.most}.${L.why}`; }},
     {l:'TEMPO', get:() => S.bpm, set:v => { S.bpm = v; if (tp.on && tp.seq) tp.seq.bpm = v; lkTempoOut(v); }, min:40, max:300, big:10, d:120, fmt:v => v + ' BPM', after:() => { rtAllFx(); chainsTempo(); }, info:() => 'Beats per minute, 4 steps to a beat. Track delays follow it'},
     {l:'LPB', get:() => S.lpb, set:v => S.lpb = v, min:1, max:16, big:4, d:8, fmt:v => v + ' lines/beat · 1/' + (v * 4), info:() => 'Lines per beat: 4 makes each row a 16th, 8 a 32nd (new projects start at 8), 3 or 6 triplets. A phrase can set its own on its LEN line'},
     {l:'TICKS', get:() => S.ticks || TICKS, set:v => { S.ticks = v; if (tp.on && tp.seq) tp.seq.tks = v; }, min:1, max:32, big:4, d:TICKS, fmt:v => v + ' ticks a step', after:chainsTempo, info:() => 'How many ticks each step is cut into for DEL, RET, KIL, OFF, ARC, PSL and GRV (6 by default). A TIC command in a phrase changes it from that row on'},
@@ -42806,6 +42812,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [886, '24 Dec', ['Settings: raising MONO TRACKS no longer moves the POLY TRACKS slider, and the other way round. Both bars now have one fixed range; a bar stops at today’s limit and says why.']],
   [885, '24 Dec', ['Animations while playing: a playing block fills from top to bottom with its pattern, muting wipes across the cells, a pulse runs to a bus when a track that feeds it plays, a dot rides the pad’s waveform and note-triggered LFOs, and a loop’s edges flick when it wraps.',
     'Settings, Screen, Animations: one switch for all of them and one for each, the effect pictures too. A switched-off animation does no work at all.']],
   [884, '23 Dec', ['Song and Arrange light only the blocks that are playing: a track with few blocks no longer leaves old rows pink.',
@@ -43652,12 +43659,12 @@ const tsetLabel0 = l => { const t = l.replace(/^›\s*/, '').toLowerCase(); retu
 // The menus' name for a row (MENU_NAMES), else the tracker's label in Sentence case.
 const tsetLabel = l => { const n = l.match(/\s(\d+)$/), k = l.replace(/\s+\d+$/, ''), m = MENU_NAMES[l] || MENU_NAMES[k]; return m ? m.replace('{n}', n ? n[1] : '') : tsetLabel0(l); };
 const tsetVal = (r, v) => { const m = MENU_VALUES[rowKey(r)], t = r.fmt ? r.fmt(v) : String(v); return m && m[t] != null ? m[t] : t; };   // a value as the menus word it
-const tsetInfo = r => { try { return typeof r.info === 'function' ? r.info(r.get ? r.get() : 0) : (r.info || ''); } catch(e){ return ''; } };
+const tsetInfo = (r, v) => { try { return typeof r.info === 'function' ? r.info(v != null ? v : r.get ? r.get() : 0) : (r.info || ''); } catch(e){ return ''; } };
 function tsetSet(r, v){ r.set(clamp(v, r.min, r.max)); if (r.after) r.after(); saveSong(); draw(); }
 function tsetRow(r){
   const row = el('div', 'tsr'), inf = el('div', 'tsi', tsetInfo(r).replace(/\.?\s*Tap EDIT twice\.?$/, '.').replace(/^EDIT renames the song$/, ''));
   const lab = () => el('div', 'tsl', tsetLabel(r.l));
-  const refresh = () => { inf.textContent = tsetInfo(r).replace(/\.?\s*Tap EDIT twice\.?$/, '.'); row.title = inf.textContent; };
+  const refresh = v => { inf.textContent = tsetInfo(r, v).replace(/\.?\s*Tap EDIT twice\.?$/, '.'); row.title = inf.textContent; };
   row.title = inf.textContent;   // MENU HELP: the explanation as a tooltip
   if (r.act){
     row.classList.add('act'); const b = el('button', null, tsetLabel(r.l)); b.type = 'button';
@@ -43696,15 +43703,19 @@ function tsetRow(r){
   }
   const st = r.step || 1, show = v => r.fmt ? tsetVal(r, v) : r.min < 0 ? sgn(v) : String(v);
   const out = el('output', null, show(r.get())), rg = el('input');
-  rg.type = 'range'; rg.min = r.min; rg.max = r.max; rg.step = st; rg.value = r.get(); rg.setAttribute('aria-label', tsetLabel(r.l));
+  rg.type = 'range'; rg.min = r.bar ? r.bar[0] : r.min; rg.max = r.bar ? r.bar[1] : r.max; rg.step = st; rg.value = r.get(); rg.setAttribute('aria-label', tsetLabel(r.l));
   // FIX (sweep, 4 Nov): − / + grey out at the ends of the range, so a click that can't change anything shows it can't
   let bDn = null, bUp = null; const lim = () => { if (bDn) bDn.disabled = r.get() <= r.min; if (bUp) bUp.disabled = r.get() >= r.max; };
   const put = v => { tsetSet(r, v); rg.value = r.get(); out.textContent = show(r.get()); lim(); refresh(); };
   const btn = (t, d, a) => { const b = el('button', 'stp', t); b.type = 'button'; b.setAttribute('aria-label', a); if (r.late){ b.dataset.fk = r.l + '|' + t; b.addEventListener('focus', () => { tsetFk = b.dataset.fk; }); } b.addEventListener('click', () => { put(r.get() + d); if (r.l === 'PATTERN LEN') buildProj(); else if (r.late){ tsetFk = b.dataset.fk; buildProjKeep(); } }); return b; };
   /* r.late (MONO / POLY TRACKS): the slider only commits when let go, so dragging past a track that holds something asks once, not at every step; the other row's limits follow */
-  rg.addEventListener('input', () => { if (r.late) out.textContent = show(+rg.value); else put(+rg.value); });
+  /* r.bar: a fixed range wider than today's min..max, so the value is held inside them here (keys, the browser's own drag) and in barDrag (rg._lim) */
+  if (r.bar){ rg._lim = [r.min, r.max]; rg._tip = v => { const why = r.tip(v); return show(v) + (why ? '\n' + why : ''); };
+    out.style.minWidth = '8ch'; }   /* room for '31 mono': the bar keeps its width from 9 to 10, and both bars are the same length */
+  const hold = () => { if (!r.bar) return; const v = clamp(+rg.value, r.min, r.max); if (v !== +rg.value) rg.value = v; };
+  rg.addEventListener('input', () => { hold(); if (r.late){ out.textContent = show(+rg.value); refresh(+rg.value); } else put(+rg.value); });
   if (r.late){ rg.dataset.fk = r.l + '|range'; rg.addEventListener('focus', () => { tsetFk = rg.dataset.fk; }); }
-  rg.addEventListener('change', () => { if (r.late){ put(+rg.value); tsetFk = rg.dataset.fk; buildProjKeep(); } else if (r.l === 'PATTERN LEN') buildProj(); });
+  rg.addEventListener('change', () => { hold(); if (r.late){ put(+rg.value); tsetFk = rg.dataset.fk; buildProjKeep(); } else if (r.l === 'PATTERN LEN') buildProj(); });
   rg._out = out; rg._show = show;   // BAR DRAG: the value tip and the number read them
   if (r.d != null) rg._reset = () => { rg.value = clamp(r.d, r.min, r.max); rg.dispatchEvent(new Event('input', {bubbles:true})); rg.dispatchEvent(new Event('change', {bubbles:true})); };   // BAR DRAG: double-tap / Alt-click: the row's default, by the same two events a drag ends with
   bDn = btn('−', -st, 'Less'); bUp = btn('+', st, 'More'); lim();
