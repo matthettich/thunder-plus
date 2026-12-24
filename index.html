@@ -2988,6 +2988,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 .mstwin{position:fixed; inset:24px; z-index:60; display:flex; flex-direction:column; background:var(--panel); color:var(--ink); border:1px solid var(--ink); box-shadow:6px 6px 0 0 var(--ink)}
 .mstwin[hidden]{display:none}
 @media (max-width:700px){ .mstwin{inset:0; box-shadow:none; border:0} }
+body.mob .mstwin{inset:0; box-shadow:none; border:0}   /* (build 883) as the pump windows: REC on the tab line never shows beside CLOSE (openMst sets the top) */
 .mwhead{flex:none; display:flex; align-items:center; gap:10px; padding:8px 10px; border-bottom:1px solid var(--line); background:var(--ttl); color:var(--ttl-ink); flex-wrap:wrap}
 .mwhead > b{font-size:var(--fs-4); letter-spacing:.08em}
 .mwon{min-height:30px; padding:0 14px; font-weight:700; letter-spacing:.06em; border:1px solid var(--line); background:var(--panel)}
@@ -37074,7 +37075,7 @@ function openMst(stage){
   if (stage) mwSel = stage;
   // below the top bar, so the transport (Song / Stop) stays in reach while you listen
   const tb = document.querySelector('.top'), top = tb ? Math.round(tb.getBoundingClientRect().bottom) : 0;
-  $('mstWin').style.top = (top + (innerWidth > 700 ? 8 : 0)) + 'px';
+  $('mstWin').style.top = (top + (innerWidth > 700 && !isMobile() ? 8 : 0)) + 'px';
   $('mstWin').hidden = false; mwOpenNow = true; mwBuild(); cancelAnimationFrame(mwRaf); mwLoop();   // (already open: no second rAF chain)
   try { gsetToggle(false); } catch(e){}
 }

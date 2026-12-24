@@ -620,7 +620,7 @@ class Win {
     const st = this.status || (this.tname + ' · SLOT ' + (this.k + 1) + (!this.on ? ' · BYPASSED' : ''));
     this.clip(R(0, f.y, Math.max(0, this.W - 30 - iw), f.h), () => this.text(12, f.cy, st, 'label', 12, this.status ? t.ink : t.ink2, 'left', 0.6));
     this.text(this.W - 30, f.cy, info, 'label', 11.5, t.ink2, 'right', 0.6);
-    if (!this.narrow){ const g = this.grip(); for (let i = 1; i <= 3; i++) this.line(g.r - 3 - i * 4, g.b - 3, g.r - 3, g.b - 3 - i * 4, t.ink2, 1.2); }
+    if (!this.narrow && !this.full){ const g = this.grip(); for (let i = 1; i <= 3; i++) this.line(g.r - 3 - i * 4, g.b - 3, g.r - 3, g.b - 3 - i * 4, t.ink2, 1.2); }
   }
   grip(){ return R(this.W - 18, this.H - 18, 18, 18); }
   latencyText(){ const ms = this.lat / (this.sr || 48000) * 1000; return 'LATENCY ' + (this.lat ? ms.toFixed(ms < 10 ? 1 : 0) + ' MS' : '0'); }
@@ -670,8 +670,11 @@ class Win {
   place(first){
     const vw = innerWidth, vh = innerHeight, top = this.topBar(), narrow = vw < NARROW;
     if (narrow !== this.narrow){ this.narrow = narrow; this.layoutAll(); }
-    this.el.classList.toggle('narrow', narrow);
-    if (narrow){
+    // TOUCH (build 883, owner: the window ran off the right of the unfolded phone, and leaving it often pressed REC): a wider touch screen fills
+    // everything under the top bar too, so nothing of the tab line (REC) shows above or beside the ✕ for a finger to land on.
+    const fill = this.full = narrow || document.body.classList.contains('mob');
+    this.el.classList.toggle('narrow', fill);
+    if (fill){
       const aw = vw, ah = vh - top; this.scale = Math.min(aw / this.W, ah / this.H);
       this.ox = Math.round((aw - this.W * this.scale) / 2); this.oy = 0;
       Object.assign(this.el.style, {left:'0px', top:top + 'px', width:aw + 'px', height:ah + 'px'});
@@ -710,7 +713,7 @@ class Win {
       this.menu = null; return; }
     if (this.help){ this.help = false; return; }
     if (this.edit) this.commitEdit(false);
-    if (!this.narrow && this.grip().has(x, y)){ this.drag = {kind:'size', x:e.clientX, s:this.scale}; return; }
+    if (!this.narrow && !this.full && this.grip().has(x, y)){ this.drag = {kind:'size', x:e.clientX, s:this.scale}; return; }
     if (touch && btn === 0){ clearTimeout(this.lpT); this.lp = {x, y}; this.lpT = setTimeout(() => this.longPress(), 520); }
     for (let i = this.controls.length - 1; i >= 0; i--){
       const c = this.controls[i]; if (!c.visible || !c.enabled || !c.r.has(x, y)) continue;
