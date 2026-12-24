@@ -1979,7 +1979,20 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv .main .basscard .sec>.acts+h3{min-height:30px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{height:28px; min-height:28px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
-:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-7px -3px}   /* drawn 28 px (the heading row is 30), 40 px to the finger */
+:root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -10px}   /* drawn 28 px (the heading row is 30), 40 px to the finger: mostly downwards, since the card clips what reaches above it */
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{z-index:2}   /* the finger area lies over the first row, not under it */
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
+/* a narrow landscape (600-699 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
+@media (max-width:699px){
+  :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vAud{width:72px; padding:0; font-size:var(--fs-2)}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vMore{width:34px; padding:0; font-size:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #vMore::after{content:"⋯"; font-size:var(--fs-3)}
+  :root[data-unfold="flatgrip"] body.mob.synv .top #bUpd{min-width:0; padding:0 3px; font-size:var(--fs-2); letter-spacing:0}
+  :root[data-unfold="flatgrip"] body.mob.synv .top .tcpu{width:40px; padding-inline:2px}
+}
 /* END UNFOLDED SYNTH */
 /* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
 html body .layercard.basscard>header.enghd{display:flex!important; justify-content:flex-end; align-items:center; padding:4px 10px}
@@ -10356,7 +10369,7 @@ function ufTopBar(on){
 function ufSynBar(){
   const cp = $('tCpu'), nm = $('vName'), pl = $('vPlay'), au = $('vAud'), more = $('vMore'), rand = $('vRand');
   if (!cp || !nm || !pl || !au || !more || !rand) return;
-  const on = ufActive() && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
+  const on = document.documentElement.dataset.unfold === 'flatgrip' && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
   if (on === moved) return;
   if (on) cp.after(nm, pl, au, more);
   else { document.querySelector('.vbar .vid').append(nm, pl, au); rand.parentNode.before(more); }
