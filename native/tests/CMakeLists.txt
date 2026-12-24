@@ -1880,6 +1880,14 @@ add_executable(test_render_chase_fx test_render_chase_fx.cpp)
 target_link_libraries(test_render_chase_fx PRIVATE thunder_core)
 target_include_directories(test_render_chase_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_chase_fx COMMAND test_render_chase_fx)
+# thunder_render_set_ir (E3): the song's own impulse responses reach the Convolution reverb of the track effects and chains
+add_executable(test_render_ir test_render_ir.cpp)
+target_link_libraries(test_render_ir PRIVATE thunder_core)
+target_include_directories(test_render_ir PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src)
+add_test(NAME render_ir COMMAND test_render_ir)
+if(THUNDER_SANITIZE AND NOT MSVC)
+  target_compile_options(test_render_ir PRIVATE -fno-sanitize=vptr)   # it calls a module the -fno-rtti core made (no typeinfo): a false positive, as for test_android_midi_sink above
+endif()
 # thunder_default_vars_json (E2): the page's effect table for hosts with no page. tfx_vars_current: the generated file matches index.html; tfx_vars_page writes the page's own coreVars() for tfx_vars to compare with
 add_executable(test_tfx_vars test_tfx_vars.cpp)
 target_link_libraries(test_tfx_vars PRIVATE thunder_core)

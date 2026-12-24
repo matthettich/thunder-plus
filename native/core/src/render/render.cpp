@@ -106,6 +106,10 @@ void SongRenderer::masterHook(void* user, int track, float* L, float* R, int fra
   if (r->fx_ && r->fx_->host(kSongNT).slotCount() > 0) r->fx_->host(kSongNT).process(L, R, frames, t0, r->mix_.beat(kSongNT), frames);
   if (r->mchain_) MasterChain::hook(r->mchain_.get(), track, L, R, frames, t0, feeds, nFeeds);
 }
+void SongRenderer::setIrs(const modfx::SongIR* const* irs) {
+  if (fx_) fx_->setIrs(irs);
+  if (chains_) chains_->setIrs(irs);
+}
 // FX SIDECHAIN SOURCES (fxbank.h setSends): the effects bank hears the chains host's send sums while both exist, nothing otherwise (the page's sendBus with no chains node: zeros).
 // Called whenever either is made or dropped (control thread, before the first block or between blocks of an offline render).
 void SongRenderer::linkFxSends() {

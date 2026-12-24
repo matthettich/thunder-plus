@@ -128,6 +128,7 @@ class ChainsEngine {
   // ---- audio thread ----
   void setTrackInputs(const float* L, const float* R, int channels) { trackL_ = L; trackR_ = R; trackChans_ = channels; }
   const float* sidechainBuffer(int side) const { return side ? scR_ : scL_; }   // (test access) the host's input 1 as setSidechain stored it, kBlock floats
+  void setIrs(const modfx::SongIR* const* irs) { irs_ = irs; }   // the song's impulse responses (modfx::Ctx::irs); nullptr (the default): none
   void setSidechain(const float* L, const float* R, int n);   // the host's input 1 (stereo); no module of the JS reads it, kept as the JS has it
   void setTaps(const float* const* taps, int n);               // input 2: the tracks' own sounds, one channel each (null: none)
   void endStandaloneBlock();   // ChainsProcessor's p1 after process(): the sends of this block become the next block's Sidechain In input (one block late, as the JS)
@@ -195,6 +196,7 @@ class ChainsEngine {
   std::unique_ptr<waves::PatchImpl> p_;
   std::unique_ptr<float[]> busesL_, busesR_; uint8_t bw_[kChannels] = {}; int bwl_[kChannels] = {}; int nbw_ = 0;
   float sendPrev_[kSends * kBlock] = {}; bool standalone_ = false; const float* sendInExt_[kSends] = {}; bool sendInSet_ = false;
+  const modfx::SongIR* const* irs_ = nullptr;
   float sendOut_[kSends * kBlock] = {}; float zero_[kBlock] = {}; float scL_[kBlock] = {}, scR_[kBlock] = {}; bool scOn_ = false;
   const float* trackL_ = nullptr; const float* trackR_ = nullptr; int trackChans_ = 0;
   const float* sendIn_[kSends] = {}; const float* taps_[kMaxTaps] = {}; int nTaps_ = 0; int16_t tapMap_[kChannels]; bool hasTapMap_ = false;

@@ -310,7 +310,7 @@ bool ChainsEngine::render(int frames) {
   PatchImpl& G = *p_; CCtx& ctx = ctx_;
   ctx.sr = sr_; ctx.block = frames; ctx.full = quality_ == Quality::Full; ctx.draft = quality_ == Quality::Draft;
   ctx.tempo = transport_.tempo != transport_.tempo ? 120 : transport_.tempo < -1e5 ? -1e5 : transport_.tempo > 1e5 ? 1e5 : transport_.tempo;   // hostile tempo held to +-1e5 BPM (as the waves engine does)
-  ctx.lpb = transport_.lpb; ctx.ticks = transport_.ticks; ctx.playing = transport_.playing; ctx.startN = transport_.startN; ctx.fail = false;
+  ctx.lpb = transport_.lpb; ctx.ticks = transport_.ticks; ctx.playing = transport_.playing; ctx.startN = transport_.startN; ctx.fail = false; ctx.irs = irs_;
   ctx.inL = trackL_; ctx.inR = trackR_; ctx.inChans = trackChans_;
   const bool tel = telemetryOn_ || telRt_.load(std::memory_order_relaxed);   // n1/chains-readouts: the worklet's `meter` (telemetry === true): the telemetry run list, the jack peaks
   const int64_t blk = ++blk_;

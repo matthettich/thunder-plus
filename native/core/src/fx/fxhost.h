@@ -44,7 +44,7 @@
 
 struct Fx;   // dsp/tfx/tfx.h
 
-namespace thunder { namespace modfx { class Seeds; } }
+namespace thunder { namespace modfx { class Seeds; struct SongIR; } }
 
 namespace thunder {
 
@@ -236,6 +236,8 @@ class FxHost {
   void setTelWatch(int slot, bool on) { if (slot >= 0 && slot < 8) { if (on) telWatch_ |= (uint8_t)(1u << slot); else telWatch_ &= (uint8_t)~(1u << slot); } }
   // SOURCE (COMP's External sidechain, `sck`): this block's inputs 1 and 2 of the node, as pointers valid for the next process() call: taps[c] the sound of the
   // c-th tapped track (`setTapMap`), sends[i] send i + 1; each at least as long as the block. nullptr / 0: nothing connected (sck then hears silence).
+  // The song's impulse responses for MODFX slots (Convolve's Song IR 1 to 4): four entries (modfx.h SongIR) the caller keeps alive; nullptr (the default): none
+  void setIrs(const modfx::SongIR* const* irs) { irs_ = irs; }
   void setSources(const float* const* taps, int nTaps, const float* const* sends, int nSends) { taps_ = nTaps > 0 ? taps : nullptr; nTaps_ = nTaps; sends_ = nSends > 0 ? sends : nullptr; nSends_ = nSends; }
   void setTapMap(const int* tracks, int n);     // {tapmap}: tracks[i] is the track heard on tap channel i
 
@@ -377,6 +379,7 @@ class FxHost {
   PumpMidi pq_[kPumpMidi]; int pqn_ = 0; uint32_t pqDropped_ = 0;   // this.pq
   struct Qp { double at; int slot; int n; float pv[kPumpMaxParams]; bool rt; };   // rt (PP): from psetPumpRt
   Qp qp_[kPumpQueue]; int nqp_ = 0; uint32_t qpDropped_ = 0;       // FXV for pump slots (the core's queue, as q_)
+  const modfx::SongIR* const* irs_ = nullptr;
   const float* const* taps_ = nullptr; const float* const* sends_ = nullptr; int nTaps_ = 0, nSends_ = 0, srcOff_ = 0;
   short tapIdx_[128]; float zero_[kFxBlock + 2];                    // this.tapIdx, this.zero
   PumpLat latLast_[kFxSlots]; int nLatLast_ = -1; bool latReady_ = false;   // this.platS (the last list posted), the {plat} post
