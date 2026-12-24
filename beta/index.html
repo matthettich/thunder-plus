@@ -23886,8 +23886,20 @@ function fxSwap(t, k, A, type){
   A[k] = type ? (m ? JSON.parse(JSON.stringify(m)) : freshTfx(type)) : null;
   return A[k];
 }
+/* AN EFFECT FROM A NEWER VERSION (build 887; docs: phase 5 stage S1). A slot whose type this build does not know is KEPT as it came (a copy of the whole JSON, same
+   slot), so a save writes it back. It is silent: every reader of a slot asks TFX[f.type] first, so it never reaches the audio code. On screen it is tfxDef: a name,
+   a note, no controls. Junk is still dropped: no type, not text, a name every object has ('constructor', '__proto__'), or more than TFX_KEEP_MAX characters. */
+const TFX_KEEP_MAX = 2e6;   // characters of JSON, one slot (as SONG_CARRY_MAX)
+const TFX_NEWER = 'From a newer version of Thunder Plus. It is kept with the song but does nothing here.';
+const tfxDef = type => TFX[type] || {n:String(type).slice(0, 8).toUpperCase(), long:TFX_NEWER, ps:[], kept:true};
+function keepTfx(o){
+  if (typeof o.type !== 'string' || !o.type || o.type in Object.prototype) return null;
+  try { const t = JSON.stringify(o); if (t.length <= TFX_KEEP_MAX) return JSON.parse(t); tpLog('song load', 'an effect from a newer version could not be kept (too big): ' + o.type.slice(0, 40)); } catch(e){}
+  return null;
+}
 function normTfx(o){
-  if (!o || typeof o !== 'object' || !TFX[o.type]) return null;
+  if (!o || typeof o !== 'object') return null;
+  if (!Object.hasOwn(TFX, o.type)) return keepTfx(o);
   if (TFX[o.type].pump) return pumpNorm1(o);
   const f = freshTfx(o.type); f.on = o.on !== false;
   for (const p of TFX[o.type].ps) f[p.k] = clamp(int(o[p.k], p.was ?? p.d), p.min, p.max);   // (was: the value a missing control loads as, where the default changed: saved work sounds the same)
@@ -23926,7 +23938,7 @@ function tfxChain(A, sr, bpm, live){   // live: the master chain going to the li
     const p = new Array(12).fill(0); TFX[f.type].map(f, sr, bpm).forEach((v, i) => p[i] = v); out.push({key:k + ':' + f.type, t:TFX[f.type].id, p, on:!!f.on, slot:k}); });
   return out;
 }
-const fxCount = A => (A || []).filter(f => f && f.on).length;
+const fxCount = A => (A || []).filter(f => f && f.on && TFX[f.type]).length;   // (a newer version's effect runs nothing here)
 const fxAny = A => (A || []).some(f => f && TFX[f.type]);   // any slot filled, on or off (FXO can switch it on)
 const hasTailAny = A => (A || []).some(f => f && TAILS.has(f.type));
 
@@ -28266,7 +28278,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=886', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=887', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -28470,7 +28482,7 @@ function fxMove(t, from, to){
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
-  toast(`${TFX[f.type].long.split(':')[0]}: slot ${from + 1} → ${to + 1}`, 1600); return true;
+  toast(`${TFX[f.type] ? TFX[f.type].long.split(':')[0] : tfxDef(f.type).n}: slot ${from + 1} → ${to + 1}`, 1600); return true;
 }
 // Each enabled track gets its own Track In + Chain Out pair, wired straight through, so every track keeps
 // its own chain and toggling one never disturbs another. The pair is placed below everything already in
@@ -31273,7 +31285,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 886;
+const BUILD = 887;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -32129,8 +32141,8 @@ function instRows(){
 }
 const onOff = v => v ? 'ON' : 'OFF';
 const fxWho = t => t >= MT ? 'MASTER' : 'TRACK ' + d2(t + 1);
-const fxList = A => (A || []).filter(Boolean).map(f => TFX[f.type].n + (f.on ? '' : '(off)')).join(' › ');
-const fxShort = A => { const n = (A || []).filter(Boolean); return !n.length ? '' : TFX[n[0].type].n + (n[0].on ? '' : '(off)') + (n.length > 1 ? ' +' + (n.length - 1) : ''); };   // the Mixer's master row: the first and how many more
+const fxList = A => (A || []).filter(Boolean).map(f => tfxDef(f.type).n + (f.on ? '' : '(off)')).join(' › ');
+const fxShort = A => { const n = (A || []).filter(Boolean); return !n.length ? '' : tfxDef(n[0].type).n + (n[0].on ? '' : '(off)') + (n.length > 1 ? ' +' + (n.length - 1) : ''); };   // the Mixer's master row: the first and how many more
 // Mixer's FX row: turn a track's active effects up or down without leaving the screen. Turning down
 // switches the last slot OFF but keeps its type and settings, so turning back up recalls it; with
 // nothing on yet, slots fill in order (1, 2, 3, 4) with the effect type last chosen.
@@ -32140,12 +32152,12 @@ function fxActiveStep(t, d){
   const where = t >= MT ? 'The master' : 'Track ' + d2(t + 1);
   if (d > 0){
     if (fxCount(A) >= FXSLOTS) return toast(where + ' already runs all ' + FXSLOTS + ' effects.');
-    const k = A.findIndex(f => !(f && f.on)); if (k < 0) return;
+    const k = A.findIndex(f => !f || (!f.on && TFX[f.type])); if (k < 0) return toast(where + ' has no free effect slot.');
     if (A[k]) A[k].on = true; else A[k] = freshTfx(lastFxType);
     fxChanged(t); draw();
     return toast(`${where}: FX ${fxCount(A)}/${FXSLOTS} on — slot ${k + 1} ${TFX[A[k].type].long}`);
   }
-  let k = -1; for (let i = FXSLOTS - 1; i >= 0; i--) if (A[i] && A[i].on){ k = i; break; }
+  let k = -1; for (let i = FXSLOTS - 1; i >= 0; i--) if (A[i] && A[i].on && TFX[A[i].type]){ k = i; break; }
   if (k < 0) return toast(where + ' has no active effects to turn off.');
   A[k].on = false; fxChanged(t); draw();
   return toast(`${where}: FX ${fxCount(A)}/${FXSLOTS} on. Slot ${k + 1} is off, its ${TFX[A[k].type].long} kept: turn the value up to restore it`);
@@ -32153,7 +32165,7 @@ function fxActiveStep(t, d){
 // An effect's short readable name for the slot lines ("Filter", "Tape delay"): the pad list's name, the module's, or
 // the description up to its colon. The full description goes under the slot's controls (owner, 19 Oct: it ran off
 // the screen on the slot lines).
-const fxNameOf = k => (FX[k] && FX[k].name) || (MODFX[k] && MODFX[k].name) || String(TFX[k].long).split(':')[0];
+const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODFX[k] && MODFX[k].name) || String(TFX[k].long).split(':')[0];
 // FX screen: which track, its eight slots, then the settings of the slot the cursor was last on.
 // FX screen: the slot list is a pane of FXSLOTS rows, but only the first five (TRACK and SLOT 1–4) show; the rest scroll
 // inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below.
@@ -32314,7 +32326,7 @@ const FX_FACTORY_MORE = {
 for (const k in FX_FACTORY_MORE) FX_FACTORY[k] = (FX_FACTORY[k] || []).concat(FX_FACTORY_MORE[k]);
 function fxPreSongList(type){ const P = S.fxPre && S.fxPre[type]; return Array.isArray(P) ? P : []; }
 function fxPreApply(t, k, vals, name){
-  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f) return;
+  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || !TFX[f.type]) return;
   for (const q of TFX[f.type].ps) if (q.k in vals || q.k !== 'sck') f[q.k] = clamp(Math.round(q.k in vals ? vals[q.k] : q.d), q.min, q.max);   // the sidechain source stays unless named
   f.pname = name; delete f.pmod; fxChanged(t); saveSong(); draw(); toast(`Slot ${k + 1}: ${name}`);
 }
@@ -32338,7 +32350,7 @@ function fxPkApply(t, k, f, p){
 }
 function fxPkFire(){
   const g = fxPK; g.timer = 0; const t = g.t, k = g.k, A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k], w = g.want; g.want = -1;
-  if (!f || f.type !== g.type || w < 0) return;
+  if (!f || f.type !== g.type || !TFX[f.type] || w < 0) return;
   const p = fxPkItems(f)[w]; if (!p) return;
   const now = performance.now(), n0 = undo.past.length, merge = !!(g.grp && now - g.grp.t < FXPK_RUN && undo.past[n0 - 1] === g.grp.top && !undo.busy);
   g.at = now; fxPkApply(t, k, f, p);
@@ -32360,7 +32372,7 @@ function fxPresetStep(t, k, d){
   if (wait <= 0) fxPkFire(); else g.timer = setTimeout(fxPkFire, wait);
 }
 function fxPresetOpen(t, k){
-  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || TFX[f.type].pump) return;
+  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || !TFX[f.type] || TFX[f.type].pump) return;
   const list = fxPresetItems(f.type);
   const cur = list.findIndex(p => p.name === f.pname);
   Object.assign(fxp, {open:true, slot:-1, tpre:{t, k, list}, i:Math.max(0, cur)});
@@ -32368,7 +32380,7 @@ function fxPresetOpen(t, k){
   fxpFill(list.map((p, j) => [String(j).padStart(2, '0'), p.name, p.name === f.pname]), cur, 'PRESET · ' + fxNameOf(f.type) + ' · ' + fxWho(t) + ' SLOT ' + (k + 1), true, heads);
 }
 async function fxPresetSave(t, k){
-  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f) return;
+  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || !TFX[f.type]) return;
   const name = await askText({title:'Save as a preset', body:`Saves the settings of this slot for ${fxNameOf(f.type)} under a name. The preset shows under MY PRESETS › PRESET on every song on this device. This song keeps a copy too.`}, f.pname && f.pname !== 'INIT' ? f.pname : '', 40, 'Save');
   if (name == null || !name.trim()) return;
   const n = name.trim(); S.fxPre = S.fxPre || {}; const L = S.fxPre[f.type] = fxPreSongList(f.type).filter(p => p.name !== n);
@@ -32386,8 +32398,9 @@ function fxUserList(type){ const L = fxUser && fxUser[type]; return Array.isArra
 function fxUserPut(type, name, v){ fxUser[type] = fxUserList(type).filter(p => p.name !== name).concat([{name, v}]); try { localStorage.setItem(FXU_K, JSON.stringify(fxUser)); } catch(e){ toastErr('Couldn’t save My presets (storage full?). The preset is in the song'); } }
 function normFxPre(j){
   const o = {}; if (!j || typeof j !== 'object') return o;
-  for (const type of Object.keys(j)) if (TFX[type] && !TFX[type].pump && Array.isArray(j[type]))
+  for (const type of Object.keys(j)) if (Object.hasOwn(TFX, type) && !TFX[type].pump && Array.isArray(j[type]))
     o[type] = j[type].filter(p => p && typeof p.name === 'string' && p.v && typeof p.v === 'object').slice(0, 200).map(p => ({name:p.name.slice(0, 40), v:Object.fromEntries(TFX[type].ps.map(q => [q.k, clamp(int(p.v[q.k], q.was ?? q.d), q.min, q.max)]))}));
+    else if (!Object.hasOwn(TFX, type) && Array.isArray(j[type])){ const keep = keepTfx({type, pre:j[type]}); if (keep) o[type] = keep.pre; }   // (a newer version's effect: its presets stay with the song too)
   return o;
 }
 // EQ WINDOW (owner, 30 Oct): the track's pump EQ in its pop-up window; with none yet, one goes in the first free slot.
@@ -32418,13 +32431,14 @@ function fxRows(){
   const FL = fxtL(t);   // …PUMP: the pump effects only on a bus or the master (a slot that has one shows it anyway)
   const FLk = k => A[k] && !FL.includes(A[k].type) ? FL.concat([A[k].type]) : FL;
   for (let k = 0; k < FXSLOTS; k++) rows.push({l:(A[k] ? (open && k === cFxS ? '▪ ' : '› ') : '') + 'SLOT ' + (k + 1), gap:k === 0, get:() => A[k] ? FLk(k).indexOf(A[k].type) + 1 : 0,
-    set:v => { const L = FLk(k); fxSwap(t, k, A, v ? L[v - 1] : null); if (v) lastFxType = L[v - 1]; cFxS = k; fxChanged(t); }, min:0, max:FLk(k).length, big:1, d:0,
-    fmt:v => v ? (n => n.padEnd(Math.max(5, n.length + 1)))(TFX[FLk(k)[v - 1]].n) + (A[k] && !A[k].on ? 'OFF  ' : '') + fxNameOf(FLk(k)[v - 1]) : '---',
+    set:v => { const L = FLk(k); fxSwap(t, k, A, v ? L[v - 1] : null); if (v && TFX[L[v - 1]]) lastFxType = L[v - 1]; cFxS = k; fxChanged(t); }, min:0, max:FLk(k).length, big:1, d:0,
+    fmt:v => v ? (n => n.padEnd(Math.max(5, n.length + 1)))(tfxDef(FLk(k)[v - 1]).n) + (A[k] && !A[k].on ? 'OFF  ' : '') + fxNameOf(FLk(k)[v - 1]) : '---',
     tap:() => { cFxS = k; fxsOpen(k); },
-    info:v => v ? `Slot ${k + 1} runs ${TFX[FLk(k)[v - 1]].long}. EDIT lists the effects, EDIT+arrows steps through them, ▶ opens its controls, ALT+EDIT removes it` : `Empty. EDIT lists the effects to pick one; EDIT+arrows steps through them. Slots run top to bottom`});
+    info:v => v && !TFX[FLk(k)[v - 1]] ? `Slot ${k + 1}: ${tfxDef(FLk(k)[v - 1]).n}. ${TFX_NEWER} ALT+EDIT removes it` : v ? `Slot ${k + 1} runs ${TFX[FLk(k)[v - 1]].long}. EDIT lists the effects, EDIT+arrows steps through them, ▶ opens its controls, ALT+EDIT removes it` : `Empty. EDIT lists the effects to pick one; EDIT+arrows steps through them. Slots run top to bottom`});
   const k = cFxS, f = A[k];
   const addT = () => fxtOk(t, lastFxType) ? lastFxType : 'eq';
   if (!f){ rows.push({l:'› ADD TO SLOT ' + (k + 1), gap:true, act:() => { A[k] = freshTfx(addT()); fxChanged(t); draw(); }, info:() => `Puts ${TFX[addT()].long} in slot ${k + 1}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
+  if (!TFX[f.type]){ rows.push({l:'NEWER VERSION', gap:true, desc:TFX_NEWER, act:() => toast(TFX_NEWER, 5000), info:() => `Slot ${k + 1}: ${tfxDef(f.type).n}. ${TFX_NEWER}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
@@ -33250,7 +33264,7 @@ function fxpOpen(x, y, keepF){   // keepF: a command given (a star was toggled):
 function fxsOpen(k, keepType, bt){   /* bt: a track given (the FX bar's + ADD FX): the list opens over the screen that is open and picks for that track, leaving cFxT and cFxS alone */
   const ft = bt != null ? bt : cFxT, A = ft >= MT ? S.mfx : S.tfx[ft], f = A[k], cur = f ? f.type : null, FL = fxtL(ft), FV = favs.list('fx').filter(t => FL.includes(t));
   const types = ['', ...FV, ...FL], at = t => types.indexOf(t);
-  Object.assign(fxp, {open:true, slot:k, pre:null, bt:bt != null ? bt : null, types, i:keepType != null ? Math.max(0, at(keepType)) : cur ? at(cur) : Math.max(0, at(lastFxType))});
+  Object.assign(fxp, {open:true, slot:k, pre:null, bt:bt != null ? bt : null, types, i:keepType != null ? Math.max(0, at(keepType)) : cur ? Math.max(0, at(cur)) : Math.max(0, at(lastFxType))});
   const heads = {}; if (FV.length) heads[1] = 'FAVORITES';
   FL.forEach((t, j) => { const g = fxtGroup(t); if (!j || g !== fxtGroup(FL[j - 1])) heads[j + 1 + FV.length] = g.toUpperCase(); });
   const fav = t => ({kind:'fx', id:t, label:TFX[t].long, after:() => { const sel = fxp.types[fxp.i]; fxsOpen(k, sel || null, bt); }});
@@ -37262,7 +37276,7 @@ function stageChain(){
   const t = cFxT >= MT ? -1 : Math.min(cFxT, ntr() - 1), A = t < 0 ? S.mfx : S.tfx[t] || [], X = stgCtx(); if (!X) return; const {g, W, H, dpr} = X; g.clearRect(0, 0, W, H);
   $('tStagePhT').textContent = (t < 0 ? 'MASTER' : 'TRACK ' + d2(t + 1)) + ' · SIGNAL';
   const items = [t < 0 ? 'ALL TRACKS' : 'TRACK ' + d2(t + 1) + ' IN'], slotOf = [-1]; if (t >= 0 && chainsFeed(t)){ items.push('…CHAINS'); slotOf.push(-1); }
-  A.forEach((f, k) => { if (f){ items.push((k + 1) + ' ' + TFX[f.type].n + ' ' + fxNameOf(f.type) + (f.on ? '' : '  (off)')); slotOf.push(k); } });
+  A.forEach((f, k) => { if (f){ items.push((k + 1) + ' ' + tfxDef(f.type).n + ' ' + fxNameOf(f.type) + (f.on ? '' : '  (off)')); slotOf.push(k); } });
   items.push(t < 0 ? 'OUTPUT' : 'FADER · PAN → MASTER'); slotOf.push(-1);
   // FX DYNAMICS: a display under the chain for the cursor's dynamics slot (or the first)
   const ds = fxDynSlot(A), node = fxDynNodeOf(t), now = performance.now(), dh = ds >= 0 ? Math.round(Math.min(H * .5, 230 * dpr, Math.max(120 * dpr, W * .6) + 19 * dpr)) : 0, top = H - dh;   // as tall as its width wants
@@ -37715,7 +37729,7 @@ function partLoad(k){
   const p = S.parts && S.parts[k]; if (!p) return toast(`Part ${k + 1} is empty: SAVE keeps the sound as it is now.`);
   S.insts = JSON.parse(JSON.stringify(p.insts));
   p.mix.forEach(([vol, pan], t) => { if (S.mix[t]){ S.mix[t].vol = clamp(int(vol, 224), 0, 255); S.mix[t].pan = clamp(int(pan, 128), 0, 255); } });
-  for (const key in p.fx){ const [t, s] = key.split(':').map(Number), o = p.fx[key], A = t >= MT ? S.mfx : S.tfx[t], f = A && A[s]; if (!f || f.type !== o.type) continue; for (const q of TFX[f.type].ps) if (o[q.k] != null) f[q.k] = o[q.k]; }
+  for (const key in p.fx){ const [t, s] = key.split(':').map(Number), o = p.fx[key], A = t >= MT ? S.mfx : S.tfx[t], f = A && A[s]; if (!f || f.type !== o.type || !TFX[f.type]) continue; for (const q of TFX[f.type].ps) if (o[q.k] != null) f[q.k] = o[q.k]; }
   saveSong(); if (rt) rtResync({}); draw(); toast(`Part ${k + 1} loaded as the song’s own sound · Undo brings it back`, 2600);
 }
 // A list of choices in a sheet: groups [[name, [{l, id, sub}]]], pick(id)
@@ -38104,12 +38118,13 @@ function deckFx(){
   if (sig !== dkFxSig){
     dkFxSig = sig; const sl = $('dkFxSlots'), box = $('dkFxRows'); sl.replaceChildren(); box.replaceChildren(); dkFxRows = [];
     if (!A[dkFxSel]) { const k = A.findIndex(Boolean); if (k >= 0){ dkFxSel = k; dkFxSig = ''; return deckFx(); } }
-    A.forEach((f, k) => { if (!f) return; const b = el('button', (k === dkFxSel ? 'on' : '') + (f.on ? '' : ' off'), (k + 1) + ' ' + TFX[f.type].n);
-      b.type = 'button'; b.title = TFX[f.type].long + (f.on ? '' : ' (off)'); b.addEventListener('click', () => { dkFxSel = k; deckFx(); }); sl.append(b); });
+    A.forEach((f, k) => { if (!f) return; const b = el('button', (k === dkFxSel ? 'on' : '') + (f.on ? '' : ' off'), (k + 1) + ' ' + tfxDef(f.type).n);
+      b.type = 'button'; b.title = tfxDef(f.type).long + (f.on ? '' : ' (off)'); b.addEventListener('click', () => { dkFxSel = k; deckFx(); }); sl.append(b); });
     const f = A[dkFxSel];
     if (!f){ box.append(el('p', 'note', isMaster ? 'No effects on the master. Add them on the FX screen (Mixer → MASTER row → FX).' : 'No effects on this track. Add them on the FX screen (Mixer → FX row).')); return; }
     const getF = () => FA()[dkFxSel], on = () => { const g = getF(); if (g && g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); };
-    for (const q of TFX[f.type].ps){
+    if (!TFX[f.type]) box.append(el('p', 'note', TFX_NEWER));
+    for (const q of tfxDef(f.type).ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
       const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
@@ -38211,7 +38226,7 @@ function deckFxBar(){
     for (let k = 0; k < FXSLOTS; k++){
       const f = A[k], col = el('div', 'dkfc' + (f ? (f.on ? '' : ' off') : ' empty')), h = el('div', 'fch'), b = el('div', 'fcb');
       if (!f) continue;   // empty slots: one + ADD FX after the effects
-      const D = TFX[f.type], on = el('button', 'fon' + (f.on ? ' on' : '')), nm = el('button', 'fnm', (k + 1) + ' ' + D.n); on.type = nm.type = 'button';
+      const D = tfxDef(f.type), on = el('button', 'fon' + (f.on ? ' on' : '')), nm = el('button', 'fnm', (k + 1) + ' ' + D.n); on.type = nm.type = 'button';
       on.title = f.on ? 'On: click to switch it off' : 'Off: click to switch it on'; on.setAttribute('aria-pressed', String(!!f.on));
       on.addEventListener('click', () => { const g = FA()[k]; if (!g) return; g.on = !g.on; fxChanged(isMaster ? MT : dkTrack()); dkFbSig = ''; draw(); });
       nm.title = D.long + ' · open it on the FX screen · drag the header to move it to another slot'; nm.addEventListener('click', () => { if (!nm._noClick) goFx(k); });
@@ -38248,6 +38263,7 @@ function deckFxBar(){
       if (isFxDyn(f.type)){ col.classList.add('dyn'); const dm = document.createElement('canvas'); dm.className = 'fdm'; dm.title = FXLV.has(f.type) ? 'IN, the change in level, OUT' : 'IN level, gain reduction (0 to 24 dB) and OUT level; the line is the threshold'; col.append(dm); }
       const getF = () => FA()[k];
       for (const q of D.ps) fbParamRow({t, k, f, D, isMaster, b, bar, getF, vals:dkFbVals}, q);
+      if (D.kept){ on.disabled = true; on.title = D.long; b.append(el('p', 'note', D.long)); }
       col.dataset.k = k; bar.append(col);
     }
     const free = Array.from({length:FXSLOTS}, (_, k) => k).filter(k => !A[k]);
@@ -39806,7 +39822,7 @@ function fgdFx(lab){
     let n = 0;
     for (let k = 0; k < FXSLOTS; k++){
       const f = A[k]; if (!f) continue; n++;
-      const D = TFX[f.type]; if (!D) continue;
+      const D = tfxDef(f.type);
       const key = t + ':' + k, open = fgdOpenFx === key;
       const c = fgdCard((k + 1) + ' ' + D.n, f.on ? (isPumpT(f.type) ? 'pump' : '') : 'bypassed', (f.on ? '' : 'off') + (open ? ' open' : '')); c.title = D.long + (open ? ' · tap the name to close' : ' · tap to edit its values'); c.dataset.k = k;
       fgdOpenCard(c, () => { fgdOpenFx = open ? '' : key; fgdSig = ''; fgdKey = ''; fgdSync(); });
@@ -39827,7 +39843,8 @@ function fgdFx(lab){
           body.append(bar);
         }
         c.append(body);
-      } else for (const q of D.ps.slice(0, 2)){
+      } else if (D.kept) c.append(el('p', 'note', D.long));
+      else for (const q of D.ps.slice(0, 2)){
         const o = fgdRow(q.l); c.append(o.r);
         fgdLive.push(() => { const g = FA()[k]; if (!g || g.type !== f.type) return; let x, tx; try { x = fbCur(q, g, t); tx = String(q.names ? (q.names[x] ?? x) : (q.tpl || q.band) ? q.fmt(x, g) : q.fmt(x)); } catch(e){ x = q.min; tx = '?'; }
           fgdSet(o, q.max > q.min ? (x - q.min) / (q.max - q.min) : 0, tx); });
@@ -42812,6 +42829,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [887, '24 Dec', ['An effect from a newer version of Thunder Plus is now kept with the song. It shows in its slot, does nothing here and can be moved or removed. Before, the next save deleted it.']],
   [886, '24 Dec', ['Settings: raising MONO TRACKS no longer moves the POLY TRACKS slider, and the other way round. Both bars now have one fixed range; a bar stops at today’s limit and says why.']],
   [885, '24 Dec', ['Animations while playing: a playing block fills from top to bottom with its pattern, muting wipes across the cells, a pulse runs to a bus when a track that feeds it plays, a dot rides the pad’s waveform and note-triggered LFOs, and a loop’s edges flick when it wraps.',
     'Settings, Screen, Animations: one switch for all of them and one for each, the effect pictures too. A switched-off animation does no work at all.']],
