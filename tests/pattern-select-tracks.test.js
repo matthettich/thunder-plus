@@ -8,6 +8,7 @@ const src = H.read('index.html');
 
 test('source: moving keeps a phrase selection; the cross-track paths are wired', () => {
   assert.match(src, /if \(selA\) selCarry\(p, prow\);\n  cTrack = t; cPhrase = p; cs\.song\.x = t; cs\.song\.y = y; arrV\.pg = false;/);
+  assert.match(src, /selSpan\(\) \|\| \[\] : null;/);
   assert.match(src, /if \(clip\.multi\) return spanPaste\(\);/);
   assert.match(src, /if \(tv === 'phrase' && \(selA\.t0 != null \|\| selA\.pat\) && selSpan\(\)\) return spanCopy\(cut\);/);
   assert.match(src, /clip = \{v:'phrase', x0:0, d:\[\], line:false, multi\};/);
@@ -129,6 +130,14 @@ async function run(w, h, mobile, unfold) {
     await E(`pvSetMode(false); cTrack = 0; cs.song.x = 0; cs.song.y = 0; cPhrase = 100; cSect = 100; cs.phrase.y = 2; cs.phrase.x = 0; draw(); toggleSel(); cs.phrase.y = 5; draw(); optDir('down', true); 0`); await wait();
     s = await st(); assert.equal(s.row, 1, tag + ': plain view moved'); assert.ok(s.sel, tag); assert.deepEqual([s.sel.r.y0, s.sel.r.y1], [2, 5], tag);
     await E(`go('song'); 0`); await wait(); assert.equal((await st()).sel, null, tag);
+    // folding the phone (no room for the Pattern view) with tracks 1-2 selected: only the open track stays selected, and a transpose moves nothing else
+    if (mobile){
+      await E(`go('phrase'); pvSetMode(true); selA = null; pvGo(0, 0, 0, 2); toggleSel(); pvGo(1, 0, 0, 4); 0`); await wait(); assert.deepEqual((await st()).sel.span, [0, 1], tag + ': before the fold');
+      await page.setViewportSize({width:480, height:701}); await wait(1200); s = await st(); assert.equal(s.sel.span, null, tag + ': folded'); assert.equal(s.sel.t0, undefined, tag);
+      const b4 = await snap(); await E('transposeSel(1); 0'); await wait(700); const af = await snap();
+      for (let t = 0; t < 8; t++) if (t !== 1) assert.deepEqual(af[0][t], b4[0][t], tag + ': folded, track ' + (t + 1) + ' untouched');
+      assert.notDeepEqual(af[0][1], b4[0][1], tag + ': folded, the open track moved');
+    }
     assert.deepEqual(takeErrors(B.errors).filter(e => /pageerror/.test(e)), [], tag);
   } finally { await B.close(); }
 }

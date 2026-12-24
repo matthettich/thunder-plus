@@ -33821,7 +33821,7 @@ const NOTE_COLS = [0, 1, 2, 3];
 // every: all of them, whatever is selected (PLAY ROW).
 function patParts(every){
   const Y = cs.song.y, row = S.song[Y] || [], k = pvSectRow(), seen = new Set([cPhrase]), out = [];
-  const sp = !every && selA && selA.t0 != null && !selA.pat && selA.t0 !== cTrack ? selSpan() : null;
+  const sp = !every && selA && selA.t0 != null && !selA.pat && selA.t0 !== cTrack ? selSpan() || [] : null;   // ([]: no Pattern view to show the span, so no other track)
   for (const t of pvOrder()){ if (t === cTrack || (sp && !sp.includes(t))) continue; const cid = row[t] != null ? row[t] : -1; if (cid < 0) continue;
     const p = pvPhraseIn(cid, k); if (p < 0 || seen.has(p) || !S.phrases[p]) continue; seen.add(p); out.push({t, p}); }
   return out;
@@ -43687,6 +43687,7 @@ function pvSync(){
   pvSeg.hidden = !avail;
   pvSegB.forEach((b, i) => { const o = i ? on : !on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
   pvBar.hidden = !on; grid.classList.toggle('pvon', on);
+  if (!on && selA && selA.t0 != null) delete selA.t0;   // SELECT ACROSS TRACKS: folded (or narrowed) out of the Pattern view, only the open track stays selected
   if (on !== pvFitWas){ pvFitWas = on; fit(); }
 }
 function pvSetMode(on){
