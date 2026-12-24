@@ -2446,6 +2446,7 @@ function alignSel(kind){
   const ns = [...selected].map(id => nodes.get(id)).filter(Boolean);
   if (playMode || ns.length < 2 || (/^dist/.test(kind) && ns.length < 3)) return false;
   store.snapshot();
+  const sq = squareWatch(ns.map(n => n.m.id));
   const set = (n, x, y) => { n.m.pos = [Math.round(x), Math.round(y)]; n.el.style.left = n.m.pos[0] + 'px'; n.el.style.top = n.m.pos[1] + 'px'; };
   const W = n => n.el.offsetWidth, H = n => n.el.offsetHeight;
   if (kind === 'left'){ const x = Math.min(...ns.map(n => n.m.pos[0])); for (const n of ns) set(n, x, n.m.pos[1]); }
@@ -2454,13 +2455,14 @@ function alignSel(kind){
   else if (kind === 'bottom'){ const y = Math.max(...ns.map(n => n.m.pos[1] + H(n))); for (const n of ns) set(n, n.m.pos[0], y - H(n)); }
   else if (kind === 'dist-h'){ const s = ns.slice().sort((a, b) => a.m.pos[0] - b.m.pos[0]), x0 = s[0].m.pos[0], x1 = s[s.length - 1].m.pos[0] + W(s[s.length - 1]), gap = (x1 - x0 - s.reduce((t, n) => t + W(n), 0)) / (s.length - 1); let x = x0; for (const n of s){ set(n, x, n.m.pos[1]); x += W(n) + gap; } }
   else if (kind === 'dist-v'){ const s = ns.slice().sort((a, b) => a.m.pos[1] - b.m.pos[1]), y0 = s[0].m.pos[1], y1 = s[s.length - 1].m.pos[1] + H(s[s.length - 1]), gap = (y1 - y0 - s.reduce((t, n) => t + H(n), 0)) / (s.length - 1); let y = y0; for (const n of s){ set(n, n.m.pos[0], y); y += H(n) + gap; } }
-  groupsFollow(ns.map(n => n.m.id)); markScene(); store.touch(); return true;
+  groupsFollow(ns.map(n => n.m.id)); reSquare(sq); markScene(); store.touch(); return true;
 }
 // TIDY UP (M11): modules in columns by signal flow (a module sits one column right of the furthest module that feeds it; its column is ordered by where its
 // inputs are), unpatched modules in a last column, all on the grid. Groups are kept: each group's box is drawn again around its modules. One undo step.
 function tidy(){
   const list = [...nodes.values()]; if (!list.length) return;
   store.snapshot();
+  const sq = squareWatch(nodes.keys());
   const ids = new Set(nodes.keys()), pred = new Map(list.map(n => [n.m.id, []])), used = new Set();
   for (const c of doc.cables){ const a = c.from[0], b = c.to[0]; if (a !== b && c.fb !== true && ids.has(a) && ids.has(b)){ pred.get(b).push(a); used.add(a); used.add(b); } }
   const layer = new Map(), busy = new Set();
@@ -2488,7 +2490,7 @@ function tidy(){
     for (const n of ms){ x0 = Math.min(x0, n.m.pos[0]); y0 = Math.min(y0, n.m.pos[1]); x1 = Math.max(x1, n.m.pos[0] + n.el.offsetWidth); y1 = Math.max(y1, n.m.pos[1] + n.el.offsetHeight); }
     g.bounds = [x0 - 24, y0 - 54, x1 - x0 + 48, y1 - y0 + 78];
   }
-  renderGroups(); markScene(); store.touch();
+  renderGroups(); markScene(); reSquare(sq); store.touch();
 }
 // COMMENTS (M5): a plain text note on the patch (doc.notes: [{ id, pos, w, text }], optional in the saved patch; a build without them leaves the field alone).
 // Add one from the background menu or Find a module (type "comment"); drag it by its top edge, type into it, remove it with its x. Not editable in Play.
@@ -2586,8 +2588,9 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     const s = e.shiftKey ? 1 : GRID, dx = e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, dy = e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0, now = performance.now();
     if (now - nudgeAt > 800) store.snapshot(); nudgeAt = now;
+    const sq = squareWatch(selected);
     for (const id of selected){ const n = nodes.get(id); if (!n) continue; n.m.pos = [n.m.pos[0] + dx, n.m.pos[1] + dy]; n.el.style.left = n.m.pos[0] + 'px'; n.el.style.top = n.m.pos[1] + 'px'; }
-    groupsFollow([...selected]); markScene(); store.touch(); return;
+    groupsFollow([...selected]); reSquare(sq); markScene(); store.touch(); return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.repeat && selected.size === 1 && !playMode && !(t && t.closest && t.closest('button, a, summary')) && ctx.hidden){ e.preventDefault(); renameModule([...selected][0]); return; }
 });
@@ -3787,11 +3790,11 @@ function buildNode(m){
     // Alt/Option-drag carries a copy instead (made once the mouse really moves), leaving the originals where they are.
     const sx = e.clientX, sy = e.clientY, dup = e.altKey, thr = e.pointerType === 'touch' || e.pointerType === 'pen' ? 8 : dup ? 4 : 3;   // T10 (13 Nov): the title bar moves the module only after 8 screen px on a touch screen, 3 with a mouse (a tap with a little jitter used to nudge it and add an undo step)
     let start = group.map(g => [g, g.m.pos[0], g.m.pos[1]]);
-    let extra = [0, 0], lastEv = e, moved = false, stopped = false;
+    let extra = [0, 0], lastEv = e, moved = false, stopped = false, sq = [];
     const place = () => {
       const z = view().zoom, dx = (lastEv.clientX - sx - extra[0]) / z, dy = (lastEv.clientY - sy - extra[1]) / z;
       if (stopped) return;
-      if (!moved && Math.hypot(dx, dy) * z > thr){ moved = true; store.snapshot(); if (dup) start = dupForDrag(group); }
+      if (!moved && Math.hypot(dx, dy) * z > thr){ moved = true; store.snapshot(); if (dup) start = dupForDrag(group); sq = squareWatch(start.map(q => q[0].m.id)); }
       if (!moved) return;
       // M11 (14 Nov): the dragged module lands on the 10 px grid and the others in the selection keep their distance from it
       const an = start.find(q => q[0] === n) || start[0], sx2 = snapOn && an ? snapV(an[1] + dx) - an[1] : dx, sy2 = snapOn && an ? snapV(an[2] + dy) - an[2] : dy;
@@ -3803,7 +3806,7 @@ function buildNode(m){
     let pend = 0;
     const mv = ev => { lastEv = ev; if (moved || Math.hypot(ev.clientX - sx, ev.clientY - sy) > thr) autoPanAt(ev); markScene();   // (a press near the window's edge does not start the auto-pan until it is a real drag)
  if (!pend) pend = requestAnimationFrame(() => { pend = 0; place(); }); };
-    const up = ev => { if (ev) lastEv = ev; if (pend){ cancelAnimationFrame(pend); pend = 0; } place(); nodeDragging = null; autoPanV = [0, 0]; head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); if (!moved && ev && ev.type === 'pointerup' && ev.pointerType === 'touch' && lpFiredAt < tDown && !bodyMode) headTap(n, ev); if (moved) store.touch(); };
+    const up = ev => { if (ev) lastEv = ev; if (pend){ cancelAnimationFrame(pend); pend = 0; } place(); nodeDragging = null; autoPanV = [0, 0]; head.removeEventListener('pointermove', mv); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); if (!moved && ev && ev.type === 'pointerup' && ev.pointerType === 'touch' && lpFiredAt < tDown && !bodyMode) headTap(n, ev); if (moved){ reSquare(sq); store.touch(); } };
     head.addEventListener('pointermove', mv); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
   };
   n.moveDrag = moveDrag;
@@ -4187,19 +4190,36 @@ function clearSel(){ for (const id of selected){ const n = nodes.get(id); if (n)
 /* ----- cables ----- */
 const cableEls = new Map();
 /* CABLE SELECTION (13 Nov, audit D6, D9): a click on a cable selects it (Delete removes it, Escape or a click on the background lets go);
-   a selected cable and a hovered one show their bend handles. Cables and modules are never selected together. */
+   a selected cable and a hovered one show their bend handles. Cables and modules are never selected together.
+   SEVERAL (24 Dec, step 8): Shift-, Ctrl- or ⌘-click adds a cable or takes it out, as does a tap with Select on; a long press adds one. selCables holds them all;
+   selCable is the one picked last (null when none is). */
+const selCables = new Set();
+const cablePick = e => !e.altKey && !!(e.shiftKey || e.metaKey || (e.ctrlKey && !MAC));   // (Mac Ctrl+click stays the menu)
 let selCable = null, relDirty = false, hsZ = 0;
 let lastDownFinger = false;   // the last press anywhere was a finger or a pen (its dblclick is never a menu: a long press is)
 let lastTouchAt = -1e9;   // when a finger or pen last went down (a mouse-type pointerdown after it does not undo that)
 window.addEventListener('pointerdown', e => { lastDownFinger = isFinger(e); if (lastDownFinger) lastTouchAt = performance.now(); }, true);
 const fingerNow = e => lastDownFinger || performance.now() - lastTouchAt < 1000 || !!(e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents);
 let cableDblAt = -1e9;   // when a cable was last removed by a double-click or double-tap: the browser's own dblclick that follows lands on the empty background and must not open Find a module
-function clearCableSel(){ if (!selCable) return; const el = cableEls.get(selCable); if (el){ el.g.classList.remove('sel'); if (el.gh) el.gh.classList.remove('sel'); } selCable = null; }
+function markCable(c, on){ const el = cableEls.get(c); if (el){ el.g.classList.toggle('sel', on); if (el.gh) el.gh.classList.toggle('sel', on); } }
+function clearCableSel(){ for (const c of selCables) markCable(c, false); selCables.clear(); selCable = null; }
 function selectCable(c){
-  if (selCable === c) return;
+  if (selCable === c && selCables.size === 1) return;
   clearCableSel(); if (selected.size) clearSel();
-  const el = cableEls.get(c); if (!el) return;
-  selCable = c; el.g.classList.add('sel'); if (el.gh) el.gh.classList.add('sel');
+  if (!cableEls.has(c)) return;
+  selCables.add(c); selCable = c; markCable(c, true);
+}
+function toggleCable(c, on = !selCables.has(c)){
+  if (!cableEls.has(c)) return;
+  if (on){ if (selected.size) clearSel(); selCables.add(c); selCable = c; }
+  else { selCables.delete(c); selCable = [...selCables].pop() || null; }
+  markCable(c, on);
+}
+// The picked cables are removed as one undo step.
+function removeCables(list){
+  list = list.filter(c => doc.cables.includes(c)); if (!list.length) return;
+  store.snapshot(); for (const c of list) disconnect(c, true); syncCableEls(); store.touch();
+  toast(list.length === 1 ? 'Cable removed' : list.length + ' cables removed');
 }
 // A module is selected: the cables that do not touch it step back (set on a selection change, never per frame).
 function paintRel(){
@@ -4212,9 +4232,8 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape'){ clearCableSel(); return; }
   if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return;
   if ((learn && learn.on) || document.querySelector('.dlgov')) return;
-  const c = selCable; clearCableSel(); e.preventDefault();
-  if (!doc.cables.includes(c)) return;
-  store.snapshot(); disconnect(c); toast('Cable removed');
+  const list = [...selCables]; clearCableSel(); e.preventDefault();
+  removeCables(list);
 });
 function cableKind(c){
   if (MX.inside && (MX.isEnd(c.from[0]) || MX.isEnd(c.to[0]))){ const e = MX.isEnd(c.from[0]) ? c.from : c.to, k = MX.endKind(e[0], e[1]); if (k) return KIND[k] || 'mod'; }
@@ -4244,7 +4263,9 @@ function paintChainOff(){
 function syncCableEls(){
   unkRefresh();
   for (const [c, el] of cableEls) if (!doc.cables.includes(c)){ el.g.remove(); if (el.gh) el.gh.remove(); cableEls.delete(c); if (hovCable === c) cabHover(null); }
+  for (const c of selCables) if (!cableEls.has(c)) selCables.delete(c);
   if (selCable && !cableEls.has(selCable)) selCable = null;   // its cable is gone (removed, or an undo built the patch again)
+  if (!selCable) selCable = [...selCables].pop() || null;
   relDirty = true;
   for (const c of doc.cables){
     if (cableEls.has(c)){ const o = cableEls.get(c); if (o.fb !== (c.fb === true)) paintFb(c, o); continue; }
@@ -4258,15 +4279,18 @@ function syncCableEls(){
       // A cable lying over a jack shouldn't block it: pass the press through to the jack.
       const jack = document.elementsFromPoint(ev.clientX, ev.clientY).find(x => x.classList && x.classList.contains('jack')) || (ev.pointerType === 'touch' && !drag ? nearestJack(ev.clientX, ev.clientY, null, 10) : null);   // (21 Dec: a finger within 10 px of a jack's centre takes the jack, not the cable; a short cable keeps its middle)
       if (jack){ onJackDown(ev, jack); return; }
-      selectCable(c);
+      // (24 Dec, step 8) a modifier, or Select, adds or takes out: no bend, no box, no pan. A finger selects on the tap (below), so a pan or a long press leaves the others picked.
+      if (ev.pointerType !== 'touch' && !ev.altKey && (cablePick(ev) || selMode)){ ev.preventDefault(); toggleCable(c); return; }
+      if (ev.pointerType !== 'touch') selectCable(c);
       if (ev.altKey){ ev.preventDefault(); cableBendAt(ev, c); return; }
       if (ev.pointerType === 'touch'){
         const now = performance.now(), lt = hit._tap;
-        if (lt && now - lt.t < 450 && Math.hypot(ev.clientX - lt.x, ev.clientY - lt.y) < 30){ hit._tap = null; cableDblAt = performance.now(); store.snapshot(); disconnect(c); toast('Cable removed'); }
-        else { hit._tap = { t:now, x:ev.clientX, y:ev.clientY }; dragToPan(ev, () => toast('Double-tap a cable to remove it.'), () => { hit._tap = null; }); }   // (21 Dec: a drag that starts on a cable pans the view)
+        if (selMode){ hit._tap = null; dragToPan(ev, () => toggleCable(c)); }   // Select on: each tap adds or takes out (no double-tap removal)
+        else if (lt && now - lt.t < 450 && Math.hypot(ev.clientX - lt.x, ev.clientY - lt.y) < 30){ hit._tap = null; cableDblAt = performance.now(); store.snapshot(); disconnect(c); toast('Cable removed'); }
+        else { hit._tap = { t:now, x:ev.clientX, y:ev.clientY }; dragToPan(ev, () => { selectCable(c); toast('Double-tap a cable to remove it.'); }, () => { hit._tap = null; }); }   // (21 Dec: a drag that starts on a cable pans the view)
       }
     });
-    hit.addEventListener('dblclick', ev => { ev.stopPropagation(); ev.preventDefault(); cableDblAt = performance.now(); if (!doc.cables.includes(c)) return; store.snapshot(); disconnect(c); });   // (round 2, 13 Nov: this gesture ends here; it must not reach the background's quick-add)
+    hit.addEventListener('dblclick', ev => { ev.stopPropagation(); ev.preventDefault(); cableDblAt = performance.now(); if (cablePick(ev) || selMode || !doc.cables.includes(c)) return; store.snapshot(); disconnect(c); });   // (round 2, 13 Nov: this gesture ends here; it must not reach the background's quick-add)
     el.gh = svgEl('g', {}); el.gh.append(hit); el.hit = hit; svgHits.append(el.gh);   // (D4: the hit line is in the layer below the modules)
     hit.addEventListener('mouseenter', () => el.g.classList.add('hov')); hit.addEventListener('mouseleave', () => el.g.classList.remove('hov')); hit.addEventListener('mouseenter', ev => cabHover(c, ev)); hit.addEventListener('mousemove', ev => cabPlace(ev)); hit.addEventListener('mouseleave', () => cabHover(null));   // M8: the value readout
     svg.append(el.g); cableEls.set(c, el);
@@ -4670,7 +4694,7 @@ function syncHandles(el, c){
   while (el.hdl.length > pts.length) el.hdl.pop().remove();
   while (el.hdl.length < pts.length){
     const r = svgEl('rect', {class:'bend', width:10, height:10});
-    r.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; selectCable(c); bendDrag(ev, c, () => el.hdl.indexOf(r), true); });   // a plain click on a handle only selects (no undo step unless it moves)
+    r.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; if (cablePick(ev)){ ev.stopPropagation(); ev.preventDefault(); toggleCable(c); return; } if (!isFinger(ev) || !selCables.has(c)) selectCable(c); bendDrag(ev, c, () => el.hdl.indexOf(r), true); });   // a plain click on a handle only selects (no undo step unless it moves)
     r._cable = c; r._el = el; el.g.append(r); el.hdl.push(r);
   }
   el.hdl.forEach((r, i) => { r.setAttribute('x', pts[i][0] - 5); r.setAttribute('y', pts[i][1] - 5); });
@@ -4678,7 +4702,7 @@ function syncHandles(el, c){
 // Drag a bend point. Option/Alt-click a point without moving it to remove it.
 /* RIGHT ANGLES (15 Nov, owner): dragging a bend point snaps it square to the points either side of it (the previous bend or the source jack, the next bend or the target jack):
    within SNAP_PX screen pixels of the same x (or y) as a neighbour, it takes that x (or y), so the segment on that side is vertical (or horizontal). Alt turns the snap off.
-   "Square up" (cable menu) makes every segment horizontal or vertical, adding a corner where the last one would still be slanted. Both are pure: ends are [x, y] world points. */
+   "Segment cable" (cable menu) makes every segment horizontal or vertical, adding a corner where the last one would still be slanted. Both are pure: ends are [x, y] world points. */
 const SNAP_PX = 8;
 function snapBendPt(ends, pts, i, P, tol){
   const prev = i > 0 ? pts[i - 1] : ends[0], next = i < pts.length - 1 ? pts[i + 1] : ends[1], out = [P[0], P[1]];
@@ -4700,12 +4724,55 @@ function squareUpPts(ends, pts){
   return out;
 }
 function cableEndPts(c){ const wr = world.getBoundingClientRect(), a = jackPos(c.from[0], 'out', c.from[1], wr), b = jackPos(c.to[0], 'in', c.to[1], wr); return a && b ? [[a.x, a.y], [b.x, b.y]] : null; }
-function squareUpCable(c){
-  if (!doc.cables.includes(c)) return;
-  const ends = cableEndPts(c); if (!ends){ toast('That cable is hidden: open its group first.'); return; }
-  const pts = squareUpPts(ends, c.pts); store.snapshot();
-  if (pts.length) c.pts = pts; else delete c.pts;
-  drawCables(); store.touch(); toast('Cable squared up');
+/* SEGMENT AND STRAIGHTEN (24 Dec, step 8). "Square": every piece of the cable is horizontal or vertical within SQ_TOL (jack centres are not whole numbers). A straight
+   cable with level ends passes too: segmenting it would change nothing. Nothing new is saved: a segmented cable is c.pts, as before. */
+const SQ_TOL = 1.5;   // world px
+function isSquare(ends, pts){ const all = [ends[0], ...(pts || []), ends[1]]; return all.slice(1).every((q, i) => Math.abs(q[0] - all[i][0]) <= SQ_TOL || Math.abs(q[1] - all[i][1]) <= SQ_TOL); }
+// A square cable whose jacks moved from `was` to `now`: both by the same amount carries the whole route; else the first and last bends follow their jacks and the route is kept.
+function reSquarePts(was, now, pts){
+  const same = (p, q) => Math.abs(p[0] - q[0]) < .01 && Math.abs(p[1] - q[1]) < .01;
+  const d0 = [now[0][0] - was[0][0], now[0][1] - was[0][1]], d1 = [now[1][0] - was[1][0], now[1][1] - was[1][1]];
+  if (same(d0, [0, 0]) && same(d1, [0, 0])) return pts;
+  if (same(d0, d1)) return pts.map(p => [p[0] + d0[0], p[1] + d0[1]]);
+  const old = [was[0], ...pts, was[1]], n = old.length - 1;
+  // the coordinate a piece keeps the same at both ends: 1 (y, a level piece) or 0 (x, an upright one); null for a piece of no length
+  const axis = i => { const dx = Math.abs(old[i + 1][0] - old[i][0]), dy = Math.abs(old[i + 1][1] - old[i][1]); return dx <= SQ_TOL && dy <= SQ_TOL ? null : dy <= SQ_TOL ? 1 : 0; };
+  const end = (i, next) => { if (axis(i) != null) return axis(i); const a = n > 1 ? axis(next) : null; return a == null ? 1 : 1 - a; };
+  const first = end(0, 1), last = end(n - 1, n - 2), out = pts.map(p => [p[0], p[1]]);
+  out[0][first] = now[0][first]; out[out.length - 1][last] = now[1][last];
+  return isSquare(now, out) ? out : squareUpPts(now, out);
+}
+function cableEndPts(c){ const wr = world.getBoundingClientRect(), a = jackPos(c.from[0], 'out', c.from[1], wr), b = jackPos(c.to[0], 'in', c.to[1], wr); return a && b ? [[a.x, a.y], [b.x, b.y]] : null; }
+const hasBends = c => !!(c.pts && c.pts.length);
+const canSegment = list => list.some(c => { const ends = cableEndPts(c); return !!ends && !isSquare(ends, c.pts); });
+function segmentCables(list){
+  const todo = [];
+  for (const c of list){ if (!doc.cables.includes(c)) continue; const ends = cableEndPts(c); if (ends && !isSquare(ends, c.pts)) todo.push([c, squareUpPts(ends, c.pts)]); }
+  if (!todo.length) return;
+  store.snapshot();
+  for (const [c, pts] of todo){ if (pts.length) c.pts = pts; else delete c.pts; }
+  drawCables(); store.touch(); toast(todo.length === 1 ? 'Cable segmented' : todo.length + ' cables segmented');
+}
+function straightenCables(list){
+  const todo = list.filter(c => doc.cables.includes(c) && hasBends(c)); if (!todo.length) return;
+  store.snapshot();
+  for (const c of todo) delete c.pts;
+  drawCables(); store.touch(); toast(todo.length === 1 ? 'Cable made straight' : todo.length + ' cables made straight');
+}
+// MOVING A MODULE: the fully square cables on the modules about to move (asked BEFORE they move), and their squaring again after. A hand-bent cable is never listed.
+function squareWatch(ids){
+  const set = new Set(ids), out = [];
+  for (const c of doc.cables){ if (!hasBends(c) || !(set.has(c.from[0]) || set.has(c.to[0]))) continue; const ends = cableEndPts(c); if (ends && isSquare(ends, c.pts)) out.push({ c, ends, pts:c.pts }); }
+  return out;
+}
+function reSquare(watch){
+  let did = false;
+  for (const w of watch){
+    const ends = doc.cables.includes(w.c) && cableEndPts(w.c); if (!ends) continue;
+    const pts = reSquarePts(w.ends, ends, w.pts); if (pts === w.pts) continue;
+    if (pts.length) w.c.pts = pts; else delete w.c.pts; did = true;
+  }
+  if (did) drawCables();
 }
 function bendDrag(ev, c, idx, lazy){
   ev.stopPropagation(); ev.preventDefault();
@@ -4917,13 +4984,14 @@ ws.addEventListener('pointerdown', e => {
   // draws the selection box (adding to the selection).
   const box = e.button === 0 && (e.shiftKey || selMode) && !playMode;   // (T8: with Select on, a plain drag draws the box)
   if (box){
-    const lasso = document.getElementById('lasso'), r0 = ws.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    const lasso = document.getElementById('lasso'), r0 = ws.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, t0 = performance.now();
     ws.setPointerCapture(e.pointerId); lasso.hidden = false;
     const box = ev => [Math.min(sx, ev.clientX), Math.min(sy, ev.clientY), Math.max(sx, ev.clientX), Math.max(sy, ev.clientY)];
     const mv = ev => { const [a, b, c, d] = box(ev); Object.assign(lasso.style, { left:(a - r0.left) + 'px', top:(b - r0.top) + 'px', width:(c - a) + 'px', height:(d - b) + 'px' }); };
     const up = ev => {
       ws.removeEventListener('pointermove', mv); ws.removeEventListener('pointerup', up); ws.removeEventListener('pointercancel', up); lasso.hidden = true;
       if (ev.type === 'pointercancel') return;
+      if (!ev.shiftKey && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4 && !(lpFiredAt >= t0)) clearCableSel();   // (24 Dec) Select on: a tap on the background, no box, lets the cables go
       const [a, b, c, d] = box(ev);
       for (const n of nodes.values()){ const r = n.el.getBoundingClientRect(); if (r.right > a && r.left < c && r.bottom > b && r.top < d) setSel(n.m.id, true); }
     };
@@ -5029,16 +5097,16 @@ function renderGroups(){
       if (e.button !== 0) return;
       e.stopPropagation(); e.preventDefault(); label.setPointerCapture(e.pointerId);
       const sx = e.clientX, sy = e.clientY, b0 = g.bounds.slice(), members = (g.modules || []).map(id => nodes.get(id)).filter(Boolean), p0 = members.map(n => n.m.pos.slice());
-      let moved = false;
+      let moved = false, sq = [];
       const mv = ev => {
         const z = view().zoom, dx = Math.round((ev.clientX - sx) / z), dy = Math.round((ev.clientY - sy) / z);
-        if (!moved && (dx || dy)){ if (playBlocked()) return; moved = true; store.snapshot(); }
+        if (!moved && (dx || dy)){ if (playBlocked()) return; moved = true; store.snapshot(); sq = squareWatch(members.map(n => n.m.id)); }
         if (!moved) return;
         g.bounds[0] = b0[0] + dx; g.bounds[1] = b0[1] + dy; box.style.left = g.bounds[0] + 'px'; box.style.top = g.bounds[1] + 'px';
         members.forEach((n, i) => { n.m.pos = [p0[i][0] + dx, p0[i][1] + dy]; n.el.style.left = n.m.pos[0] + 'px'; n.el.style.top = n.m.pos[1] + 'px'; });
         markScene();
       };
-      const up = () => { label.removeEventListener('pointermove', mv); label.removeEventListener('pointerup', up); if (moved) store.touch(); };
+      const up = () => { label.removeEventListener('pointermove', mv); label.removeEventListener('pointerup', up); if (moved){ reSquare(sq); store.touch(); } };
       label.addEventListener('pointermove', mv); label.addEventListener('pointerup', up);
     });
     return box;
@@ -5201,6 +5269,10 @@ ws.addEventListener('contextmenu', e => {
   if (e.target.closest && e.target.closest('.jack, .port') && fingerNow(e)) return;   // the browser's own contextmenu from a finger held on a port (before our 500 ms long press, which skips ports): no menu, the tap is a tap
   ctxMenu(e.target, e.clientX, e.clientY, { touch: isFinger(e) || !!(e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) });
 });
+// Which cables a cable's menu acts on: all the picked ones if it is one of them, else it alone. A long press adds it to them first.
+function cableTargets(cab, touch){ if (touch && !selCables.has(cab)) toggleCable(cab, true); return selCables.has(cab) ? [...selCables] : [cab]; }
+// Segment / Make straight, dimmed when there is nothing to do.
+function shapeItems(list){ return [[list.length > 1 ? 'Segment ' + list.length + ' cables' : 'Segment cable', () => segmentCables(list), !canSegment(list)], ['Make straight', () => straightenCables(list), !list.some(hasBends)]]; }
 // The module / cable / background menu: a right-click, or a long press (o.touch: the extra touch items, and Delete asks first).
 // A menu a long press just opened sits under the finger: the lift that ends the press must not choose the item beneath it (some touch screens click on lift).
 let menuTouchAt = false;   // a menu opened by a long press: the finger that opened it may still be down; its lift must not pick an item. Cleared by the next press inside the menu.
@@ -5210,12 +5282,17 @@ function ctxMenu(target, x, y, o = {}){
   // A CABLE (mouse audit, 3 Nov): right-click it to remove it (double-click still does); it had no menu of its own.
   const hc = target.closest && target.closest('.hit'), cab = hc && hc._cable;
   if (cab && doc.cables.includes(cab)){
-    const its = [['Remove cable', () => { if (!doc.cables.includes(cab)) return; store.snapshot(); disconnect(cab); toast('Cable removed'); }]];
-    if (o.touch) its.unshift(['Add a bend here', () => { if (doc.cables.includes(cab)){ selectCable(cab); addBendAt(cab, worldPt({ clientX:x, clientY:y })); } }]);   // T8: the bend a mouse makes with Option-drag
-    its.splice(its.length - 1, 0, ['Square up', () => squareUpCable(cab)]);   // (right angles: before Remove cable)
+    const list = cableTargets(cab, o.touch);
+    const its = [['Remove cable', () => removeCables(list)]];
+    if (list.length > 1) its[0][0] = 'Remove ' + list.length + ' cables';
+    if (o.touch) its.unshift(['Add a bend here', () => { if (doc.cables.includes(cab)){ if (!selCables.has(cab)) selectCable(cab); addBendAt(cab, worldPt({ clientX:x, clientY:y })); } }]);   // T8: the bend a mouse makes with Option-drag
+    its.splice(its.length - 1, 0, ...shapeItems(list));   // (right angles: before Remove cable)
+    if (list.length > 1) its.unshift(['§' + list.length + ' cables selected']);
     showMenu(x, y, its); return; }
   const hb = target.closest && target.closest('.bend');
-  if (hb && hb._cable && doc.cables.includes(hb._cable)){ const c = hb._cable, i = hb._el.hdl.indexOf(hb); showMenu(x, y, [['Square up this cable', () => squareUpCable(c)], ['Remove this bend', () => { if (!doc.cables.includes(c) || i < 0 || !c.pts) return; store.snapshot(); c.pts.splice(i, 1); if (!c.pts.length) delete c.pts; store.touch(); }]]); return; }
+  if (hb && hb._cable && doc.cables.includes(hb._cable)){
+    const c = hb._cable, i = hb._el.hdl.indexOf(hb), list = cableTargets(c, o.touch), many = list.length > 1;
+    showMenu(x, y, [...(many ? [['§' + list.length + ' cables selected']] : []), ...shapeItems(list), ['Remove this bend', () => { if (!doc.cables.includes(c) || i < 0 || !c.pts) return; store.snapshot(); c.pts.splice(i, 1); if (!c.pts.length) delete c.pts; store.touch(); }], [many ? 'Remove ' + list.length + ' cables' : 'Remove cable', () => removeCables(list)]]); return; }
   const el = target.closest('.node'), id = el && el.dataset.id;
   if (id && !selected.has(id)){ if (!(o.touch && selMode)) clearSel(); setSel(id, true); }   // (with Select on, a long press adds the module to the selection)
   const sel = [...selected], n = sel.length, items = [];
@@ -5245,6 +5322,8 @@ function ctxMenu(target, x, y, o = {}){
   if (n === 1 && !unkAt(sel[0])) items.push([MX.isMac(nodes.get(sel[0]) && nodes.get(sel[0]).m.type) ? 'Name only this copy… (Enter)' : 'Rename module… (Enter)', () => renameModule(sel[0])]);
   if (n === 1 && nodes.get(sel[0])) items.push(['About this module', () => { const q = nodes.get(sel[0]); if (q) mhelpShow(q.head, q.m.type, q.title, true); }]);   // (narrow and Mini modules have no ? button)
   if (n) items.push(['Group ' + (n === 1 ? 'module' : n + ' modules') + ' (' + MOD + '+G)', () => groupSel()], ['Zoom to ' + these + ' (Shift+F)', () => zoomToSel()]);
+  { const theirs = n ? doc.cables.filter(c => selected.has(c.from[0]) || selected.has(c.to[0])) : [];   // (every cable on a picked module)
+    if (theirs.length) items.push(['Segment their cables', () => segmentCables(theirs), !canSegment(theirs)], ['Make their cables straight', () => straightenCables(theirs), !theirs.some(hasBends)]); }
   if (n >= 2) items.push(['Align left edges', () => alignSel('left')], ['Align right edges', () => alignSel('right')], ['Align tops', () => alignSel('top')], ['Align bottoms', () => alignSel('bottom')]);
   if (n >= 3) items.push(['Space evenly across', () => alignSel('dist-h')], ['Space evenly down', () => alignSel('dist-v')]);
   if (n) items.push(['Copy (' + MOD + '+C)', () => copySel()], ['Duplicate (' + MOD + '+D)', () => { if (copySel(true)) pasteClip(); }]);
@@ -5677,7 +5756,7 @@ function helpDoc(){
   const legend = '<div class="legend"><b>Signal kinds</b><div class="lgrows">' + [['audio', 'Audio', 'solid line, round jack', '2.5', ''], ['mod', 'Control', 'dashed line, round jack', '2', ' stroke-dasharray="6 4"'], ['gate', 'Gate', 'dotted line, diamond jack', '3', ' stroke-dasharray="0.1 7" stroke-linecap="round"']]
     .map(([k, l, d, w, da]) => '<div class="lg"><svg width="46" height="14" viewBox="0 0 46 14"><path d="M2 7H44" fill="none" stroke="' + KC[k] + '" stroke-width="' + w + '"' + da + '/></svg><i class="jk ' + (k === 'gate' ? 'g' : '') + '" style="background:' + KC[k] + '"></i><span class="lt"><b>' + esc(l) + '</b>' + esc(': ' + d) + '</span></div>').join('') + '</div></div>';   // round 2: the heading on its own line, then three rows on one grid (sample, jack, text) so every text starts at the same x
   const guide = [
-    ['Patching', 'Drag from an output jack (right edge) to an input jack (left edge). Teal solid cables carry audio, purple dashed cables carry control signals and pink dotted cables carry gates; gate jacks are diamonds, the others round. Every slider has a small purple jack on its left for modulation. Drag a patched input to move its cable, or drop it on empty space to unplug. Click a cable to select it: Delete removes it, Escape lets go, and its bend handles show (drag one to move the bend, Option-click one to remove it). Double-click a cable to remove it. Hold Option (Alt on Windows) and click while drawing a cable to bend it, or Option-drag an existing cable.'],
+    ['Patching', 'Drag from an output jack (right edge) to an input jack (left edge). Teal solid cables carry audio, purple dashed cables carry control signals and pink dotted cables carry gates; gate jacks are diamonds, the others round. Every slider has a small purple jack on its left for modulation. Drag a patched input to move its cable, or drop it on empty space to unplug. Click a cable to select it: Delete removes it, Escape lets go, and its bend handles show (drag one to move the bend, Option-click one to remove it). Shift-, Ctrl- or ⌘-click picks several cables (on a touch screen hold one, or tap with Select on): right-click or hold for Segment and Make straight, and Delete removes them all. Double-click a cable to remove it. Hold Option (Alt on Windows) and click while drawing a cable to bend it, or Option-drag an existing cable.'],
     ['Summing and reading cables', 'A second cable into an input adds to the first: the signals are summed (two equal signals come out 6 dB louder, with no automatic level trim). To replace a cable, drag the old one off first; dragging from a patched input picks up its newest cable. Rest the pointer on a cable to read what it carries: the two ends and, while the sound engine runs, its level (audio in dB, control as a number, gates on or off).'],
     ['Feedback loops', 'A cable that would close a loop is allowed: it is marked as a feedback cable, drawn as a long dash and a dot with a small “1 blk” tag by its end, and rest the pointer on it to read “feedback, one block late”. That cable arrives one block late (128 samples, about 3 ms), whatever order the modules are in, and what comes through it is limited if it gets very loud. Turn the gain round the loop up carefully: above 1 it grows until the limit holds it. Take the cable away and the others run as before.'],
     ['Keys', 'A or N opens Find a module under the pointer (or beside the picked module): type a few letters, Enter adds it, Esc closes it. F fits the whole patch and Shift+F zooms to the picked modules. Ctrl/⌘+A picks every module, Ctrl/⌘+G groups the picked ones, Ctrl/⌘ with = and - zooms, Ctrl/⌘+0 goes back to 100%. Arrow keys move the picked modules 10 px (Shift: 1 px), Enter renames the picked one, Esc lets go of them, Delete removes them. Alt+C collapses or expands every module, Alt+Shift+C takes them all to Mini, Alt+E switches Play and Edit, Ctrl/⌘+Z undoes. Tab walks through the modules and their controls: a module you Tab onto is picked, so the arrows move it. These keys do nothing while you type in a box, and the ones that change the patch do nothing in Play.'],
@@ -5933,7 +6012,7 @@ const selBtn = document.getElementById('selbtn');
 function setSelMode(on, quiet){
   on = !!on && !playMode; selMode = on; document.body.classList.toggle('selmode', on);
   selBtn.classList.toggle('on', on); selBtn.setAttribute('aria-pressed', String(on)); MX.sel();
-  if (!quiet) toast(on ? 'Select: tap modules, or drag a box. Hold a module for Group, Copy, Delete.' : 'Select off');
+  if (!quiet) toast(on ? 'Select: tap modules or cables, or drag a box. Hold one for its menu.' : 'Select off');
 }
 selBtn.addEventListener('click', () => { if (playBlocked()) return; setSelMode(!selMode); });
 /* THE NARROW BAR (T12): at 640 px and below, File, Settings, Help, MIDI learn, Select, the CPU readout and the zoom buttons move into the overflow menu (the same elements, so their handlers and ids stay). */
