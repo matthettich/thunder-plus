@@ -143,4 +143,50 @@ for (const ed of ['chains', 'waves']){
     assert.deepEqual(re([[0, 0], [100, 80]], [[0, 0], [130, 90]], [[100, 0]]), [[130, 0]], 'one corner (an L)');
     assert.ok(square([[0, 0], [200, 50]], re([[0, 0], [100, 0]], [[0, 0], [200, 50]], [[50, 0]])), 'a straight run with a bend in it');
   });
+  test(ed + ': a move that would leave a bend past a jack routes afresh, so the cable does not double back', () => {
+    const { E } = open(ed), re = (a, b, p) => plain(E.ev(`reSquarePts(${JSON.stringify(a)}, ${JSON.stringify(b)}, ${JSON.stringify(p)})`));
+    assert.deepEqual(re([[300, 100], [420, 200]], [[234, 100], [282, 200]], [[368, 100], [368, 200]]), [[258, 100], [258, 200]]);
+    assert.deepEqual(re([[0, 0], [100, 80]], [[0, 0], [40, 80]], [[130, 0], [130, 80]]), [[130, 0], [130, 80]], 'a route that already went past keeps it');
+  });
+  test(ed + ': dragging a collapsed group measures the real jacks: square cables follow, hand-bent ones stay', () => {
+    const T = open(ed), { E } = T;
+    T.pick(T.menu(T.hit(0)), 'Segment cable');
+    E.ev('doc.cables[1].pts = [[650.5, 190], [700, 260.25]]');
+    const was = T.cab(0).pts, hand = JSON.stringify(T.cab(1).pts);
+    // as in the page: a hidden module's jack is the block's edge
+    E.ev("window.__real = jackPos; jackPos = (id, dir, port) => nodes.get(id).gcol ? { x:5, y:7 } : __real(id, dir, port); for (const k of ['n', 'f']) nodes.get(k).gcol = { id:'g' }");
+    E.ev("window.__w = squareWatch(['n', 'f']); for (const k of ['n', 'f']){ const m = nodes.get(k).m; m.pos = [m.pos[0] + 60, m.pos[1] + 100]; } reSquare(__w)");
+    assert.deepEqual(T.cab(0).pts, was.map(p => [p[0] + 60, p[1] + 100]));
+    assert.equal(JSON.stringify(T.cab(1).pts), hand);
+    assert.equal(E.ev("!!(nodes.get('n').gcol && nodes.get('n').el.classList.contains('ghid'))"), true, 'hidden again');
+  });
+  test(ed + ': folding a module squares its cables again, so a later move still follows; one undo step each', () => {
+    const T = open(ed), { E } = T;
+    T.pick(T.menu(T.hit(0)), 'Segment cable');
+    // a folded module's jacks sit 3 px lower
+    E.ev("window.__real = jackPos; jackPos = (id, dir, port) => { const q = __real(id, dir, port); if (q && nodes.get(id).m.collapsed) q.y += 3; return q; }; store.undo.length = 0; foldToggle(nodes.get('f'))");
+    assert.ok(square(T.ends(0), T.cab(0).pts), JSON.stringify([T.ends(0), T.cab(0).pts])); assert.equal(T.undos(), 1);
+    E.ev("setSel('f', true); nudgeAt = -1e9"); T.key('ArrowDown'); assert.ok(square(T.ends(0), T.cab(0).pts), 'and after the move');
+    assert.match(H.read(ed + '/index.html'), /reSquare\(sq, \(\) => store\.snapshot\(\)\); markScene\(\); store\.touch\(\);/, 'a section fold does the same');
+  });
+  test(ed + ': a bend handle keeps the other picks with Select on, and leaves a Mac Ctrl+click to the menu', () => {
+    const T = open(ed), { E } = T;
+    T.press(0); T.press(1, { shiftKey: true }); T.pick(T.menu(T.hit(0)), 'Segment 2 cables');
+    const bend = () => E.ev('cableEls.get(doc.cables[0]).hdl[0]');
+    E.ev('setSelMode(true, true)'); E.fire(bend(), 'pointerdown'); assert.deepEqual(T.picked(), [1], 'Select: a mouse click takes it out, as on the line');
+    E.fire(bend(), 'pointerdown'); assert.deepEqual(T.picked(), [1, 0]);
+    assert.match(H.read(ed + '/index.html'), /r\.addEventListener\('pointerdown', ev => \{ if \(ev\.button !== 0 \|\| \(MAC && ev\.ctrlKey && ev\.pointerType !== 'touch'\)\) return;/);
+  });
+  test(ed + ': Segment keeps a near-level feedback cable on its detour below, and a move keeps it', () => {
+    const T = open(ed), { E } = T;
+    E.ev("nodes.get('n').m.pos = [500, 120]; doc.cables[0].fb = true");
+    E.ev('segmentCables([doc.cables[0]])');
+    const [a, b] = T.ends(0), y = Math.max(a[1], b[1]) + 56;
+    assert.deepEqual(T.cab(0).pts, [[a[0] + 22, a[1]], [a[0] + 22, y], [b[0] - 22, y], [b[0] - 22, b[1]]]);
+    E.ev("setSel('n', true); nudgeAt = -1e9"); T.key('ArrowRight');
+    const [c, d] = T.ends(0); assert.equal(T.cab(0).pts[0][0], c[0] + 22); assert.equal(T.cab(0).pts[2][0], d[0] - 22);
+  });
+  test(ed + ': the ? card puts nothing, not "null", where a module has no examples', () => {
+    assert.match(H.read(ed + '/index.html'), /h\('code', \{text:f\}\)\)\)\) : ''\);/);
+  });
 }

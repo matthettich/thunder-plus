@@ -1737,8 +1737,8 @@ function mhelpShow(btn, type, title, pin){
   const about = modAbout(type), use = modUse(type);
   const exs = modExamples(type);
   const nd = btn.closest('.node'), at = nd && nodes.get(nd.dataset.id), own = HELP[type], note = own && at ? (typeof own === 'function' ? own(at.m) : own) : '';   // this module's own help (its track, its bus)
-  mhelpEl.replaceChildren(h('h4', {text:title}), note ? h('p', {class:'mnote-help', text:note}) : '', h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : null,
-    exs ? h('div', {class:'use exs'}, h('b', {text:'Worked examples'}), ...exs.map(([what, f]) => h('div', {class:'ex'}, h('p', {text:what}), h('code', {text:f})))) : null);
+  mhelpEl.replaceChildren(h('h4', {text:title}), note ? h('p', {class:'mnote-help', text:note}) : '', h('p', {text:about || 'No description yet.'}), use ? h('div', {class:'use'}, h('b', {text:'Try'}), h('p', {text:use})) : '',
+    exs ? h('div', {class:'use exs'}, h('b', {text:'Worked examples'}), ...exs.map(([what, f]) => h('div', {class:'ex'}, h('p', {text:what}), h('code', {text:f})))) : '');
   const c = CAT_COLOR[type]; if (c) mhelpEl.style.setProperty('--cat', c); else mhelpEl.style.removeProperty('--cat');
   mhelpEl.hidden = false; mhelpBtnOn = btn; mhelpPinned = !!pin;
   btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-describedby', 'mhelp');
@@ -2341,8 +2341,9 @@ function secWrap(n, rows, plan){
     hd.addEventListener('click', () => {
       if (playBlocked()) return;   // folding a section changes the view that is saved with the patch: not in Play
       const v = view(), nxt = secMask(n.m.id) ^ (1 << i), on = !!((nxt >> i) & 1);
+      const sq = squareWatch([n.m.id]);
       (v.sec || (v.sec = {}))[n.m.id] = nxt;
-      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); markScene(); store.touch();
+      box.classList.toggle('shut', !on); hd.setAttribute('aria-expanded', String(on)); reSquare(sq, () => store.snapshot()); markScene(); store.touch();
     });
     return { box, hd, keys:p.keys, mk:hd.lastChild, shown:'' };
   });
@@ -3833,7 +3834,7 @@ function foldLabel(n){
 // and no view, or a view this build does not know, is Compact; Open and Compact write no view, so only a Mini module adds a field (build 587 ignores it and shows Compact).
 const viewOf = m => !m.collapsed ? 'open' : m.view === 'mini' ? 'mini' : 'compact';
 function setView(n, v, quiet){
-  const m = n.m, was = viewOf(m);
+  const m = n.m, was = viewOf(m), sq = was !== v ? squareWatch([m.id]) : [];   // (a fold moves the jacks: square cables follow)
   if (!n.unk || was !== v){   // (drawing a placeholder writes nothing into it)
     m.collapsed = v !== 'open';
     if (v === 'mini') m.view = 'mini'; else delete m.view;
@@ -3843,6 +3844,7 @@ function setView(n, v, quiet){
   n.fitKey = null;
   if (m.collapsed){ if (n.lvl) n.lvl.shown = -1; n.mkKey = null; compactApply(n, cableUse(m.id).get(m.id)); }
   else { n.el.style.width = ''; n.el.style.removeProperty('--cr'); n.el.style.removeProperty('--sc'); }   // open again: the normal width (the wider width while collapsed is only drawn, never saved)
+  reSquare(sq);
   groupsFollow([m.id]);   // M6: its group's box is drawn round it again
   if (!quiet && was !== v) store.touch();
   markScene();
@@ -4320,11 +4322,14 @@ function jackPos(id, dir, port, wr){
 function cablePath(a, b, pts){
   return 'M' + [[a.x, a.y], ...(pts || []), [b.x, b.y]].map(q => (q.x != null ? q.x + ',' + q.y : q[0] + ',' + q[1])).join(' L');
 }
+// FEEDBACK: the detour below that a cable running back (source right of target, about the same row) is drawn with when it has no bend of its own; null when it needs none.
+function fbDetour(a, b){ if (!(a[0] + 30 > b[0] && Math.abs(a[1] - b[1]) < 60)) return null; const y = Math.max(a[1], b[1]) + 56; return [[a[0] + 22, a[1]], [a[0] + 22, y], [b[0] - 22, y], [b[0] - 22, b[1]]]; }
 function placeCable(el, a, b, pts, c){
   // FEEDBACK: a cable that runs back (its source is right of its target, on about the same row) would lie along the cables of the loop it closes, so with no bend of its own it is drawn
   // with a detour below (orthogonal, nothing saved); a bend the user adds takes over. fbDet is where the tag goes then.
   let fbDet = null;
-  if (el.fb && c && !(pts && pts.length) && a.x + 30 > b.x && Math.abs(a.y - b.y) < 60){ const y = Math.max(a.y, b.y) + 56; pts = [[a.x + 22, a.y], [a.x + 22, y], [b.x - 22, y], [b.x - 22, b.y]]; fbDet = [b.x - 22, (y + b.y) / 2]; }
+  const det = el.fb && c && !(pts && pts.length) && fbDetour([a.x, a.y], [b.x, b.y]);
+  if (det){ pts = det; fbDet = [det[2][0], (det[2][1] + b.y) / 2]; }
   const d = cablePath(a, b, pts);
   if (c) syncHandles(el, c);
   el.line.setAttribute('d', d);
@@ -4694,7 +4699,7 @@ function syncHandles(el, c){
   while (el.hdl.length > pts.length) el.hdl.pop().remove();
   while (el.hdl.length < pts.length){
     const r = svgEl('rect', {class:'bend', width:10, height:10});
-    r.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; if (cablePick(ev)){ ev.stopPropagation(); ev.preventDefault(); toggleCable(c); return; } if (!isFinger(ev) || !selCables.has(c)) selectCable(c); bendDrag(ev, c, () => el.hdl.indexOf(r), true); });   // a plain click on a handle only selects (no undo step unless it moves)
+    r.addEventListener('pointerdown', ev => { if (ev.button !== 0 || (MAC && ev.ctrlKey && ev.pointerType !== 'touch')) return; if (cablePick(ev) || (selMode && !ev.altKey && !isFinger(ev))){ ev.stopPropagation(); ev.preventDefault(); toggleCable(c); return; } if (!isFinger(ev) || !selCables.has(c)) selectCable(c); bendDrag(ev, c, () => el.hdl.indexOf(r), true); });   // a plain click on a handle only selects (no undo step unless it moves)
     r._cable = c; r._el = el; el.g.append(r); el.hdl.push(r);
   }
   el.hdl.forEach((r, i) => { r.setAttribute('x', pts[i][0] - 5); r.setAttribute('y', pts[i][1] - 5); });
@@ -4740,13 +4745,17 @@ function reSquarePts(was, now, pts){
   const end = (i, next) => { if (axis(i) != null) return axis(i); const a = n > 1 ? axis(next) : null; return a == null ? 1 : 1 - a; };
   const first = end(0, 1), last = end(n - 1, n - 2), out = pts.map(p => [p[0], p[1]]);
   out[0][first] = now[0][first]; out[out.length - 1][last] = now[1][last];
-  return isSquare(now, out) ? out : squareUpPts(now, out);
+  const cand = isSquare(now, out) ? out : squareUpPts(now, out);
+  // a kept bend left outside the jacks, where none was before, would double the cable back across its modules: a fresh route between them instead
+  const past = (e, p, k) => p[k] < Math.min(e[0][k], e[1][k]) - SQ_TOL || p[k] > Math.max(e[0][k], e[1][k]) + SQ_TOL;
+  if ([0, 1].some(k => !pts.some(p => past(was, p, k)) && cand.some(p => past(now, p, k)))){ const mx = Math.round((now[0][0] + now[1][0]) / 2); return [[mx, now[0][1]], [mx, now[1][1]]]; }
+  return cand;
 }
 const hasBends = c => !!(c.pts && c.pts.length);
 const canSegment = list => list.some(c => { const ends = cableEndPts(c); return !!ends && !isSquare(ends, c.pts); });
 function segmentCables(list){
   const todo = [];
-  for (const c of list){ if (!doc.cables.includes(c)) continue; const ends = cableEndPts(c); if (ends && !isSquare(ends, c.pts)) todo.push([c, squareUpPts(ends, c.pts)]); }
+  for (const c of list){ if (!doc.cables.includes(c)) continue; const ends = cableEndPts(c); if (ends && !isSquare(ends, c.pts)) todo.push([c, (c.fb === true && !hasBends(c) && fbDetour(ends[0], ends[1])) || squareUpPts(ends, c.pts)]); }   // (a feedback cable keeps its detour)
   if (!todo.length) return;
   store.snapshot();
   for (const [c, pts] of todo){ if (pts.length) c.pts = pts; else delete c.pts; }
@@ -4758,20 +4767,30 @@ function straightenCables(list){
   for (const c of todo) delete c.pts;
   drawCables(); store.touch(); toast(todo.length === 1 ? 'Cable made straight' : todo.length + ' cables made straight');
 }
-// MOVING A MODULE: the fully square cables on the modules about to move (asked BEFORE they move), and their squaring again after. A hand-bent cable is never listed.
-function squareWatch(ids){
-  const set = new Set(ids), out = [];
-  for (const c of doc.cables){ if (!hasBends(c) || !(set.has(c.from[0]) || set.has(c.to[0]))) continue; const ends = cableEndPts(c); if (ends && isSquare(ends, c.pts)) out.push({ c, ends, pts:c.pts }); }
-  return out;
+// MOVING OR RESIZING A MODULE: the fully square cables on it (asked BEFORE the change), and their squaring again after. A hand-bent cable is never listed.
+// The modules of a collapsed group are shown while their jacks are measured (nothing is painted in between): the block's edge is not where a cable really ends.
+function withShown(f){
+  const hid = [...nodes.values()].filter(n => n.gcol).map(n => [n, n.gcol]);
+  for (const [n] of hid){ n.gcol = null; n.el.classList.remove('ghid'); }
+  try { return f(); } finally { for (const [n, g] of hid){ n.gcol = g; n.el.classList.add('ghid'); } }
 }
-function reSquare(watch){
-  let did = false;
-  for (const w of watch){
-    const ends = doc.cables.includes(w.c) && cableEndPts(w.c); if (!ends) continue;
-    const pts = reSquarePts(w.ends, ends, w.pts); if (pts === w.pts) continue;
-    if (pts.length) w.c.pts = pts; else delete w.c.pts; did = true;
-  }
-  if (did) drawCables();
+function squareWatch(ids){
+  const set = new Set(ids), list = doc.cables.filter(c => hasBends(c) && (set.has(c.from[0]) || set.has(c.to[0])));
+  if (!list.length) return [];
+  return withShown(() => list.map(c => ({ c, ends:cableEndPts(c), pts:c.pts })).filter(w => w.ends && isSquare(w.ends, w.pts)));
+}
+function reSquare(watch, before){
+  const near = (p, q) => !!q && p.length === q.length && p.every((v, i) => Math.abs(v[0] - q[i][0]) <= SQ_TOL && Math.abs(v[1] - q[i][1]) <= SQ_TOL);
+  const todo = watch.length ? withShown(() => watch.map(w => {
+    const ends = doc.cables.includes(w.c) && cableEndPts(w.c); if (!ends) return null;
+    let pts = reSquarePts(w.ends, ends, w.pts); if (pts === w.pts) return null;
+    if (w.c.fb === true && near(w.pts, fbDetour(w.ends[0], w.ends[1]))) pts = fbDetour(ends[0], ends[1]) || pts;
+    return [w.c, pts];
+  }).filter(Boolean)) : [];
+  if (!todo.length) return;
+  if (before) before();
+  for (const [c, pts] of todo){ if (pts.length) c.pts = pts; else delete c.pts; }
+  drawCables();
 }
 function bendDrag(ev, c, idx, lazy){
   ev.stopPropagation(); ev.preventDefault();
