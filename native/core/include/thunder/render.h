@@ -113,6 +113,10 @@ typedef struct thunder_render_opts {
                                    (HUMAN, RND, RNL, ONE, NTH, DIR random, ARC random, the LFOs' S&H / random shapes) the way index.html's makeSeq rbase does, so two renders of one song with one seed are
                                    bit-identical and the same seed gives the page's events. A song's own SED still wins. 0: as before (the fixed golden stream, a chance seed drawn from it) */
   uint32_t seed;                /* used when has_seed = 1: 0 .. 4294967295 */
+  /* appended with the live release (the clip launcher's loops); an older host never sees it and renders as before */
+  int64_t live_release_frame;   /* 0: the default, the end of the song's last step (its start plus its line; length_estimate is its START). > 0: the live-engine voices still HELD are let go at this frame of OUTPUT (after the latency trim, the frames read() hands out), e.g. a loop's length. A note that
+                                   starts after it (the sequencer's later steps) plays, and if held is let go at the song's end. An unknown-length render is then never shorter than this (max_frames still cuts).
+                                   With use_frames = 1 a frame at or past `frames` is never heard. Below 0 or above 2^40: E_ARG */
 } thunder_render_opts;
 
 /* What a render counted (RenderStats of render.h). `size` first, as in the opts. Any time; the numbers are as of now. */

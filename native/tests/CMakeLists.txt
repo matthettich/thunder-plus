@@ -1595,6 +1595,8 @@ thunder_live_test(test_psyn_files test_psyn_files.cpp)   # web build 791 / pump 
 add_test(NAME psyn_files COMMAND test_psyn_files)
 set_tests_properties(psyn_files PROPERTIES SKIP_RETURN_CODE 77)
 add_test(NAME live_equals_render COMMAND test_live_equals_render)
+thunder_live_test(test_live_release test_live_release.cpp)   # when held live notes are let go at the song's end (render and live host)
+add_test(NAME live_release COMMAND test_live_release)
 thunder_live_test(test_live_late_track test_live_late_track.cpp)
 add_test(NAME live_late_track COMMAND test_live_late_track)
 thunder_live_test(test_live_free test_live_free.cpp)

@@ -2580,7 +2580,7 @@ void LiveHost::songEnded(double t0, int64_t qStart, const SeqPump& pr) {
   if (pr.ended && !songOverDone_ && runner_.seq()) {
     songOverDone_ = true;
     const double endT = runner_.seq()->time(); accrueFree(endT);   // MOD PHASE FREE: the song's end counts
-    players_->songOver(endT);                      // C4: live voices still held let go at the song's end
+    players_->songOver(runner_.seq()->endTime());  // C4: live voices still held let go at the end of the last step (endT is its start): booked at that sample, as the export
     stateA_ = THUNDER_LIVE_STATE_ENDED; endStopAt_ = std::max(t0, endT) + kEndStopSec;   // from the SONG's end (engine time), not from the quantum that found it
     thunder_live_ev_state e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_STATE; e.h.f = toFrame(endT, sr_); e.state = THUNDER_LIVE_ST_ENDED; e.arg = 0;
     post(&e, sizeof e);

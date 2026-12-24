@@ -546,7 +546,7 @@ bool Seq::takeOver(const Seq& old) {
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
   for (size_t i = 0; i < (size_t)kSeqTracks * kLfN; i++) lfS_[i] = old.lfS_[i];   // MOD build 2: the LFOs' trigger / depth state goes on
-  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_;
+  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
   mrand_ = old.mrand_; seeded_ = old.seeded_; rbase_ = old.rbase_; hasRbase_ = old.hasRbase_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
   hasGscl_ = old.hasGscl_; gsclScale_ = old.gsclScale_; gsclRoot_ = old.gsclRoot_;
@@ -880,7 +880,7 @@ void Seq::shift(double d) {
   if (!std::isfinite(d)) { badSets_++; return; }
   const double nt = time_ + d, nbase = base_ + d, nbt = btT_ + d;
   if (!std::isfinite(nt) || (hasBase_ && !std::isfinite(nbase)) || (hasBtT_ && !std::isfinite(nbt))) { badSets_++; return; }
-  time_ = nt; if (hasBase_) base_ = nbase; if (hasBtT_) btT_ = nbt;
+  time_ = nt; if (hasBase_) { base_ = nbase; end_ += d; } if (hasBtT_) btT_ = nbt;
 }
 
 // ---- api.step() ------------------------------------------------------------------------------------------------------
@@ -1213,7 +1213,9 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   bpm_ = nb; hasGrv_ = nHasGrv; grv_[0] = ngrv[0]; grv_[1] = ngrv[1];
   time_ = base_ + (nx == kInf ? rel0 : nx);
   if (c.n > maxEvs_) maxEvs_ = c.n;
-  if (out) { out->bpm0 = bpm0; out->t = t0; out->n = c.n; out->tks = tks_; out->line = 60 / bpm_ / (S_.lpb ? S_.lpb : 4); out->dropped = c.dropped; }
+  const double songLine = 60 / bpm_ / (S_.lpb ? S_.lpb : 4);   // the step's `line`: the song's, at the tempo after this step (no groove, no phrase LPB)
+  if (t0 + songLine > end_) end_ = t0 + songLine;
+  if (out) { out->bpm0 = bpm0; out->t = t0; out->n = c.n; out->tks = tks_; out->line = songLine; out->dropped = c.dropped; }
   return c.n;
 }
 
