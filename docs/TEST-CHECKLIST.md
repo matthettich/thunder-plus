@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 136 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 157 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,48 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 895: the computer FX screen
+
+- [ ] Computer, FX: go to an empty track (bar), add an effect (the panel opens), remove it (bar again). (895)
+- [ ] Computer, FX on an empty track: move the bar's fader, press M and S. Pass: the Mixer shows the same. (895)
+- [ ] Computer: step through tracks on Song, Phrase and Mixer. Pass: the bottom panel stays as you left it and the grid does not jump. (895)
+
+### New in build 894: the Shape panel (Tone drum only)
+
+- [ ] Computer or unfolded phone, a Tone drum pad (00 Kick): drag the decay handle with Audition on. Pass: it gets longer or shorter as you drag, and one Undo puts it back. (894)
+- [ ] Same pad: drag the top pink handle up and down, and the lower pink one sideways. Pass: the pitch drop changes the way it is drawn. (894)
+- [ ] Unfolded phone: swipe up from the Shape, away from a handle. Pass: the page scrolls and nothing changes. (894)
+- [ ] Your verdict: is the Shape panel worth having on other engines, and which first? (894)
+
+### New in build 893: the Synth page on the computer
+
+- [ ] Computer, Synth: look over the new order at your usual window size. Pass: nothing is cut off, and stepping presets moves nothing. (893)
+- [ ] Computer, Synth: press Tab from the pad's name. Pass: it goes left to right along the first row, then the second. (893)
+- [ ] Computer, Synth: open the Pad line under the sliders. Pass: Drive, Gate, Max length and Choke are there and work. (893)
+
+### New in build 892: the Synth page on the unfolded phone
+
+- [ ] Unfolded phone (Flat grip), Synth: scroll the sliders down. Pass: the name, Play, Audition and Pad menu stay in the top bar. (892)
+- [ ] Unfolded phone: go to Tracker and back, fold and unfold. Pass: the four controls move with the Synth page and none is missing or doubled. (892)
+- [ ] Unfolded phone: drag a few sliders. Pass: the slightly closer rows are still easy to hit. (892)
+
+### New in build 891: the playback report covers hand-played sound (Mac app silence)
+
+- [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
+- [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
+
+### New in build 890: Synth labels and headers
+
+- [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
+- [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
+- [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
+
+### New in build 888: square sliders
+
+- [ ] Phone: drag a square slider, then swipe up from the middle of one. Pass: the first changes the value, the second scrolls. (888)
+- [ ] Phone: Settings, any slider: drag it with a finger. Pass: it follows, and the fill ends at the handle. (888)
+- [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
 
 ### New in build 886: the Mono and Poly tracks sliders stay put
 
