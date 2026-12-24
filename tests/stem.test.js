@@ -75,6 +75,17 @@ test('a new STEM, or one moved to a group, takes over that group’s values', ()
   assert.equal(at(1, 0).lvl, 60); assert.equal(at(1, 0).lc, 5); assert.equal(at(0, 0).lvl, 60);
   add(2, 0, 'stem', { grp: 2 }); edit(2, 0, { lvl: 33 }); edit(2, 0, { grp: 1 }); assert.equal(at(2, 0).lvl, 60); assert.equal(at(0, 0).lvl, 60);
 });
+test('stepping GROUP through a group in use leaves nothing behind: own values and own insert come back', () => {
+  const { P, add, edit, at, toasts } = app();
+  add(0, 0, 'stem', { grp: 2 }); edit(0, 0, { lvl: 50, lc: 9 }); add(0, 1, 'comp'); edit(0, 0, { link: 1 });
+  add(1, 0, 'stem', { grp: 1 }); edit(1, 0, { lvl: 180 }); add(1, 1, 'reverb', { big: 7 });
+  const verb = copy(at(1, 1));
+  edit(1, 0, { grp: 2 }); assert.equal(at(1, 0).lvl, 50); assert.equal(at(1, 1).type, 'comp'); assert.match(toasts.at(-1), /joined group 2/);
+  edit(1, 0, { grp: 3 }); assert.equal(at(1, 0).lvl, 180); assert.equal(at(1, 0).lc, 0); assert.equal(at(1, 0).link, 0); assert.deepEqual(copy(at(1, 1)), verb);
+  assert.equal(at(0, 0).lvl, 50); assert.equal(at(0, 1).type, 'comp');
+  // an edit in the group settles it: leaving then keeps what it has
+  edit(1, 0, { grp: 2 }); edit(1, 0, { lvl: 90 }); edit(1, 0, { grp: 3 }); assert.equal(at(1, 0).lvl, 90); assert.equal(at(0, 0).lvl, 90); assert.equal(at(1, 1).type, 'comp');
+});
 test('LINK: the slot after each member is the group’s insert, each with its own copy', () => {
   const { P, add, edit, at, asked } = app();
   add(0, 0, 'stem'); add(1, 2, 'stem'); edit(0, 0, { link: 1 }); assert.equal(at(1, 2).link, 1); assert.equal(asked.length, 0);

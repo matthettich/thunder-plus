@@ -23383,6 +23383,7 @@ function stemMark(A, k){
 const stemRebase = A => { for (let k = 0; k < FXSLOTS; k++) if (isStem(A[k])) stemMark(A, k); };   // (a move inside a track's chain copies nothing)
 const stemInsName = f => f ? tfxDef(f.type).n : 'nothing';
 let stemForce = null, stemAsking = false;
+const STEM_PASS_MS = 3000;   // how long a group just joined counts as passed through
 function stemSync(){
   if (!S || !S.tfx) return;
   const all = [];
@@ -23406,17 +23407,32 @@ function stemSync(){
   };
   // 1. JOINERS: just added, or moved to another group
   const joins = all.filter(m => !m.w || m.w.grp !== m.f.grp);
+  // (GROUP is stepped through: 1 to 3 passes 2. What the STEM and its next slot were before is kept for a moment (f._own), so a group only passed through leaves nothing behind.)
+  const next = m => JSON.stringify(m.A[m.k + 1] || null), KEYS = ['lvl', 'lc', 'hc', 'link', 'on'], now = Date.now();
   for (const m of joins){
+    let own = m.w && m.f._own; if (own && (now - own.at > STEM_PASS_MS || own.k !== m.k)) own = null;
+    if (own){
+      for (const key of KEYS) if (m.f[key] !== own.v[key]){ m.f[key] = own.v[key]; hit.add(m.t); }
+      if (own.got != null && next(m) === own.got && own.got !== own.ins){ m.A[m.k + 1] = JSON.parse(own.ins); hit.add(m.t); }
+    } else own = {k:m.k, v:Object.fromEntries(KEYS.map(key => [key, m.f[key]])), ins:m.k < FXSLOTS - 1 ? next(m) : null};
+    own.at = now; own.got = null;
+    Object.defineProperty(m.f, '_own', {value:own, writable:true, configurable:true});
     const D = all.filter(o => o.f.grp === m.f.grp && !joins.includes(o)); if (!D.length) continue;
     copyVals(D[0], m);
     const src = m.f.link && D.find(o => o.f.link && o.k < FXSLOTS - 1);
-    if (src){ if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot'); else copyIns(src, m); }
+    if (src){
+      if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot');
+      else {
+        const lost = m.A[m.k + 1]; copyIns(src, m); own.got = next(m);
+        if (lost && own.got !== own.ins) toast(`Track ${d2(m.t + 1)} joined group ${stemGrpName(m.f.grp)}: its insert (${stemInsName(m.A[m.k + 1])}) replaced ${stemInsName(lost)}`, 4000);
+      }
+    }
   }
   // 2. EDITS of a STEM's own values: the first changed member of each group is copied to the others
   const done = new Set();
   for (const m of all){
     if (joins.includes(m) || m.w.v === stemVals(m.f) || done.has(m.f.grp)) continue;
-    done.add(m.f.grp);
+    done.add(m.f.grp); if (m.f._own) delete m.f._own;
     const others = mates(m).filter(o => !joins.includes(o));
     const linking = m.f.link && !m.w.link;
     if (linking){
