@@ -4,6 +4,15 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
+## NEWEST (24 Dec 2026, 06:00 Central): beta = build 885, Android beta 1685 carries it
+
+- **Live:** web beta 885 (PRs #994, #996, #997, #1001); `native` 72f5769e (#995, #998) with the matching engine changes; the rolling Android link holds beta 1685, page build 885. `main` and the desktop release were not touched.
+- **Waiting on the owner's Fold 8** (tick boxes under builds 880 to 885): is Flat grip smooth again (choppy since 856, fixed in 881); do the poly tracks keep their effects when MONO TRACKS changes while playing (884); which animations to keep (885). Nothing from 883 to 885 has been tried on a phone.
+- **Not reproduced:** the background colour change while typing a tempo (883).
+- **Offered, not started:** the FM drag cells as the look of the whole Synth page (the owner likes them, wants to judge FM first); the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
+- **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
+- **Working note:** a clone made with `--depth 1` tracks only `main`: set `remote.origin.fetch` to all heads first, or `origin/beta` goes stale and a sync merges nothing.
+
 ## PICK UP HERE (28 Nov 2026, 10:50): beta = main = build 704, desktop v1.3.22
 
 - **Build 704 (28 Nov; PR #362 into `beta`, PR #363 beta → main; desktop v1.3.22; the owner's tests are in the punch list):** nine new tracker commands after the OP-Z / OP-XY step components, all in `makeSeq` (so `core/seq-core.js`, regenerated): RST RUP RDN MUL SWP GTO SPK PUL HLD (details in the 28 Nov entry under To-do; tests `tests/step-components.test.js`; punch list "Step components"). UI: command list groups, tooltips, value descriptions, manual, README, changelog. Not wired: the master column (`MST_FXC` unchanged), the native engine port (`docs/port/ENGINE-INVENTORY.md` has a line).
