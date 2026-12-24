@@ -17214,7 +17214,7 @@ function drawWave(){
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const c = cache[cur], meta = $('wMeta');
-  if (anWave && anWave.c !== c) anWaveStop();
+  if (anWave && anDots.some(p => p.c !== c)) anWaveStop();
   // IN USE (31 Oct): which tracks play this pad's sound (through which instruments)
   const inUse = () => { try { const u = padUses(cur), k = padUseText(cur), st = padUseState(cur), sp = el('span', st === 1 ? 'use inuse' : 'use', padUseShort(cur));
     sp.title = (k ? k + '. ' : 'No instrument in the song plays this pad. ') + (u.length ? 'This sound plays on ' + u.map(x => 'track ' + trkList(x.tracks) + ' through instrument ' + hx(x.i)).join(', ') + '. Changing it changes it there.' : ''); meta.append(sp); } catch(e){} };
@@ -17239,6 +17239,7 @@ function drawWave(){
   if (pk > 1) meta.append(el('span', 'ov', 'over 0 dB, normalized on export'));
   meta.append(el('span', 'tapx', (touchUi() ? 'tap' : 'click') + ' to play'));
   inUse(); pinDraw();
+  if (typeof anSwOn === 'function' && anSwOn('dot')) anBoxRead();
 }
 window.addEventListener('resize', () => drawWave());
 
@@ -18768,12 +18769,20 @@ function anSet(k, on){
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) anStop(); else try { arrBoxKey = ''; } catch(e){} });
 function anRefresh(){   // a switch changed: what is on screen goes, and what is measured or built once is done again
-  try { anStop(); } catch(e){} try { arrBoxKey = ''; } catch(e){} try { dkFbSig = ''; fgdSpaceDirty = true; fgdSig = ''; fgdKey = ''; } catch(e){}
+  try { anStop(); } catch(e){} try { anBox = null; if (anSwOn('dot') && view === 'synth') anBoxRead(); } catch(e){ tpLog('animation dot', e); } try { arrBoxKey = ''; arrInvalidate(); } catch(e){} try { dkFbSig = ''; fgdSpaceDirty = true; fgdSig = ''; fgdKey = ''; } catch(e){}
 }
+anRM.addEventListener('change', () => { if (anRM.matches) anStop(); });
 function anStop(){
   anLp = null;
-  if (anWave) anWaveStop(); if (anTrig.length) anTrig = [];
+  anWaveStop(); if (anTrig.length) anTrig = [];
+  for (const [i, a] of anShots){ a.cancel(); i.remove(); } anShots.clear();
   if (anFill.length) anFill.forEach((f, t) => anFillDrop(t));
+}
+// The one-shots (shutter, pulse, flick): each is kept until it ends, so anStop can end it at once. (A rebuilt grid takes elements with it; those are let go here.)
+var anShots = new Map();
+function anShot(i, frames, opts){
+  for (const [e, a] of anShots) if (!e.isConnected){ a.cancel(); anShots.delete(e); }
+  const a = i.animate(frames, opts); anShots.set(i, a); a.onfinish = () => { anShots.delete(i); i.remove(); };
 }
 /* PLAYING BLOCK FILL: the playing block fills from top to bottom with its pattern. One Web Animation per track, a step of it per step of the phrase, run by the compositor; a
    row from the sequencer only corrects it (a new block or phrase, a tempo change, a HOP, a rebuilt grid). */
@@ -18783,7 +18792,7 @@ function anFillRows(hear){
   const P = posNow(); if (!P) return;
   const Y = tp.mode === 'song' ? null : playhead(), bpm = tp.bpm || S.bpm || 120;
   for (let t = 0; t <= MT; t++){
-    const q = P[t], y = !q ? -1 : Y ? Y[t] : q.row;
+    const q = P[t], y = !q ? -1 : tp.mode === 'song' ? q.row : Y ? Y[t] : -1;
     if (y < 0 || !(q.phrase >= 0) || !S.song[y] || !(S.song[y][t] >= 0)){ anFillDrop(t); continue; }
     const len = plen(q.phrase), ms = 60000 / bpm / plpbOf(S, q.phrase), dur = len * ms, key = y + ':' + q.cr + ':' + q.phrase;
     const at = q.step * ms + Math.max(0, Math.min(ms - 2, (hear - tp.posAt[t]) * 1000)) + 1;
@@ -18819,7 +18828,7 @@ function anMuteCheck(NA){
   for (const [y, t, off] of cells){
     const b = arrGrid.children[y] && arrGrid.children[y].querySelector(`b[data-t="${t}"]`); if (!b) continue;
     const i = document.createElement('i'); i.className = 'ash'; b.append(i);
-    i.animate([{transform:`translateX(${off ? -101 : 101}%)`}, {transform:`translateX(${off ? 101 : -101}%)`}], {duration:150, easing:'linear', fill:'both'}).onfinish = () => i.remove();
+    anShot(i, [{transform:`translateX(${off ? -101 : 101}%)`}, {transform:`translateX(${off ? 101 : -101}%)`}], {duration:150, easing:'linear', fill:'both'});
   }
 }
 /* BUS PULSE: the places are measured with the bus bars (arrBoxes, when the layout changes); a note on a feeding track then costs one element and one animation. */
@@ -18838,22 +18847,29 @@ function anPulse(t){
   const now = performance.now(); if (now - (anBusAt[t] || 0) < 110 || anGeo.host.getElementsByClassName('abp').length >= 8) return; anBusAt[t] = now;
   for (const r of L){ const d = document.createElement('i'); d.className = 'abp'; d.style.cssText = `left:${(r.x0 - 2.5).toFixed(1)}px;top:${(r.y - 2.5).toFixed(1)}px` + (r.col ? ';background:' + r.col : '');
     anGeo.host.append(d); const dx = (r.x1 - r.x0).toFixed(1) + 'px';
-    d.animate([{transform:'translate(0,0)', opacity:1}, {transform:`translate(${dx},0)`, opacity:1, offset:0.6}, {transform:`translate(${dx},${r.h.toFixed(1)}px)`, opacity:0}], {duration:260, fill:'both'}).onfinish = () => d.remove(); }
+    anShot(d, [{transform:'translate(0,0)', opacity:1}, {transform:`translate(${dx},0)`, opacity:1, offset:0.6}, {transform:`translate(${dx},${r.h.toFixed(1)}px)`, opacity:0}], {duration:260, fill:'both'}); }
 }
 // A track's new note as it is heard (sndKeep).
-function anNote(t, q){
-  if (anSwOn('dot')) anTrig[t] = modScBeat();
+function anNote(t, q, at){   // at: the note's heard time (the drain's e.t; the drain itself can be late)
+  if (anSwOn('dot')) anTrig[t] = modScBeat(at);
   if (anSwOn('bus')) anPulse(t);
 }
 /* LIVE DOT. Synth page: the pad's waveform is the one shape drawn there (its envelope), and its place is exact: the note's time, rate and start / end in the render (as the
    sound view's line, sndHit). One dot, one animation per note. MOD: a TRIG NOTE LFO's dot counts from its track's last note instead of waiting at the start; TRIG COMMAND and
    FINISHED can't be told from here, so those still wait. */
-var anWave = null, anTrig = [];
-function anWaveStop(){ if (anWave){ anWave.a.cancel(); anWave.d.remove(); anWave = null; } }
+var anWave = null, anDots = [], anBox = null, anTrig = [];   // anDots: the sounding dot and those booked ahead; anWave: the newest; anBox: the canvas's box
+function anBoxRead(){ const cv = $('wave'); anBox = cv && cv.clientWidth && cv.clientHeight ? {cv, w:cv.clientWidth, h:cv.clientHeight, x:cv.offsetLeft, y:cv.offsetTop} : null; }   // (drawWave: a resize, the page opening)
+function anDotDrop(n){ n.a.cancel(); if (n.cut) n.cut.cancel(); n.d.remove(); anDots = anDots.filter(p => p !== n); if (anWave === n) anWave = anDots[anDots.length - 1] || null; }
+function anWaveStop(){ while (anDots.length) anDotDrop(anDots[0]); }
+// p gives way at page time `at` (ms), when the next note is heard: not at its booking
+function anDotCut(p, at){
+  if (p.cut){ p.cut.onfinish = null; p.cut.cancel(); } p.end = at;
+  p.cut = p.d.animate([{visibility:'hidden'}, {visibility:'hidden'}], {delay:Math.max(0, at - performance.now()), duration:1, fill:'forwards'}); p.cut.onfinish = () => anDotDrop(p);
+}
 function anWaveHit(i, t0, rate, mono, ev){
   if (i !== cur || view !== 'synth' || !anOn('dot') || !(rate > 0)) return;
-  const c = slotAt(cache, i), cv = $('wave'); if (!c || !c.data || !c.data.length) return;
-  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !anBox) return;
+  const {cv, w, h} = anBox;
   const D = c.data.length / c.sr; let from = 0, to = D;
   if (ev){
     const sl = ev.ofsSec != null, s0 = sl ? ev.ofsSec : clamp(ev.ofs || 0, 0, 255) / 256 * D, e0 = sl ? Math.min(D, ev.ofsSec + (ev.durSec || D)) : D;
@@ -18867,9 +18883,11 @@ function anWaveHit(i, t0, rate, mono, ev){
   for (let k = 0; k <= N; k++){ const s = from + (end - from) * k / N, m = Math.round(clamp(s / D, 0, 1) * (WENV - 1)); let v = 0;
     for (let j = Math.max(0, m - half); j <= Math.min(WENV - 1, m + half); j++) if (E.mx[j] > v) v = E.mx[j];
     kf.push({transform:`translate(${(clamp(s / D, 0, 1) * w).toFixed(1)}px,${(mid - Math.min(1, v) * amp).toFixed(1)}px)`, opacity:1}); }
-  anWaveStop();
-  const d = document.createElement('i'); d.className = 'awd'; d.style.left = cv.offsetLeft + 'px'; d.style.top = cv.offsetTop + 'px'; cv.parentNode.append(d);
-  const a = d.animate(kf, {duration:dur * 1000, delay:wait * 1000}); anWave = {d, a, c}; a.onfinish = () => { if (anWave && anWave.a === a) anWaveStop(); };
+  while (anDots.length >= 16) anDotDrop(anDots[0]);
+  const d = document.createElement('i'); d.className = 'awd'; d.style.left = anBox.x + 'px'; d.style.top = anBox.y + 'px'; cv.parentNode.append(d);
+  const now = performance.now(), a = d.animate(kf, {duration:dur * 1000, delay:wait * 1000}), n = {d, a, c, cut:null, t0:now + wait * 1000, end:now + (wait + dur) * 1000};
+  for (const p of anDots){ if (p.t0 <= n.t0){ if (n.t0 < p.end) anDotCut(p, n.t0); } else if (p.t0 < n.end) anDotCut(n, p.t0); }
+  anDots.push(n); anWave = n; a.onfinish = () => anDotDrop(n);
 }
 // beats since the note that restarted this LFO, or null when the dot goes as before
 function anDotBeat(L, bt){
@@ -18894,7 +18912,7 @@ function anLoopRows(){
 function anFlick(y0, y1){
   for (const [y, cls] of [[y0, 'afk'], [y1, 'afk b']]){ const row = arrGrid.children[y]; if (!row) continue;
     const i = document.createElement('i'); i.className = cls; row.append(i);
-    i.animate([{opacity:1, transform:'scaleY(1)'}, {opacity:0, transform:'scaleY(.4)'}], {duration:240, fill:'both'}).onfinish = () => i.remove(); }
+    anShot(i, [{opacity:1, transform:'scaleY(1)'}, {opacity:0, transform:'scaleY(.4)'}], {duration:240, fill:'both'}); }
 }
 function setAnim(on, say){
   animOn = !!on; try { localStorage.setItem('thunderplus-anim-v1', animOn ? '1' : '0'); } catch(e){}
@@ -32700,7 +32718,7 @@ function modScGroups(){
 }
 var modSc = {el:null, pool:[], geo:'', on:false, t:0, moves:0, draws:0, col:'', n:0};
 function modScOff(){ if (modSc.el) modSc.el.style.display = 'none'; modSc.on = false; }
-function modScBeat(){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(tp.nc ? heardNow() : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }   // (build 797: tp.nc: the heard clock on performance.now, not the page context, row 27)
+function modScBeat(at){ if (!tp.on || lpOn || !ctx) return 0; const b = fxcBeat(at != null ? at : tp.nc ? heardNow() : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000); return b == null ? 0 : Math.max(0, b); }   // (build 797: tp.nc: the heard clock on performance.now, not the page context, row 27)
 function modScDraw(e, bt){
   const dpr = e.dpr, w = Math.round(e.ww * dpr), h = Math.round(e.wh * dpr); if (w < 4 || h < 4) return;
   const key = modScKey(e.items, e.ww, e.wh, dpr, modSc.col, bt); if (key === e.key) return; e.key = key; modSc.draws++;
@@ -37005,14 +37023,14 @@ function stagePreview(){
 // SOUNDING NOTES: what each track is really playing, kept from the sequencer's steps as they are heard (pos[t].sc: the
 // pitches a row starts by note column, transposes applied; pos[t].off: an OFF or a muted block). A mono track's new note
 // replaces the old; a poly track's column replaces that column's. tStart / tStop drop them (tp.snd = null).
-function sndKeep(i, q){
+function sndKeep(i, q, at){
   if (!q.off && !q.sc && !q.offc) return;
   if (!tp.snd) tp.snd = [];
   let m = tp.snd[i]; if (!m || q.off || !isPolyT(i)) m = tp.snd[i] = new Map();
   if (q.offc) for (const c of q.offc) m.delete(c);
   if (q.sc) for (const [c, n] of q.sc) m.set(c, n);
   if (q.sc && q.sc.length) dogsHit(i, q);   // DRUM: the dogs hit what is heard
-  if (q.sc && q.sc.length) anNote(i, q);
+  if (q.sc && q.sc.length) anNote(i, q, at);
 }
 // Phrase: a piano down the side. Playing: the notes this track is really sounding now (sndKeep), whichever phrase or
 // row the editor shows, transposes and all (owner, 19 Oct: it showed the phrase in the window). Stopped: the cursor's
@@ -41138,7 +41156,7 @@ function frame(){
     // PLAYHEAD OFFSET (owner, 6 Nov: "it would be great to be able to tweak the visual alignment"): Settings → Screen, in 5 ms
     // steps, this device: + moves the playhead later (Bluetooth, a slow screen), − earlier
     const hear = tp.nc ? performance.now() / 1000 - phOff / 1000 : ctx.currentTime + 0.01 - heardLat() - moFxLat() - phOff / 1000;   // NATIVE (PC5): the item's t is already the moment it is heard (the output latency is in it)   // (9 Nov, owner: picture ahead of the sound) moFxLat: the master's lookahead and latency compensation delay the sound after the output's own latency
-    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
+    while (tp.q.length && tp.q[0].t <= hear){ const e = tp.q.shift(); if (!tp.pos){ tp.pos = new Array(NT).fill(null); tp.posAt = new Array(NT).fill(-1e9); } e.pos.forEach((q, i) => { if (q){ noteStep(i, q, e); tp.pos[i] = q; tp.posAt[i] = e.t; sndKeep(i, q, e.t); } }); tp.bpm = e.bpm; tp.tks = e.tks; tp.line = e.line; tp.st = e.t; if (!tp.nst){ tp.nst = e.t; tp.nbpm = e.bpm; } ch = true;   // (nst: the first heard row of the run, the native dogs' beat anchor)
       // the song's timer starts again when the song wraps back up (owner, 31 Oct: it stayed at 0:00 after the first time through)
       if (tp.mode === 'song'){ let mx = -1; e.pos.forEach((q, i) => { if (q && i !== MT && q.row > mx) mx = q.row; });
         if (mx >= 0){ if (!tp.nc && ((tp.hiRow != null && mx !== tp.hiRow) || (tp.loopV && e.pos.some((q, i) => q && i !== MT && q.step === 0) && e.t - tp.t0 > 0.05))){ tp.row0 = mx; tp.t0 = e.t; tp.lenTot = null; } tp.hiRow = mx; } } }

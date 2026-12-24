@@ -16,7 +16,7 @@ test('source: a saved switch each, a settings row each under Animations, every h
 });
 test('source: no frame loop, no timers, and no layout read in what runs while playing', () => {
   assert.doesNotMatch(block, /requestAnimationFrame|setInterval|setTimeout|Observer\(/);
-  const hot = ['anFillRows', 'anPulse', 'anLoopRows', 'anFlick'].map(n => { const a = block.indexOf('function ' + n + '('); return block.slice(a, block.indexOf('\n}\n', a)); }).join('\n');
+  const hot = ['anFillRows', 'anPulse', 'anLoopRows', 'anFlick', 'anWaveHit', 'anDotCut', 'anShot', 'anNote'].map(n => { const a = block.indexOf('function ' + n + '('); return block.slice(a, block.indexOf('\n}\n', a)); }).join('\n');
   assert.doesNotMatch(hot, /getBoundingClientRect|offset(Width|Height|Top|Left)|client(Width|Height)|getComputedStyle|scrollTop|scrollLeft/);
   assert.doesNotMatch(block, /(arrEl|document\.body|documentElement)\.(classList|style\.|setAttribute)/);
 });
@@ -90,12 +90,29 @@ test('real page: each animation on and off, fill direction and value, nothing wh
 
     // stopped: nothing left, nothing moving
     await A(`anSet('fill', true); anRows(ctx.currentTime); 0`); assert.ok(await moving() > 0);
-    await A(`ctx.resume(); tStop(); 0`); await wait(700); assert.equal(await count('.afl, .ash, .abp, .afk'), 0); assert.equal(await moving(), 0);
+    // outside song mode with no playhead match: no fill
+    assert.equal(await A(`(() => { const m = tp.mode, ph = playhead; tp.mode = 'phrase'; playhead = () => null; anRows(ctx.currentTime); const n = document.querySelectorAll('.afl').length; tp.mode = m; playhead = ph; anRows(ctx.currentTime); return n; })()`), 0);
+    // the LFO restarts at the note's heard time, not when it is drained
+    assert.equal(await A(`(() => { const t = fxcTL.beats.length ? fxcTL.beats[fxcTL.beats.length - 1][0] : 0; anNote(0, {sc:[[0, 48]]}, t - 0.25); const a = anTrig[0]; anNote(0, {sc:[[0, 48]]}, t); return anTrig[0] - a > 0.3; })()`), true);
+    // STOP and reduced motion end every one-shot at once
+    const oneShots = () => A(`(() => { anStop(); S.mix[1].mute = !S.mix[1].mute; arrInvalidate(); draw(); anRows(ctx.currentTime); anBusAt = []; anPulse(0); anFlick(0, 1);
+      return ['.abp', '.afk', '.ash'].map(s => document.querySelectorAll(s).length > 0); })()`);
+    assert.deepEqual(await oneShots(), [true, true, true]);
+    await p.emulateMedia({ reducedMotion: 'reduce' }); await none('.afl, .ash, .abp, .afk'); assert.equal(await moving(), 0, 'reduced motion turned on');
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.deepEqual(await oneShots(), [true, true, true]);
+    assert.equal(await A(`tStop(); document.querySelectorAll('.afl, .ash, .abp, .afk').length`), 0, 'gone with STOP itself'); assert.equal(await moving(), 0);
+    await A(`ctx.resume(); 0`);
 
     // live dot on the Synth page's waveform
     await A(`setView('synth'); 0`); await wait(2500);
     const hit = () => A(`anWaveHit(cur, ctx.currentTime, 0.1); document.querySelectorAll('.awd').length`);
     assert.equal(await hit(), 1, 'a dot on the sounding pad');
+    // a note booked ahead leaves the sounding dot until it is heard; STOP takes both
+    assert.deepEqual(await A(`(() => { anWaveStop(); anWaveHit(cur, ctx.currentTime, 0.1); const first = anWave; anWaveHit(cur, heardNow() + 0.25, 0.1); return [document.querySelectorAll('.awd').length, first.d.isConnected, !!first.cut]; })()`), [2, true, true]);
+    await p.waitForFunction(() => window.__seqTest.ev('anDots.length') === 1, null, { timeout: 20000 });
+    assert.equal(await A(`anWaveHit(cur, heardNow() + 0.25, 0.1); tStop(); document.querySelectorAll('.awd').length`), 0);
+    assert.equal(await hit(), 1);
     await A(`anWave.a.pause(); anWave.a.currentTime = 250; 0`); await wait(100); await p.screenshot({ path: '/tmp/shots/885-synth-dot.png' });
     await A(`anSet('dot', false); 0`); assert.equal(await count('.awd'), 0); assert.equal(await hit(), 0);
     assert.equal(await A(`anDotBeat({tm:1}, 4)`), null);
