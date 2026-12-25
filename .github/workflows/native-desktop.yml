@@ -149,7 +149,7 @@ jobs:
       # the sweep's own Chrome). N4: a gate (the Mac's wk/gate.mjs): the sweep must reach its "-- N checks, M FAIL" line and every FAIL row must be in known-fails-win.txt (each with a reason).
       - name: Menus sweep inside the shell (WebView2 over CDP)
         id: sweep
-        timeout-minutes: 15
+        timeout-minutes: 25   # good runs take 13 to 15 minutes; 15 cut two builds off in the middle (25 Dec 2026)
         shell: pwsh
         run: |
           npm i --no-save --no-audit --no-fund playwright-core@1.49.1
