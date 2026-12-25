@@ -15,6 +15,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - The approved mockup's slot list, computer only (`.fxrow`, made in draw() only when `!isMobile()`; phones keep their rows): an ink line on top, one ruled row of about 30 px per slot, the label `SLOT n` (no › / ▪ marks), `---` when empty. The cursor's row has a light accent tint and a bold label; if it is empty it says Empty and has + ADD EFFECT, which opens the same list as Enter.
 - The tint is lighter (9 %) than on the old rows and the text a little stronger (`--fxfar`), so row text is 4.5:1 or more in every skin (measured once by script over all skins and screen colors). The button's text is black or white by the accent (`--fxon`).
 - › ADD TO SLOT n stays under the list: it is the keyboard's one-press add.
+- Fix, computer only (also in 899): the pinned ACTIVE line and the list's split line ran the full width, over the signal diagram, and cut a box. Both now stop at 72ch, where the rows do.
 - 900 is left for STEM.
 - Tests: `tests/fx-rows.test.js`.
 - Owner's punch list:

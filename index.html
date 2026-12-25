@@ -108,6 +108,8 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .ba
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
   background:var(--fxac, #ff5a1f); color:var(--fxon, #000000); box-shadow:none; text-shadow:none; font:700 .857em/1 var(--mono); letter-spacing:0; text-transform:none; cursor:pointer}
+/* the pane's split line and the pinned ACTIVE line (opaque, above the stage) stop where the rows do, so the signal chain beside them stays whole (it was cut since before 901) */
+:root body:not(.mob) .tscr .tgrid .fxpane, :root body:not(.mob) .tscr .tgrid .ln.fxact{max-width:72ch}
 .tscr .tgrid .ln.fxdrag{opacity:.5} .tscr .tgrid .ln.fxdrop{box-shadow:inset 0 -3px 0 var(--fxac, #ff5a1f), inset 0 3px 0 var(--fxac, #ff5a1f)}
 body.edoff #tGrid{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--rec, #d0302a) 70%, transparent)}
 /* EDIT OFF, easier to see (owner, 2 Nov: "make something look different when you push escape and turn off edit"): on the

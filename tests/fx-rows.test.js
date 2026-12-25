@@ -42,3 +42,21 @@ test('a phone keeps its rows', opt, async () => {
   const { B, ev } = await open(390, 844, true);
   try { assert.deepEqual(await ev("[isMobile(), grid.querySelectorAll('.fxrow, .fxadd').length]"), [true, 0]); } finally { await B.close(); }
 });
+// The signal chain beside the list stays whole: nothing in the grid that paints (a background or a line) reaches under the stage.
+const OVER = `(() => { const s = $('tStage'); if (s.hidden) return 'no stage'; const x = s.getBoundingClientRect().left;
+  return JSON.stringify([...grid.querySelectorAll('*')].filter(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect();
+    return r.width && r.right > x + .5 && (c.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(c.borderTopWidth) || parseFloat(c.borderBottomWidth)); }).map(e => e.className)); })()`;
+for (const [w, h] of [[1440, 900], [1100, 700]]) test(`${w}x${h}: nothing paints over the signal chain (empty, four, open, scrolled, playing, bus, master)`, opt, async () => {
+  const { B, ev, wait } = await open(w, h);
+  try {
+    let seen = 0;
+    for (const [name, s] of [['empty', 'cs.fx.y = 1'], ['four', "['eq','comp','drive','crush'].forEach((t, i) => S.tfx[0][i] = freshTfx(t)); fxChanged(0); cs.fx.y = 2"], ['open', 'draw(); fxOpen()'],
+      ['scrolled', "S.tfx[0][1] = freshTfx('glue'); fxChanged(0); draw(); grid.scrollTop = 999"], ['playing', null], ['bus', 'cFxT = [...Array(ntr()).keys()].find(t => busTrack(t)) ?? 1; cs.fx.y = 1'], ['master', "cFxT = MT; S.mfx.fill(null); S.mfx[0] = freshTfx('eq'); cs.fx.y = 1; draw(); fxOpen()"]]) {
+      if (s) await ev(s + '; draw(); 0'); else await B.page.click('#tSong');
+      await wait();
+      const o = await ev(OVER); if (o !== 'no stage'){ seen++; assert.equal(o, '[]', name); }
+      if (!s){ await ev('tStop(); 0'); await wait(); }
+    }
+    if (w === 1440) assert.equal(seen, 7, 'the stage shows in every state');
+  } finally { await B.close(); }
+});
