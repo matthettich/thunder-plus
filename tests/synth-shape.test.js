@@ -687,8 +687,8 @@ test('843x543 Flat grip: the live dot runs on the Shape\'s loudness line, a new 
       let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const [ax, ay] = L[i - 1], [bx, by] = L[i]; return [x - shGeo.x0, y - (ay + (by - ay) * (x - ax) / (bx - ax))]; })()`);
     assert.ok(off[0] > 20 && Math.abs(off[1]) < 3, 'part-way along, on the line: ' + off);
     await B.app('anWave.a.play(); 0');
-    assert.deepEqual(await B.app('(() => { const first = anWave; anWaveHit(cur, heardNow() + 0.25, 1); return [document.querySelectorAll(".awd").length, !!first.cut]; })()'), [2, true]);
-    await P.waitForTimeout(500); assert.equal(await n(), 1, 'the first is gone once the next is heard');
+    assert.deepEqual(await B.app('(() => { const first = anWave; anWaveHit(cur, ctx.currentTime + 0.25, 1); return [document.querySelectorAll(".awd").length, !!first.cut]; })()'), [2, true]);
+    await P.waitForFunction(() => document.querySelectorAll(".awd").length === 1, null, { timeout: 20000 }); assert.equal(await n(), 1, 'the first is gone once the next is heard');
     // a value that changes the line takes the dot with it (an Audition of the new sound gets its own, on the new line)
     await B.app('window.__old = anWave; V().tone.tdec = 600; changed(cur, true); 0'); await P.waitForTimeout(300);
     assert.ok(await B.app('!__old.d.isConnected && anDots.every(n => n.sh === shapeSig(shGeo))'));

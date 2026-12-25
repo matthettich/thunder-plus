@@ -13,9 +13,15 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  # Three machines share the test files (node's own --test-shard, file by file); the job named `test` at the end is the one check to look at.
+  part:
+    name: tests, part ${{ matrix.part }} of 3
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     defaults:
       run:
         shell: bash   # `bash -e -o pipefail`: a failing command before a pipe fails the step (audit C-1)
@@ -34,10 +40,11 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Playwright driver (no browser download; the image has Chrome)
         run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-audit --no-fund playwright@1.56.1
-      - name: Lint (a misspelled name, duplicate key or dead code fails the build; tools/lint.mjs, eslint.config.mjs)
+      - if: matrix.part == 1
+        name: Lint (a misspelled name, duplicate key or dead code fails the build; tools/lint.mjs, eslint.config.mjs)
         run: npm run lint
-      - name: Node tests (npm test)
-        run: npm test -- --test-reporter=tap | tee node-tests.tap
+      - name: Node tests (what npm test runs, this part's share)
+        run: node --test --test-shard=${{ matrix.part }}/3 --test-reporter=tap tests/*.test.js | tee node-tests.tap
       - name: Say loudly which tests SKIPPED (a skipped test checks nothing)
         if: always()
         run: |
@@ -48,7 +55,17 @@ jobs:
           echo "::warning title=Node tests skipped in CI::$n tests SKIPPED (history-based or acorn): see the run summary"
           { echo "### Skipped Node tests: $n"; echo; sed 's/^/- /' skipped.txt; } >> "$GITHUB_STEP_SUMMARY"
           cat skipped.txt
-      - name: Sequencer goldens (page sequencer)
+      - if: matrix.part == 1
+        name: Sequencer goldens (page sequencer)
         run: PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" node tools/seq-golden.mjs
-      - name: Sequencer goldens (audio-thread core)
+      - if: matrix.part == 1
+        name: Sequencer goldens (audio-thread core)
         run: PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" node tools/seq-golden.mjs --core
+  test:
+    needs: part
+    if: always()   # (a part that failed, was cancelled or never ran must show here as a failure, not as a skipped check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: test "${{ needs.part.result }}" = success
