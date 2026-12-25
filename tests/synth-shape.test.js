@@ -91,7 +91,7 @@ test('the formulas it draws are FmDrumCore.render\'s and SkinCore.render\'s', ()
 });
 test('every definition: its rows are the engine\'s own sliders', () => {
   const own = { blip: 'BLU', bass: 'BU', vox: 'VU' };
-  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k)), ['modal', SHAPE_BOWED]]){
+  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k) && k !== 'layers'), ['modal', SHAPE_BOWED]]){
     const from = own[eng] ? html.indexOf(`const ${own[eng]} = {`) : html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf(own[eng] ? '\n};' : 'secs:[', from));
     const keys = [...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean), ...S.say];
     for (const k of keys) assert.match(rows, new RegExp(`\\b${k}:\\{l:`), eng + ' has no row ' + k);
@@ -159,7 +159,7 @@ const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t
   let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
 
 test('the engines drawn, and the ones left out', () => {
-  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l'])]);
+  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l']), 'layers']);
   for (const e of ['sf', 'wavesl']) assert.ok(!SHAPES[e], e);
 });
 test('the formulas they draw are the renders\' own', () => {
@@ -447,6 +447,50 @@ test('905: the drawn loudness against a real render of each pump synth', { timeo
   }
 });
 
+/* ---------- Layers: the selected layer's envelope (build 905) ---------- */
+const lay = { n: 2, adsr: false, lines: false, atk: 40, hold: 60, dec: 300, sus: 0.5, rel: 150, gate: 500, burst: 0, spacing: 10, bpm: 120, lpb: 4, atkL: 1, holdL: 2, decL: 4, relL: 3 };
+const layPic = x => shapePts({ ...lay, ...x }, 700, 176, { eng: 'layers', pad: 20 });
+const xAt = (G, t) => G.x0 + Math.sqrt(t / G.T) * (G.x1 - G.x0);
+
+test('905 Layers: the envelope is renderLayer\'s', () => {
+  for (const line of ['const atk = Math.max(L.atk, 0.05) / 1000, hold = L.hold / 1000, dec = Math.max(L.dec, 1) / 1000, sus = L.sus,', 'rel = Math.max(L.rel, 1) / 1000, gate = V.gate / 1000, adsr = L.mode === \'ADSR\';',
+    'const lv = t => t < atk ? t / atk : sus + (1 - sus) * Math.exp(-6.9 * (t - atk) / dec);', 'if (adsr) return t < gate ? lv(t) : gLv * Math.exp(-6.9 * (t - gate) / rel);',
+    'if (t < atk) return t / atk; if (t < atk + hold) return 1; return Math.exp(-6.9 * (t - atk - hold) / dec);', 'const nb = L.burst | 0, sp = L.spacing / 1000, bd = Math.max(Math.min(dec, sp*1.5), 0.003);',
+    'const e = tk < 0.0004 ? tk / 0.0004 : Math.exp(-6.9 * (tk - 0.0004) / bd); if (e > m) m = e; }'])
+    assert.ok(html.includes(line), 'gone from the render: ' + line);
+});
+
+test('905 Layers: AHD has Attack, Hold, Decay; ADSR has note off at the Gate; bars + lines are drawn as they sound', () => {
+  const A = layPic({});
+  assert.deepEqual(A.handles.map(k => k.id), ['at', 'hd', 'lk']); assert.equal(A.off, undefined);
+  for (const [id, t] of [['at', 40], ['hd', 100], ['lk', 400]]) assert.ok(Math.abs(by(A, id).x - xAt(A, t)) < 1e-6, id);
+  assert.ok(Math.abs((A.base - by(A, 'hd').y) / A.amp - 1) < 1e-9);
+  assert.equal(shapeDef('layers', lay).word, 'layer 2');
+  const S = layPic({ adsr: true });
+  assert.deepEqual(S.handles.map(k => k.id), ['at', 'lk', 'rl']);
+  assert.ok(Math.abs(S.off - xAt(S, 500)) < 1e-6, 'note off at the Gate'); assert.equal(S.ghost, null);
+  assert.ok(Math.abs(by(S, 'rl').x - xAt(S, 650)) < 1e-6);
+  assert.ok(Math.abs((S.base - by(S, 'lk').y) / S.amp - 0.5) < 1e-9);
+  const k = by(S, 'lk'); assert.ok(Math.abs(k.vOf(k.yOf(0.8)) - 0.8) < 1e-9);
+  const short = layPic({ adsr: true, gate: 100 }); assert.ok(short.ghost && short.ghost.length > 3 && by(short, 'lk').x > short.off, 'note off before the decay is done: the decay goes on dashed');
+  // at 120 BPM, 4 lines a beat, a line is 125 ms
+  const L = layPic({ lines: true }), D = shapeDef('layers', { ...lay, lines: true });
+  assert.deepEqual(D.handles, { at: { x: 'atkL' }, hd: { x: 'holdL' }, lk: { x: 'decL' } });
+  for (const [id, t] of [['at', 125], ['hd', 375], ['lk', 875]]) assert.ok(Math.abs(by(L, id).x - xAt(L, t)) < 1e-6, id);
+  assert.equal(shapeFrom(D, 'decL', 990, lay), 8, 'a drag writes whole lines');
+  const B = layPic({ burst: 3, spacing: 20 }); assert.ok(Math.abs(by(B, 'at').x - xAt(B, 100)) < 1e-6, 'the burst hits come first');
+  assert.ok(SHAPES.layers.off({ chip: true }) && !SHAPES.layers.off(lay));
+});
+
+test('905 Layers: extremes stay in the box', () => {
+  for (const adsr of [false, true]) for (const lines of [false, true]) for (const atk of [0, 2000]) for (const dec of [1, 6000]) for (const gate of [5, 4000]) for (const burst of [0, 8]) for (const [w, h] of [[640, 100], [120, 60]]){
+    const G = shapePts({ ...lay, adsr, lines, atk, atkL: atk, hold: atk * 100, holdL: atk, dec, decL: dec, rel: dec, relL: dec, gate, burst, spacing: 200, sus: 0 }, w, h, { eng: 'layers', pad: 20 });
+    for (const [x, y] of [...G.tone, ...(G.ghost || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
+      assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${x},${y}`);
+  }
+  for (const [x, y] of shapePts({ atk: NaN, dec: 'x' }, 300, 90, { eng: 'layers' }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+});
+
 /* ---------- the real page ---------- */
 const flat = { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' };
 async function open(w, h, touch, storage) {
@@ -498,7 +542,7 @@ test('computer: drag the decay handle: the handle lands under the pointer, the s
     await B.app('select(2); 0'); await P.waitForTimeout(400);
     assert.equal(await P.locator('#vShape').isVisible(), await B.app("V().engine === 'tone'"));
     await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine'}]); afterVoiceSwap(); 0"); await P.waitForTimeout(400);
-    assert.equal(await P.locator('#vShape').isVisible(), false); assert.ok(await P.locator('#wave').isVisible());
+    assert.equal(await P.locator('#shLegInkT').textContent(), 'layer 1', 'a Layers pad: the selected layer (build 905)'); assert.ok(await P.locator('#wave').isVisible());
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
@@ -767,6 +811,44 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.equal(await P.locator('#vShape').isVisible(), false); if (touch) assert.ok(await P.locator('#wave').isVisible());
       await B.app("shRow('exciter').set(0); 0"); await P.waitForTimeout(700);
       assert.ok(await P.locator('#vShape').isVisible());
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every Layers handle drags its own slider (ms and bars + lines), one Undo each; the drawn line is the render's`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    const state = () => B.app('JSON.parse(JSON.stringify(V().layers.map(L => { const o = {...L}; delete o.sample; return o; })))');
+    const check = async (label, cases) => {
+      assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, label);
+      for (const [id, dx, dy, keys] of cases){
+        const p0 = await state(); await drag(id, dx, dy); const p1 = await state(), i = await B.app('V().sel');
+        assert.deepEqual(p1.map((L, n) => Object.keys(L).filter(k => L[k] !== p0[n][k]).map(k => n + '.' + k)).flat().sort(), keys.map(k => i + '.' + k).sort(), `${label} ${id}`);
+        await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+        assert.deepEqual(await state(), p0, `one Undo: ${label} ${id}`);
+      }
+    };
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', atk:40, hold:60, dec:300, level:1}, {type:'sine', atk:20, dec:200, sus:0.6, rel:300, mode:'ADSR', level:1}], {gate:500, tune:36}); kit.voices[cur].layers[1].on = false; afterVoiceSwap(); 0"); await P.waitForTimeout(1500);
+      await check('AHD', [['at', 30, 0, ['atk']], ['hd', 30, 0, ['hold']], ['lk', 40, 0, ['dec']]]);
+      // the drawn line against the render (one layer on, a sine three octaves up: the peak of each 10 ms is the envelope)
+      const worst = () => B.app(`(() => { const sr = 48000, d = renderVoice(V(), sr), G = shGeo, L = G.tone, lv = V().layers[V().sel].level ** 2;
+        const line = ms => { const x = G.x0 + Math.sqrt(ms / G.T) * (G.x1 - G.x0); let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i];
+          return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
+        let most = 0; for (let t = 15; t + 5 < d.length / sr * 1000; t += 10){ let pk = 0, want = 0; for (let i = Math.round((t - 5) * sr / 1000); i < Math.round((t + 5) * sr / 1000); i++){ pk = Math.max(pk, Math.abs(d[i])); want = Math.max(want, line(i / sr * 1000)); }
+          most = Math.max(most, Math.abs(pk / lv - want)); } return most; })()`);
+      assert.ok(await worst() < 0.08, 'AHD against the render: ' + await worst());
+      await B.app('V().sel = 1; V().layers[0].on = false; V().layers[1].on = true; refreshLayer(); changed(); 0'); await P.waitForTimeout(1200);
+      assert.equal(await P.locator('#shLegInkT').textContent(), 'layer 2');
+      await check('ADSR', [['at', 30, 0, ['atk']], ['lk', -20, 20, ['dec', 'sus']], ['rl', -30, 0, ['rel']]]);
+      assert.ok(await worst() < 0.08, 'ADSR against the render: ' + await worst());
+      await B.app("V().layers[1].aU = 'l'; Object.assign(V().layers[1], {atkL:2, holdL:0, decL:4, relL:4}); refreshLayer(); changed(); 0"); await P.waitForTimeout(1200);
+      await check('lines', [['at', 80, 0, ['atk', 'atkL']], ['lk', -20, 20, ['dec', 'decL', 'sus']], ['rl', -30, 0, ['rel', 'relL']]]);
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
