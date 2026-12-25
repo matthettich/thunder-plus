@@ -108,6 +108,9 @@ test('real page: each animation on and off, fill direction and value, nothing wh
 
     // live dot on the Synth page's waveform
     await A(`setView('synth'); 0`); await wait(2500);
+    // (design step 5, 24 Dec) unfolded, a Tone drum pad shows the Shape panel in the waveform's box: no waveform, so no dot. The dot is checked on a pad that has one
+    assert.equal(await A(`V().engine === 'tone' && !$('vShape').hidden ? (anWaveHit(cur, ctx.currentTime, 0.1), document.querySelectorAll('.awd').length) : -1`), 0, 'Tone drum, unfolded: the Shape, no dot');
+    await A(`select(kit.voices.findIndex(v => v && v.engine !== 'tone' && !isLivePad(kit.voices.indexOf(v)))); 0`); await wait(1500);
     const hit = () => A(`anWaveHit(cur, ctx.currentTime, 0.1); document.querySelectorAll('.awd').length`);
     assert.equal(await hit(), 1, 'a dot on the sounding pad');
     // a note booked ahead leaves the sounding dot until it is heard; STOP takes both
