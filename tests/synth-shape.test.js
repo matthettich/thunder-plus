@@ -304,3 +304,29 @@ test('843x543 Flat grip: the live dot runs on the Shape\'s loudness line, a new 
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
+
+test('review fixes: the engine changes in mid-drag, or just before a press; a pad switch or a hit past the picture ends the old dot', { skip, timeout: 240000 }, async () => {
+  const B = await open(1440, 900, false), P = B.page;
+  try {
+    await P.waitForSelector('#shPlot .shhit[data-h="ls"]'); await P.waitForTimeout(800);
+    // Tone's level handle held while the engine goes to one without it
+    let a = await handle(B, 'ls'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x, a.y + 12, { steps: 4 });
+    await B.app("setEngine('skin'); shapeSoon(); 0"); await P.waitForTimeout(700); assert.deepEqual(B.errs(), []);
+    assert.equal(await P.locator('#shPlot .sh-lab').count(), 2, 'the new picture has its labels'); await P.mouse.up();
+    // a press on a handle the new engine does not have, before the picture is redrawn: nothing starts, and the next drag works
+    await B.app("setEngine('tone'); 0"); await P.waitForTimeout(900); a = await handle(B, 'ls');
+    assert.equal(await B.app(`(() => { setEngine('skin'); document.getElementById('shPlot').dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, cancelable:true, button:0, pointerId:77, clientX:${a.x}, clientY:${a.y}})); return shDrag; })()`), null);
+    await P.waitForTimeout(700); const d0 = await B.app('V().skin.dec'); a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + 40, a.y, { steps: 6 }); await P.mouse.up();
+    assert.notEqual(await B.app('V().skin.dec'), d0); assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
+  const F = await open(843, 543, true, flat), Q = F.page;
+  try {
+    await Q.waitForSelector('#shPlot .shhit[data-h="lk"]'); await Q.waitForTimeout(800);
+    await F.app("audio(); V().tone.tdec = 2000; const j = JSON.stringify(V()); kit.voices[1] = JSON.parse(j); changed(0, true); changed(1, true); refreshAll(); 0"); await Q.waitForTimeout(1800);
+    assert.equal(await F.app('anWaveStop(); anWaveHit(cur, ctx.currentTime, 1); anDots.length'), 1);
+    await F.app('window.__old = anWave; select(1); 0'); await Q.waitForTimeout(500); assert.equal(await F.app('__old.d.isConnected'), false, 'the same line on another pad does not keep it');
+    await F.app('V().tone.tdec = 300; changed(cur, true); refreshAll(); 0'); await Q.waitForTimeout(1500); assert.ok(await F.app('cache[cur].data.length / cache[cur].sr > shGeo.T / 1000 + 0.1'), 'the sound outlasts the picture');
+    assert.equal(await F.app('anWaveStop(); anWaveHit(cur, ctx.currentTime, 1); window.__old = anWave; anWaveHit(cur, ctx.currentTime + 0.1, 1, false, {ofsSec:shGeo.T / 1000 + 0.01, durSec:0.05}); JSON.stringify([!!__old.cut, anDots.length])'), '[true,1]', 'a hit past the picture still ends the dot before');
+    assert.deepEqual(F.errs(), []);
+  } finally { await F.close(); }
+});

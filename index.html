@@ -17755,7 +17755,7 @@ const shapeSig = G => G.T + ':' + G.loud;
 // Dots left from the other picture go: the waveform's when the Shape takes its box, the Shape's when it leaves or its picture changes (keep: shapeSig of the one now drawn)
 function shapeDots(keep){
   if (!anDots) return; const stands = shapeStands();
-  for (const n of anDots.slice()) if (n.sh ? !stands || (keep && n.sh !== keep) : stands) anDotDrop(n);
+  for (const n of anDots.slice()) if (n.sh ? !stands || (keep && n.sh !== keep) || n.c !== slotAt(cache, cur) : stands) anDotDrop(n);   // (another pad can draw the very same line)
 }
 // Shown, hidden and put in its place at once (the waveform's size depends on it); drawn at the next frame, once however many ask.
 function shapeSoon(){
@@ -17774,7 +17774,7 @@ function shapeDraw(){
   shRaf = 0;
   const plot = $('shPlot'), svg = $('shSvg'), S = shShape(); if ($('vShape').hidden || view !== 'synth' || !S || !plot.clientWidth) return;
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
-  const drag = shDrag && shDrag.pad === cur ? shDrag : null;
+  const drag = shDrag && shDrag.pad === cur && shDrag.eng === V().engine ? shDrag : null;
   const G = shGeo = shapePts(p, w, h, {eng:V().engine, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
   shapeDots(shapeSig(G));
   const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
@@ -17835,7 +17835,8 @@ function shTypeDrop(on){
 }
 (function shapeInit(){
   const plot = $('shPlot'); let tap = null;
-  const hitAt = e => { if (!shGeo) return null; const b = plot.getBoundingClientRect(); return shapePick(shGeo.handles, e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
+  const hitAt = e => { const S = shShape(); if (!shGeo || !S) return null; const b = plot.getBoundingClientRect();   // (the picture may still be the last engine's: only handles this one has)
+    return shapePick(shGeo.handles.filter(q => S.handles[q.id]), e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
   plot.addEventListener('pointerdown', e => {
     if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
     const k = hitAt(e); if (!k) return;   // off a handle: a swipe scrolls the page
@@ -17846,7 +17847,7 @@ function shTypeDrop(on){
     const touch = e.pointerType === 'touch', S = shShape(), eng = V().engine, d = S.handles[k.id], p = shParams();
     if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
-    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
+    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
     // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
     const v0 = d.y && p[d.y], per = k.id === 'ls' ? G.amp : Math.max(100, G.H), bf = G.baseF, st = v => shapeTo(S, d.y, v, p);
     const yAt = v => k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
@@ -19525,7 +19526,8 @@ function anWaveHit(i, t0, rate, mono, ev){
   const end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from));
   if (sh){
     if (shRaf){ cancelAnimationFrame(shRaf); shapeDraw(); }   // (a new pad or value not painted yet)
-    const P = shGeo && shapeDotPath(shGeo, from, end); if (!P) return;
+    const P = shGeo && shapeDotPath(shGeo, from, end);
+    if (!P){ const at = performance.now() + wait * 1000; for (const p of anDots.slice()) if (p.t0 <= at && at < p.end) anDotCut(p, at); return; }   // (all of it is past the picture's end: no dot, but it still ends the one before)
     lead = Math.abs(P.s0 - from) / rate; run = Math.abs(P.s1 - P.s0) / rate; par = $('shPlot'); sig = shapeSig(shGeo);
     kf = P.pts.map(q => ({transform:`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, opacity:1, offset:q.at}));
   } else {

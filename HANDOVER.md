@@ -14,7 +14,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 - The owner wants every engine to have a matching Shape, in any order; this adds two. **To add the next one: one entry in `SHAPES`** (which of the five handles it has, the slider rows they drag, fallbacks and floors, a loudness function, and a unit conversion where a slider is not already ms or semitones). Drawing, dragging, typing and the menu name no engine.
 - FM Drum: the decay handle sits at t = Decay, where the level left runs from 37% (Curve 0) to 50% (Curve 100%). No level handle (it has no level row). Index decays and click are not drawn.
-- Skin: the line is the head's lowest mode, which falls to 37% at Decay / (1 + 0.9 x Muffle), so the handle sits there while the label says the slider's Decay. Higher modes (Damping), the shell and the strike noise are not drawn. At a strike point near the edge the lowest mode is weak, so the sound fades sooner than the line.
+- Skin: the line is the head's lowest mode, which falls to 37% at Decay / (1 + 0.9 x Muffle), so the handle sits there while the label says the slider's Decay. Higher modes (Damping), the shell and the strike noise are not drawn. The whole sound fades sooner than that line: at the default strike and Muffle it is at about 26% where the handle sits, near the edge at about 6%.
 - Live dot on the unfolded phone: it runs along the loudness line (the noise line when the tone level is 0), same switch, pitch rate and cuts; it goes when the picture changes, and stops at the right edge of the picture. The computer keeps the dot on the waveform.
 - Tests: `tests/synth-shape.test.js`; `animations` now expects the dot on the Shape.
 - Owner's punch list:
