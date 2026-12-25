@@ -4,15 +4,15 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (24 Dec 2026, 23:15 Central): beta = build 900 (STEM), native = 886 until #1023, main = 856
+## PICK UP HERE (24 Dec 2026, 23:15 Central): beta = build 902, native = 886 until #1023, main = 856
 
-- **Branches:** `beta` = build 900 (the ten design steps, 888 to 899, then STEM). `native` = page build 886 until #1023 is merged; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 902 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin). `native` = page build 886 until #1023 is merged; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
   - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
-  - [ ] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Being built as build 901 (branch `fx-rows`).
-  - [ ] Shape: the live dot on the Tone drum's curve. Being built as build 902 (branch `shape-all`), with FM Drum and Skin.
-  - [ ] Shape on the other engines, in groups: FM Drum and Skin; then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Not started.
+  - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
+  - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
+  - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Not started.
 - **STEM: the owner said yes, web then native (24 Dec, 22:54), with a CodeRabbit review if possible.** Web #1008 = build 900. Then native #1011: merge `beta` into `stem-native` first (after #1023); web files change on `beta` only, so `stemOk` in `thunder-core-client.js` came over with #1008.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
@@ -29,6 +29,19 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 was never used; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
+
+### Build 902: the Shape panel on FM Drum and Skin, and the live dot on it
+
+- The owner wants every engine to have a matching Shape, in any order; this adds two. **To add the next one: one entry in `SHAPES`** (which of the five handles it has, the slider rows they drag, fallbacks and floors, a loudness function, and a unit conversion where a slider is not already ms or semitones). Drawing, dragging, typing and the menu name no engine.
+- FM Drum: the decay handle sits at t = Decay, where the level left runs from 37% (Curve 0) to 50% (Curve 100%). No level handle (it has no level row). Index decays and click are not drawn.
+- Skin: the line is the head's lowest mode, which falls to 37% at Decay / (1 + 0.9 x Muffle), so the handle sits there while the label says the slider's Decay. Higher modes (Damping), the shell and the strike noise are not drawn. The whole sound fades sooner than that line: at the default strike and Muffle it is at about 26% where the handle sits, near the edge at about 6%.
+- Live dot on the unfolded phone: it runs along the loudness line (the noise line when the tone level is 0), same switch, pitch rate and cuts; it goes when the picture changes, and stops at the right edge of the picture. The computer keeps the dot on the waveform.
+- Tests: `tests/synth-shape.test.js`; `animations` now expects the dot on the Shape.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a pad set to FM Drum with Noise up, Audition on: drag each of the four squares. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (902)
+  - [ ] Same, a Skin pad (try Muffle up): drag the pitch squares and the decay square. Pass: each goes where you drag it; the Decay number can read longer than the square's place on the time line. (902)
+  - [ ] Unfolded phone, a Tone drum, FM Drum or Skin pad with a long decay: hit it several times fast, then play the song. Pass: one dot runs along the loudness line, and a new hit takes over. (902)
+  - [ ] Computer: the same pads. Pass: the dot runs on the waveform as before, none on the Shape. (902)
 
 ### Build 901: ruled slot rows on the computer FX screen
 
