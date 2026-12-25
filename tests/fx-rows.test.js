@@ -38,6 +38,22 @@ test('1440x900: eight rows, the button follows the cursor, nothing moves, and it
     assert.deepEqual(takeErrors(B.errors), []);
   } finally { await B.close(); }
 });
+test('dragging a slot row with the mouse moves the slot and never changes an effect; an empty row stays empty; a click still opens the list', opt, async () => {
+  const { B, ev, wait, takeErrors } = await open(1440, 900), M = B.page.mouse;
+  const at = async k => JSON.parse(await ev(`(() => { const r = grid.querySelectorAll('.fxrow')[${k}].getBoundingClientRect(); return JSON.stringify([r.left + r.width * .6, r.top + r.height / 2]); })()`));
+  const drag = async (a, b) => { const p = await at(a), q = await at(b); await M.move(...p); await M.down(); await M.move(...q, { steps: 10 }); await wait(); await M.up(); await wait(); };
+  const types = () => ev('S.tfx[0].map(f => f ? f.type : null).slice(0, 4)');
+  try {
+    for (const cur of [1, 2]){   // the cursor on the dragged row, and on another
+      await ev(`S.tfx[0].fill(null); ['eq','comp','drive'].forEach((t, i) => S.tfx[0][i] = freshTfx(t)); fxChanged(0); cs.fx.y = ${cur}; draw(); 0`); await wait();
+      await drag(0, 2); assert.deepEqual(await types(), ['comp', 'drive', 'eq', null], 'cursor on slot ' + cur); assert.equal(await ev('fxp.open'), false);
+    }
+    await ev('S.tfx[0].fill(null); fxChanged(0); cs.fx.y = 4; draw(); 0'); await wait();
+    await drag(3, 0); assert.deepEqual(await types(), [null, null, null, null], 'an empty row dragged up'); assert.equal(await ev('fxp.open'), false);
+    await ev('cs.fx.y = 4; draw(); 0'); await wait(); await M.click(...await at(3)); await wait(); assert.equal(await ev('fxp.open'), true, 'a click on the cursor row is EDIT');
+    assert.deepEqual(takeErrors(B.errors), []);
+  } finally { await B.close(); }
+});
 test('a phone keeps its rows', opt, async () => {
   const { B, ev } = await open(390, 844, true);
   try { assert.deepEqual(await ev("[isMobile(), grid.querySelectorAll('.fxrow, .fxadd').length]"), [true, 0]); } finally { await B.close(); }

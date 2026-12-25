@@ -93,7 +93,7 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .pb
 body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .bar{cursor:help}
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
 .tscr .tgrid .ln.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 16%, transparent); box-shadow:inset 4px 0 0 var(--fxac, #ff5a1f)} .tscr .tgrid .ln.fxsel span{font-weight:700}
-/* COMPUTER FX SLOT ROWS (build 900, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
+/* COMPUTER FX SLOT ROWS (build 901, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
    made on the computer (draw), never on a phone. 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
@@ -42503,7 +42503,9 @@ const gridDown = e => {
   // and a drag only changes what is already there. A click on an effect cell still opens the effect picker. Touch is
   // unchanged: a tap on the cursor's cell is EDIT.
   const mp = tv === 'phrase' && e.pointerType === 'mouse';
-  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:mp && getCell('phrase', x, y) < 0};
+  // FX SLOT ROWS + MOUSE (build 901): a drag there moves the slot (FX SCREEN DRAG) and never steps through the effects; a click is still EDIT
+  const slotRow = tv === 'fx' && e.pointerType === 'mouse' && !!(e.target.closest && e.target.closest('.fxrow'));
+  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:slotRow || (mp && getCell('phrase', x, y) < 0), at:slotRow ? [e.clientX, e.clientY] : null};
   // HOLD BEFORE A DRAG EDITS (owner, 7 Nov, touch): a finger on the cursor's cell changes its value only after resting there
   // ~250 ms (a short buzz says so); a swipe that starts sooner scrolls, as it does anywhere else. A tap is still EDIT.
   if (e.pointerType !== 'mouse'){ drag.wait = {t0:performance.now(), x0:e.clientX, y0:e.clientY};
@@ -42607,6 +42609,7 @@ function gridDragMove(){
 }
 grid.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.at && Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) >= 6) drag.moved = true;   // (a slot row: a drag, so letting go is no click)
   // HOLD BEFORE A DRAG EDITS (touch): until the hold is up, a move past 8 px hands the gesture to the scroll from where it
   // started; smaller moves are a resting finger and change nothing
   if (drag.wait){ const W = drag.wait;
