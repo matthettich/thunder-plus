@@ -24006,8 +24006,9 @@ function stemSync(){
   const done = new Set();
   for (const m of all){
     if (joins.includes(m) || m.w.v === stemVals(m.f) || done.has(m.f.grp)) continue;
-    done.add(m.f.grp); if (m.f._own) delete m.f._own;
+    done.add(m.f.grp);
     const others = mates(m).filter(o => !joins.includes(o));
+    for (const o of [m, ...others]) delete o.f._own;   // (an edit settles everyone in the group: leaving it soon after keeps the new values)
     const linking = m.f.link && !m.w.link;
     if (linking){
       if (m.k >= FXSLOTS - 1){ m.f.link = 0; hit.add(m.t); toast('STEM in slot 8 cannot link: there is no next slot. Move it up.', 4000); }
@@ -24031,7 +24032,8 @@ function stemSync(){
     if (!m.f.link || !m.w || joins.includes(m) || m.w.ins == null || m.w.k !== m.k || ins.has(m.f.grp) || isStem(m.A[m.k + 1])) continue;
     if (JSON.stringify(m.A[m.k + 1] || null) === m.w.ins) continue;
     ins.add(m.f.grp);
-    for (const o of mates(m)) if (o.f.link) copyIns(m, o);
+    delete m.f._own;
+    for (const o of mates(m)) if (o.f.link){ copyIns(m, o); if (!joins.includes(o)) delete o.f._own; }
   }
   for (const m of all) stemMark(m.A, m.k);
   if (hit.size){
@@ -24047,7 +24049,7 @@ async function stemNameAsk(g){
 // The native engine does not know STEM yet (it passes the sound): a song with one stays on the page's engine, unless the shell says it has it.
 // Any STEM counts, one at 0 dB or switched off too: an FXV, FXO, LFO, macro or scene can move it while the song plays.
 function stemNeedsPage(){
-  if (!S.tfx.some(A => A.some(f => isStem(f)))) return false;
+  if (![...S.tfx, S.mfx || []].some(A => A.some(f => isStem(f)))) return false;   // (the picker keeps it off the master; a song file could still hold one there)
   try { const C = NCON() && NC(); return !(C && C.stemOk && C.stemOk()); } catch(e){ return true; }
 }
 function stemRedraw(){ queueMicrotask(() => { try { draw(); } catch(e){} }); }   // (draw only: the dock and the FX bar rebuild by their own signatures, so a drag keeps its control)
