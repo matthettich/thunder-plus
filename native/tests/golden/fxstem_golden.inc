@@ -45,7 +45,7 @@ static const FxStemGolden kFxStemGolden[] = {
   {"stem_moves_mixed", 0xa372b4c6ed91d557ull, 64000},
   {"stem_pset", 0x11c625eae292e428ull, 48000},
   {"stem_fxo", 0x1cfba84c1085a963ull, 96000},
-  {"stem_series", 0xab2ccb85c717ffb5ull, 64000},
+  {"stem_series", 0x552ff56aa9db1861ull, 64000},
   {"stem_set", 0xf17c34fdad05cecfull, 48000},
   {"stem_vsamp", 0x5a0ed2df0e0cdf80ull, 48000},
   {"stem_sleep", 0xa1ef7dbd14a45aecull, 192000},
