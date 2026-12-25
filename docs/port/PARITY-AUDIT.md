@@ -116,7 +116,7 @@ The census list `FXC` in `native/tools/census.mjs` equals beta's `FXC` exactly (
 | Track effects (tfx library: eq, comp, delay, reverb, etc.), per slot, up to the web's slots | DONE | DONE (U14 host, CAP_EFFECTS) | DONE-CI (Windows dsp built with clang-cl, #345) | none known | none | no |
 | Track-effect edits while playing (`fx.plan`, `fx.param`, `fx.commit`) | DONE | DONE (PC4) | DONE-CI | none known | none | no |
 | Flex, Step gate, Retrigger (U15, from FlexCore) | DONE | DONE (matched on 510 FLX / FLY patterns) | DONE-CI | none | none | no |
-| STEM (build 888: level and cuts per group, `StemCore`, id 104) | DONE | DONE-CI (24 Dec, phase 5 S3, NEEDS REVIEW: `fx/stemcore.cpp` in the effect host, bit-exact with the worklet, ctest `fxstem`; hello `caps.stem` lifts `stemNeedsPage`; group linking is the page's job) | DONE-CI (same core) | the owner's ear on a device | none | no |
+| STEM (build 900: level and cuts per group, `StemCore`, id 104) | DONE | DONE-CI (24 Dec, phase 5 S3, reviewed by Opus 5.6: `fx/stemcore.cpp` in the effect host, bit-exact with the worklet, ctest `fxstem`; hello `caps.stem` lifts `stemNeedsPage`; group linking is the page's job) | DONE-CI (same core) | the owner's ear on a device | none | no |
 | Bus effects / bus into bus | DONE | DONE (BUS-INTO-BUS-NOTES) | DONE-CI | none known | none | no |
 | Master chain and mastering processor (EQ, limiter, safety) | DONE | DONE (CAP_MASTER_SWAP: swap while playing) | DONE-CI | none known | none | no |
 | Pump effects (27 types, WARBLE last) as track / master / bus effects | DONE | DONE (pump pin c034b67) | DONE-CI (Windows since #397) | none; pump spare instances (#472) so a resting slot wakes without allocating | none | no |

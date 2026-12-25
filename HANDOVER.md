@@ -20,7 +20,7 @@ Keep this file up to date at the end of a work session.
 
 - **STEM** (`TFX.stem`, id 104, Utility; tracks and buses, not the master): `grp` 1–8, `lvl` (204 = exactly 0 dB, 0 = off), `lc`, `hc`, `link`; order only ever appended to. Maps `stemGain` / `stemLcHz` / `stemHcHz` and DSP `StemCore` in `index.html` (for stage S3 to port).
 - **Groups:** `stemSync()`, first thing in `saveSong`, copies an edit of one STEM (level, cuts, link, on / off) to its group before the undo step; a new or regrouped STEM takes the group’s values. A group only passed through while stepping GROUP (3 s, `f._own`) leaves nothing behind. LINK makes the next slot the group’s insert (turning it on asks before replacing a different effect; joining a group that is already linked takes its insert at once, with a message, and Undo brings the old effect back). Moving an effect (`fxMove`) copies nothing: a moved STEM moves alone. Presets keep GROUP and LINK. Pattern commands, LFOs, macros and scenes stay on their track. Group names: `S.stemNm`, saved only when set.
-- **Native apps:** the engine does not know STEM yet, so a song with any STEM, one at 0 dB or switched off too, plays and renders on the page’s engine (`stemNeedsPage`; lifts when the client has `stemOk()`). A STEM added during a native PLAY is heard from the next PLAY.
+- **Native apps (stages S3 and S4, #1011):** the engine has STEM (`fx/stemcore`, bit-exact with the page, goldens made from it) and says so (`caps.stem`), so a song with a STEM plays and renders natively; an app built before #1011 plays it on the page’s engine (`stemNeedsPage`). `thunder_render_opts.stem_silence` silences chosen groups at their STEM slot and `thunder_render_stem_groups` says which a song uses: the clip launcher makes stems from the differences. Reviewed by Opus 5.6.
 - **Audio thread:** `StemCore`, the `c.t === 104` branch in `ThunderFx.set` (both in `index.html`).
 - Owner’s punch list (24 Dec): **Phone and computer, build 900:** put STEM (Utility) on two or three drum tracks: moving LEVEL, LOW CUT or HIGH CUT on one moves them all, without clicks. Put a compressor in the slot after one, set LINK on: each gets it. Name the group (› NAME GROUP): every STEM shows it. Undo once takes back one move on all of them.
 
@@ -3315,8 +3315,6 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 ### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
 **MEGAfm (21 Dec):** when convenient (owner said maybe a few days), send a SysEx bank dump from the MEGAfm; the owner also plans to buy MEGAfm preset packs to test the .syx importer with.
-
-**Design build, builds 888-899 (25 Dec), decisions:** (1) copy `beta` into `native` so the Mac and Android apps get the new design? (2) the Shape panel is on the Tone drum only: which engine next, if any? (3) computer FX screen: build the mockup's ruled slot rows and + ADD EFFECT button? (4) unfolded phone: should the live dot run along the Shape's curve? The checks are in the punch list under each build.
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 

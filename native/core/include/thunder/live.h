@@ -184,7 +184,7 @@ uint32_t thunder_live_caps(void);
               bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
               bit 4  THUNDER_LIVE_CAP2_LAYERS: thunder_live_pad_layers_set / _take and thunder_live_pad_layer exist (section "LAYERED PADS"). Set in every build. The bridges send no name for it: Thunder Plus
                      never makes a layered pad.
-              bit 5  THUNDER_LIVE_CAP2_STEM: the track effect STEM (type 'stem', 104) is in the effect host (hello `caps.stem`; without it the page keeps a song with an audible STEM on its own engine).
+              bit 5  THUNDER_LIVE_CAP2_STEM: the track effect STEM (type 'stem', 104) is in the effect host (hello `caps.stem`; without it the page keeps a song with any STEM on its own engine).
                      Set in every build.
               bits 6 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1

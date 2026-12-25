@@ -345,11 +345,12 @@ int64_t thunder_render_drain(thunder_render* r, int64_t max_frames);
    numbers opts.stem takes) and returns how many stems there are (more than cap is fine: the rest are not written); out == NULL (cap 0) asks only for the count. Call it after the pads
    are set; any handle (mix or stem), before or after the first read. E_ARG: NULL handle, cap < 0, out != NULL with cap == 0; E_STATE: a dead handle; E_LIMIT: the song's end is out of reach
    (20 million steps); E_MEMORY. */
+int thunder_render_stem_tracks(thunder_render* r, int32_t* out, int cap);
+
 /* The STEM groups the song uses: bit g-1 is set when group g (1 .. 8) has a STEM slot that is switched on in the song on any track the song has (bus tracks included; not the master). The groups' names are the song JSON's
    `stemNm` (an array of 8, absent when none is named), which the host reads itself. A slot that is off in the song and only switched on by a pattern's FXO is not counted. Any time; no audio, the handle is unchanged.
    Returns the mask (0 .. 255), E_ARG for a null handle, E_STATE for a dead one. */
 int thunder_render_stem_groups(thunder_render* r);
-int thunder_render_stem_tracks(thunder_render* r, int32_t* out, int cap);
 
 /* Frees the handle at any time (cancel). NULL is allowed. Not while another thread is inside a call on the same handle. */
 void thunder_render_free(thunder_render* r);
