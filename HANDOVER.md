@@ -10,6 +10,19 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 **Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` does not have them yet: it needs a sync the owner has not asked for. Open questions are in "Owner's to-do".
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 902: the Shape panel on FM Drum and Skin, and the live dot on it
+
+- The owner wants every engine to have a matching Shape, in any order; this adds two. **To add the next one: one entry in `SHAPES`** (which of the five handles it has, the slider rows they drag, fallbacks and floors, a loudness function, and a unit conversion where a slider is not already ms or semitones). Drawing, dragging, typing and the menu name no engine.
+- FM Drum: the decay handle sits at t = Decay, where the level left runs from 37% (Curve 0) to 50% (Curve 100%). No level handle (it has no level row). Index decays and click are not drawn.
+- Skin: the line is the head's lowest mode, which falls to 37% at Decay / (1 + 0.9 x Muffle), so the handle sits there while the label says the slider's Decay. Higher modes (Damping), the shell and the strike noise are not drawn. At a strike point near the edge the lowest mode is weak, so the sound fades sooner than the line.
+- Live dot on the unfolded phone: it runs along the loudness line (the noise line when the tone level is 0), same switch, pitch rate and cuts; it goes when the picture changes, and stops at the right edge of the picture. The computer keeps the dot on the waveform.
+- Tests: `tests/synth-shape.test.js`; `animations` now expects the dot on the Shape.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a pad set to FM Drum with Noise up, Audition on: drag each of the four squares. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (902)
+  - [ ] Same, a Skin pad (try Muffle up): drag the pitch squares and the decay square. Pass: each goes where you drag it; the Decay number can read longer than the square's place on the time line. (902)
+  - [ ] Unfolded phone, a Tone drum, FM Drum or Skin pad with a long decay: hit it several times fast, then play the song. Pass: one dot runs along the loudness line, and a new hit takes over. (902)
+  - [ ] Computer: the same pads. Pass: the dot runs on the waveform as before, none on the Shape. (902)
+
 ### Build 899: Phrase on the unfolded phone
 
 - Step 10 of the design build, the last approved one. `PH_UNFOLD` joins `phRule` / `phRuleSync`: in Flat grip the plain Phrase view is sized from its height for 32 rows, 11 px floor, 13 px ceiling (843x543: 11.3 px; 960x690: 13 px), the same for shorter phrases so Arrange does not jump.
