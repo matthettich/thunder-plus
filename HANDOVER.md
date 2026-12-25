@@ -4,15 +4,150 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## NEWEST (24 Dec 2026): build 888, the STEM effect in the web app (phase 5 stage S2, approved by the owner; NEEDS REVIEW: audio thread)
+## Build 900 (24 Dec 2026): the STEM effect in the web app (phase 5 stage S2; the owner said to merge it, web then native, 24 Dec 22:54)
 
 - **STEM** (`TFX.stem`, id 104, Utility; tracks and buses, not the master): `grp` 1–8, `lvl` (204 = exactly 0 dB, 0 = off), `lc`, `hc`, `link`; order only ever appended to. Maps `stemGain` / `stemLcHz` / `stemHcHz` and DSP `StemCore` in `index.html` (for stage S3 to port).
 - **Groups:** `stemSync()`, first thing in `saveSong`, copies an edit of one STEM (level, cuts, link, on / off) to its group before the undo step; a new or regrouped STEM takes the group’s values. A group only passed through while stepping GROUP (3 s, `f._own`) leaves nothing behind. LINK makes the next slot the group’s insert (asks before replacing a different effect). Moving an effect (`fxMove`) copies nothing: a moved STEM moves alone. Presets keep GROUP and LINK. Pattern commands, LFOs, macros and scenes stay on their track. Group names: `S.stemNm`, saved only when set.
 - **Native apps:** the engine does not know STEM yet, so a song with a STEM that changes the sound plays and renders on the page’s engine (`stemNeedsPage`; lifts when the client has `stemOk()`). Moving a STEM off 0 dB during a native PLAY is heard from the next PLAY.
 - **For review (audio thread):** `StemCore`, the `c.t === 104` branch in `ThunderFx.set` (both in `index.html`).
-- Owner’s punch list (24 Dec): **Phone and computer, build 888:** put STEM (Utility) on two or three drum tracks: moving LEVEL, LOW CUT or HIGH CUT on one moves them all, without clicks. Put a compressor in the slot after one, set LINK on: each gets it. Name the group (› NAME GROUP): every STEM shows it. Undo once takes back one move on all of them.
+- Owner’s punch list (24 Dec): **Phone and computer, build 900:** put STEM (Utility) on two or three drum tracks: moving LEVEL, LOW CUT or HIGH CUT on one moves them all, without clicks. Put a compressor in the slot after one, set LINK on: each gets it. Name the group (› NAME GROUP): every STEM shows it. Undo once takes back one move on all of them.
 
-## Before it (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
+## DESIGN BUILD (24 Dec 2026): the approved design review, one PR per step
+
+Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
+**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` does not have them yet: it needs a sync the owner has not asked for. Open questions are in "Owner's to-do".
+**Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
+
+### Build 899: Phrase on the unfolded phone
+
+- Step 10 of the design build, the last approved one. `PH_UNFOLD` joins `phRule` / `phRuleSync`: in Flat grip the plain Phrase view is sized from its height for 32 rows, 11 px floor, 13 px ceiling (843x543: 11.3 px; 960x690: 13 px), the same for shorter phrases so Arrange does not jump.
+- **The owner's condition:** Arrange still resizes by dragging, a saved width (`thunderplus-arrange-w-fg-v1`) always wins and is never cleared, a double tap goes back to automatic, and dragging does not change the text size. TEXT SIZE keeps its saved value and multiplies the new size; A− / A+ step it by 10 % (in Pattern view they still change PATTERN TEXT).
+- Poly tracks (four note columns) at 843 px: Arrange goes to its 190 px minimum and the phrase scrolls sideways. A drag may narrow the text column to 168 px.
+- LEN, LPB and the track name are usually not drawn on the title line there. A phrase's length is still on ROWS − / +; the title line's LPB had no touch route before this build either (a tap on it did nothing in 898).
+- Known, small: if TEXT SIZE is changed on another screen, Arrange's automatic width follows only once Phrase has been visited.
+- Review (separate Opus 5.6 session): FIX FIRST, both fixed: the title line wrapped at 90 % and below and on the master track (`PH_UNFOLD.head` 208 → 218), and PHR | PAT left the column while Arrange was dragged wide during playback (`thdFit` now fits a new width while playing).
+- INST, FX, MOD, PROJ and MIX text grew a little where the rows allow; no layout change.
+- Tests: `tests/unfolded-phrase.test.js`; `fg-polish3`, `folded-phrase` and `unfold-flatgrip` follow the new grip and sizes.
+- Owner's punch list:
+  - [ ] Unfolded phone, Phrase: drag Arrange wider, change screens, close and reopen the app. Pass: the width is still yours. Double-tap the divider: it goes back to automatic. (899)
+  - [ ] Unfolded phone, Phrase: press A+ a few times, then A−. Pass: the text changes and nothing jumps. (899)
+  - [ ] Unfolded phone, a poly track: move to the last effect column and back. Pass: the view follows the cursor. (899)
+  - [ ] Unfolded phone: look at INST, MIXER, FX, MOD and PROJECT. Pass: nothing is cut off. (899)
+
+### Build 898: Phrase on the folded phone
+
+- Step 9 of the design build. `PH_FOLDED` / `phRule` / `phRuleSync` hold the sizing rule (16 rows, 11 px floor) for the plain Phrase view under 600 px in the Mobile setup only; Pattern view, Flat grip, unfolded and the computer keep their sizes (measured in the test). At 416x657: 11 px and 15 rows.
+- `#apStrip` is one row there, paged above 16 tracks; `apPinT` is the PIN on the title row; `#fpQ` and `fpHelp` are the ? and its sheet.
+- **KEY HINTS:** an install that already existed keeps its hints line, so the owner sees fewer rows until he turns KEY HINTS off. Only a new phone install starts with the ?.
+- The TRACK 01 · MONO and SOLO / MUTED words are not drawn in this view. The ? takes touches in the status line only (about 23 px tall), so it cannot steal a tap from the last row.
+- Tests: `tests/folded-phrase.test.js`.
+- Owner's punch list:
+  - [ ] Folded phone: turn KEY HINTS off in Settings, open Phrase. Pass: 16 rows, readable at arm's length, and the ? opens the hints. (898)
+  - [ ] Folded phone: play with FOLLOW on. Pass: the playing row stays in view. (898)
+  - [ ] Folded phone: tap the song strip to change track, then press PIN. Pass: the strip moves with you, and stays put once pinned. (898)
+  - [ ] Folded phone: tap cells in every column, the last one included. Pass: the cursor lands where you tapped. (898)
+
+### Build 897: segment or straighten the cables you pick
+
+- Step 8 of the design build, the same code in both editors. `selCables` holds the picks (`selCable` is the last one); `segmentCables`, `straightenCables`, `removeCables` are one undo step each; the module menu has Segment their cables / Make their cables straight. "Square up" is now Segment.
+- `squareWatch` / `reSquare`: a fully square cable is squared again after a move, Tidy, a group drag or a fold. A hand-bent cable is never touched. Bends are still `c.pts`: no new field, old builds open the patch.
+- Touch: a long press on a cable opens its menu, as before, and adds it to the picks; a cable is now picked on the tap, not on touch-down.
+- Known: cables on a folded module are not squared again when adding or removing another cable changes its height.
+- Tests: `tests/chains-segment.test.js`.
+- Owner's punch list:
+  - [ ] Waves or Chains, computer: Shift-click three cables, right-click, Segment. Undo once. Pass: all three go straight. (897)
+  - [ ] Drag a module with a segmented cable, then press Tidy. Pass: the cable stays square and does not double back. (897)
+  - [ ] Bend a cable by hand and move its module. Pass: your bends stay where you put them. (897)
+  - [ ] Phone, Chains: turn Select on, tap two cables, hold one. Pass: the menu says 2 cables. (897)
+
+### Build 896: Waves and Chains modules in full colour
+
+- Step 7 of the design build, the same code in both editors. `ncColours` (pure) works out each group's ground, ink, groove and modulation ink for the current skin, aiming for 5:1; `ncPaint` writes them again when a skin lands. The group colour is 30 % in light skins, 38 % in dark ones.
+- Help text moved from `NOTES` to `HELP`, shown in the ? card. Warnings (an engine that did not load, SEND / RECEIVE status) stay on the module.
+- The ? card no longer ends in the word null.
+- Tests: `tests/design-module-colour.test.js` measures every text on every group colour in every skin (4.5:1).
+- Owner's punch list:
+  - [ ] Computer, Waves and Chains, in the skins you use most: read the modules at your usual zoom. Pass: every label is easy to read on its colour. (896)
+  - [ ] Any module: press ?. Pass: the help shows there, and closes on a second press. (896)
+  - [ ] Unfolded phone, Chains: drag a few sliders. Pass: they follow your finger as before. (896)
+
+### Build 895: the computer FX screen
+
+- Step 6 of the design build. The fold is worked out from the song on every redraw (`deckMiniWant` / `deckMiniSet` / `deckMiniDraw`, `#dkMini`) and never saved: `thunderplus-deck-v1` stays as the user left it. Only the FX screen, only the computer; master and bus tracks by the same rule. A switched-off effect, or one from a newer version, counts.
+- `fitAsOpen`: text is always sized as with the panel open, so nothing jumps. The dogs give way when the chain's boxes would drop under about 18 px.
+- The slot list keeps today's look: the mockup's ruled rows and + ADD EFFECT button were not in the written plan.
+- Tests: `tests/desk-fx-mini.test.js`.
+- Owner's punch list:
+  - [ ] Computer, FX: go to an empty track (bar), add an effect (the panel opens), remove it (bar again). (895)
+  - [ ] Computer, FX on an empty track: move the bar's fader, press M and S. Pass: the Mixer shows the same. (895)
+  - [ ] Computer: step through tracks on Song, Phrase and Mixer. Pass: the bottom panel stays as you left it and the grid does not jump. (895)
+
+### Build 894: the Shape panel (Tone drum only)
+
+- Step 5 of the design build. **Tone drum only: the owner judges it before any other engine gets one.** Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
+- The decay and bend-time handles sit where the sound has fallen to 37 %, which is what those settings mean in this engine.
+- Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line, the live dot and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
+- The handles are for pointer and finger; the sliders are the keyboard and screen-reader path.
+- Tests: `tests/synth-shape.test.js`.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a Tone drum pad (00 Kick): drag the decay handle with Audition on. Pass: it gets longer or shorter as you drag, and one Undo puts it back. (894)
+  - [ ] Same pad: drag the top pink handle up and down, and the lower pink one sideways. Pass: the pitch drop changes the way it is drawn. (894)
+  - [ ] Unfolded phone: swipe up from the Shape, away from a handle. Pass: the page scrolls and nothing changes. (894)
+  - [ ] Your verdict: is the Shape panel worth having on other engines, and which first? (894)
+
+### Build 893: the Synth page on the computer
+
+- Step 4 of the design build. `synUp` places the header's elements and the Pad fold for the computer (moved, never copied; Tab follows the screen) and puts them back for the phone. CSS "COMPUTER SYNTH", never `body.mob`. A comment in `.vright` marks where step 5's Shape panel goes.
+- Sliders go in two columns when each keeps 280 px, so between 1100 and about 1200 px wide they are one column; the words Engine and Preset are hidden from 1100 to 1199 px.
+- Click & dirt keeps its own heading in the left column (the mockup ran it across the bottom).
+- Tests: `tests/synth-computer-layout.test.js`; `synth-compact-header` and `synth-pad-header` pin the new order.
+- Owner's punch list:
+  - [ ] Computer, Synth: look over the new order at your usual window size. Pass: nothing is cut off, and stepping presets moves nothing. (893)
+  - [ ] Computer, Synth: press Tab from the pad's name. Pass: it goes left to right along the first row, then the second. (893)
+  - [ ] Computer, Synth: open the Pad line under the sliders. Pass: Drive, Gate, Max length and Choke are there and work. (893)
+
+### Build 892: the Synth page on the unfolded phone
+
+- Step 3 of the design build. `ufSynBar` moves #vName, #vPlay, #vAud and #vMore into `.top` on the Synth screen in Flat grip and back on leaving (the same elements, no copies); called by `applyUnfold` and `setView`. CSS "UNFOLDED SYNTH". The waveform sits beside Level over Tune; step 5 puts the Shape panel in its box.
+- Slider rows are 35 px there (40 elsewhere on touch), as in the mockup. Folded: no layout change; at 416x657 five sliders show, not six.
+- Tests: `tests/synth-unfolded.test.js`; `synth-compact-header` expects the new Flat grip header.
+- Owner's punch list:
+  - [ ] Unfolded phone (Flat grip), Synth: scroll the sliders down. Pass: the name, Play, Audition and Pad menu stay in the top bar. (892)
+  - [ ] Unfolded phone: go to Tracker and back, fold and unfold. Pass: the four controls move with the Synth page and none is missing or doubled. (892)
+  - [ ] Unfolded phone: drag a few sliders. Pass: the slightly closer rows are still easy to hit. (892)
+
+### Build 891: the playback report covers hand-played sound (Mac app silence)
+
+- Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
+- `sndProbe` (Synth page Play) logs render, pad bus and master levels, the last 150 ms of each, the clock and the limiter's state, with a verdict. Reads analysers that already exist; nothing in the sound changes. `sndInput` logs which input opened and its settings; each take logs its peak. Tests: `tests/hand-sound-report.test.js`.
+- **The Mac app gets this only after `beta` is synced into `native`.**
+- Suspects: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
+- Owner's punch list:
+  - [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
+  - [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
+
+### Build 890: Synth labels and headers
+
+- Step 2 of the design build. (889 is left for STEM, PR #1008.) Tone drum rows carry a short label `s` for display only; `l` stays the full name for MIDI learn, menus, tooltips, `rowLabel` and screen readers.
+- `engHeadInit` moves ?, Random and Init to the first visible section heading on the Bass, Blip, Engine and Voice cards; the tag line now opens the ? text. The Layers card keeps its header.
+- The words Engine and Preset show beside the steppers from 1200 px up; the unfolded phone gets them in step 3.
+- Tests: `tests/synth-labels-headers.test.js`; `synth-compact-header` now pins the ? at 40 px beside the heading (was 44 in the old header).
+- Owner's punch list:
+  - [ ] Folded phone, Synth, pad 00 (Tone drum): six sliders, Wave to Level, show above the pads, and Hat closed / Hat open read in full on their pads. (890)
+  - [ ] Any device: Random and Init beside the first heading change the engine's sound only; the pad's effects stay (on a SoundFont pad Random also picks a new sound name). (890)
+  - [ ] Any device: right-click or long-press the Decay slider under Tone. Pass: the menu still says Tone decay. (890)
+
+### Build 888: square sliders
+
+- Step 1 of the design build. CSS "SQUARE SLIDERS"; the fill is a gradient up to `--sf`, which `sldFill` sets at every write of a slider's value (the value setter is wrapped, so presets, undo, MIDI and song loads need no call of their own).
+- Untouched: the drag cells (Level, Tune on phones, FM), the Flat grip dock and the bottom panel's rows. Dragging and swiping are as before.
+- Tests: `tests/synth-square-sliders.test.js`.
+- Owner's punch list:
+  - [ ] Phone: drag a square slider, then swipe up from the middle of one. Pass: the first changes the value, the second scrolls. (888)
+  - [ ] Phone: Settings, any slider: drag it with a finger. Pass: it follows, and the fill ends at the handle. (888)
+  - [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
+
+## NEWEST (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
 - A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
 - Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 887 still drop such a slot.
@@ -21,11 +156,11 @@ Keep this file up to date at the end of a work session.
 
 ## Before it (24 Dec 2026, midday Central): beta = build 886
 
-- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, entry below). Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
+- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, #1004, entry below); `native` a72d51c7 (#1006), Android beta 1689 with page build 886 (BUILD.txt checked). Build 887 (#1005) was merged into `beta` afterwards and is NOT in `native` yet: the next sync carries it. Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
 - **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
 - **Still open from 880 to 885** (not named by the owner, and not only a bug fix): Clouds / Cross-mod and the other listening checks (883, 884); Android text size (884); the preset list, and the Arrange cursor + Quick counts (883); SEL staying on across patterns (882); hearing a transposed note (881).
 - **Not reproduced:** the background colour change while typing a tempo (883).
-- **Offered, not started:** the FM drag cells as the look of the whole Synth page (the owner likes them, wants to judge FM first); the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
+- **Offered, not started:** the first-visit text size on the computer (build 880: 17.63 px first, 15.67 after).
 - **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
 - **Working note:** a clone made with `--depth 1` tracks only `main`: set `remote.origin.fetch` to all heads first, or `origin/beta` goes stale and a sync merges nothing.
 
@@ -3168,6 +3303,10 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 ### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
 
 **MEGAfm (21 Dec):** when convenient (owner said maybe a few days), send a SysEx bank dump from the MEGAfm; the owner also plans to buy MEGAfm preset packs to test the .syx importer with.
+
+**Design build, builds 888-899 (25 Dec), decisions:** (1) copy `beta` into `native` so the Mac and Android apps get the new design? (2) the Shape panel is on the Tone drum only: which engine next, if any? (3) computer FX screen: build the mockup's ruled slot rows and + ADD EFFECT button? (4) unfolded phone: should the live dot run along the Shape's curve? The checks are in the punch list under each build.
+
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later, copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 

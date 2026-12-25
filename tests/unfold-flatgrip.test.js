@@ -97,7 +97,7 @@ test('build 831 CSS: inner margin and hairline clear of the key shadow, right ke
 test('build 829 source guards: Flat grip Arrange has its own saved width and room to drag; the list and the meters reuse the existing renderers', () => {
   assert.match(src, /AWK_FG = 'thunderplus-arrange-w-fg-v1'/);
   assert.match(src, /localStorage\.setItem\(arrWKey\(\), String\(arrW\)\)/);
-  assert.match(src, /ufActive\(\) \? Math\.max\(room - 300, fgDefW\(room\)\)/);
+  assert.ok(src.includes("ufActive() ? Math.max(room - 300, tv === 'phrase' && typeof pvActive === 'function' && pvActive() ? 0 : room - FG_PANE_MIN)"));
   assert.match(src, /\.tarr\{width:270px\}/);
   assert.match(src, /const inlWant = \(\) => inlOn \|\| ufActive\(\);/);
   assert.match(src, /for \(const host of \['tMeters', 'fgMeters'\]\) for \(let t = 0; t < NT; t\+\+\)/);
