@@ -9,6 +9,19 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 897: segment or straighten the cables you pick
+
+- Step 8 of the design build, the same code in both editors. `selCables` holds the picks (`selCable` is the last one); `segmentCables`, `straightenCables`, `removeCables` are one undo step each; the module menu has Segment their cables / Make their cables straight. "Square up" is now Segment.
+- `squareWatch` / `reSquare`: a fully square cable is squared again after a move, Tidy, a group drag or a fold. A hand-bent cable is never touched. Bends are still `c.pts`: no new field, old builds open the patch.
+- Touch: a long press on a cable opens its menu, as before, and adds it to the picks; a cable is now picked on the tap, not on touch-down.
+- Known: cables on a folded module are not squared again when adding or removing another cable changes its height.
+- Tests: `tests/chains-segment.test.js`.
+- Owner's punch list:
+  - [ ] Waves or Chains, computer: Shift-click three cables, right-click, Segment. Undo once. Pass: all three go straight. (897)
+  - [ ] Drag a module with a segmented cable, then press Tidy. Pass: the cable stays square and does not double back. (897)
+  - [ ] Bend a cable by hand and move its module. Pass: your bends stay where you put them. (897)
+  - [ ] Phone, Chains: turn Select on, tap two cables, hold one. Pass: the menu says 2 cables. (897)
+
 ### Build 896: Waves and Chains modules in full colour
 
 - Step 7 of the design build, the same code in both editors. `ncColours` (pure) works out each group's ground, ink, groove and modulation ink for the current skin, aiming for 5:1; `ncPaint` writes them again when a skin lands. The group colour is 30 % in light skins, 38 % in dark ones.
