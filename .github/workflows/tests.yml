@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80   # (25 Dec: the suite takes 36 to 50 min with the browser tests; at 45 a run was cut off near its end)
     defaults:
       run:
         shell: bash   # `bash -e -o pipefail`: a failing command before a pipe fails the step (audit C-1)
