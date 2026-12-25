@@ -9,6 +9,22 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 899: Phrase on the unfolded phone
+
+- Step 10 of the design build, the last approved one. `PH_UNFOLD` joins `phRule` / `phRuleSync`: in Flat grip the plain Phrase view is sized from its height for 32 rows, 11 px floor, 13 px ceiling (843x543: 11.3 px; 960x690: 13 px), the same for shorter phrases so Arrange does not jump.
+- **The owner's condition:** Arrange still resizes by dragging, a saved width (`thunderplus-arrange-w-fg-v1`) always wins and is never cleared, a double tap goes back to automatic, and dragging does not change the text size. TEXT SIZE keeps its saved value and multiplies the new size; A− / A+ step it by 10 % (in Pattern view they still change PATTERN TEXT).
+- Poly tracks (four note columns) at 843 px: Arrange goes to its 190 px minimum and the phrase scrolls sideways. A drag may narrow the text column to 168 px.
+- LEN, LPB and the track name are usually not drawn on the title line there. A phrase's length is still on ROWS − / +; the title line's LPB had no touch route before this build either (a tap on it did nothing in 898).
+- Known, small: if TEXT SIZE is changed on another screen, Arrange's automatic width follows only once Phrase has been visited.
+- Review (separate Opus 5.6 session): FIX FIRST, both fixed: the title line wrapped at 90 % and below and on the master track (`PH_UNFOLD.head` 208 → 218), and PHR | PAT left the column while Arrange was dragged wide during playback (`thdFit` now fits a new width while playing).
+- INST, FX, MOD, PROJ and MIX text grew a little where the rows allow; no layout change.
+- Tests: `tests/unfolded-phrase.test.js`; `fg-polish3`, `folded-phrase` and `unfold-flatgrip` follow the new grip and sizes.
+- Owner's punch list:
+  - [ ] Unfolded phone, Phrase: drag Arrange wider, change screens, close and reopen the app. Pass: the width is still yours. Double-tap the divider: it goes back to automatic. (899)
+  - [ ] Unfolded phone, Phrase: press A+ a few times, then A−. Pass: the text changes and nothing jumps. (899)
+  - [ ] Unfolded phone, a poly track: move to the last effect column and back. Pass: the view follows the cursor. (899)
+  - [ ] Unfolded phone: look at INST, MIXER, FX, MOD and PROJECT. Pass: nothing is cut off. (899)
+
 ### Build 898: Phrase on the folded phone
 
 - Step 9 of the design build. `PH_FOLDED` / `phRule` / `phRuleSync` hold the sizing rule (16 rows, 11 px floor) for the plain Phrase view under 600 px in the Mobile setup only; Pattern view, Flat grip, unfolded and the computer keep their sizes (measured in the test). At 416x657: 11 px and 15 rows.

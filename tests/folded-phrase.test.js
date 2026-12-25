@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = require('./helpers').read('index.html');
 test('source: the rule is the plain Phrase view on the Mobile setup under 600 px; 16 rows, 11 px floor', () => {
   assert.match(src, /const PH_FOLDED = \{id:'fp', rows:16, min:11, max:13, /);
-  assert.match(src, /const phRule = \(\) => view === 'tracker' && tv === 'phrase' && !spOn && isMobile\(\) && !mqUnfolded\.matches && !pvActive\(\) \? PH_FOLDED : null;/);
+  assert.ok(src.includes("const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;"));
 });
 test('source: KEY HINTS starts off only on a new install on the Mobile setup, and a saved choice wins', () => {
   assert.match(src, /window\.tpFresh = !Object\.keys\(localStorage\)\.some/);
@@ -154,7 +154,7 @@ test('before / after: every other layout measures the same, and the folded Phras
   const before = cp.execFileSync('git', ['show', REF + ':index.html'], { cwd: path.join(__dirname, '..'), maxBuffer: 1 << 26 }).toString();
   const desk = { 'thunderplus-platform-v1': 'desktop', 'thunderplus-welcome-v1': '1', 'thunderplus-keyhints-v1': '1' }, on = { ...mob, 'thunderplus-keyhints-v1': '1' };
   const CASES = [[475, 694, mob, true, ['song', 'inst', 'mixer', 'fx', 'mod', 'pattern', 'phrase']], [416, 657, mob, true, ['pattern', 'phrase']], [475, 694, on, true, ['pattern', 'phrase']],
-    [843, 543, { ...on, 'thunderplus-unfold-v1': '1' }, true, ['phrase', 'pattern', 'mixer']], [843, 700, { ...on, 'thunderplus-unfold-v1': '0' }, true, ['phrase', 'pattern']],
+    [843, 543, { ...on, 'thunderplus-unfold-v1': '1' }, true, ['pattern']], [843, 700, { ...on, 'thunderplus-unfold-v1': '0' }, true, ['phrase', 'pattern']],
     [1440, 900, desk, false, ['phrase', 'pattern']], [1100, 800, desk, false, ['phrase']], [475, 694, desk, false, ['phrase']]];
   for (const [w, h, st, touch, views] of CASES) {
     const got = [];
@@ -162,7 +162,7 @@ test('before / after: every other layout measures the same, and the folded Phras
       const t = await open(w, h, st, touch, base), out = {};
       try {
         for (const v of views) {
-          await t.go(v === 'pattern' ? 'phrase' : v); if (v === 'pattern' || v === 'phrase') { await t.app(`pvMode = ${v === 'pattern'}; phraseFitScale = -1; fit(); draw(); 0`); await t.wait(); }
+          await t.go(v === 'pattern' ? 'phrase' : v); if (v === 'pattern' || v === 'phrase') { await t.app(`pvSetMode(${v === 'pattern'}); 0`); await t.wait(900); }   // as the button does (a forced refit before the column had settled measured the wrong width, design step 10)
           const r = await read(t.p); delete r.fprh; out[v] = r;
         }
       } finally { await t.B.close(); }

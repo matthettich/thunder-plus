@@ -13,10 +13,10 @@ test('source: items 1, 3, 4 (label, SCR keys, step row mirrored on the right row
   row('#tCmd button[data-c="b:1"]', 5, '39 / 57'); row('#tCmd button[data-c="b:16"]', 6, '39 / 57'); row('#tCmd button[data-c=next]', 7, '39 / 57');
   assert.match(fg, /#tInlPad:not\(\[hidden\]\)\{display:grid; grid-column:1 \/ 4; grid-row:2 \/ 15;/); assert.match(fg, /#fgMeters\{display:grid; grid-column:5 \/ 8; grid-row:2 \/ 15;/);
 });
-test('source: item 2 (default split from the measured phrase text, saved width, double tap = default, 26 px grip)', () => {
+test('source: item 2 (default split from the measured phrase text, saved width, double tap = default, 24 px grip)', () => {
   assert.match(src, /const FG_PANE_MIN = 168; let fgPhW = 0, fgPvWas/); assert.match(src, /function fgPhMeasure\(\)/); assert.match(src, /if \(relayout\) fgPhMeasure\(\);/);
   assert.match(src, /if \(now - arrGripT < 380 && ufActive\(\)\)\{ arrGripT = 0; arrW = 0;/);
-  assert.match(fg, /body\.arrvis \.tarrh\{width:26px\}/);
+  assert.match(src, /body\.arrvis:not\(\.asong\)\.arrleft \.tbody > \.tarr \.tarrh\{right:-12px; width:24px\}/);
 });
 test('source: item 5 (a tap on the effect list does not give the keys back to the phrase, which closed the list before the pick)', () => {
   assert.match(src, /#tStage, #tStagePs, #tInstSw, #fxPick'\)\)\{ apFocus\(null\); draw\(\); \} \}, true\);/);
@@ -39,9 +39,9 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       await app(B.page, `setView('tracker'); go('phrase'); draw(); 0`); await B.page.waitForTimeout(900);
       // 1: no label; the switch is in its spot, inside the pane, on the title's line
       const hd = await B.page.evaluate(() => { const ps = document.querySelector('.pstail'), sw = document.querySelector('.pvseg'), t = document.getElementById('tTitle').getBoundingClientRect(), s = sw.getBoundingClientRect(), pset = document.getElementById('tPset').getBoundingClientRect(), scr = document.getElementById('tScr').getBoundingClientRect();
-        return {tail: ps ? getComputedStyle(ps).display : 'none', txt: document.getElementById('tPset').textContent, swHidden: sw.hidden, sl: s.left, sr: s.right, st: s.top, sb: s.bottom, tt: t.top, tb: t.bottom, pr: pset.right, scrR: scr.right}; });
+        return {tail: ps ? getComputedStyle(ps).display : 'none', txt: document.getElementById('tPset').textContent, swHidden: sw.hidden, sl: s.left, sr: s.right, al: document.querySelector('.ufzm').getBoundingClientRect().left, ar: document.querySelector('.ufzm').getBoundingClientRect().right, st: s.top, sb: s.bottom, tt: t.top, tb: t.bottom, pr: pset.right, scrR: scr.right}; });
       assert.equal(hd.tail, 'none'); assert.ok(!/song/.test(hd.txt.replace(/\s+/g, ' ')) || true); assert.equal(hd.swHidden, false);
-      assert.ok(hd.sl >= hd.pr - 1 && hd.sl - hd.pr < 14, `the switch follows LPB (${hd.sl} vs ${hd.pr})`); assert.ok(hd.sr <= hd.scrR - 4, `the switch is whole inside the pane: ${hd.sr} <= ${hd.scrR}`);
+      assert.ok(hd.al >= hd.pr - 1 && hd.sl >= hd.ar - 1 && hd.sl - hd.ar < 14, `LPB (where it fits), then A\u2212 A+, then the switch at the right (design step 10): ${hd.pr} / ${hd.al}-${hd.ar} / ${hd.sl}`); assert.ok(hd.sr <= hd.scrR - 4, `the switch is whole inside the pane: ${hd.sr} <= ${hd.scrR}`);
       assert.ok(hd.sb > hd.tt && hd.st < hd.tb, 'on the title line');
       // 2: the pane is the phrase text + an even border (>= 168 for its header)
       const geo = () => B.page.evaluate(() => { const g = document.getElementById('tGrid'), s = document.getElementById('tScr'), a = document.getElementById('tArr'), rg = document.createRange(); let right = 0; g.querySelectorAll(':scope > .ln').forEach(l => { rg.selectNodeContents(l); right = Math.max(right, rg.getBoundingClientRect().right); });
@@ -52,8 +52,9 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       assert.equal(g0.store, null, 'the default is not stored');
       const grip = await box(B.page, '#tArrH'); assert.ok(grip.w >= 24, 'divider hit area ' + grip.w);
       const x0 = grip.l + grip.w / 2, y0 = (grip.t + grip.b) / 2;
-      await B.page.mouse.move(x0, y0); await B.page.mouse.down(); await B.page.mouse.move(x0 - 30, y0, {steps: 5}); await B.page.mouse.up(); await B.page.waitForTimeout(500);
-      const g1 = await geo(); assert.ok(g1.arr < g0.arr - 15 && g1.arr >= 190, `dragged: ${g0.arr} -> ${g1.arr}`); assert.equal(g1.store, String(Math.round(g1.arr)), 'remembered');
+      await B.page.mouse.move(x0, y0); await B.page.mouse.down(); const dx = g0.arr - 30 >= 190 ? -30 : 40;   // (design step 10: at 843 px the automatic width is already near the 190 minimum, so the drag goes wider there)
+      await B.page.mouse.move(x0 + dx, y0, {steps: 5}); await B.page.mouse.up(); await B.page.waitForTimeout(500);
+      const g1 = await geo(); assert.ok(Math.abs(g1.arr - g0.arr) > 15 && g1.arr >= 190, `dragged: ${g0.arr} -> ${g1.arr}`); assert.equal(g1.store, String(Math.round(g1.arr)), 'remembered');
       const gr = await box(B.page, '#tArrH'), x1 = gr.l + gr.w / 2, y1 = (gr.t + gr.b) / 2;
       // both taps go into the page in ONE evaluate (the grip's own pointerdown/pointerup handlers run; 20 Dec: two mouse round trips could outlast the page's 380 ms double-tap window on a slow CI runner)
       await B.page.evaluate(([x, y]) => { const g = document.getElementById('tArrH'); const ev = (t) => g.dispatchEvent(new PointerEvent(t, {pointerId: 71, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: t === 'pointerdown' ? 1 : 0}));
@@ -84,7 +85,8 @@ test('source: items 6 and 7 (dock default = its content; ends on the status line
       assert.match(await B.page.evaluate(() => document.getElementById('fgDockT').textContent), /T03/);
       await B.page.click('#fgDock .fgdadd'); await B.page.waitForFunction(() => window.__seqTest.ev('!!fxp.open'), null, { timeout: 15000 }).catch(() => {});
       assert.equal(await app(B.page, 'fxp.open'), true);
-      const it = (await B.page.$$('#fxPickList .fpi'))[4], r = await it.boundingBox(), px = r.x + r.width / 2, py = r.y + r.height / 2;
+      const it = (await B.page.$$('#fxPickList .fpi'))[4]; await it.evaluate(e => e.scrollIntoView({block: 'center'}));   // (design step 10: bigger text in the list, so the 5th effect can sit above the visible part)
+      const r = await it.boundingBox(), px = r.x + r.width / 2, py = r.y + r.height / 2;
       await B.page.touchscreen.tap(px, py); await B.page.waitForTimeout(350);
       assert.equal(await app(B.page, 'fxp.open'), true, 'the first tap only highlights; the list stays open (it used to close)');
       await B.page.touchscreen.tap(px, py); await B.page.waitForFunction(() => window.__seqTest.ev('!fxp.open && !!(S.tfx[2][0] && S.tfx[2][0].type)'), null, { timeout: 15000 }).catch(() => {}); await B.page.waitForTimeout(100);
