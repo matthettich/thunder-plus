@@ -38,7 +38,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 - [ ] Computer or phone with headphones, a Piano pad: play low, middle and high notes (Octave 0, 2, 4), then Hammer thump at 0, 0.35 and 1. Pass: at the default you hear a soft knock under the strings in every octave, and at 1 a clear one. (906)
 - [ ] A Partials pad with Sustain at 0 and Decay about 0.5 s: hold a note for 2 s and let go. Pass: it fades on from where it was, with no jump in level at note off. (906)
-- [ ] Open a song of yours that uses a Piano or Partials pad. Pass: it sounds different in those two ways only, and you are happy with the balance (say which pad or preset if the knock is too much or too little). (906)
+- [ ] Open a song of yours that uses a Piano or Partials pad. Pass: the only differences are a softer knock, much louder Piano strings after it (about 7 to 27 dB: turn the pad’s Level down if it sticks out) and no jump on Partials, and you are happy with the balance (say which pad or preset is not right). (906)
 
 ### New in build 905: the Shape panel on the pump synths and on Layers
 
