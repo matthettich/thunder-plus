@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 196 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 201 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,9 +32,17 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 903: the Shape panel on the attack / decay / sustain / release engines
+### New in build 904: the Shape panel on the rest of the built-in engines
 
 *The newest build.*
+
+- [ ] Computer or unfolded phone, a pad set to Modal, then Piano, Tine EP and Strings, Audition on: drag each square. Pass: the sound rings longer or shorter as the picture does, and one Undo puts each drag back. (904)
+- [ ] Same, Modal with Exciter on Bow, then Piano with the Sustain pedal down. Pass: Bow gets a rise and a "note off"; with the pedal down the Dampers square is gone. (904)
+- [ ] Computer or unfolded phone, a Blip pad, a Bass pad and a Voice pad: drag each square. Pass: every square moves its own slider, the sound follows, and one Undo puts it back. (904)
+- [ ] A Scanned, Resynth, Wind and Partials pad: move Attack and Release by their sliders. Pass: the picture follows, and the legend's word "envelope" reads right to your ear (on Partials it jumps up at "note off" when Sustain is low: listen whether the sound does too). (904)
+- [ ] Computer, a Piano pad: Hammer thump at its default, then at 0. Pass: tell me whether the thump at the start sounds far too loud against the strings. (904)
+
+### New in build 903: the Shape panel on the attack / decay / sustain / release engines
 
 - [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the coloured (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
 - [ ] Same, a Phase pad (six squares) and a Drift pad. Pass: every square can be caught with a finger and goes where you drag it; none jumps to another. (903)
