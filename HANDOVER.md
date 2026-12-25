@@ -10,6 +10,18 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 **Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` does not have them yet: it needs a sync the owner has not asked for. Open questions are in "Owner's to-do".
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 901: ruled slot rows on the computer FX screen
+
+- The approved mockup's slot list, computer only (`.fxrow`, made in draw() only when `!isMobile()`; phones keep their rows): an ink line on top, one ruled row of about 30 px per slot, the label `SLOT n` (no › / ▪ marks), `---` when empty. The cursor's row has a light accent tint and a bold label; if it is empty it says Empty and has + ADD EFFECT, which opens the same list as Enter.
+- The tint is lighter (9 %) than on the old rows and the text a little stronger (`--fxfar`), so row text is 4.5:1 or more in every skin (measured once by script over all skins and screen colors). The button's text is black or white by the accent (`--fxon`).
+- › ADD TO SLOT n stays under the list: it is the keyboard's one-press add.
+- 900 is left for STEM.
+- Tests: `tests/fx-rows.test.js`.
+- Owner's punch list:
+  - [ ] Computer, FX, an empty track: press + ADD EFFECT on the row, pick an effect. Pass: it lands in that slot and the row shows its name. (901)
+  - [ ] Computer, FX: move up and down the slots with the arrows, then Enter on an empty one, at your usual window size and text size. Pass: the tint follows the cursor, Enter opens the list, and nothing jumps. (901)
+  - [ ] Computer, FX, in the skins you use most: read the rows, the cursor's row and the button. Pass: all easy to read. (901)
+
 ### Build 899: Phrase on the unfolded phone
 
 - Step 10 of the design build, the last approved one. `PH_UNFOLD` joins `phRule` / `phRuleSync`: in Flat grip the plain Phrase view is sized from its height for 32 rows, 11 px floor, 13 px ceiling (843x543: 11.3 px; 960x690: 13 px), the same for shorter phrases so Arrange does not jump.
