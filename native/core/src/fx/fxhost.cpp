@@ -526,7 +526,8 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
   if (lvm) { const float a = pk(n); if (!(s.lop > a)) s.lop = a; }
   if (fade) { const double d = 1 / (sr_ * 0.005); double g = s.g;
     for (int k = 0; k < n; k++) { g = tg ? std::min(1.0, g + d) : std::max(0.0, g - d); L[k] = (float)((double)dL_[k] + ((double)L[k] - (double)dL_[k]) * g); R[k] = (float)((double)dR_[k] + ((double)R[k] - (double)dR_[k]) * g); }
-    s.g = g; }
+    s.g = g;
+    if (tg && s.t == kStemType && s.grp && (stemSil_ >> (s.grp - 1) & 1u)) { std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n); } }   // a silenced STEM an FXO switches on: none of the dry side of its fade
   if (meter && lvl_ && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }   // FX BAR: each slot's level out
 }
 // SWAP FADE: s (may be null) and the ghosts g[0..ng) each run on this block's input x; out = x + sum of w * (unit's out - x), s's weight ramped up to 1 and each ghost's down to 0, per sample, over kSwapFadeS.

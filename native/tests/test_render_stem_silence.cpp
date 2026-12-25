@@ -106,6 +106,7 @@ int main() {
   { const std::string u[6] = { stemSlot(2), stemSlot(3) + "," + kComp, stemSlot(1), stemSlot(1), "", "" }, none[6] = {"", kComp, "", "", "", ""};
     const double d = maxDiff(render(song({0, 2, 3, 4, 5}, u, true, true), c, ps).v, render(song({0, 2, 3, 4, 5}, none, true, true), c, ps).v); CHECK(d <= 1e-6, "a neutral STEM changes the render (%g)", d); }
 
+#ifdef THUNDER_HAVE_PUMP   // (the keyed compressor is a pump one: not in the closed MSVC build)
   // sidechain: track 2 (STEM group 1) is the Source of the compressor on track 3; silenced, it still ducks
   { const std::string pc = "{\"type\":\"pcomp\",\"on\":true,\"sck\":9,\"pump\":{\"sc_source\":1,\"threshold\":-50,\"ratio\":20}}", pn = "{\"type\":\"pcomp\",\"on\":true,\"sck\":0,\"pump\":{\"sc_source\":1,\"threshold\":-50,\"ratio\":20}}";
     const std::string keyed[6] = { stemSlot(1), pc, "", "", "", "" }, unkeyed[6] = { stemSlot(1), pn, "", "", "", "" };
@@ -115,6 +116,7 @@ int main() {
     std::printf("sidechain: rest peak %.4f, |rest - track alone| %.3g, |rest - unkeyed| %.3g\n", peak(rest.v), maxDiff(rest.v, alone.v), maxDiff(rest.v, self.v));
     CHECK(maxDiff(rest.v, self.v) > 0.005, "the keyed compressor does not duck: the test proves nothing");
     CHECK(maxDiff(rest.v, alone.v) <= 1e-6, "the silenced track no longer ducks as before"); }
+#endif
 
   // FXO: a STEM that is off in the song and switched on by the lane is in the path, and silenced there
   { FxHost H(48000.0); H.setStemSilence(1); const std::string slots = "[" + stemSlot(1, 204, 0, false) + "]";
@@ -123,8 +125,8 @@ int main() {
     H.lane(0, 1, 100 * 128 / 48000.0); H.lane(0, 0, 200 * 128 / 48000.0);
     for (int q = 0; q < 300; q++) { for (int i = 0; i < 128; i++) L[i] = R[i] = 0.25f; H.process(L, R, 128, q * 128 / 48000.0);
       double pk = 0; for (int i = 0; i < 128; i++) pk = std::max(pk, (double)std::fabs(L[i]));
-      if (q > 105 && q < 195) silent += pk == 0; if (q < 95 || q > 205) passed += pk > 0.2; }
-    CHECK(silent == 89, "switched on by FXO: silent in %d of 89 blocks", silent); CHECK(passed == 95 + 94, "off: passes in %d of 189 blocks", passed); }
+      if (q > 100 && q < 200) silent += pk == 0; if (q < 95 || q > 205) passed += pk > 0.2; }   // (from the first whole block: the switch's own 5 ms fade lets nothing through)
+    CHECK(silent == 99, "switched on by FXO: silent in %d of 99 blocks", silent); CHECK(passed == 95 + 94, "off: passes in %d of 189 blocks", passed); }
 
   // arguments, and the default
   { Cfg3 k = c; k.size = (uint32_t)offsetof(thunder_render_opts, stem_silence); k.silence = 0xffffffffu;

@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
     const bool ok = !std::memcmp(L, L0, sizeof L) && !std::memcmp(R, R0, sizeof R); if (!ok) fails++;
     std::printf("neutral STEM: %s\n", ok ? "bit for bit" : "TOUCHED THE BLOCK  FAIL");
   }
-  if (ran == 0 && argc <= 2) { std::printf("fxstem: no case ran  FAIL\n"); fails++; }
+  if (ran == 0) { std::printf("fxstem: no case ran  FAIL\n"); fails++; }
   std::printf("fxstem: %d of %d cases bit-exact, %d failed\n", exact, ran, fails);
   return fails ? 1 : 0;
 }

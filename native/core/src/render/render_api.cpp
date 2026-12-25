@@ -216,6 +216,7 @@ thunder_render* thunder::render_from_snap(const std::shared_ptr<const LiveRender
   if (opts) {
     if (opts->size < offsetof(thunder_render_opts, sample_rate)) { setErr(err, cap, "opts.size is too small"); return nullptr; }
     std::memcpy(&o, opts, std::min<size_t>(opts->size, sizeof o)); o.size = (uint32_t)sizeof o;
+    if (opts->size < offsetof(thunder_render_opts, stem_silence) + sizeof o.stem_silence) o.stem_silence = 0;   // (a struct that ends inside the field does not set it, as in createImpl)
   }
   o.vars_json = s->vars && !s->vars->empty() ? (const uint8_t*)s->vars->data() : nullptr; o.vars_bytes = s->vars ? s->vars->size() : 0;
   TR_TRY {
