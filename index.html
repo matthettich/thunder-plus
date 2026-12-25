@@ -17841,7 +17841,7 @@ const SHAPES = {
     conv:{kick:{to:v => v * 30, from:st => st / 30}, decay:{to:v => v / 6.9, from:t => t * 6.9}},
     curve:p => { const atk = Math.max(1 / 48, +p.atk || 0), dec = Math.max(1, +p.decay || 220), n = p.grain >= 1 ? p.grain | 0 : 0, gT = Math.max(5, +p.grainT || 60), knots = [atk];
       for (let i = 1; i <= n; i++) knots.push(gT * i - 0.01, gT * i, gT * i + atk);
-      return {knots, f:t => { const r = n ? Math.min(n, Math.floor(t / gT)) : 0, u = t - r * gT; return Math.pow(0.72, r) * (u < atk ? u / atk : Math.exp(-6.9 * (u - atk) / dec)); }}; }},
+      return {knots, lead:atk, tail:n * gT, f:t => { const r = n ? Math.min(n, Math.floor(t / gT)) : 0, u = t - r * gT; return Math.pow(0.72, r) * (u < atk ? u / atk : Math.exp(-6.9 * (u - atk) / dec)); }}; }},
   // BassCore.block: attack e0 + dt·1000/atk; decay sus + (e0-sus)·e^(-4.6·dt/dec); release e0·e^(-4.6·dt/rel). Filter: fe = e^(-4.6·t/fdec), cutoff cut·2^(fenv·fe),
   // fenv in octaves (-6 to 6). The wobble is not drawn
   bass:{
@@ -17960,7 +17960,8 @@ function shapeTimes(S, p){
 }
 // One range for a drum; two for an envelope: up to "note off" (the longest of the attack-and-decays) and after it (the longest release)
 function shapeRange(p, eng){ const S = shapeDef(eng || 'tone', p); if (S.amp){ const t = shapeTimes(S, p); return [Math.max(40, 2.5 * (S.amp.from0 ? Math.max(t.a, t.d) : t.a + t.d), 2.5 * (t.ma + t.md)), Math.max(10, 3 * Math.max(t.r, t.mr))]; }
-  const v = shapeRead(S, p); return Math.max(10, 10 / 3 * Math.max(v.dec, v.bendT, v.nLev > 0 ? v.nDec : 0)); }
+  const v = shapeRead(S, p), C = S.curve ? S.curve(p) : {};   // (lead: an attack before the decay; tail: how much later the last repeat starts)
+  return Math.max(10, (C.lead || 0) + (C.tail || 0) + 10 / 3 * v.dec, 10 / 3 * Math.max(v.bendT, v.nLev > 0 ? v.nDec : 0)); }
 // Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
 // and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
 function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
@@ -18007,7 +18008,7 @@ function shapeEnv(S, p, w, h, o){
     const res = Math.exp(-k);
     // Up and down a drag has its own travel, as the pitch's does: the whole row over `per` px, whatever the picture's scale (yOf is only for steering, not where the handle is
     // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
-    const per = Math.max(100, H), span = M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
+    const per = Math.max(100, H), ar = o.rows && H0.ms && o.rows[H0.ms.y], span = ar ? ar.max - ar.min : M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
     ms = {
       amtY:v => -v / span * per, amtV:y => -y / per * span,
       kneeY:v => (M.sus ? -v * turn * per : -Math.log(v / R[1]) / oct * per),
@@ -18055,7 +18056,7 @@ function shapePts(p, w, h, o){
   const amp = H * 0.76, yL = (level, tau, env) => t => base - level * (C && env !== shapeExp ? C.f(t) : env(t, tau, p)) * amp;
   const line = (tau, knots, f) => times(tau, knots).map(t => [Math.min(x1, X(t)), f(t)]);
   const expK = [0, 0.25, 1, 2, 4], toneY = yL(lev, dec, S.env), noiseY = yL(nLev, nDec || 1, shapeExp), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
-  const make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => at('lk', dec, toneY(dec)),
+  const lead = (C && C.lead) || 0, make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => Object.assign(at('lk', lead + dec, toneY(lead + dec)), lead ? {seg:{x0, w:x1 - x0, T, ofs:lead}} : null),
     nk:() => (nLev > 0 || o.noise ? at('nk', nDec, noiseY(nDec)) : null)};
   const handles = Object.keys(S.handles).map(id => make[id]()).filter(Boolean);
   // ticks: the decay (with its unit) and the bend time first, then round figures where there is room. A decay the slider names as something else (Skin, muffled) has
@@ -18066,7 +18067,7 @@ function shapePts(p, w, h, o){
     const label = t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : '');
     ticks.push({t, x, label, unit:!!unit});
   }
-  const tone = C ? [...new Set([...shapeSteps(48, T), dec, ...(C.knots || [])].filter(t => t < T).concat(T))].sort((a, b) => a - b).map(t => [Math.min(x1, X(t)), toneY(t)]) : line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
+  const tone = C ? [...new Set([...shapeSteps(48, T), lead + dec, ...(C.knots || [])].filter(t => t < T).concat(T))].sort((a, b) => a - b).map(t => [Math.min(x1, X(t)), toneY(t)]) : line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
   return {T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
 }
 // The live dot's way along the drawn loudness line, for the stretch of the sound from a to b (seconds into the render; b < a: reversed). Times are spaced evenly across the
@@ -18125,7 +18126,7 @@ function shapeDraw(){
   const plot = $('shPlot'), svg = $('shSvg'), S = shShape(); if ($('vShape').hidden || view !== 'synth' || !S || !plot.clientWidth) return;
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
   const drag = shDrag && shDrag.pad === cur && shDrag.eng === V().engine ? shDrag : null;
-  const G = shGeo = shapePts(p, w, h, {eng:V().engine, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  const G = shGeo = shapePts(p, w, h, {eng:V().engine, rows:D, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
   shapeDots(shapeSig(G));
   const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
   const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
