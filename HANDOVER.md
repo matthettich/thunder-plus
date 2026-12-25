@@ -9,6 +9,19 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
+### Build 894: the Shape panel (Tone drum only)
+
+- Step 5 of the design build. **Tone drum only: the owner judges it before any other engine gets one.** Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
+- The decay and bend-time handles sit where the sound has fallen to 37 %, which is what those settings mean in this engine.
+- Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line, the live dot and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
+- The handles are for pointer and finger; the sliders are the keyboard and screen-reader path.
+- Tests: `tests/synth-shape.test.js`.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a Tone drum pad (00 Kick): drag the decay handle with Audition on. Pass: it gets longer or shorter as you drag, and one Undo puts it back. (894)
+  - [ ] Same pad: drag the top pink handle up and down, and the lower pink one sideways. Pass: the pitch drop changes the way it is drawn. (894)
+  - [ ] Unfolded phone: swipe up from the Shape, away from a handle. Pass: the page scrolls and nothing changes. (894)
+  - [ ] Your verdict: is the Shape panel worth having on other engines, and which first? (894)
+
 ### Build 893: the Synth page on the computer
 
 - Step 4 of the design build. `synUp` places the header's elements and the Pad fold for the computer (moved, never copied; Tab follows the screen) and puts them back for the phone. CSS "COMPUTER SYNTH", never `body.mob`. A comment in `.vright` marks where step 5's Shape panel goes.
