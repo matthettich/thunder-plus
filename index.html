@@ -93,7 +93,7 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .pb
 body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .bar{cursor:help}
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
 .tscr .tgrid .ln.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 16%, transparent); box-shadow:inset 4px 0 0 var(--fxac, #ff5a1f)} .tscr .tgrid .ln.fxsel span{font-weight:700}
-/* COMPUTER FX SLOT ROWS (build 900, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
+/* COMPUTER FX SLOT ROWS (build 901, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
    made on the computer (draw), never on a phone. 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
 :root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
@@ -2068,7 +2068,8 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .shleg{display:flex; align-items:center; gap:18px; font-size:var(--fs-2); line-height:16px; color:var(--muted)}
 #vShape .shleg b{color:var(--ink)} #vShape .shleg span{display:flex; align-items:center; gap:6px} #vShape .shleg span[hidden]{display:none}
 #vShape .shleg i{display:block; box-sizing:border-box; width:14px; height:10px; border:1px solid var(--ink); background:color-mix(in srgb, var(--ink) 10%, transparent)}
-#vShape .shleg i.pi{width:16px; height:3px; border:0; background:var(--acc)}
+#vShape .shleg i.pi{width:16px; height:5px; border:1px solid var(--ink); background:var(--acc)}
+#vShape .shleg i.pi.two{width:20px; background:linear-gradient(90deg, var(--acc) 40%, var(--panel) 40% 60%, var(--acc) 60%)}
 #vShape .shleg i.nz{background:repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px)}
 #vShape .shplot{position:relative; height:176px}
 #vShape svg{display:block; position:absolute; left:0; top:0; overflow:visible; font-family:inherit}
@@ -2076,6 +2077,9 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .sh-noise{stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3}
 #vShape .sh-hatch{stroke:var(--muted); stroke-width:1; opacity:.7}
 #vShape .sh-pitch{fill:none; stroke:var(--acc); stroke-width:3}
+#vShape .sh-edge{fill:none; stroke:var(--ink); stroke-width:5}
+#vShape .sh-pitch.two{stroke-dasharray:8 4}
+#vShape .sh-edge.two{stroke-dasharray:10 2; stroke-dashoffset:1}   /* (dashed: told from the loudness line where the accent is the ink) */
 #vShape .sh-axis{stroke:var(--ink); stroke-width:1}
 #vShape .sh-off{stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; fill:none}
 #vShape text{fill:var(--muted); font-size:11px}
@@ -17963,7 +17967,7 @@ function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 
 function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
 // An attack / decay / sustain / release picture: the loudness filled in ink, the second envelope as the accent line. Held up to "note off" (an example: a note's length is
 // no setting), released after it; each side has its own square-root time axis. Each handle carries where it really is (tx), its own axis (seg) and, up and down, yOf(row
-// value) and vOf(px).
+// value) and vOf(px), the drag's own travel.
 function shapeEnv(S, p, w, h, o){
   const A = S.amp, M = S.mod, H0 = S.handles, c01 = v => Math.max(0, Math.min(1, v)), num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
   const {a, d, r, ma, md, mr} = shapeTimes(S, p), C = A.curve ? A.curve(p) : null, noRel = !!(A.noRel && A.noRel(p));
@@ -17993,28 +17997,28 @@ function shapeEnv(S, p, w, h, o){
   // the second envelope: its height is where it rests (the cutoff) plus its share of the room above, or below when negative
   let line = null, mm = null, ms = null;
   if (M){
-    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? Math.max(-1, Math.min(1, num(H0.ms.y) * scale)) : 0;
+    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? num(H0.ms.y) * scale : 0;   // (not held here: the render holds level × amount, after the envelope)
     const r0 = M.signed ? 0.25 : 0.08, rs = M.signed ? 0.4 : 0.35, restOf = v => (R ? r0 + rs * c01(Math.log(v / R[1]) / Math.log(R[2] / R[1])) : 0), lo = restOf(R ? num(R[0]) : 0);
-    const hOf = (level, am, z) => { const q = level * am; return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
+    const hOf = (level, am, z) => { const q = Math.max(-1, Math.min(1, level * am)); return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
     const msus = M.sus && H0.mk ? c01(num(H0.mk.y)) : 0, mbody = t => msus + (1 - msus) * (md > 0 ? Math.exp(-k * t / md) : 0);
     mm = t => (t < ma ? t / ma : mbody(t - ma));
     const after = t => (M.sus ? mm(Th) * (mr > 0 ? Math.exp(-M.kr * t / mr) : 0) : mm(Th + t));
     line = curve(ma, md, mr, mm, after, v => Ym(hOf(v, amt, lo)));
     const res = Math.exp(-k);
+    // Up and down a drag has its own travel, as the pitch's does: the whole row over `per` px, whatever the picture's scale (yOf is only for steering, not where the handle is
+    // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
+    const per = Math.max(100, H), span = M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
     ms = {
-      amtY:v => Ym(hOf(1, Math.max(-1, Math.min(1, v * scale)), lo)),
-      amtV:y => { const q = (base - y) / H - lo; return q / (q > 0 ? 0.95 - lo : lo * 0.9) / scale; },
-      kneeY:v => (M.sus ? Ym(hOf(v + (1 - v) * res, amt, lo)) : Ym(hOf(res, amt, restOf(v)))),
-      kneeV:y => { const hh = (base - y) / H;
-        if (M.sus){ const unit = hOf(1, amt, lo) - lo; return Math.abs(unit) < 0.02 ? num(H0.mk.y) : ((hh - lo) / unit - res) / (1 - res); }
-        const q = amt * res, z = q > 0 ? (hh - 0.95 * q) / (1 - q) : hh / (1 + 0.9 * q); return R[1] * Math.pow(R[2] / R[1], c01((z - r0) / rs)); },
+      amtY:v => -v / span * per, amtV:y => -y / per * span,
+      kneeY:v => (M.sus ? -v * turn * per : -Math.log(v / R[1]) / oct * per),
+      kneeV:y => (M.sus ? -y / per * turn : R[1] * Math.exp(-y / per * oct)),
       knee:hOf(msus + (1 - msus) * res, amt, lo), peak:hOf(1, amt, lo), end:hOf(after(mr), amt, lo), Ym};
   }
-  const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res);
+  const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res), susPer = Math.max(100, amp * (1 - res));
   const make = {
     at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0)}),
     lk:() => (C ? {x:Xh(d), y:Y(held(d)), seg:segH(0)}
-      : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => Y(knee(sus(v))), vOf:y => { const q = c01(((base - y) / amp / (under || 1) - res) / (1 - res)); return A.inv ? 1 - q : q; }}),
+      : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(v) * susPer, vOf:y => { const q = c01(-y / susPer); return A.inv ? 1 - q : q; }}),
     rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : (A.relFull ? 1 : held(Th)) * rest(1)), seg:segR},
     ms:() => ms && {x:Xh(ma), y:ms.Ym(ms.peak), seg:segH(0), yOf:ms.amtY, vOf:ms.amtV},
     mk:() => ms && {x:Xh(ma + md), y:ms.Ym(ms.knee), seg:segH(ma), yOf:ms.kneeY, vOf:ms.kneeV},
@@ -18129,10 +18133,10 @@ function shapeDraw(){
   let s = '<defs><pattern id="shHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sh-hatch" x1="0" y1="0" x2="0" y2="5"/></pattern></defs>';
   s += area(G.tone, 'sh-tone');
   if (G.noise) s += area(G.noise, 'sh-noise', 'fill="url(#shHatch)"');
-  if (G.pitch) s += `<polyline class="sh-pitch" points="${pts(G.pitch)}"/>`;
+  if (G.pitch){ const two = S.amp ? ' two' : ''; s += `<polyline class="sh-edge${two}" points="${pts(G.pitch)}"/><polyline class="sh-pitch${two}" points="${pts(G.pitch)}"/>`; }   // (the ink edge: some skins' accent is faint on the panel)
   if (G.off) s += `<path class="sh-off" d="M${n1(G.off)} ${n1(G.top - 4)}V${n1(G.base)}"/><text x="${n1(G.off + 4)}" y="${n1(G.top - 3)}">note off</text>`;
   s += `<path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
-  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + 15)}" text-anchor="middle">${k.label}</text>`;
+  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + (G.off && coarse ? 17 : 15))}" text-anchor="middle">${k.label}</text>`;
   const sz = coarse ? 14 : 12;
   for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
@@ -18169,6 +18173,7 @@ function shapeDraw(){
   $('shLegNz').hidden = !G.noise;
   $('shLegInkT').textContent = S.word || 'loudness';
   const word = S.amp ? S.mod && S.mod.word : S.handles.pk && 'pitch'; $('shLegPi').hidden = !word; if (word) $('shLegPiT').textContent = word;
+  $('shLegPi').firstElementChild.classList.toggle('two', !!S.amp);
 }
 // One value written the way its slider writes it (snapped and held to the row's range; nothing when it hasn't changed)
 function shSet(key, v){
@@ -24428,9 +24433,12 @@ function stemSync(){
     if (isStem(n) || isStem(cur) || JSON.stringify(n) === JSON.stringify(cur)) return;
     dst.A[dst.k + 1] = n ? JSON.parse(JSON.stringify(n)) : null; hit.add(dst.t);
   };
-  const copyVals = (src, dst) => {
+  // link: the group's LINK, handed on only when it was that which changed (or on joining). A STEM in slot 8 has no next slot: it stays unlinked, and editing its level must not
+  // unlink the others.
+  const copyVals = (src, dst, link) => {
     let ch = false;
-    for (const key of ['lvl', 'lc', 'hc', 'link', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    for (const key of ['lvl', 'lc', 'hc', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    if (link !== undefined){ const v = dst.k >= FXSLOTS - 1 ? 0 : link; if (dst.f.link !== v){ dst.f.link = v; ch = true; } }
     if (ch){ delete dst.f.pname; delete dst.f.pmod; hit.add(dst.t); }
   };
   // 1. JOINERS: just added, or moved to another group
@@ -24446,8 +24454,7 @@ function stemSync(){
     own.at = now; own.got = null;
     Object.defineProperty(m.f, '_own', {value:own, writable:true, configurable:true});
     const D = all.filter(o => o.f.grp === m.f.grp && !joins.includes(o)); if (!D.length) continue;
-    copyVals(D[0], m);
-    const src = m.f.link && D.find(o => o.f.link && o.k < FXSLOTS - 1);
+    const src = D.find(o => o.f.link && o.k < FXSLOTS - 1); copyVals(D[0], m, src ? 1 : 0);
     if (src){
       if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot');
       else {
@@ -24474,7 +24481,7 @@ function stemSync(){
         }
       }
     }
-    for (const o of others) copyVals(m, o);
+    for (const o of others) copyVals(m, o, m.f.link !== m.w.link ? m.f.link : undefined);
     if (linking && m.f.link){
       for (const o of others) copyIns(m, o);
       if (others.some(o => o.k >= FXSLOTS - 1)) toast('A STEM in slot 8 cannot link: there is no next slot', 4000);
@@ -42933,7 +42940,9 @@ const gridDown = e => {
   // and a drag only changes what is already there. A click on an effect cell still opens the effect picker. Touch is
   // unchanged: a tap on the cursor's cell is EDIT.
   const mp = tv === 'phrase' && e.pointerType === 'mouse';
-  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:mp && getCell('phrase', x, y) < 0};
+  // FX SLOT ROWS + MOUSE (build 901): a drag there moves the slot (FX SCREEN DRAG) and never steps through the effects; a click is still EDIT
+  const slotRow = tv === 'fx' && e.pointerType === 'mouse' && !!(e.target.closest && e.target.closest('.fxrow'));
+  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:slotRow || (mp && getCell('phrase', x, y) < 0), at:slotRow ? [e.clientX, e.clientY] : null};
   // HOLD BEFORE A DRAG EDITS (owner, 7 Nov, touch): a finger on the cursor's cell changes its value only after resting there
   // ~250 ms (a short buzz says so); a swipe that starts sooner scrolls, as it does anywhere else. A tap is still EDIT.
   if (e.pointerType !== 'mouse'){ drag.wait = {t0:performance.now(), x0:e.clientX, y0:e.clientY};
@@ -43037,6 +43046,7 @@ function gridDragMove(){
 }
 grid.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.at && Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) >= 6) drag.moved = true;   // (a slot row: a drag, so letting go is no click)
   // HOLD BEFORE A DRAG EDITS (touch): until the hold is up, a move past 8 px hands the gesture to the scroll from where it
   // started; smaller moves are a resting finger and change nothing
   if (drag.wait){ const W = drag.wait;
@@ -44201,7 +44211,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
   [904, '25 Dec', ['The Shape panel is now on Modal, Piano, Tine EP, Strings, Scanned, Resynth, Wind, Partials, Blip, Bass and Voice. Where the sound does more than its envelope, the legend says envelope (on Piano, strings).']],
-  [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.']],
+  [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.', 'STEM: a STEM in slot 8 stays unlinked and no longer switches LINK off for its group.']],
   [902, '24 Dec', ['The Shape panel is now on FM Drum and Skin pads as well as Tone drum: drag the squares to change decay, pitch bend and noise. On the unfolded phone, the live dot now runs along the loudness line when a pad plays.']],
   [901, '24 Dec', ['Computer, FX: the eight slots are ruled rows. An empty slot under the cursor says Empty and has a + ADD EFFECT button that opens the effect list for that slot.']],
   [900, '24 Dec', ['New effect: STEM, for tracks (Utility). Level, low cut and high cut, with a group number: every STEM of a group moves together, so one fader can turn all the drum tracks down. LINK makes the slot after each of them the group’s insert. Groups can be named (› NAME GROUP).']],

@@ -128,6 +128,15 @@ test('slot 8 cannot link, and says so', () => {
   const { add, edit, at, toasts } = app();
   add(0, 7, 'stem'); edit(0, 7, { link: 1 }); assert.equal(at(0, 7).link, 0); assert.match(toasts.pop(), /slot 8 cannot link/i);
 });
+test('slot 8 in a linked group: it stays unlinked, says so, moves with the group, and never unlinks the others', () => {
+  const { add, edit, at, toasts } = app();
+  add(0, 0, 'stem'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); assert.deepEqual([at(0, 0).link, at(1, 7).link], [1, 0]); assert.match(toasts.at(-1), /slot 8 cannot link/i);
+  add(0, 1, 'eq'); edit(1, 7, { lvl: 90 }); assert.deepEqual([at(0, 0).lvl, at(0, 0).link, at(0, 1).type], [90, 1, 'eq'], 'its level goes to the group, its LINK does not');
+  edit(1, 7, { link: 1 }); assert.deepEqual([at(0, 0).link, at(1, 7).link], [1, 0], 'pressing LINK there changes nobody');
+  add(2, 7, 'stem'); assert.deepEqual([at(2, 7).link, at(2, 7).lvl], [0, 90]); assert.match(toasts.at(-1), /slot 8 cannot link/i);
+  add(3, 2, 'stem'); assert.deepEqual([at(3, 2).link, at(3, 3).type], [1, 'eq'], 'a joiner elsewhere is linked');
+  edit(3, 2, { link: 0 }); assert.deepEqual([at(0, 0).link, at(1, 7).link, at(2, 7).link], [0, 0, 0], 'LINK off goes to all');
+});
 test('a move copies nothing (stemRebase), and fxMove uses it', () => {
   const { P, add, edit, at } = app();
   add(0, 0, 'stem'); add(1, 0, 'stem'); edit(0, 0, { link: 1 }); add(0, 1, 'eq');

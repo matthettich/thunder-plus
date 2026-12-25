@@ -4,12 +4,12 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (24 Dec 2026, 23:15 Central): beta = build 902, native = 886 until #1023, main = 856
+## PICK UP HERE (25 Dec 2026, 01:35 Central): beta = build 904, native = 899 (STEM and 900 with #1011), main = 856
 
-- **Branches:** `beta` = build 902 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin). `native` = page build 886 until #1023 is merged; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 904 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin; 903 and 904 Shape on every built-in engine but SoundFont and LXR). `native` = page build 899 (#1023, merged 25 Dec); newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
-  - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
+  - [x] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
   - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Attack / decay / sustain / release: done, build 903. The ringing ones, Scanned, Resynth, Wind, Partials (envelope only), Blip, Bass and Voice: done, build 904. Left: SoundFont, LXR, the pump synths, Layers (see the build 904 entry).
@@ -51,15 +51,17 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 ### Build 903: the Shape panel on the engines with attack / decay / sustain / release
 
 - Drawn: Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip, Organ. Loudness is the ink line; a dashed "note off" at a fixed place (an example: a note's length is no setting); release after it, on its own time axis. The accent line is the second envelope: the filter (Acid, Machine, Table, Breath, Swarm, Drift, Vector) or DCW (Phase). It rests at the cutoff's place and reaches its share of the room above or below: a picture of the move, not a frequency scale.
-- **Left out, because their loudness does not follow the rows** (checked by rendering): Scanned (the ring swells and dips by itself), Resynth (the sample's own level under the ADSR), Wind (the model starts when it will; the breath envelope is not the loudness), Partials (every partial dies with Decay even at full Sustain), SoundFont (the font's envelope; the sliders only multiply it).
+- **Scanned is not in this build** (its ADSR is ordinary; another session adds it in 904). **Left out, because their loudness does not follow the rows** (checked by rendering): Resynth (the sample's own level under the ADSR), Wind (the model starts when it will; the breath envelope is not the loudness), Partials (every partial dies with Decay even at full Sustain), SoundFont (the font's envelope; the sliders only multiply it).
 - **Seen on the way, not changed (audio code):** `PartialsCore.render` starts its release from full level whatever Sustain is (`env` at `t >= h` is `exp(-(t - h) / rel)`), so a Partials note with low Sustain jumps up at note off. Worth a look.
+- The second line is dashed, over a thin ink edge (the drums' pitch line has the edge too): some skins' accent is faint on the panel, and in some it is the ink. Up and down, its squares (and the sustain square) have their own drag travel of at least 100 px, so they do not stay exactly under the finger.
 - Not drawn: the LFOs, Bloom, the tape stage, grains, Position envelope, step filter, percussion, accents (their filter decays faster), Bytebeat's formula.
 - Compared with real renders (RMS against the drawn line): filter wide open, Acid 6 %, Machine 5 %, Table 2 %, Phase 2 % of full at worst; at default settings 14 %, 5 %, 2 %, 2 % (Acid's closing filter takes level the picture does not draw).
 - To add an envelope engine: one entry in `SHAPES` with `amp` (and `mod`); `shapeEnv` draws it. The drums are untouched.
 - Live dot on the unfolded phone: along the held part only, for the pad render's own note length, ending at note off. None where the length is not known (a synth slot's song notes, a live engine's synth slot).
+- Also in this build: a STEM in slot 8 stays unlinked when its group is linked, says so, and editing it no longer unlinks the group (`copyVals` in `stemSync`; found by CodeRabbit on #1011).
 - Tests: `tests/synth-shape.test.js` (the browser ones drag every handle of every engine, computer and unfolded phone).
 - Owner's punch list:
-  - [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the coloured (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
+  - [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the dashed (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
   - [ ] Same, a Phase pad (six squares) and a Drift pad. Pass: every square can be caught with a finger and goes where you drag it; none jumps to another. (903)
   - [ ] A Chip, Organ (Pluck up) and Table pad: change Attack, Decay, Sustain and Release by their sliders. Pass: the picture follows; "note off" reads as an example, not as your note's length. (903)
   - [ ] Unfolded phone, a Table or Swarm drum pad: tap it several times, then a synth slot with the same engine in a playing song. Pass: the dot runs along the ink line and stops at note off; no dot for the synth slot's song notes. (903)
@@ -84,6 +86,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - › ADD TO SLOT n stays under the list: it is the keyboard's one-press add.
 - Fix, computer only (also in 899): the pinned ACTIVE line and the list's split line ran the full width, over the signal diagram, and cut a box. Both now stop at 72ch, where the rows do.
 - 900 is left for STEM.
+- A mouse drag on a slot row only moves the slot. Before (899 too), dragging the row the cursor was on also stepped through the effects, so it landed as another effect. A click on it still opens the list.
 - Tests: `tests/fx-rows.test.js`.
 - Owner's punch list:
   - [ ] Computer, FX, an empty track: press + ADD EFFECT on the row, pick an effect. Pass: it lands in that slot and the row shows its name. (901)
@@ -3317,6 +3320,8 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 ### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
+
+**Two engine sounds to judge (25 Dec, found while drawing the Shapes; nothing changed yet, a fix changes how old songs sound):** (1) Piano: at the default Hammer thump the knock is about 15 times louder than the strings for the first few ms, so the strings end up quiet; compare with Hammer thump at 0. (2) Partials: with Sustain low, the sound jumps back up to full at note off before it fades. Should either be fixed?
 
 **STEM (24 Dec): you said yes.** Left for you: its checks under Build 900 at the top.
 

@@ -239,11 +239,28 @@ test('envelope extremes: no NaN, everything inside the box, at every slider\'s e
         const G = shapePts(p, w, h, { eng: e, pad: 20 });
         for (const [x, y] of [...G.tone, ...(G.pitch || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
           assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${e} ${x},${y} ${JSON.stringify(p)}`);
-        for (const k of G.handles) if (k.vOf){ const v = k.vOf(k.y - 5); assert.ok(Number.isFinite(v), e + ' ' + k.id); }
+        for (const k of G.handles) if (k.vOf){ const v = k.vOf(k.yOf(rowRange(e, S.handles[k.id].y)[0]) - 5); assert.ok(Number.isFinite(v), e + ' ' + k.id); }
       }
     }
     for (const [x, y] of shapePts({ atk: 'x', dec: NaN }, 300, 90, { eng: e }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y));
   }
+});
+test('every up-and-down drag reaches both ends of its row and takes at least 100 px for them, also at amount 0 and with the DCW key follow above 1', () => {
+  for (const e of ENV){
+    const S = SHAPES[e];
+    for (const extra of [{}, ...(S.mod ? [{ [S.handles.ms.y]: 0 }] : []), ...(S.mod && S.mod.scale ? [{ oct: 0, key: 1 }] : [])])
+      for (const [w, h] of [[640, 176], [520, 100]]){
+        const G = shapePts({ ...S.d, ...extra }, w, h, { eng: e, pad: 20 });
+        for (const k of G.handles){ const key = S.handles[k.id].y; if (!key) continue; const [lo, hi] = rowRange(e, key), at = `${e} ${k.id} ${key} ${h} ${JSON.stringify(extra)}`;
+          assert.ok(Math.abs(k.yOf(hi) - k.yOf(lo)) >= 100 - 1e-9, at + ': ' + Math.abs(k.yOf(hi) - k.yOf(lo)));
+          for (const v of [lo, hi]) assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6 * Math.max(1, Math.abs(v)), `${at}: ${v} -> ${k.vOf(k.yOf(v))}`); }
+      }
+  }
+});
+test('DCW with key follow above 1 is drawn as the render holds it: after the envelope', () => {
+  const p = { ...SHAPES.phase.d, oct: 0, key: 1, dcw: 0.7 }, G = shapePts(p, 700, 176, { eng: 'phase' }), kf = Math.pow(261.6 / 65.406, 0.7);
+  const off = G.pitch.find(q => Math.abs(q[0] - G.off) < 1e-6), level = p.dsus + (1 - p.dsus) * Math.exp(-2.2 * (G.T[0] - p.datk) / p.ddec);
+  assert.ok(Math.abs((G.base - off[1]) / G.H - 0.95 * Math.min(1, p.dcw * level * kf)) < 1e-9);
 });
 test('envelope dot: along the held part only', () => {
   const G = shapePts({ ...SHAPES.table.d }, 700, 176, { eng: 'table' }), P = shapeDotPath(G, 0, 99);
@@ -636,3 +653,21 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
+test('the second line reads in every skin: its ink edge is 3 : 1 on the panel; an envelope\'s is dashed', { skip, timeout: 180000 }, async () => {
+  const B = await open(1440, 900, false), P = B.page;
+  try {
+    const ids = await B.app('SKINS.map(k => k.id)'), bad = [];
+    for (const eng of ['tone', 'acid']){
+      await B.app(`setEngine('${eng}'); changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(900);
+      for (const id of ids){
+        await B.app(`applySkin('${id}'); shapeSoon(); 0`); await P.waitForTimeout(250);
+        const [r, dash] = await B.app(`(() => { const lum = c => rgbOf(c).reduce((t, v, i) => { const x = v / 255; return t + [.2126, .7152, .0722][i] * (x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4)); }, 0);
+          const e = document.querySelector('#shSvg .sh-edge'), a = lum(getComputedStyle(e).stroke), b = lum(getComputedStyle($('vShape')).backgroundColor);
+          return [(Math.max(a, b) + .05) / (Math.min(a, b) + .05), getComputedStyle(document.querySelector('#shSvg .sh-pitch')).strokeDasharray]; })()`);
+        if (!(r >= 3)) bad.push(id + ' ' + r.toFixed(2));
+        assert.equal(dash !== 'none', eng === 'acid', id + ' ' + eng + ' ' + dash);
+      }
+    }
+    assert.deepEqual(bad, []); assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
+});
