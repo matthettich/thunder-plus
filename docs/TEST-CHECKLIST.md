@@ -24,6 +24,8 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
 | 1. Do these first | 176 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+
+| 1. Do these first | 175 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -38,6 +40,20 @@ If something fails, tell Claude the build number and what happened; tick an item
 - [ ] Same, a Skin pad (try Muffle up): drag the pitch squares and the decay square. Pass: each goes where you drag it; the Decay number can read longer than the square's place on the time line. (902)
 - [ ] Unfolded phone, a Tone drum, FM Drum or Skin pad with a long decay: hit it several times fast, then play the song. Pass: one dot runs along the loudness line, and a new hit takes over. (902)
 - [ ] Computer: the same pads. Pass: the dot runs on the waveform as before, none on the Shape. (902)
+
+### New in build 901: slot rows on the computer FX screen
+
+- [ ] Computer, FX, an empty track: press + ADD EFFECT on the row, pick an effect. Pass: it lands in that slot and the row shows its name. (901)
+- [ ] Computer, FX: move up and down the slots with the arrows, then Enter on an empty one, at your usual window size and text size. Pass: the tint follows the cursor, Enter opens the list, and nothing jumps. (901)
+- [ ] Computer, FX, in the skins you use most: read the rows, the cursor's row and the button. Pass: all easy to read. (901)
+
+### New in build 900: the STEM effect
+
+*The newest build.*
+
+- [ ] Phone and computer: add STEM (FX, Utility) to two or three drum tracks and play. Move LEVEL, LOW CUT and HIGH CUT on one. Pass: all of them move together, no clicks, and one Undo takes one move back on all. (900)
+- [ ] Phone and computer: put a compressor in the slot after one STEM and set LINK to ON. Pass: every track of the group gets the compressor, and changing one changes all. (900)
+- [ ] Phone: › NAME GROUP, type "drums". Pass: the GROUP row of every STEM reads "1 drums", and still does after closing and reopening the app. (900)
 
 ### New in build 899: Phrase on the unfolded phone
 
@@ -109,8 +125,6 @@ If something fails, tell Claude the build number and what happened; tick an item
 - [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
 
 ### New in build 886: the Mono and Poly tracks sliders stay put
-
-*The newest build.*
 
 - [ ] Phone: Settings → Quick, then Settings → Song: change Mono tracks with + and −, then by dragging; the same with Poly tracks. Pass: the other slider's thumb does not move. (886)
 - [ ] Phone: drag Mono tracks as far right as it goes. Pass: the thumb stops at today's limit before the end of the bar, and the label above it says why. (886)
