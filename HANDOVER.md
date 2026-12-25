@@ -7,6 +7,7 @@ Keep this file up to date at the end of a work session.
 ## DESIGN BUILD (24 Dec 2026): the approved design review, one PR per step
 
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
+**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` does not have them yet: it needs a sync the owner has not asked for. Open questions are in "Owner's to-do".
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
 ### Build 899: Phrase on the unfolded phone
@@ -3234,6 +3235,10 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
+
+**Design build, builds 888-899 (25 Dec), decisions:** (1) copy `beta` into `native` so the Mac and Android apps get the new design? (2) the Shape panel is on the Tone drum only: which engine next, if any? (3) computer FX screen: build the mockup's ruled slot rows and + ADD EFFECT button? (4) unfolded phone: should the live dot run along the Shape's curve? The checks are in the punch list under each build.
+
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later, copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 
