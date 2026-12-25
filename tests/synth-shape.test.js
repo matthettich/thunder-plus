@@ -276,7 +276,7 @@ const CLS = { modal: 'ModalCore', piano: 'PianoCore', ep: 'TineEPCore', strings:
 const defs = e => K[CLS[e]].defaults();
 const rows904 = e => { const own = { blip: 'BLU', bass: 'BU', vox: 'VU' }[e], from = own ? html.indexOf(`const ${own} = {`) : html.indexOf(`  ${e}:{title:`, html.indexOf('const XUI = {')); return html.slice(from, html.indexOf(own ? '\n};' : 'secs:[', from)); };
 const range904 = (e, key) => { if (isPump(e)) { const r = PS.ui[e].rows[key]; return [r.min, r.max]; } const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
-const words = { piano: 'strings', scanned: 'envelope', resynth: 'envelope', wind: 'envelope', partials: 'envelope', vox: 'envelope' };
+const words = { scanned: 'envelope', resynth: 'envelope', wind: 'envelope', partials: 'envelope', vox: 'envelope' };
 
 test('904: the formulas are the renders\' own', () => {
   for (const line of [
@@ -292,7 +292,7 @@ test('904: the formulas are the renders\' own', () => {
     'if (t < h){ if (st === 0){ env += 1 / (atk * sr); if (env >= 1){ env = 1; st = 1; } } else env += (sus - env) * 2.2 / (dec * sr); }',
     // wind, partials
     't = i0 / sr, env = quiet ? Math.min(1, t / 0.02) : t < h ? Math.min(1, t / atk) : Math.exp(-(t - h) / rel);',
-    "const t = i0 / sr, env = (t < h ? Math.min(1, t / atk) * (p.sus + (1 - p.sus) * Math.exp(-t / T)) : Math.exp(-(t - h) / rel));",
+    "const t = i0 / sr, env = (t < h ? Math.min(1, t / atk) * (p.sus + (1 - p.sus) * Math.exp(-t / T)) : eh * Math.exp(-(t - h) / rel));",
     // blip, bass, voice
     'ad = Math.exp(-inv * 1000 * 6.9 / Math.max(this.decMin, p.decay));', 'const kk = p.kick * 5 * this.ke',
     'else if (this.stage === 2 || this.stage === 3){ e1 = p.sus + (e0 - p.sus) * Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.dec));', 'p.cut * Math.pow(2, p.fenv * this.fe + p.wCut * u)',
@@ -329,12 +329,12 @@ test('904: every handle sits at the time its slider means, and a drag there writ
   const B = shapePts({ ...defs('blip'), decay: 690 }, 700, 176, { eng: 'blip' }); assert.ok(Math.abs(by(B, 'lk').x - (B.x0 + Math.sqrt(100.5 / B.T) * (B.x1 - B.x0))) < 1e-6);
 });
 
-test('904: ringing pictures: no release handle with the pedal down, Bow and Breath get a note off, Partials jumps to full', () => {
+test('904: ringing pictures: no release handle with the pedal down, Bow and Breath get a note off, Partials falls from where it was', () => {
   const P = shapePts({ ...defs('piano'), pedal: 1 }, 700, 176, { eng: 'piano' }); assert.deepEqual(P.handles.map(k => k.id), ['lk']);
   assert.equal(shapePts(defs('modal'), 700, 176, { eng: 'modal' }).off, undefined);
   for (const exc of [2, 4]) assert.ok(shapePts({ ...defs('modal'), exc }, 700, 176, { eng: 'modal' }).off > 0);
-  const G = shapePts({ ...defs('partials'), sus: 0.2 }, 700, 176, { eng: 'partials' }), after = G.tone.filter(q => Math.abs(q[0] - G.off) < 1e-9);
-  assert.ok(Math.abs((G.base - Math.min(...after.map(q => q[1]))) / G.amp - 1) < 1e-9, 'full again at note off');
+  const G = shapePts({ ...defs('partials'), sus: 0.2 }, 700, 176, { eng: 'partials' }), at = G.tone.filter(q => Math.abs(q[0] - G.off) < 1e-9), after = G.tone.filter(q => q[0] >= G.off - 1e-9);
+  assert.ok(at.length && after.every(q => q[1] >= at[0][1] - 1e-9), 'no jump up at note off');
 });
 
 test('904: Blip\'s range holds the attack and every Grain repeat', () => {
@@ -383,7 +383,7 @@ test('904: the drawn loudness against a real render', { timeout: 300000 }, () =>
     let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
   // [engine, values, worst, mean]
   for (const [e, x, worst, mean] of [['modal', {}, 0.03, 0.01], ['modal', { mat: 4, dec: 3 }, 0.06, 0.02], ['modal', { exc: 3, mat: 8 }, 0.12, 0.03],
-    ['piano', { thump: 0, det: 0 }, 0.1, 0.03], ['ep', {}, 0.05, 0.01], ['ep', { rel: 900 }, 0.05, 0.01], ['strings', {}, 0.45, 0.03], ['strings', { decay: 6, damp: 0 }, 0.4, 0.02]]){
+    ['piano', { thump: 0, det: 0 }, 0.1, 0.03], ['piano', { det: 0 }, 0.3, 0.03], ['ep', {}, 0.05, 0.01], ['ep', { rel: 900 }, 0.05, 0.01], ['strings', {}, 0.45, 0.03], ['strings', { decay: 6, damp: 0 }, 0.4, 0.02]]){
     const p = { ...defs(e), ...x }, G = shapePts(p, 640, 176, { eng: e }), th = G.off ? G.T[0] : G.T, d = K[CLS[e]].render(p, sr, th / 1000), pts = [];
     for (let t = 0.02; t < Math.min((G.off ? G.T[0] + G.T[1] : G.T) / 1000, d.length / sr - 0.02, 12); t += 0.02){
       let s = 0, c = 0; const a = Math.round((t - 0.02) * sr), b = Math.round((t + 0.02) * sr);
