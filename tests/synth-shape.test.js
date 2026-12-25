@@ -5,7 +5,11 @@ const fs = require('fs'), path = require('path'), PW = process.env.PLAYWRIGHT ||
 const skip = !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false;
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const src = html.slice(html.indexOf('/* SHAPE MATHS BEGIN'), html.indexOf('/* SHAPE MATHS END */'));
-const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, SHAPES } = new Function(src + '; return {shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, SHAPES};')();
+// (the engines' own classes too: some definitions read their tables)
+const classes = html.slice(html.indexOf('class BassCore {'), html.indexOf('const XENG = {'));
+const NAMES = 'shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED';
+const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
+  'const stereoTrim = L => L; const songBpm = () => 120;' + classes + src + '; return {' + NAMES + ', ModalCore, PianoCore, TineEPCore, StringsCore, ScannedCore, ResynthCore, WindCore, PartialsCore, BlipVoice, BassCore, VoxCore};')();
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
 
@@ -83,8 +87,9 @@ test('the formulas it draws are FmDrumCore.render\'s and SkinCore.render\'s', ()
   assert.ok(html.includes('(i < hitLen * 6 ? p.noise'));
 });
 test('every definition: its rows are the engine\'s own sliders', () => {
-  for (const [eng, S] of Object.entries(SHAPES)){
-    const from = html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf('secs:[', from));
+  const own = { blip: 'BLU', bass: 'BU', vox: 'VU' };
+  for (const [eng, S] of [...Object.entries(SHAPES), ['modal', SHAPE_BOWED]]){
+    const from = own[eng] ? html.indexOf(`const ${own[eng]} = {`) : html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf(own[eng] ? '\n};' : 'secs:[', from));
     const keys = [...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean), ...S.say];
     for (const k of keys) assert.match(rows, new RegExp(`\\b${k}:\\{l:`), eng + ' has no row ' + k);
   }
@@ -140,7 +145,7 @@ test('the dot\'s way: on the drawn line, in time, forwards and reversed; off the
 });
 
 /* ---------- attack / decay / sustain / release engines (build 903) ---------- */
-const ENV = Object.keys(SHAPES).filter(e => SHAPES[e].amp);
+const ENV = ['acid', 'mach', 'table', 'breath', 'phase', 'swarm', 'drift', 'vector', 'bytebeat', 'chip', 'organ'];   // build 903's
 // the engines' own render code, cut from the page
 const cores = new Function('const stereoTrim = L => L; const songBpm = () => 120;' + html.slice(html.indexOf('class AcidCore {'), html.indexOf('const XENG = {'))
   + '; return {AcidCore, MachCore, renderLiveCore, TableCore, BreathCore, PhaseCore, SwarmCore, DriftCore, VectorCore, BytebeatCore, ChipCore, OrganCore};')();
@@ -151,8 +156,8 @@ const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t
   let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
 
 test('the engines drawn, and the ones left out', () => {
-  assert.deepEqual(ENV, ['acid', 'mach', 'table', 'breath', 'phase', 'swarm', 'drift', 'vector', 'bytebeat', 'chip', 'organ']);
-  for (const e of ['scanned', 'resynth', 'wind', 'partials', 'sf']) assert.ok(!SHAPES[e], e);
+  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox']);
+  for (const e of ['sf', 'wavesl']) assert.ok(!SHAPES[e], e);
 });
 test('the formulas they draw are the renders\' own', () => {
   for (const line of [
@@ -243,6 +248,107 @@ test('envelope extremes: no NaN, everything inside the box, at every slider\'s e
 test('envelope dot: along the held part only', () => {
   const G = shapePts({ ...SHAPES.table.d }, 700, 176, { eng: 'table' }), P = shapeDotPath(G, 0, 99);
   assert.ok(Math.abs(P.s1 - G.T[0] / 1000) < 1e-9 && Math.abs(P.pts[P.pts.length - 1].x - G.off) < 1e-6, 'ends at note off');
+});
+
+/* ---------- build 904: ringing engines, envelope-only engines, Bass / Blip / Voice ---------- */
+const NEW = ['modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox'];
+const CLS = { modal: 'ModalCore', piano: 'PianoCore', ep: 'TineEPCore', strings: 'StringsCore', scanned: 'ScannedCore', resynth: 'ResynthCore', wind: 'WindCore', partials: 'PartialsCore', blip: 'BlipVoice', bass: 'BassCore', vox: 'VoxCore' };
+const defs = e => K[CLS[e]].defaults();
+const rows904 = e => { const own = { blip: 'BLU', bass: 'BU', vox: 'VU' }[e], from = own ? html.indexOf(`const ${own} = {`) : html.indexOf(`  ${e}:{title:`, html.indexOf('const XUI = {')); return html.slice(from, html.indexOf(own ? '\n};' : 'secs:[', from)); };
+const range904 = (e, key) => { const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
+const words = { piano: 'strings', scanned: 'envelope', resynth: 'envelope', wind: 'envelope', partials: 'envelope', vox: 'envelope' };
+
+test('904: the formulas are the renders\' own', () => {
+  for (const line of [
+    // modal
+    'const tau = baseT / (1 + (r - 1) * p.dtilt * M[1] * 0.6);', "const h = sus ? Math.max(0.08, hold || 1) : 0, baseT = Math.max(0.005, p.dec) * M[0];",
+    // piano
+    'const e = q.a * (0.68 * Math.exp(-t / q.tau) + 0.32 * Math.exp(-t / (q.tau * 4.5))) * damp;', 'const tau = T0 / (1 + (n - 1) * (0.12 + (1 - p.bright) * 0.18)), ids = [];', 'const T0 = Math.max(0.15, 7 * p.dec * reg)',
+    // tine
+    'const tau = Math.max(0.2, 4.5 * p.dec * reg), rel = Math.max(0.002, p.rel / 1000);', 'let y = (1 / ((d - k * x) * (d - k * x)) - 1) / (2 * k);',
+    // strings
+    'const G = Math.exp(-D / (T * sr)), dc = 0.08 + (1 - p.damp) * (1 - p.damp) * 0.9;', 'let x = s.lp * s.G * (t < h ? 1 : Math.pow(rl, 0.08))', 'out[i] = (y * (1 - wet * 0.6) + b * wet * 3) * (t < h ? 1 : rl);',
+    // scanned, resynth
+    'if (t < h){ if (st === 0){ env += 1 / (atk * sr); if (env >= 1){ env = 1; st = 1; } } else env += (sus - env) * 2.2 / (dec * sr); }',
+    // wind, partials
+    't = i0 / sr, env = quiet ? Math.min(1, t / 0.02) : t < h ? Math.min(1, t / atk) : Math.exp(-(t - h) / rel);',
+    "const t = i0 / sr, env = (t < h ? Math.min(1, t / atk) * (p.sus + (1 - p.sus) * Math.exp(-t / T)) : Math.exp(-(t - h) / rel));",
+    // blip, bass, voice
+    'ad = Math.exp(-inv * 1000 * 6.9 / Math.max(this.decMin, p.decay));', 'const kk = p.kick * 5 * this.ke',
+    'else if (this.stage === 2 || this.stage === 3){ e1 = p.sus + (e0 - p.sus) * Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.dec));', 'p.cut * Math.pow(2, p.fenv * this.fe + p.wCut * u)',
+    'const er = this.envT > this.env ? 1 - Math.exp(-dt * 1000 / Math.max(0.5, p.atk)) : 1 - Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.rel));'
+  ]) assert.ok(html.includes(line), 'gone from the render: ' + line);
+});
+
+test('904: legend words, handles on their curves, six at most, up-and-down drags invert, mod rest ranges are the sliders\'', () => {
+  for (const e of NEW){
+    const p = { ...defs(e), ...(e === 'bass' ? { sus: 0.5 } : e === 'blip' ? { atk: 0.5 } : {}) }, S = shapeDef(e, p), G = shapePts(p, 700, 176, { eng: e, pad: 20 });
+    assert.equal(S.word, words[e], e);
+    assert.ok(G.handles.length >= 1 && G.handles.length <= 6, e); assert.deepEqual(G.handles.map(k => k.id), Object.keys(S.handles), e);
+    for (const k of G.handles){
+      const d = S.handles[k.id];
+      assert.ok([G.tone, G.pitch || []].some(L => L.some((q, i) => { if (!i) return false; const a = L[i - 1]; if (k.x < a[0] - 0.5 || k.x > q[0] + 0.5) return false;
+        const y = q[0] > a[0] ? a[1] + (q[1] - a[1]) * Math.max(0, Math.min(1, (k.x - a[0]) / (q[0] - a[0]))) : k.y; return Math.abs(y - k.y) < 4 || (k.y >= Math.min(a[1], q[1]) - 4 && k.y <= Math.max(a[1], q[1]) + 4 && q[0] - a[0] < 2); })), e + ' ' + k.id + ' is on a line');
+      if (d.y && k.vOf){ const v = +p[d.y]; assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6 * Math.max(1, Math.abs(v)), `${e} ${k.id} ${d.y}`); }
+    }
+    for (let i = 0; i < G.handles.length; i++) for (let j = 0; j < i; j++){ const a = G.handles[i], b = G.handles[j]; assert.ok(Math.abs(a.x - b.x) >= 16 || Math.abs(a.y - b.y) >= 16, `${e}: ${a.id} on ${b.id}`); }
+    if (S.mod && S.mod.rest) assert.deepEqual([S.mod.rest[1], S.mod.rest[2]], range904(e, S.mod.rest[0]), e);
+  }
+});
+
+test('904: every handle sits at the time its slider means, and a drag there writes it back', () => {
+  const at = (e, id, p, ms) => { const G = shapePts(p, 700, 176, { eng: e }), k = by(G, id), [Th] = G.off ? G.T : [G.T], end = G.off || G.x1;
+    assert.ok(Math.abs(k.x - (G.x0 + Math.sqrt(ms / Th) * (end - G.x0))) < 1e-6, `${e} ${id}: ${k.x}`);
+    const key = shapeDef(e, p).handles[id].x; assert.ok(Math.abs(shapeFrom(shapeDef(e, p), key, ms, p) - p[key]) < 1e-9, e + ' back'); };
+  at('modal', 'lk', { ...defs('modal'), mat: 2, dec: 1.5 }, 1500 * 3);   // Vibes ring 3× the Decay
+  at('modal', 'lk', { ...defs('modal'), exc: 2, dec: 1 }, 1000);
+  at('piano', 'lk', { ...defs('piano'), oct: 2, dec: 1 }, 7000 * Math.pow(261.6 / (65.406 * 4), 0.55));
+  at('ep', 'lk', { ...defs('ep'), oct: 2, dec: 1 }, 4500 * Math.pow(261.6 / (65.406 * 4), 0.5));
+  at('strings', 'lk', { ...defs('strings'), decay: 2 }, 2000);
+  at('partials', 'lk', { ...defs('partials'), decay: 2, sus: 0.5 }, 2000);
+  const B = shapePts({ ...defs('blip'), decay: 690 }, 700, 176, { eng: 'blip' }); assert.ok(Math.abs(by(B, 'lk').x - (B.x0 + Math.sqrt(100 / B.T) * (B.x1 - B.x0))) < 1e-6);
+});
+
+test('904: ringing pictures: no release handle with the pedal down, Bow and Breath get a note off, Partials jumps to full', () => {
+  const P = shapePts({ ...defs('piano'), pedal: 1 }, 700, 176, { eng: 'piano' }); assert.deepEqual(P.handles.map(k => k.id), ['lk']);
+  assert.equal(shapePts(defs('modal'), 700, 176, { eng: 'modal' }).off, undefined);
+  for (const exc of [2, 4]) assert.ok(shapePts({ ...defs('modal'), exc }, 700, 176, { eng: 'modal' }).off > 0);
+  const G = shapePts({ ...defs('partials'), sus: 0.2 }, 700, 176, { eng: 'partials' }), after = G.tone.filter(q => Math.abs(q[0] - G.off) < 1e-9);
+  assert.ok(Math.abs((G.base - Math.min(...after.map(q => q[1]))) / G.amp - 1) < 1e-9, 'full again at note off');
+});
+
+test('904: extremes: no NaN, everything inside the box', { timeout: 120000 }, () => {
+  for (const e of NEW){
+    const S = SHAPES[e], keys = [...new Set([...S.say, ...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean)])].filter(k => k !== 'exc');
+    for (let n = 0; n < 30; n++){
+      const p = defs(e); keys.forEach((k, i) => { const [lo, hi] = range904(e, k); p[k] = n === 0 ? lo : n === 1 ? hi : (n * 7 + i * 3) % 5 < 2 ? lo : (n + i) % 3 ? hi : (lo + hi) / 2; });
+      p.exc = n % 5;
+      for (const [w, h] of [[640, 100], [120, 60]]){
+        const G = shapePts(p, w, h, { eng: e, pad: 20 });
+        for (const [x, y] of [...G.tone, ...(G.pitch || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
+          assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${e} ${x},${y} ${n}`);
+      }
+    }
+    for (const [x, y] of shapePts({ dec: 'x', atk: NaN, oct: 2 }, 300, 90, { eng: e }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y), e);
+  }
+});
+
+// The drawn line against the render: RMS in 40 ms windows, one best-fit scale. `worst` is the most one window may differ (share of full), `mean` the average.
+test('904: the drawn loudness against a real render', { timeout: 300000 }, () => {
+  const sr = 48000, line = (G, t) => { const [Th, Tr] = G.off ? G.T : [G.T, 0], L = G.tone, x = !G.off || t <= Th ? G.x0 + Math.sqrt(Math.min(1, t / Th)) * ((G.off || G.x1) - G.x0) : G.off + Math.sqrt(Math.min(1, (t - Th) / Tr)) * (G.x1 - G.off);
+    let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
+  // [engine, values, worst, mean]
+  for (const [e, x, worst, mean] of [['modal', {}, 0.03, 0.01], ['modal', { mat: 4, dec: 3 }, 0.06, 0.02], ['modal', { exc: 3, mat: 8 }, 0.12, 0.03],
+    ['piano', { thump: 0, det: 0 }, 0.1, 0.03], ['ep', {}, 0.05, 0.01], ['ep', { rel: 900 }, 0.05, 0.01], ['strings', {}, 0.45, 0.03], ['strings', { decay: 6, damp: 0 }, 0.4, 0.02]]){
+    const p = { ...defs(e), ...x }, G = shapePts(p, 640, 176, { eng: e }), th = G.off ? G.T[0] : G.T, d = K[CLS[e]].render(p, sr, th / 1000), pts = [];
+    for (let t = 0.02; t < Math.min((G.off ? G.T[0] + G.T[1] : G.T) / 1000, d.length / sr - 0.02, 12); t += 0.02){
+      let s = 0, c = 0; const a = Math.round((t - 0.02) * sr), b = Math.round((t + 0.02) * sr);
+      for (let i = a; i < b; i++){ s += d[i] * d[i]; c += line(G, i / sr * 1000) ** 2; }
+      pts.push([t, Math.sqrt(s / (b - a)), Math.sqrt(c / (b - a))]); }
+    const k = pts.reduce((a, q) => a + q[1] * q[2], 0) / pts.reduce((a, q) => a + q[1] * q[1], 0);
+    let sum = 0; for (const [t, got, want] of pts){ const err = Math.abs(got * k - want); sum += err; assert.ok(err < worst, `${e} ${JSON.stringify(x)} at ${t.toFixed(2)} s: sound ${(got * k).toFixed(2)}, drawn ${want.toFixed(2)}`); }
+    assert.ok(sum / pts.length < mean, `${e} ${JSON.stringify(x)} mean ${sum / pts.length}`);
+  }
 });
 
 /* ---------- the real page ---------- */
@@ -494,3 +600,39 @@ test('843x543 Flat grip: an envelope\'s dot stops at note off; none for a synth 
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
+
+// every build 904 engine on the real page: each handle moves its own rows (and only those), the slider follows, one Undo puts them back
+const CASES904 = [   // [engine, its values first, [handle, dx, dy, the rows it writes]]
+  ['modal', {}, [['lk', 50, 0, ['dec']]]], ['modal', { exc: 2 }, [['lk', 40, 0, ['dec']]]],
+  ['piano', {}, [['lk', 50, 0, ['dec']], ['rl', 40, 0, ['rel']]]], ['ep', {}, [['lk', 50, 0, ['dec']], ['rl', 40, 0, ['rel']]]], ['strings', {}, [['lk', 50, 0, ['decay']], ['rl', 40, 0, ['rel']]]],
+  ['scanned', {}, [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, -12, ['fdec', 'cut']]]],
+  ['resynth', { sus: 0.6 }, [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']]]],
+  ['wind', {}, [['at', 40, 0, ['atk']], ['rl', 40, 0, ['rel']]]],
+  ['partials', { sus: 0.5, atk: 200 }, [['at', 30, 0, ['atk']], ['lk', 30, -20, ['decay', 'sus']], ['rl', 40, 0, ['rel']]]],
+  ['blip', {}, [['ps', 0, 25, ['kick']], ['pk', 40, -20, ['kickT', 'pitch']], ['lk', 50, 0, ['decay']]]],
+  ['bass', { sus: 0.6 }, [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, 12, ['fenv']], ['mk', 40, -12, ['fdec', 'cut']]]],
+  ['vox', {}, [['at', 40, 0, ['atk']], ['rl', 40, 0, ['rel']]]]];
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every build 904 handle drags its own sliders, one Undo each`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    try {
+      for (const [eng, set, cases] of CASES904){
+        await B.app(`setEngine('${eng}'); Object.assign(V().${eng}, ${JSON.stringify(set)}); changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(1500);
+        const state = () => B.app(`JSON.parse(JSON.stringify(V().${eng}))`);
+        assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, eng);
+        for (const [id, dx, dy, keys] of cases){
+          const p0 = await state(); await drag(id, dx, dy); const p1 = await state();
+          assert.deepEqual(Object.keys(p1).filter(k => p1[k] !== p0[k]).sort(), [...keys].sort(), `${eng} ${id}`);
+          for (const k of keys) assert.ok(await B.app(`(() => { const r = shRow('${k}'); return Math.abs(+r.inp.value - Math.round(toPos(r.def, V().${eng}.${k}) * 1000)) <= 1; })()`), `the slider moved: ${eng} ${k}`);
+          await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+          assert.deepEqual(await state(), p0, `one Undo: ${eng} ${id}`);
+        }
+      }
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
