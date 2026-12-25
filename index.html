@@ -2012,6 +2012,37 @@ html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px
 /* STEPPER NAMES (design step 2): "Engine" / "Preset" before the steppers where there is room (a computer); phones keep their layout and name them to a screen reader */
 .stlab{display:none}
 @media (min-width:1200px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; width:4.5em; color:var(--muted); font-size:var(--fs-3)} }
+/* COMPUTER SYNTH (design step 4, 24 Dec; computer only, never body.mob): row one name, One-shot | Held, Pad ⋯, Play, Audition; row two Engine and Preset, equal; then the waveform across the column, Level beside Tune,
+   the engine's card with its sliders in two columns where each keeps 280px, and the Pad summary as one line. synUp() puts the header's elements and the Pad fold in that order (so Tab follows the screen).
+   The Shape panel (step 5) goes between Level / Tune (#vRows) and the engine's card: see the comment in .vright. */
+html body:not(.mob) .main > section.band.voice.synhdr{display:flex; flex-direction:column; align-items:stretch; gap:10px; padding-top:12px}
+html body:not(.mob) .vbar{display:flex!important; flex-direction:row; flex-wrap:wrap; align-items:stretch; gap:5px 10px}
+html body:not(.mob) .vbar::after{content:""; order:1; flex:0 0 100%}   /* ends row one; the two steppers come after it */
+html body:not(.mob) .vbar :is(#vName,#vPlay,#vAud,#vMore){height:44px!important; min-height:44px!important; align-self:auto}
+html body:not(.mob) .vbar #vName{flex:1 1 120px; width:0; min-width:0}
+html body:not(.mob) .vbar #vKindSeg{order:0; flex:none; width:auto; height:44px; box-sizing:border-box}
+html body:not(.mob) .vbar #vKindSeg button{flex:none; height:auto!important; min-height:0!important; padding-inline:12px}
+html body:not(.mob) .vbar #vMore{flex:none; width:auto; padding-inline:10px}
+html body:not(.mob) .vbar #vPlay{flex:none; width:90px}
+html body:not(.mob) .vbar #vAud{flex:none; width:150px}
+html body:not(.mob) .vbar #vEngine > .enggrp, html body:not(.mob) .vbar .vact > .vprestep{order:2; flex:1 1 calc(50% - 5px); width:auto; min-width:0; align-items:stretch}
+html body:not(.mob) .vbar :is(#vEngine,.vact) :is(.engbtn,.presel,.engstep){height:40px!important; min-height:40px!important}   /* (the id outweighs the 44 px rule) */
+html body:not(.mob) .vbar .enggrp .engstep{flex:none; min-width:38px}
+html body:not(.mob) .vbar .enggrp>.stlab{width:auto; margin-right:8px}
+html body:not(.mob) .vbar .vact > .vprestep > .presel, html body:not(.mob) .vbar #vEngine > .enggrp > .engbtn{flex:1 1 0; width:auto}   /* the names take what the arrows leave (their length moves nothing) */
+@media (min-width:600px) and (max-width:1099.98px){ html body:not(.mob) .vbar .enggrp>.stlab{display:flex; align-items:center; flex:none; color:var(--muted); font-size:var(--fs-3)} }   /* one column page: room for the names */
+@media (min-width:1100px) and (max-width:1279.98px){ html body:not(.mob) .vbar{column-gap:8px} html body:not(.mob) .vbar #vKindSeg button{padding-inline:8px} html body:not(.mob) .vbar #vPlay{width:74px} html body:not(.mob) .vbar #vAud{width:104px} }
+@media (max-width:659.98px){ html body:not(.mob) .vbar #vName{flex-basis:100%} html body:not(.mob) .vbar #vPlay{flex:1 1 0; width:0} html body:not(.mob) .vbar #vAud{flex:1.5 1 0; width:0} }   /* a narrow window: the name on its own line, the rest share the next */
+html body:not(.mob) .vright{display:flex; flex-direction:column; gap:10px; margin:0}
+html body:not(.mob) .vright .screen{margin:0}
+html body:not(.mob) .vright .wave{height:84px!important}
+html body:not(.mob) .vright #vRows{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:36px}
+html body:not(.mob) #main .layercard .secs:not(.foldb){grid-template-columns:repeat(auto-fill,minmax(min(100%,max(280px,calc(50% - 11px))),1fr))}
+html body:not(.mob) .main > .padfold{flex:none; margin:0 16px 12px}
+html body:not(.mob) .padfold .foldh{flex-wrap:nowrap}
+html body:not(.mob) .padfold .foldh .fsum{flex:1 1 0; padding-left:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(260px,calc(50% - 18px))),1fr)); column-gap:36px}
+/* END COMPUTER SYNTH */
 /* FOLDED PAD NAMES (design step 2): two lines, broken between words, in the same pad; one long word still ends in … */
 @media (max-width:599px){
   html body.mob.synv .pad{justify-content:flex-start; padding:2px 3px}
@@ -2026,7 +2057,7 @@ html body.mob .basscard .acts>.aboutbtn:not([hidden]){width:40px; min-width:40px
 /* COMPACT SYNTH HEADER (owner, 23 Dec: the pad header took the whole screen on the phone). Mobile setup only (body.mob, Synth view): the desktop layout is untouched.
    Folded (under 600 px): name / Play / Audition / ⋯; engine / ◀ Presets ▶; a 60 px waveform strip with its readouts on it; Level and Tune as fill-bar drag cells; the eight layers in one row;
    the layer card's header in one row (the rest in its ⋯). Scrolled down, a 48 px strip (#synPin) keeps Play, the wave and Audition. 600 px and wider: one control row, then waveform + Level + Tune.
-   Same elements and handlers, only placed; synUp() moves the "Pad" fold below the engine card and puts it back. To undo: this block and the COMPACT SYNTH HEADER script. */
+   Same elements and handlers, only placed; synUp() moves the "Pad" fold below the engine card (the computer's too since design step 4: COMPUTER SYNTH). To undo: this block and the COMPACT SYNTH HEADER script. */
 #lMore, #synPin{display:none}
 .sxmenu .sxseg{display:flex; align-items:center; border-bottom:1px solid var(--line)} .sxmenu .sxseg:last-child{border-bottom:0; border-top:1px solid var(--line)}
 .sxmenu .sxseg>span{flex:1 1 auto; padding-left:12px; color:var(--muted); font-size:var(--fs-3)}
@@ -4192,6 +4223,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="vright" id="vRight">
       <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
       <div class="vrows" id="vRows"></div>
+      <!-- SHAPE PANEL (design step 5, Tone drum) goes here: after Level and Tune, before the engine's card -->
     </div>
   </section>
 
@@ -11464,7 +11496,11 @@ $('vName').addEventListener('input', () => pinDraw());
 // Mobile / Desktop, folded / unfolded: what moves or is renamed, and back again.
 var synUp = () => {
   const m = isMobile(), fold = m && !mqUnfolded.matches, box = padFold.box, more = $('vMore'), pl = $('vPlay');
-  if (m){ if (box.parentNode !== $('main')) $('fxWrap').after(box); } else if (box.previousElementSibling !== $('vRows')) $('vRows').after(box);
+  const anchor = $(m ? 'fxWrap' : 'layerWrap'); if (box.previousElementSibling !== anchor) anchor.after(box);   // under the engine's card: the phone's also under the effects
+  // (design step 4, 24 Dec) the computer's row one is name, One-shot | Held, Pad ⋯, Play, Audition: the elements themselves move (Tab follows), and go back for the phone
+  const vid = document.querySelector('.vbar .vid'), kind = $('vKindSeg'), kindHome = $('vKind').querySelector('.vrow');
+  if (!m){ if (kind.parentNode !== vid) vid.append($('vName'), kind, more, pl, $('vAud')); }
+  else if (kind.parentNode !== kindHome){ kindHome.append(kind); vid.append($('vName'), pl, $('vAud')); $('vRand').parentNode.before(more); ufSynBar(); }   // Flat grip's top bar takes them again (applyUnfold ran before this)
   more.textContent = fold ? '⋯' : 'Pad ⋯'; if (fold) more.setAttribute('aria-label', 'Pad menu'); else more.removeAttribute('aria-label');
   if (m) pl.setAttribute('aria-label', 'Play this pad'); else pl.removeAttribute('aria-label');
   document.body.dataset.padrows = padRows; layHeadUpd();
@@ -28482,7 +28518,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=892', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=893', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31489,7 +31525,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 892;
+const BUILD = 893;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -43034,6 +43070,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [893, '24 Dec', ['Computer, Synth page: one clear order. Name, One-shot or Held, Pad menu, Play and Audition on the first row, Engine and Preset on the second, then the waveform across the full width, Level beside Tune, the sliders, and the Pad settings on one line.']],
   [892, '24 Dec', ['Unfolded phone, Synth page: the pad\'s name, Play, Audition and the Pad menu are in the top bar, so they stay put while you scroll. Engine and Preset each have their own arrows, and five slider rows show above the pads.']],
   [891, '24 Dec', ['The playback report now says where hand-played sound goes: the Synth page\'s Play, the safety limiter, a reset, and the input and level of each recording.']],
   [890, '24 Dec', ['Synth page: shorter slider names under Tone and Noise, and no repeated engine header, so more sliders fit on the phone. Random and Init for the engine sit beside its first heading. Pad names use two lines on the folded phone.']],

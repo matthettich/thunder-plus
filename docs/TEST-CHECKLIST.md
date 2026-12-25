@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 147 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 150 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,12 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 893: the Synth page on the computer
+
+- [ ] Computer, Synth: look over the new order at your usual window size. Pass: nothing is cut off, and stepping presets moves nothing. (893)
+- [ ] Computer, Synth: press Tab from the pad's name. Pass: it goes left to right along the first row, then the second. (893)
+- [ ] Computer, Synth: open the Pad line under the sliders. Pass: Drive, Gate, Max length and Choke are there and work. (893)
 
 ### New in build 892: the Synth page on the unfolded phone
 

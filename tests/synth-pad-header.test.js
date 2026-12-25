@@ -1,8 +1,8 @@
 // PAD HEADER (owner, 21 Dec 2026): the Synth page's pad header. The pad label sits in the grey above the waveform, the level meter in the grey below it;
-// folded phone = variant A (rows under the name), Flat grip / unfolded / computer = variant B (controls left, waveform + Level / Tune right);
+// folded phone = variant A (rows under the name), Flat grip / unfolded = variant B (controls left, waveform + Level / Tune right); the computer is one column (design step 4, 24 Dec);
 // a collapsible Layers line. Browser checks opt-in: TP_BROWSER_TESTS=1.
 // COMPACT SYNTH HEADER (owner, 23 Dec): the Mobile setup lays the label and meter on the waveform's strip, has no Layers line and keeps One-shot | Held in Pad ⋯;
-// the computer keeps the layout above. The phone's own checks are in synth-compact-header.test.js.
+// the computer has its own (design step 4). The phone's own checks are in synth-compact-header.test.js.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
 const src = require('./helpers').read('index.html');
@@ -17,7 +17,7 @@ const skip = !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1'
 const LAYOUTS = [
   ['folded phone (A)', { width: 380, height: 850, mobile: true, dpr: 2, storage: { 'thunderplus-platform-v1': 'mobile', 'thunderplus-passport-v1': '1', 'thunderplus-input-v1': 'pad' } }, 'below'],
   ['Flat grip (B)', { width: 843, height: 640, mobile: true, dpr: 2, storage: { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad' } }, 'beside'],
-  ['computer (B)', { width: 1440, height: 900 }, 'beside'],
+  ['computer', { width: 1440, height: 900 }, 'below'],   // design step 4 (24 Dec): one column, see synth-computer-layout.test.js
 ];
 for (const [name, opts, where] of LAYOUTS) {
   const phone = !!opts.mobile;

@@ -114,7 +114,7 @@ test('every engine shows its card without sideways scroll', { skip, timeout: 180
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });
-test('folding, unfolding and Mobile / Desktop move things and put them back; the computer is as before', { skip, timeout: 180000 }, async () => {
+test('folding, unfolding and Mobile / Desktop move things and put them back; the computer has its own layout', { skip, timeout: 180000 }, async () => {
   const t = await open(480, 701), p = t.p;
   try {
     const st = () => p.evaluate(() => ({ fold: document.querySelector('.padfold').previousElementSibling.id, more: document.getElementById('vMore').textContent, lab: document.getElementById('vMore').getAttribute('aria-label'), lm: !!document.getElementById('lMore').getClientRects().length, pin: !!document.getElementById('synPin').getClientRects().length, head: !!document.getElementById('layHead').getClientRects().length }));
@@ -123,7 +123,7 @@ test('folding, unfolding and Mobile / Desktop move things and put them back; the
     await p.setViewportSize({ width: 480, height: 701 }); await p.waitForTimeout(800);
     assert.equal((await st()).more, '⋯');
     await p.setViewportSize({ width: 1440, height: 900 }); await t.app(`setPlatform('desktop'); 0`); await p.waitForTimeout(800);
-    assert.deepEqual(await st(), { fold: 'vRows', more: 'Pad ⋯', lab: null, lm: false, pin: false, head: true });
+    assert.deepEqual(await st(), { fold: 'layerWrap', more: 'Pad ⋯', lab: null, lm: false, pin: false, head: true });   // design step 4: the computer's Pad line is under the engine's card
     assert.equal(await p.evaluate(() => ['lCopy', 'lClear', 'bRecSmp'].every(i => !!document.getElementById(i).getClientRects().length)), true);
     await t.app(`setPlatform('mobile'); 0`); await p.setViewportSize({ width: 480, height: 701 }); await p.waitForTimeout(800);
     assert.deepEqual([(await st()).fold, (await st()).more], ['fxWrap', '⋯']);
@@ -168,7 +168,7 @@ test('computer 1440 (effects in the right column) → Mobile setup → computer:
   try {
     const st = () => p.evaluate(() => { const b = document.querySelector('.padfold'); return { prev: b.previousElementSibling.id, inMain: b.parentElement.id === 'main' || !!b.closest('#main'), seen: b.getClientRects().length > 0 && b.getBoundingClientRect().height > 20, right: document.body.classList.contains('sdesk') }; });
     for (let i = 0; i < 2; i++) {
-      assert.deepEqual(await st(), { prev: 'vRows', inMain: true, seen: true, right: true }, 'computer, round ' + i);
+      assert.deepEqual(await st(), { prev: 'layerWrap', inMain: true, seen: true, right: true }, 'computer, round ' + i);   // design step 4: under the engine's card
       await t.app(`setPlatform('mobile'); 0`); await p.waitForTimeout(900);
       assert.deepEqual(await st(), { prev: 'fxWrap', inMain: true, seen: true, right: false }, 'Mobile, round ' + i);
       await t.app(`setPlatform('desktop'); 0`); await p.waitForTimeout(900);
