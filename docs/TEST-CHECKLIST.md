@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 172 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 206 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,9 +32,45 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 900: the STEM effect
+### New in build 905: the Shape panel on the pump synths and on Layers
 
 *The newest build.*
+
+- [ ] Computer or unfolded phone, a pad set to pump Orbit, then pump Vector, Audition on: drag each square on the ink line and the dashed (filter) line (the filter line moves more with Cutoff low). Pass: the sound changes the way the picture does, and one Undo puts each drag back. (905)
+- [ ] Same, a Mono, Poly, Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)
+- [ ] A Coil pad and a pump Modal pad: drag both squares, then set pump Modal’s Exciter to Bow. Pass: it rings longer or shorter as you drag; on Bow the Shape goes away and on Mallet it comes back. (905)
+- [ ] Computer or unfolded phone, a Layers pad: pick a layer, drag each square in A·H·D, then ADSR, then with Time in BARS + LINES. Pass: the picture is the layer you picked, each drag moves that layer’s slider, and one Undo puts it back. (905)
+- [ ] Unfolded phone, a Layers pad: load a sample, then turn that layer off and on again. Pass: with the sample on you get the waveform (tap to play, length and peak, its moving dot); with it off, or on a pad with no sample, you get the Shape. (905)
+
+### New in build 904: the Shape panel on the rest of the built-in engines
+
+- [ ] Computer or unfolded phone, a pad set to Modal, then Piano, Tine EP and Strings, Audition on: drag each square. Pass: the sound rings longer or shorter as the picture does, and one Undo puts each drag back. (904)
+- [ ] Same, Modal with Exciter on Bow, then Piano with the Sustain pedal down. Pass: Bow gets a rise and a "note off"; with the pedal down the Dampers square is gone. (904)
+- [ ] Computer or unfolded phone, a Blip pad, a Bass pad and a Voice pad: drag each square. Pass: every square moves its own slider, the sound follows, and one Undo puts it back. (904)
+- [ ] A Scanned, Resynth, Wind and Partials pad: move Attack and Release by their sliders. Pass: the picture follows, and the legend's word "envelope" reads right to your ear (on Partials it jumps up at "note off" when Sustain is low: listen whether the sound does too). (904)
+- [ ] Computer, a Piano pad: Hammer thump at its default, then at 0. Pass: tell me whether the thump at the start sounds far too loud against the strings. (904)
+
+### New in build 903: the Shape panel on the attack / decay / sustain / release engines
+
+- [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the dashed (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
+- [ ] Same, a Phase pad (six squares) and a Drift pad. Pass: every square can be caught with a finger and goes where you drag it; none jumps to another. (903)
+- [ ] A Chip, Organ (Pluck up) and Table pad: change Attack, Decay, Sustain and Release by their sliders. Pass: the picture follows; "note off" reads as an example, not as your note's length. (903)
+- [ ] Unfolded phone, a Table or Swarm drum pad: tap it several times, then a synth slot with the same engine in a playing song. Pass: the dot runs along the ink line and stops at note off; no dot for the synth slot's song notes. (903)
+
+### New in build 902: the Shape panel on FM Drum and Skin
+
+- [ ] Computer or unfolded phone, a pad set to FM Drum with Noise up, Audition on: drag each of the four squares. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (902)
+- [ ] Same, a Skin pad (try Muffle up): drag the pitch squares and the decay square. Pass: each goes where you drag it; the Decay number can read longer than the square's place on the time line. (902)
+- [ ] Unfolded phone, a Tone drum, FM Drum or Skin pad with a long decay: hit it several times fast, then play the song. Pass: one dot runs along the loudness line, and a new hit takes over. (902)
+- [ ] Computer: the same pads. Pass: the dot runs on the waveform as before, none on the Shape. (902)
+
+### New in build 901: slot rows on the computer FX screen
+
+- [ ] Computer, FX, an empty track: press + ADD EFFECT on the row, pick an effect. Pass: it lands in that slot and the row shows its name. (901)
+- [ ] Computer, FX: move up and down the slots with the arrows, then Enter on an empty one, at your usual window size and text size. Pass: the tint follows the cursor, Enter opens the list, and nothing jumps. (901)
+- [ ] Computer, FX, in the skins you use most: read the rows, the cursor's row and the button. Pass: all easy to read. (901)
+
+### New in build 900: the STEM effect
 
 - [ ] Phone and computer: add STEM (FX, Utility) to two or three drum tracks and play. Move LEVEL, LOW CUT and HIGH CUT on one. Pass: all of them move together, no clicks, and one Undo takes one move back on all. (900)
 - [ ] Phone and computer: put a compressor in the slot after one STEM and set LINK to ON. Pass: every track of the group gets the compressor, and changing one changes all. (900)
