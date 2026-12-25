@@ -4,16 +4,18 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 01:35 Central): beta = build 905, native = 900 (with STEM), main = 856
+## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 905, native = 900 (with STEM), main = 856
 
-- **Branches:** `beta` = build 905 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin; 903 to 905 Shape on most other engines, pump synths and Layers). `native` = page build 900 with STEM (#1023 and #1011, merged 25 Dec); later web builds are not in it, ask the owner before the next sync; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 905: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug. The `Native` checks of that commit (fa4622ae) passed except the macOS core job, which got no runner (cancelled after 15 min); it passed on the PR. Run again on 25 Dec, 05:27.
+- **Next step, needs the owner's word:** the next sync of `beta` into `native` (builds 901 to 905: page, tests, CI and docs only).
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
-- **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
-  - [x] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
+- **Work these answers started: all done.** Built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed (903 and 904 together in #1028).
+  - [x] Native sync, PR #1023: web builds 887 to 899.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
-  - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Attack / decay / sustain / release: done, build 903. The ringing ones, Scanned, Resynth, Wind, Partials (envelope only), Blip, Bass and Voice: done, build 904. Layers and the pump synths that follow their envelope: done, build 905. Mono and Poly: done too, build 905. Left: SoundFont, LXR, pump Acid, Prism, Fold, pump Phase and the pump kits (reasons in the build 905 entry).
-- **STEM: the owner said yes, web then native (24 Dec, 22:54), with a CodeRabbit review if possible.** Web #1008 = build 900. Then native #1011: merge `beta` into `stem-native` first (after #1023); web files change on `beta` only, so `stemOk` in `thunder-core-client.js` came over with #1008.
+  - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build, except LXR, which was not looked into): SoundFont, LXR, waves live, live chip layers, pump Acid, Prism, Fold, pump Phase, and the pump drum and step synths (Strike, Boing, X0X, Life, Kit, Break). Most have an envelope per drum or operator: they would need a picker for which one to draw, which is the owner's choice.
+- **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
 ## Build 900 (24 Dec 2026): the STEM effect in the web app (phase 5 stage S2; the owner said to merge it, web then native, 24 Dec 22:54)
@@ -3340,11 +3342,15 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
+**Next native sync (25 Dec), yes or no:** may builds 901 to 905 (FX rows, the Shape panels, a small STEM fix for slot 8) go into `native` for the Mac, Windows and Android apps?
+
+**Shape on drum machines and operator synths (25 Dec), if you want it:** they have one envelope per drum or operator, so the panel would need a small picker. Worth it, or leave them without?
+
 **Two engine sounds to judge (25 Dec, found while drawing the Shapes; nothing changed yet, a fix changes how old songs sound):** (1) Piano: at the default Hammer thump the knock is about 12 times as loud as the strings in the first 20 ms (about 116 times an octave up; with Soundboard at 0 they are level), so the strings end up quiet; compare with Hammer thump at 0. (2) Partials: with Sustain low, the sound jumps back up to full at note off before it fades. Should either be fixed?
 
 **STEM (24 Dec): you said yes.** Left for you: its checks under Build 900 at the top.
 
-**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later (after PR #1023 and a new desktop build), copy the playback report before resetting: it says where the sound stops.
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Desktop build native.767 (25 Dec) has it: copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 
