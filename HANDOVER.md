@@ -4,12 +4,12 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (24 Dec 2026, 23:15 Central): beta = build 902, native = 886 until #1023, main = 856
+## PICK UP HERE (25 Dec 2026, 01:35 Central): beta = build 903, native = 899 (STEM and 900 with #1011), main = 856
 
-- **Branches:** `beta` = build 902 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin). `native` = page build 886 until #1023 is merged; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 903 (the ten design steps, 888 to 899; 900 STEM; 901 FX rows; 902 Shape on FM Drum and Skin; 903 Shape on the attack / decay / sustain / release engines). `native` = page build 899 (#1023, merged 25 Dec); newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
-  - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
+  - [x] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
   - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Attack / decay / sustain / release: done, build 903 (Resynth, Wind, Partials and SoundFont left out: their loudness does not follow those rows; Scanned not in 903). The ringing and the rest: not started.
@@ -40,6 +40,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Compared with real renders (RMS against the drawn line): filter wide open, Acid 6 %, Machine 5 %, Table 2 %, Phase 2 % of full at worst; at default settings 14 %, 5 %, 2 %, 2 % (Acid's closing filter takes level the picture does not draw).
 - To add an envelope engine: one entry in `SHAPES` with `amp` (and `mod`); `shapeEnv` draws it. The drums are untouched.
 - Live dot on the unfolded phone: along the held part only, for the pad render's own note length, ending at note off. None where the length is not known (a synth slot's song notes, a live engine's synth slot).
+- Also in this build: a STEM in slot 8 stays unlinked when its group is linked, says so, and editing it no longer unlinks the group (`copyVals` in `stemSync`; found by CodeRabbit on #1011).
 - Tests: `tests/synth-shape.test.js` (the browser ones drag every handle of every engine, computer and unfolded phone).
 - Owner's punch list:
   - [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the dashed (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
