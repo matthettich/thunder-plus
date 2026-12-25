@@ -14,6 +14,7 @@ class StemCore {
   explicit StemCore(double sr);
   StemCore(const StemCore&) = delete; StemCore& operator=(const StemCore&) = delete;
   void process(float* L, float* R, int n, const StemDp& p);
+  void feed() { for (auto& c : z_) for (double& v : c) v = 0; }   // the slot is off: the filters forget
  private:
   struct Ramp { double a, b; int i; };
   double at(const Ramp& r, int i) const { return i >= n_ ? r.b : r.a + (r.b - r.a) * ((double)i / n_); }

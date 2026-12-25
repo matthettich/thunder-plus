@@ -51,7 +51,7 @@ void StemCore::process(float* L, float* R, int n, const StemDp& p) {
     }
   }
   for (Ramp* r : {&G, &hg, &hm, &lg, &lm}) r->i = n >= N - r->i ? N : r->i + n;
-  for (int c = 0; c < 2; c++) for (int j = 0; j < 4; j++) if (std::fabs(z_[c][j]) < 1e-30) z_[c][j] = 0;   // no denormal tails
+  for (int c = 0; c < 2; c++) for (int j = 0; j < 4; j++) { const double v = std::fabs(z_[c][j]); if (v < 1e-30 || !(v < 1e6)) z_[c][j] = 0; }   // no denormal tails, and a NaN from an earlier slot does not stay
 }
 
 }  // namespace thunder

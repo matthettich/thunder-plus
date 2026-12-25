@@ -514,7 +514,7 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
   }
   if (!s.gset) { s.g = tg; s.gset = true; }
   tr_.sw = (double)sv;
-  if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); return; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
+  if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); else if (s.t == kStemType) static_cast<StemFx*>(s.fx)->core.feed(); return; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
   const bool fade = s.g != (double)tg;
   if (fade) { std::memcpy(dL_, L, sizeof(float) * (size_t)n); std::memcpy(dR_, R, sizeof(float) * (size_t)n); }
   const bool lvm = tel_ && (s.t == 7 || s.t == 26 || s.t == 28);
