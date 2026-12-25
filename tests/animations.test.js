@@ -114,7 +114,7 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     const hit = () => A(`anWaveHit(cur, ctx.currentTime, 0.1); document.querySelectorAll('.awd').length`);
     assert.equal(await hit(), 1, 'a dot on the sounding pad');
     // a note booked ahead leaves the sounding dot until it is heard; STOP takes both
-    assert.deepEqual(await A(`(() => { anWaveStop(); anWaveHit(cur, ctx.currentTime, 0.1); const first = anWave; anWaveHit(cur, heardNow() + 0.25, 0.1); return [document.querySelectorAll('.awd').length, first.d.isConnected, !!first.cut]; })()`), [2, true, true]);
+    assert.deepEqual(await A(`(() => { anWaveStop(); anWaveHit(cur, ctx.currentTime, 0.1); const first = anWave; anWaveHit(cur, ctx.currentTime + 0.25, 0.1); return [document.querySelectorAll('.awd').length, first.d.isConnected, !!first.cut]; })()`), [2, true, true]);
     await p.waitForFunction(() => window.__seqTest.ev('anDots.length') === 1, null, { timeout: 20000 });
     assert.equal(await A(`anWaveHit(cur, heardNow() + 0.25, 0.1); tStop(); document.querySelectorAll('.awd').length`), 0);
     assert.equal(await hit(), 1);
