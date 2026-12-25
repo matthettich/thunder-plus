@@ -1792,9 +1792,6 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgds.row output{font-size:13px; text-align:right; white-space:nowrap; min-height:32px; display:flex; align-items:center; justify-content:flex-end}
 :root[data-unfold="flatgrip"] #fgDock .fgdst{display:grid; grid-template-columns:minmax(0, 11ch) 40px minmax(0, 1fr) 40px; align-items:stretch; gap:4px; min-height:40px; font-size:13px}
 :root[data-unfold="flatgrip"] #fgDock .fgdst > span{display:flex; align-items:center}
-:root[data-unfold="flatgrip"] #fgDock .fgdc{container:fgdc / inline-size}
-/* (design step 10) Arrange is about 196 px by itself now: a stepper's name goes on a line of its own, so ◀ value ▶ keep 40 px each and stay inside the card */
-@container fgdc (max-width:220px){ :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button){grid-template-columns:40px minmax(0, 1fr) 40px} :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button) > span{grid-column:1 / -1; min-height:18px} }
 :root[data-unfold="flatgrip"] #fgDock .fgdst button, :root[data-unfold="flatgrip"] #fgDock .fgdtg{min-width:0; min-height:40px; height:auto; margin:0; padding:0 4px; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-size:13px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 :root[data-unfold="flatgrip"] #fgDock .fgdst button:active, :root[data-unfold="flatgrip"] #fgDock .fgdtg:active{background:var(--ink); color:var(--inv)}
 :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> span + button:only-of-type){grid-template-columns:minmax(0, 11ch) minmax(0, 1fr)}
@@ -3916,6 +3913,9 @@ body.ufph .tscr .tgrid .ln{height:var(--fprh); line-height:var(--fprh)}
 body.ufph .tscr .tgrid .ln:first-child{font-size:1em}
 body.ufph .tscr .tinfo{height:22px; box-sizing:border-box; overflow:hidden; margin:0; padding:3px 0 0}
 body.ufph .tscr #tInfo{height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:18px}
+:root[data-unfold="flatgrip"] #fgDock .fgdc{container:fgdc / inline-size}
+/* (design step 10) Arrange is about 196 px by itself now: a stepper's name goes on a line of its own, so ◀ value ▶ keep 40 px each and stay inside the card */
+@container fgdc (max-width:220px){ :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button){grid-template-columns:40px minmax(0, 1fr) 40px} :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button) > span{grid-column:1 / -1; min-height:18px} }
 /* FLAT GRIP DIVIDER (design step 10): a square 5 x 56 px ink bar, 24 px to touch, between Arrange's last track and the text column's first. */
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong).arrleft .tbody > .tarr .tarrh{right:-12px; width:24px}
 /* on the plain Phrase view the grip sits 2 px further in: 10 px inside Arrange (its own padding, past MST) to 14 px into the text column, clear of the last track and of the row numbers */
