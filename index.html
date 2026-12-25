@@ -17683,7 +17683,8 @@ function drawWave(){
      hold     the pad render's note length in s: [when the pad has no Max len, the most] (renderX), or a function of the pad; none: no dot. For the live dot
    Build 904 adds, all optional: word (the ink line's legend word, "loudness" without it); src (rows and values not in XUI); live (keys play it); alt(p) (another
    definition for these values, same handles); curve(p) for a drum picture and amp.curve(p) for a held one (the loudness line as a function, see below); amp.noRel(p)
-   (no release just now), amp.tail (rings on after note off for the decay's time), amp.relFull (the release starts from full) */
+   (no release just now), amp.tail (rings on after note off for the decay's time), amp.relFull (the release starts from full)
+   Build 905 adds: off(p) (no picture at these values); conv on an up-and-down row too (a percent row is a share) */
 const shapeExp = (t, tau) => Math.exp(-t / tau);
 const SHAPES = {
   // ToneDrum.render: tone tLev·e^(-t/tdec), pitch pitch·2^(bend·e^(-t/bendT)/12), noise nz·nLev·e^(-t/nDec)
@@ -17865,6 +17866,54 @@ const SHAPE_BOWED = {
   amp:{tail:true, curve:p => { const m = shapeModes(p, true), up = (t, q) => 1 - Math.exp(-2 * t / q[1]), f = t => Math.sqrt(m.reduce((a, q) => a + q[0] * up(t, q), 0));
     return {f, after:(t, Th) => Math.sqrt(m.reduce((a, q) => a + q[0] * up(Th, q) * Math.exp(-2 * t / q[1]), 0))}; }}
 };
+/* ---------- build 905: the …pump synths ----------
+   Their DSP is in pump-synth.wasm, so these were MEASURED from renders (tools/pump-shape-measure.mjs): attack a straight line; decay and release fall by
+   e^(-9.21·t/T) (80 dB in the time named); sustain straight in percent; COIL and MODAL e^(-6.9·t/T) (60 dB), after note off by the shorter of the two times.
+   A live twin ('…l') shares its engine's. Left out: see HANDOVER, build 905. */
+const SHAPE_PCT = {to:v => v / 100, from:u => u * 100};
+// attack / decay / sustain / release; len: the pad render's note length in s
+const shapePAmp = len => ({
+  handles:{at:{x:'attack'}, lk:{x:'decay', y:'sustain'}, rl:{x:'release'}},
+  amp:{k:9.21, kr:9.21}, hold:[len, 12], d:{attack:5, decay:600, sustain:80, release:300}, min:{attack:0.5, decay:1, release:1}, conv:{sustain:SHAPE_PCT}, say:['attack', 'decay', 'sustain', 'release']});
+// ... with a filter envelope of its own four rows (ORBIT, VECTOR): pre: their names' start, cut: the cutoff row's range
+function shapePAdsr(len, pre, cut){
+  const S = shapePAmp(len), a = pre + 'attack', d = pre + 'decay', s = pre + 'sustain', r = pre + 'release';
+  return {...S, handles:{...S.handles, ms:{x:a, y:'env_cut'}, mk:{x:d, y:s}, mr:{x:r}},
+    mod:{word:'filter', k:9.21, kr:9.21, sus:true, signed:true, rest:['cutoff', ...cut]},
+    d:{...S.d, [a]:5, [d]:400, [s]:0, [r]:300, env_cut:0, cutoff:6000}, min:{...S.min, [a]:0.5, [d]:1, [r]:1},
+    conv:{...S.conv, env_cut:SHAPE_PCT, [s]:SHAPE_PCT}, say:[...S.say, a, 'env_cut', d, s, r, 'cutoff']};
+}
+// ... with an amount and a decay only (GLOSS, WOB). k: the decay's fall; amt: its row and unit
+function shapePDec(len, k, amt, unit, cut){
+  const S = shapePAmp(len);
+  return {...S, handles:{...S.handles, ms:{y:amt}, mk:{x:'filter_decay', y:'cutoff'}},
+    mod:{word:'filter', k, signed:true, rest:['cutoff', ...cut]},
+    d:{...S.d, [amt]:0, filter_decay:250, cutoff:1000}, min:{...S.min, filter_decay:5}, conv:{...S.conv, [amt]:unit}, say:[...S.say, amt, 'filter_decay', 'cutoff']};
+}
+// struck (COIL's springs, MODAL's bars): the handles sit where the sound has fallen to 37 %
+function shapePRing(len, relKey, d, off){
+  const unit = {to:v => v * 1000 / 6.9, from:t => t * 6.9 / 1000};
+  // (noRTick: the release square is at 37 %, not at the slider's time, so no second figure for it under the axis)
+  return {handles:{lk:{x:'decay'}, rl:{x:relKey}}, off, d, min:{decay:0.05, [relKey]:0.02}, conv:{decay:unit, [relKey]:unit}, say:['decay', relKey], hold:[len, 12],
+    amp:{noRTick:true, curve:p => { const dec = unit.to(Math.max(0.05, +p.decay || d.decay)), rel = Math.min(dec, unit.to(Math.max(0.02, +p[relKey] || d[relKey]))), f = t => Math.exp(-t / dec);
+      return {f, after:(t, Th) => f(Th) * Math.exp(-t / rel)}; }}};
+}
+const shapeGloss = shapePDec(2, 3, 'filter_env', SHAPE_PCT, [30, 20000]), shapeGlossOff = shapePAmp(2);
+const SHAPE_PUMP = {
+  porbit:shapePAdsr(3, 'mod_', [30, 18000]),
+  // (filter type 3 is Off: no second line)
+  pgloss:{...shapeGloss, alt:p => ((p.filter_type | 0) === 3 ? shapeGlossOff : null)},
+  ptract:{...shapePAmp(4), word:'envelope'},
+  pfreeze:{...shapePAmp(4), word:'envelope'},
+  pwob:shapePDec(2, 4.6, 'filter_env', {to:v => v / 6, from:u => u * 6}, [20, 16000]),
+  pvector:shapePAdsr(3, 'f_', [30, 18000]),
+  pzip:shapePAmp(3),
+  // bowed springs, and MODAL's bow and breath, are driven for as long as the note: their loudness is not these rows' (no Shape then)
+  pcoil:shapePRing(4, 'release', {decay:2, release:0.4}, p => p.bowed >= 0.5),
+  pmodal:shapePRing(3, 'damp', {decay:1.5, damp:1}, p => (p.exciter | 0) >= 2)
+};
+for (const k in SHAPE_PUMP){ SHAPES[k] = SHAPE_PUMP[k]; SHAPES[k + 'l'] = SHAPE_PUMP[k]; }
+
 /* the parts of the ringing engines' curves (each as its render has it, at 48 kHz) */
 // the render's own defaults under whatever numbers there are
 const shapeVals = (d, p) => { for (const k in d) if (typeof p[k] === 'number' && isFinite(p[k])) d[k] = p[k]; return d; };
@@ -17973,11 +18022,12 @@ function shapeEnv(S, p, w, h, o){
   const {a, d, r, ma, md, mr} = shapeTimes(S, p), C = A.curve ? A.curve(p) : null, noRel = !!(A.noRel && A.noRel(p));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top, amp = H * 0.76;
   const [Th, Tr] = o.range || shapeRange(p, o.eng), off = x0 + (x1 - x0) * 0.66;
+  const val = key => shapeTo(S, key, num(key), p), unit = id => v => shapeTo(S, H0[id].y, v, p), row = id => u => shapeFrom(S, H0[id].y, u, p);
   const Xh = t => x0 + Math.sqrt(c01(t / Th)) * (off - x0), Xr = t => off + Math.sqrt(c01(t / Tr)) * (x1 - off), Y = level => base - level * amp;
   const segH = ofs => ({x0, w:off - x0, T:Th, ofs, end:off}), segR = {x0:off, w:x1 - off, T:Tr, ofs:0, end:x1};
   // loudness, 1 = the top of the attack
   const fall = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.k * u)), rest = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.kr * u));
-  const sus = v => c01(A.inv ? 1 - v : v), s0 = H0.lk && H0.lk.y ? sus(num(H0.lk.y)) : 1, s = A.q ? Math.round(s0 * A.q) / A.q : s0;
+  const sus = v => c01(A.inv ? 1 - v : v), s0 = H0.lk && H0.lk.y ? sus(val(H0.lk.y)) : 1, s = A.q ? Math.round(s0 * A.q) / A.q : s0;
   const body = t => s + (1 - s) * (d > 0 ? fall(t / d) : 0);
   const held = C ? C.f : t => (A.from0 ? (a > 0 ? Math.min(1, t / a) : 1) * body(t) : t < a ? t / a : body(t - a));
   // after note off, t ms on
@@ -17997,10 +18047,10 @@ function shapeEnv(S, p, w, h, o){
   // the second envelope: its height is where it rests (the cutoff) plus its share of the room above, or below when negative
   let line = null, mm = null, ms = null;
   if (M){
-    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? num(H0.ms.y) * scale : 0;   // (not held here: the render holds level × amount, after the envelope)
+    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? val(H0.ms.y) * scale : 0;   // (not held here: the render holds level × amount, after the envelope)
     const r0 = M.signed ? 0.25 : 0.08, rs = M.signed ? 0.4 : 0.35, restOf = v => (R ? r0 + rs * c01(Math.log(v / R[1]) / Math.log(R[2] / R[1])) : 0), lo = restOf(R ? num(R[0]) : 0);
     const hOf = (level, am, z) => { const q = Math.max(-1, Math.min(1, level * am)); return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
-    const msus = M.sus && H0.mk ? c01(num(H0.mk.y)) : 0, mbody = t => msus + (1 - msus) * (md > 0 ? Math.exp(-k * t / md) : 0);
+    const msus = M.sus && H0.mk ? c01(val(H0.mk.y)) : 0, mbody = t => msus + (1 - msus) * (md > 0 ? Math.exp(-k * t / md) : 0);
     mm = t => (t < ma ? t / ma : mbody(t - ma));
     const after = t => (M.sus ? mm(Th) * (mr > 0 ? Math.exp(-M.kr * t / mr) : 0) : mm(Th + t));
     line = curve(ma, md, mr, mm, after, v => Ym(hOf(v, amt, lo)));
@@ -18009,16 +18059,16 @@ function shapeEnv(S, p, w, h, o){
     // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
     const per = Math.max(100, H), span = M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
     ms = {
-      amtY:v => -v / span * per, amtV:y => -y / per * span,
-      kneeY:v => (M.sus ? -v * turn * per : -Math.log(v / R[1]) / oct * per),
-      kneeV:y => (M.sus ? -y / per * turn : R[1] * Math.exp(-y / per * oct)),
+      amtY:v => -unit('ms')(v) / span * per, amtV:y => row('ms')(-y / per * span),
+      kneeY:v => (M.sus ? -unit('mk')(v) * turn * per : -Math.log(v / R[1]) / oct * per),
+      kneeV:y => (M.sus ? row('mk')(-y / per * turn) : R[1] * Math.exp(-y / per * oct)),
       knee:hOf(msus + (1 - msus) * res, amt, lo), peak:hOf(1, amt, lo), end:hOf(after(mr), amt, lo), Ym};
   }
   const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res), susPer = Math.max(100, amp * (1 - res));
   const make = {
     at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0)}),
     lk:() => (C ? {x:Xh(d), y:Y(held(d)), seg:segH(0)}
-      : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(v) * susPer, vOf:y => { const q = c01(-y / susPer); return A.inv ? 1 - q : q; }}),
+      : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(unit('lk')(v)) * susPer, vOf:y => { const q = c01(-y / susPer); return row('lk')(A.inv ? 1 - q : q); }}),
     rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : (A.relFull ? 1 : held(Th)) * rest(1)), seg:segR},
     ms:() => ms && {x:Xh(ma), y:ms.Ym(ms.peak), seg:segH(0), yOf:ms.amtY, vOf:ms.amtV},
     mk:() => ms && {x:Xh(ma + md), y:ms.Ym(ms.knee), seg:segH(ma), yOf:ms.kneeY, vOf:ms.kneeV},
@@ -18035,7 +18085,7 @@ function shapeEnv(S, p, w, h, o){
     if (t > Th) continue; const x = Xh(t); if (x > off - 24 || ticks.some(k => Math.abs(k.x - x) < 44)) continue;
     ticks.push({t, x, label:fmt(t, !ticks.length)});
   }
-  if (r > 0 && Xr(r) > off + 20) ticks.push({t:r, x:Xr(r), label:'+' + fmt(r, true)});
+  if (r > 0 && !A.noRTick && Xr(r) > off + 20) ticks.push({t:r, x:Xr(r), label:'+' + fmt(r, true)});
   return {T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
 }
 // params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
@@ -18097,7 +18147,8 @@ var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null;
 // (src: an engine whose rows and values are not in XUI)
 const shSrc = () => { const S = SHAPES[V().engine]; return S && S.src; };
 const shParams = () => { const k = V().engine, at = shSrc(); return Object.assign(at ? at.d() : XENG[k].d(), V()[k] || {}); };
-const shShape = () => (SHAPES[V().engine] ? shapeDef(V().engine, shParams()) : undefined);
+// (off: a definition with no picture at these values)
+const shShape = () => { const S = SHAPES[V().engine]; if (!S) return; const p = shParams(); return S.off && S.off(p) ? undefined : shapeDef(V().engine, p); };
 // The Shape has the waveform's box (the unfolded phone): the live dot runs on it there
 const shapeStands = () => { const box = $('vShape'); return !box.hidden && box.parentNode === $('wave').parentNode; };
 // The picture a dot runs on: its time axis too (the same line can stand for other times, the axis being ranged from the longest)

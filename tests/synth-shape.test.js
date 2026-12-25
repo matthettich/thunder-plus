@@ -10,6 +10,9 @@ const classes = html.slice(html.indexOf('class BassCore {'), html.indexOf('const
 const NAMES = 'shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED';
 const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
   'const stereoTrim = L => L; const songBpm = () => 120;' + classes + src + '; return {' + NAMES + ', ModalCore, PianoCore, TineEPCore, StringsCore, ScannedCore, ResynthCore, WindCore, PartialsCore, BlipVoice, BassCore, VoxCore};')();
+// the …pump synths with a Shape (build 905); their live twins are the same names with an 'l'
+const PUMP = ['porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
+const isPump = k => PUMP.includes(k) || PUMP.includes(k.slice(0, -1));
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
 
@@ -88,7 +91,7 @@ test('the formulas it draws are FmDrumCore.render\'s and SkinCore.render\'s', ()
 });
 test('every definition: its rows are the engine\'s own sliders', () => {
   const own = { blip: 'BLU', bass: 'BU', vox: 'VU' };
-  for (const [eng, S] of [...Object.entries(SHAPES), ['modal', SHAPE_BOWED]]){
+  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k)), ['modal', SHAPE_BOWED]]){
     const from = own[eng] ? html.indexOf(`const ${own[eng]} = {`) : html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf(own[eng] ? '\n};' : 'secs:[', from));
     const keys = [...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean), ...S.say];
     for (const k of keys) assert.match(rows, new RegExp(`\\b${k}:\\{l:`), eng + ' has no row ' + k);
@@ -156,7 +159,7 @@ const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t
   let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
 
 test('the engines drawn, and the ones left out', () => {
-  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox']);
+  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l'])]);
   for (const e of ['sf', 'wavesl']) assert.ok(!SHAPES[e], e);
 });
 test('the formulas they draw are the renders\' own', () => {
@@ -365,6 +368,82 @@ test('904: the drawn loudness against a real render', { timeout: 300000 }, () =>
     const k = pts.reduce((a, q) => a + q[1] * q[2], 0) / pts.reduce((a, q) => a + q[1] * q[1], 0);
     let sum = 0; for (const [t, got, want] of pts){ const err = Math.abs(got * k - want); sum += err; assert.ok(err < worst, `${e} ${JSON.stringify(x)} at ${t.toFixed(2)} s: sound ${(got * k).toFixed(2)}, drawn ${want.toFixed(2)}`); }
     assert.ok(sum / pts.length < mean, `${e} ${JSON.stringify(x)} mean ${sum / pts.length}`);
+  }
+});
+
+/* ---------- the …pump synths (build 905): their curves were measured from the wasm (tools/pump-shape-measure.mjs) ---------- */
+const PS = (() => { const vm = require('vm'), c = { console: { warn() {}, log() {} }, Math, Float32Array, Uint8Array, WebAssembly, Object, Array, Set, Map, JSON, String, Number, isFinite };
+  c.globalThis = c; c.self = c; vm.createContext(c);
+  for (const f of ['pump-synth-meta.js', 'pump-synth-engine.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'pump/synth', f), 'utf8'), c);
+  c.PsynCore.attachModule(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, '..', 'pump/synth/pump-synth.wasm'))));
+  return { core: c.PsynCore, ui: c.PsynCore.xui(), x: c.PsynCore.xeng() }; })();
+const psDefs = e => Object.assign(PS.x[e].d(), { tune: 0, level: 0, drive: 0 });
+const psKeys = S => [...new Set([...S.say, ...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean)])];
+
+test('905: the pump definitions name the synths\' own rows; a live twin shares its engine\'s; cutoff ranges are the sliders\'', () => {
+  for (const e of PUMP){
+    assert.equal(SHAPES[e], SHAPES[e + 'l'], e);
+    for (const k of [e, e + 'l']){
+      const S = shapeDef(k, psDefs(k)), rows = PS.ui[k].rows, shown = PS.ui[k].secs.flatMap(q => q[1]);
+      for (const key of psKeys(S)) assert.ok(rows[key] && shown.includes(key), k + ' has no row ' + key);
+      assert.ok(Object.keys(S.handles).length <= 6, k);
+      if (S.mod) assert.deepEqual([S.mod.rest[1], S.mod.rest[2]], [rows[S.mod.rest[0]].min, rows[S.mod.rest[0]].max], k);
+    }
+  }
+  // the ones left out: the note in HANDOVER, build 905, says why
+  for (const e of PS.core.rendered) assert.equal(!!SHAPES[e], PUMP.includes(e), e);
+  const g = shapeDef('pgloss', { ...psDefs('pgloss'), filter_type: 3 }); assert.ok(!g.mod && !g.handles.ms, 'GLOSS with its filter Off: no second line');
+  assert.ok(SHAPES.pcoil.off({ bowed: 1 }) && !SHAPES.pcoil.off(psDefs('pcoil')));
+  assert.ok(SHAPES.pmodal.off({ exciter: 2 }) && SHAPES.pmodal.off({ exciter: 3 }) && !SHAPES.pmodal.off({ exciter: 1 }));
+});
+
+test('905: pump pictures: handles on their curves, percent rows drag as percent, both ends in reach, extremes stay in the box', () => {
+  for (const e of PUMP){
+    const S = shapeDef(e, psDefs(e)), rows = PS.ui[e].rows, p = { ...psDefs(e), ...(S.mod ? { [S.handles.ms.y]: e === 'pwob' ? 3 : 50, ...(S.handles.mr ? { [S.handles.mk.y]: 40 } : {}) } : {}), ...(S.handles.lk.y ? { sustain: 40, attack: 200 } : {}) };
+    const G = shapePts(p, 700, 176, { eng: e, pad: 20 });
+    assert.deepEqual(G.handles.map(k => k.id), Object.keys(S.handles), e);
+    assert.equal(!!G.pitch, !!S.mod, e);
+    if (S.handles.lk.y) assert.ok(Math.abs(lev(G, by(G, 'lk')) - (0.4 + 0.6 * Math.exp(-9.21))) < 1e-6, e + ': the sustain square at Sustain');
+    for (const k of G.handles){
+      const d = S.handles[k.id];
+      assert.ok([G.tone, G.pitch || []].some(L => L.some((q, i) => { if (!i) return false; const a = L[i - 1]; if (k.tx < a[0] - 0.5 || k.tx > q[0] + 0.5) return false;
+        const y = q[0] > a[0] ? a[1] + (q[1] - a[1]) * Math.max(0, Math.min(1, (k.tx - a[0]) / (q[0] - a[0]))) : k.y; return Math.abs(y - k.y) < 4; })), e + ' ' + k.id + ' is on a line');
+      if (d.y && k.vOf){
+        const v = p[d.y], { min, max } = rows[d.y];
+        assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6 * Math.max(1, Math.abs(v)), `${e} ${k.id} ${d.y}`);
+        if (d.y !== 'cutoff'){ const travel = Math.abs(k.yOf(max) - k.yOf(min)); assert.ok(travel >= 90 && travel <= 400, `${e} ${k.id} ${d.y}: the whole row over ${travel} px`); }
+      }
+    }
+    for (let n = 0; n < 30; n++){
+      const q = psDefs(e); psKeys(S).forEach((k, i) => { const { min, max } = rows[k]; q[k] = n === 0 ? min : n === 1 ? max : (n * 7 + i * 3) % 5 < 2 ? min : (n + i) % 3 ? max : (min + max) / 2; });
+      for (const [w, h] of [[640, 100], [120, 60]]){
+        const H = shapePts(q, w, h, { eng: e, pad: 20 });
+        for (const [x, y] of [...H.tone, ...(H.pitch || []), ...H.handles.map(k => [k.x, k.y]), ...H.ticks.map(k => [k.x, H.base])])
+          assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${e} ${x},${y} ${n}`);
+      }
+    }
+  }
+});
+
+// Each pump picture against a real render, in 50 ms windows. Full is the loudness with no attack and full sustain (the wave's own, averaged), so nothing is fitted
+// to the line; COIL and MODAL have no sustain row, so theirs is fitted at the start. `worst`: one window; `mean`: the average. TRACT, FREEZE, COIL wander.
+test('905: the drawn loudness against a real render of each pump synth', { timeout: 300000 }, () => {
+  const sr = 48000, rms = (d, a, b) => { let s = 0; for (let i = a; i < b; i++) s += ((d[i] || 0) ** 2 + ((d.r || d)[i] || 0) ** 2) / 2; return Math.sqrt(s / (b - a)); };
+  // [engine, values, worst, mean]
+  for (const [e, x, worst, mean] of [['porbit', {}, 0.05, 0.01], ['porbit', { attack: 150, sustain: 30, release: 700 }, 0.05, 0.01], ['pgloss', {}, 0.3, 0.02], ['ptract', {}, 0.3, 0.07], ['pfreeze', {}, 0.35, 0.09],
+    ['pwob', {}, 0.1, 0.03], ['pvector', {}, 0.05, 0.01], ['pvector', { sustain: 25, decay: 300 }, 0.05, 0.01], ['pzip', {}, 0.08, 0.03], ['pcoil', {}, 0.25, 0.07], ['pmodal', {}, 0.02, 0.01], ['pmodal', { decay: 5, damp: 0.3 }, 0.03, 0.01]]){
+    const p = { ...psDefs(e), ...x }, G = shapePts(p, 640, 176, { eng: e }), [Th] = G.T, hold = Th / 1000, render = q => PS.core.render(e, q, sr, hold, { len: hold }, 120), d = render(p);
+    const line = t => drawn(G, t * 1000), win = t => { let c = 0; for (let i = 0; i < 40; i++) c += line(Math.max(0, t - 0.025 + 0.05 * (i + 0.5) / 40)) ** 2; return Math.sqrt(c / 40); };
+    const loud = t => rms(d, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr));
+    let full;
+    if ('sustain' in p){ const flat = render({ ...p, attack: 0.5, sustain: 100 }); let s = 0, n = 0; for (let t = 0.1; t < hold - 0.05; t += 0.05, n++) s += rms(flat, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr)); full = s / n; }
+    else full = loud(0.03) / win(0.03);
+    let sum = 0, n = 0;
+    for (let t = 0.03; t < d.length / sr - 0.025; t += 0.05, n++){
+      const err = Math.abs(loud(t) / full - win(t)); sum += err;
+      assert.ok(err < worst, `${e} ${JSON.stringify(x)} at ${t.toFixed(2)} s: sound ${(loud(t) / full).toFixed(2)}, drawn ${win(t).toFixed(2)}`);
+    }
+    assert.ok(n > 8 && sum / n < mean, `${e} ${JSON.stringify(x)}: mean ${sum / n} over ${n}`);
   }
 });
 
@@ -653,6 +732,45 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
+// the pump synths on the real page: every handle moves its own rows, one Undo puts them back
+const ADSR = [['at', 40, 0, ['attack']], ['lk', -40, 20, ['decay', 'sustain']], ['rl', 40, 0, ['release']]];
+const FOUR = pre => [...ADSR, ['ms', 30, -14, [pre + 'attack', 'env_cut']], ['mk', 30, -14, [pre + 'decay', pre + 'sustain']], ['mr', 30, 0, [pre + 'release']]];
+const FILT = amt => [...ADSR, ['ms', 0, -14, [amt]], ['mk', 40, -12, ['filter_decay', 'cutoff']]];
+const CASES905 = [['porbit', { sustain: 60, env_cut: 40, mod_sustain: 40, mod_attack: 100 }, FOUR('mod_')], ['pvector', { sustain: 60, env_cut: 40, f_sustain: 40, f_attack: 100, cutoff: 1000 }, FOUR('f_')],
+  ['pgloss', { sustain: 60, cutoff: 1000 }, FILT('filter_env')], ['pwob', { sustain: 60, attack: 40 }, FILT('filter_env')], ['ptract', { sustain: 60 }, ADSR], ['pfreeze', { sustain: 60 }, ADSR], ['pzip', { sustain: 60 }, ADSR],
+  ['pcoil', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['release']]]], ['pmodal', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['damp']]]],
+  ['porbitl', { sustain: 60 }, [...ADSR, ['ms', 0, -14, ['env_cut']], ['mk', 30, -14, ['mod_decay', 'mod_sustain']], ['mr', 30, 0, ['mod_release']]]]];
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every pump synth handle drags its own sliders, one Undo each`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    try {
+      for (const [eng, set, cases] of CASES905){
+        await B.app(`setEngine('${eng}'); XEV(); Object.assign(V().${eng}, ${JSON.stringify(set)}); changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(1500);
+        const state = () => B.app(`JSON.parse(JSON.stringify(V().${eng}))`);
+        assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, eng);
+        for (const [id, dx, dy, keys] of cases){
+          const p0 = await state(); await drag(id, dx, dy); const p1 = await state();
+          assert.deepEqual(Object.keys(p1).filter(k => p1[k] !== p0[k]).sort(), [...keys].sort(), `${eng} ${id}: ${keys.map(k => k + ' ' + p0[k] + ' -> ' + p1[k])}`);
+          for (const k of keys) assert.ok(await B.app(`(() => { const r = shRow('${k}'); return Math.abs(+r.inp.value - Math.round(toPos(r.def, V().${eng}.${k}) * 1000)) <= 1; })()`), `the slider moved: ${eng} ${k}`);
+          await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+          assert.deepEqual(await state(), p0, `one Undo: ${eng} ${id}`);
+        }
+      }
+      // MODAL's Bow has no picture (the waveform is back on the phone); a struck one has it again
+      await B.app("setEngine('pmodal'); changed(cur, true); refreshAll(); 0"); await P.waitForTimeout(900);
+      await B.app("shRow('exciter').set(2); 0"); await P.waitForTimeout(700);
+      assert.equal(await P.locator('#vShape').isVisible(), false); if (touch) assert.ok(await P.locator('#wave').isVisible());
+      await B.app("shRow('exciter').set(0); 0"); await P.waitForTimeout(700);
+      assert.ok(await P.locator('#vShape').isVisible());
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
 test('the second line reads in every skin: its ink edge is 3 : 1 on the panel; an envelope\'s is dashed', { skip, timeout: 180000 }, async () => {
   const B = await open(1440, 900, false), P = B.page;
   try {
