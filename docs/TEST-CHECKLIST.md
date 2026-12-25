@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 206 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 209 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,9 +32,15 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 905: the Shape panel on the pump synths and on Layers
+### New in build 906: the Piano's hammer thump and the Partials release
 
 *The newest build.*
+
+- [ ] Computer or phone with headphones, a Piano pad: play low, middle and high notes (Octave 0, 2, 4), then Hammer thump at 0, 0.35 and 1. Pass: at the default you hear a soft knock under the strings in every octave, and at 1 a clear one. (906)
+- [ ] A Partials pad with Sustain at 0 and Decay about 0.5 s: hold a note for 2 s and let go. Pass: it fades on from where it was, with no jump in level at note off. (906)
+- [ ] Open a song of yours that uses a Piano or Partials pad. Pass: it sounds different in those two ways only, and you are happy with the balance (say which pad or preset if the knock is too much or too little). (906)
+
+### New in build 905: the Shape panel on the pump synths and on Layers
 
 - [ ] Computer or unfolded phone, a pad set to pump Orbit, then pump Vector, Audition on: drag each square on the ink line and the dashed (filter) line (the filter line moves more with Cutoff low). Pass: the sound changes the way the picture does, and one Undo puts each drag back. (905)
 - [ ] Same, a Mono, Poly, Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)
