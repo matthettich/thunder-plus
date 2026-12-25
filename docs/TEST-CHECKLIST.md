@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 206 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 211 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,9 +32,17 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 905: the Shape panel on the pump synths and on Layers
+### New in build 907: the Shape panel on the drum machines, pump Phase and LXR
 
 *The newest build.*
+
+- [ ] Computer or unfolded phone, a pad set to Strike, then X0X, Audition on: step the ‹ name › picker through the drums and drag the square. Pass: the Drum slider follows the picker (and the pad plays that drum), the sound gets longer or shorter as you drag, and one Undo puts it back. (907)
+- [ ] Same, a Kit, Boing and Life pad: pick a few drums, then Boing’s Snare. Pass: each square moves that drum’s Decay; Snare says why it has no picture and the picker stays. (907)
+- [ ] Unfolded phone, a pump Phase pad, Audition on: pick Operator 4 (carrier), then Operator 1 (modulator): drag each square, then set Engine to Phase distortion and try DCW. Pass: every square can be caught with a finger, Operator 4 changes loudness, Operator 1 and DCW change brightness. (907)
+- [ ] Computer or unfolded phone, the four LXR engines: drag the three squares (peak = Attack, middle = Slope, floor = Decay); on the hat switch Plays to Open. Pass: the sound follows the picture and the Open decay square moves the open hat. (907)
+- [ ] Unfolded phone, a Strike pad: scroll the sliders under the taller Shape box. Pass: the picker is easy to hit and the sliders are still comfortable. (907)
+
+### New in build 905: the Shape panel on the pump synths and on Layers
 
 - [ ] Computer or unfolded phone, a pad set to pump Orbit, then pump Vector, Audition on: drag each square on the ink line and the dashed (filter) line (the filter line moves more with Cutoff low). Pass: the sound changes the way the picture does, and one Undo puts each drag back. (905)
 - [ ] Same, a Mono, Poly, Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)

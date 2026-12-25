@@ -14,7 +14,7 @@ Keep this file up to date at the end of a work session.
   - [x] Native sync, PR #1023: web builds 887 to 899.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
-  - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build, except LXR, which was not looked into): SoundFont, LXR, waves live, live chip layers, pump Acid, Prism, Fold, pump Phase, and the pump drum and step synths (Strike, Boing, X0X, Life, Kit, Break). Most have an envelope per drum or operator: they would need a picker for which one to draw, which is the owner's choice.
+  - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, waves live, live chip layers, pump Acid, Prism, Fold and Break. The owner then said yes (25 Dec) to a picker for the engines with an envelope per drum or operator: build 907 draws Strike, Boing (four of its eight drums), X0X, Life, Kit, pump Phase and LXR.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
@@ -31,6 +31,26 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 was never used; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
+
+### Build 907: a part picker in the Shape panel; the drum machines, pump Phase and LXR
+
+- The owner said yes (25 Dec). A definition may be a list of parts (`parts(p)`, `part(p, i)`); the head line gets ‹ name › (a tap on the name lists them). On a drum machine the picker **is** the pad's Drum slider (`row:'kd'`): picking writes it (one Undo step) and changes which drum the pad plays, as the slider does; a second, separate selection was ruled out. pump Phase has no such slider, so the shown operator is view state per pad (`shPart`), not saved.
+- Drawn: pump **Strike, X0X, Kit** (all drums), **Boing** (Kick, Low Tom, High Tom, Open Hat), **Life** (legend “tone”), **pump Phase** (each operator: “carrier: loudness” or “modulator: brightness” from the engine and Algo; Phase distortion: Line 1, Line 2, DCW) and their live twins; **LXR** drum, snare, cymbal and hat (Attack, Slope, Decay).
+- Measured with `node tools/drum-shape-measure.mjs` (only that part sounding; largest difference as a share of full, short windows), Init values: Strike ≤ 0.15, X0X ≤ 0.15, Kit ≤ 0.08, Boing ≤ 0.08, pump Phase carriers ≤ 0.12, LXR ≤ 0.12. Phase modulators and DCW are not heard as loudness: their envelope was matched sample for sample against fixed-level renders (same curve as a carrier's; DCW straight attack and Sustain, 80 dB falls).
+- **Above 0.15, drawn anyway:** **Life** 0.29 to 0.45, but only in the one window where its kit's delay repeats the hit (mean 0.02; with the delay off ≤ 0.07). pump Phase's console engine, Operator 1 at its Init level 72 as a carrier: 0.44 (the chip's own floor under a quiet operator; it is a modulator at the Init Algo).
+- **No line** (the panel says why): Boing Snare (0.37), Clap (0.43), Closed Hat (0.81) and Cymbal (0.20 at Init, and its fall changes with Decay); Strike West on Kick, High Tom, Open Hat, Cymbal and String on Cymbal (0.22 to 0.66); Kit Clap model on Closed Hat (0.93) and on Perc (0.40), Hat model on Perc (0.21); X0X Clap on machines Nine and Seven (0.48, 0.40).
+- **Left out: Break.** Its pad plays a slice of a recording and has no envelope row per slice (the step Decay rows are the live sequencer's).
+- LXR with Repeats above 0 (snare, cymbal): no panel (the envelope starts over).
+- Not drawn: the drums' pitch sweeps, clicks, noise, drive, pan and level; LXR's LFO and velocity; an operator's velocity, AM and pitch envelope. No live dot on pump Phase, or on a live kit's synth slot.
+- Unfolded phone: with a picker the waveform row is 144 px (104 otherwise), so the picture isn't squashed; the sliders below scroll.
+- Seen, not changed: nothing new in the engines.
+- Tests: `tests/synth-shape.test.js`.
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, a pad set to Strike, then X0X, Audition on: step the ‹ name › picker through the drums and drag the square. Pass: the Drum slider follows the picker (and the pad plays that drum), the sound gets longer or shorter as you drag, and one Undo puts it back. (907)
+  - [ ] Same, a Kit, Boing and Life pad: pick a few drums, then Boing’s Snare. Pass: each square moves that drum’s Decay; Snare says why it has no picture and the picker stays. (907)
+  - [ ] Unfolded phone, a pump Phase pad, Audition on: pick Operator 4 (carrier), then Operator 1 (modulator): drag each square, then set Engine to Phase distortion and try DCW. Pass: every square can be caught with a finger, Operator 4 changes loudness, Operator 1 and DCW change brightness. (907)
+  - [ ] Computer or unfolded phone, the four LXR engines: drag the three squares (peak = Attack, middle = Slope, floor = Decay); on the hat switch Plays to Open. Pass: the sound follows the picture and the Open decay square moves the open hat. (907)
+  - [ ] Unfolded phone, a Strike pad: scroll the sliders under the taller Shape box. Pass: the picker is easy to hit and the sliders are still comfortable. (907)
 
 ### Build 905: the Shape panel on the pump synths and on Layers
 
@@ -3344,7 +3364,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Next native sync (25 Dec), yes or no:** may builds 901 to 905 (FX rows, the Shape panels, a small STEM fix for slot 8) go into `native` for the Mac, Windows and Android apps?
 
-**Shape on drum machines and operator synths (25 Dec), if you want it:** they have one envelope per drum or operator, so the panel would need a small picker. Worth it, or leave them without?
+**Shape on drum machines and operator synths (25 Dec): you said yes.** Built in 907; left for you: its checks under Build 907. Still without a Shape, on purpose: SoundFont, waves live, live chip layers, pump Acid, Prism, Fold, Break.
 
 **Two engine sounds to judge (25 Dec, found while drawing the Shapes; nothing changed yet, a fix changes how old songs sound):** (1) Piano: at the default Hammer thump the knock is about 12 times as loud as the strings in the first 20 ms (about 116 times an octave up; with Soundboard at 0 they are level), so the strings end up quiet; compare with Hammer thump at 0. (2) Partials: with Sustain low, the sound jumps back up to full at note off before it fades. Should either be fixed?
 
