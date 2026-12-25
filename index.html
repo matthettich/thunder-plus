@@ -2072,6 +2072,11 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .shleg i.pi.two{width:20px; background:linear-gradient(90deg, var(--acc) 40%, var(--panel) 40% 60%, var(--acc) 60%)}
 #vShape .shleg i.nz{background:repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px)}
 #vShape .shplot{position:relative; height:176px}
+/* the part picker (build 907): the name's width is fixed, so nothing moves when the part changes */
+#vShape .shleg span.shpick{display:flex; gap:0} #vShape .shleg span.shpick[hidden]{display:none}
+#vShape .shpick button{box-sizing:border-box; border-radius:0; min-width:28px; min-height:24px; height:24px; padding:0 6px; line-height:1; color:var(--ink)}
+#vShape .shpick #shName{width:13ch; white-space:nowrap; overflow:hidden; border-inline-width:0}
+@media (pointer:coarse){ #vShape .shpick button{min-width:40px; height:40px} }
 #vShape svg{display:block; position:absolute; left:0; top:0; overflow:visible; font-family:inherit}
 #vShape .sh-tone{fill:color-mix(in srgb, var(--ink) 10%, transparent); stroke:var(--ink); stroke-width:2; stroke-linejoin:miter}
 #vShape .sh-noise{stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3}
@@ -2094,6 +2099,14 @@ html body.mob.synv .screen>#vShape{flex:1 1 auto; min-height:0; border:0; paddin
 html body.mob.synv .screen>#vShape[hidden]{display:none}
 html body.mob.synv .screen>#vShape .shleg{display:none}
 html body.mob.synv .screen>#vShape .shplot{height:100%}
+/* ...except with parts: the head line stays for the picker and what the line is */
+html body.mob.synv .screen>#vShape.parts:not([hidden]){display:flex; flex-direction:column}
+html body.mob.synv .screen>#vShape.parts .shleg{display:flex; flex:none; gap:12px; padding:0 4px; white-space:nowrap}
+html body.mob.synv .screen>#vShape.parts .shleg>span:not(.shpick):not(#shLegInk){display:none}
+html body.mob.synv .screen>#vShape.parts .shpick button{min-width:40px; min-height:40px; height:40px}
+html body.mob.synv .screen>#vShape.parts .shplot{flex:1 1 auto; min-height:0; height:auto}
+/* (the row grows by the head line, or the picture is squashed flat; the sliders below scroll) */
+:root[data-unfold="flatgrip"] body.mob.synv .vright:has(>.screen>#vShape.parts:not([hidden])){height:144px}
 html body.mob.synv .vright .screen:has(>#vShape:not([hidden])){border:2px solid var(--ink)}
 html body.mob.synv .vright .screen:has(>#vShape:not([hidden]))>:is(.wave,.scrtop){display:none!important}
 /* END SHAPE PANEL */
@@ -4394,7 +4407,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
       <div class="vrows" id="vRows"></div>
       <!-- SHAPE PANEL (design step 5; SHAPES): after Level and Tune, before the engine's card; on the unfolded phone it moves into .screen (shapeSoon) -->
-      <div id="vShape" hidden><div class="shleg" aria-hidden="true"><span><b>Shape</b></span><span id="shLegPi"><i class="pi"></i><span id="shLegPiT">pitch</span></span><span><i></i><span id="shLegInkT">loudness</span></span><span id="shLegNz"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
+      <div id="vShape" hidden><div class="shleg"><span aria-hidden="true"><b>Shape</b></span><span class="shpick" id="shPick" role="group" aria-label="Part the Shape shows" hidden><button type="button" class="sm" id="shPrev">‹</button><button type="button" class="sm" id="shName"></button><button type="button" class="sm" id="shNext">›</button></span><span id="shLegPi" aria-hidden="true"><i class="pi"></i><span id="shLegPiT">pitch</span></span><span id="shLegInk" aria-hidden="true"><i></i><span id="shLegInkT">loudness</span></span><span id="shLegNz" aria-hidden="true"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
     </div>
   </section>
 
@@ -17990,6 +18003,116 @@ SHAPES.layers = {
     rows:() => Object.fromEntries(SHAPES.layers.src.made().map(r => [r.key, r.def])), made:() => [...Object.values(ampRows), ...Object.values(ampUnit.rows)]}
 };
 
+/* ---------- build 907: a picker for engines with an envelope per drum or operator ----------
+   A definition may be a LIST OF PARTS: parts(p) -> {names, row, what}, part(p, i) -> the definition for part i. `row`: the slider that already picks the part (a kit's
+   Drum): the picker writes it and follows it; without one, which part is shown is view state per pad. A part may be {none: why} (no line: the panel keeps its picker),
+   and may say nodot(pad) (the live dot would not be what sounds). Measured with tools/drum-shape-measure.mjs. */
+const SHAPE_NONE = why => ({none:why, handles:{}, d:{}, min:{}, conv:{}, say:[]});
+/* The drum machines (…pump): a drum falls as e^(-k·t/Decay), k 6.9 = 60 dB in the time named; the square sits where 37 % is left.
+   drums: [name, the parameters' prefix, default Decay, k or k(choice), choices with no line]; sel: the row of a drum's voice choice */
+// (close enough together that the fall reads as a curve)
+const SHAPE_DRUMK = Array.from({length:25}, (_, i) => 4 * (i / 24) * (i / 24));
+function shapeKit(sel, drums, more){
+  const def = (p, i) => {
+    const [, pre, d, k = 6.9, no] = drums[i], key = pre + '_decay', ch = sel ? p[pre + '_' + sel] | 0 : 0;
+    if (!d) return SHAPE_NONE(k);
+    if (no && no.includes(ch)) return SHAPE_NONE('No shape for this drum’s ' + sel + ' choice');
+    const kk = typeof k === 'function' ? k(ch) : k;
+    return {handles:{lk:{x:key}}, d:{[key]:d}, min:{[key]:1}, conv:{[key]:{to:v => v / kk, from:t => t * kk}}, env:shapeExp, knots:SHAPE_DRUMK, say:[key], ...more};
+  };
+  return {parts:() => ({names:drums.map(q => q[0]), row:'kd', what:'drum'}), part:def};
+}
+// (a live kit on a synth slot plays whichever drum each note names: no dot)
+const shapeKitDot = {nodot:i => isSyn(i) && !!(XENG[kit.voices[i].engine] || {}).live};
+// X0X: Decay is a percentage; the time it means (ms to 60 dB) at 0, 20 … 100 %, measured for each drum on each of the five machines
+const SHAPE_X0X_MS = {bd:[[180,288,498,897,1553,2689],[142,210,323,518,797,1227],[76,96,154,227,350,539],[51,89,117,180,256,394],[121,187,276,409,630,970]],
+  sd:[[65,85,117,160,227,350],[58,82,112,173,246,378],[46,55,82,121,180,276],[37,49,73,96,148,210],[58,65,92,131,194,276]],
+  cp:[[210,227,266,311,426,630],null,[55,85,96,108,148,227],[85,100,166,173,246,311],null],
+  ch:[[21,28,44,70,96,148],[32,42,58,85,117,160],[22,25,31,44,62,89],[20,26,37,53,73,104],[22,28,42,62,89,126]],
+  oh:[[173,246,364,539,797,1227],[160,236,323,479,709,1049],[100,148,219,336,518,797],[104,148,202,299,426,606],[126,180,266,409,606,933]],
+  lt:[[121,187,276,426,655,1009],[100,154,227,350,518,797],[79,121,180,266,409,606],[58,89,131,187,276,409],[96,148,210,323,479,709]],
+  mt:[[121,187,288,426,655,1009],[100,154,227,350,539,797],[79,121,180,266,394,606],[62,89,126,187,276,394],[100,148,219,323,479,709]],
+  ht:[[117,180,276,426,655,1009],[100,154,227,350,518,797],[79,121,180,266,409,606],[62,85,126,187,276,394],[100,148,219,323,479,709]],
+  rs:[[8,13,22,36,55,89],[8,13,22,36,58,89],[8,13,22,36,55,85],[8,13,22,36,55,85],[8,13,22,37,58,89]],
+  cb:[[76,92,112,136,210,394],[79,92,108,142,202,323],[82,85,108,148,219,378],[79,89,108,142,202,350],[82,89,112,148,202,364]],
+  cy:[[460,655,897,1276,1747,2486],[560,709,933,1180,1553,1965],[394,518,681,933,1276,1747],[256,350,460,630,829,1135],[409,539,709,970,1276,1747]]};
+// (between two measured points the time goes evenly by ratio)
+function shapeSteps5(T){ return {to:v => { const x = Math.max(0, Math.min(100, v)) / 20, i = Math.min(4, Math.floor(x)); return T[i] * Math.pow(T[i + 1] / T[i], x - i) / 6.9; },
+  from:t => { const ms = t * 6.9; if (ms <= T[0]) return 0; if (ms >= T[5]) return 100; let i = 0; while (i < 4 && T[i + 1] < ms) i++; return 20 * (i + Math.log(ms / T[i]) / Math.log(T[i + 1] / T[i])); }}; }
+const SHAPE_X0X = [['Bass Drum','bd',55],['Snare Drum','sd',45],['Clap','cp',45],['Closed Hat','ch',30],['Open Hat','oh',45],['Low Tom','lt',50],['Mid Tom','mt',50],['High Tom','ht',50],['Rim Shot','rs',40],['Cowbell','cb',45],['Cymbal','cy',60]];
+/* pump PHASE: an envelope per operator. Measured: attack e^(-7.6·(1-t/A)²), decay and release 96 dB in the time named (e^(-11.05·t/T)), the decay stopping at Sustain,
+   which is heard as e^(-5.526·(1-S)²). Which operators are heard themselves (the others shape them) depends on the engine and Algo, as rendered. */
+const SHAPE_CARRIERS = [['4','4','4','4','24','234','234','1234'], ['4','4','4','4','24','234','234','1234'], ['2','12'], ['4','14','24','134'],
+  ['1','12','1','1','13','1','13','1','123','13','135','14','1','15','12345','123456','1','12'], ['1','2','1','12']];
+const SHAPE_OPS = [4, 4, 2, 4, 6];
+const shapeHeard = (e, alg, n) => { const T = SHAPE_CARRIERS[e] || SHAPE_CARRIERS[0]; return T[Math.max(0, Math.min(T.length - 1, alg | 0))].includes(String(n)); };
+const SHAPE_EG = {to:v => (v <= 0 ? 0 : Math.exp(-5.526 * Math.pow(1 - Math.min(100, v) / 100, 2))), from:g => (g <= 0 ? 0 : Math.max(0, 100 * (1 - Math.sqrt(Math.max(0, -Math.log(g)) / 5.526))))};
+const SHAPE_OPLEV = {to:v => v / 99, from:u => u * 99};
+// an envelope with a level: the peak's square drags up and down for it
+function shapeLevAdsr(keys, lev, levUnit, susUnit, amp, d){
+  const [a, dc, s, r] = keys;
+  return {handles:{at:{x:a, y:lev}, lk:{x:dc, y:s}, rl:{x:r}}, amp:{peak:true, ...amp}, hold:[2, 4], d, min:{[lev]:0, [a]:0.5, [dc]:1, [s]:0, [r]:1},
+    conv:{[lev]:levUnit, [s]:susUnit}, say:[lev, a, dc, s, r], show:[['at', lev], ['lk', dc], ['rl', r]]};
+}
+function shapeOp(n, word){
+  const k = q => 'op' + n + '_' + q, keys = ['attack', 'decay', 'sustain', 'release'].map(k);
+  return {...shapeLevAdsr(keys, k('level'), SHAPE_OPLEV, SHAPE_EG, {k:11.05, kr:11.05, clamp:true, up:x => Math.exp(-7.6 * (1 - x) * (1 - x))},
+    {[k('level')]:n === 1 ? 72 : 99, [k('attack')]:1, [k('decay')]:n === 1 ? 900 : 2500, [k('sustain')]:n === 1 ? 40 : 70, [k('release')]:300}), word};
+}
+// phase distortion's own envelope (DCW of line 1): how bright; straight attack, 80 dB falls, straight Sustain
+const shapeDcw = () => ({...shapeLevAdsr(['pd_attack', 'pd_decay', 'pd_sustain', 'pd_release'], 'pd_dcw1', SHAPE_PCT, SHAPE_PCT, {k:9.21, kr:9.21},
+  {pd_dcw1:70, pd_attack:5, pd_decay:800, pd_sustain:30, pd_release:300}), word:'DCW: brightness'});
+const SHAPE_PHASE = {
+  parts:p => ((p.engine | 0) === 5 ? {names:['Line 1', 'Line 2', 'DCW'], what:'line'} : {names:Array.from({length:SHAPE_OPS[p.engine | 0] || 4}, (_, i) => 'Operator ' + (i + 1)), what:'operator'}),
+  part:(p, i) => {
+    const e = p.engine | 0, heard = shapeHeard(e, p.algorithm, i + 1), S = e === 5 ? (i === 2 ? shapeDcw() : shapeOp(i + 1, heard ? 'line: loudness' : 'line not heard'))
+      : shapeOp(i + 1, heard ? 'carrier: loudness' : 'modulator: brightness');
+    return {...S, nodot:() => true};
+  }
+};
+/* LXR (the built-in drum machine): attack, decay and Slope of the amp envelope, as its source has it (SlopeEg2.c): the level goes straight from 0 to 1 and back in
+   32-sample steps at 44.14 kHz, a knob x of 127 giving 1 - (1+A)x/(1+Ax) of the way a step (A 198 attack, 1998 decay), heard through (1+s)v/(1+s·v), s from Slope. */
+const SHAPE_LXSTEP = 32 / 44.14;
+const shapeLxTime = A => ({to:v => { const x = Math.max(0, Math.min(127, v)) / 127; return SHAPE_LXSTEP / Math.max(1e-5, 1 - (1 + A) * x / (1 + A * x)); },
+  from:t => { const c = Math.min(1, SHAPE_LXSTEP / Math.max(SHAPE_LXSTEP, t)); return 127 * (1 - c) / (1 + c * A); }});
+const shapeLxS = (v, sign) => { const a = sign * (Math.max(0, Math.min(127, v)) / 127 - 0.5) * 1.999; return 2 * a / (1 - a); };
+const shapeLxCurve = (v, s) => (1 + s) * v / (1 + s * Math.abs(v));
+function shapeLx(atk, dec, slope, d, extra){
+  const TA = shapeLxTime(198), TD = shapeLxTime(1998), num = (p, k) => (isFinite(+p[k]) ? +p[k] : d[k]);
+  const half = v => shapeLxCurve(0.5, shapeLxS(v, 1)), halfFrom = h => { const u = Math.max(0.0001, Math.min(0.9999, h)), s = (2 * u - 1) / (1 - u); return 127 * (s / (2 + s) / 1.999 + 0.5); };
+  return {handles:{at:{x:atk}, hd:{y:slope}, lk:{x:dec}}, d, min:{[atk]:0, [dec]:0}, conv:{[atk]:TA, [dec]:TD}, say:[atk, dec, slope], show:[['lk', dec], ['hd', slope]],
+    halfY:v => half(v), halfFrom,
+    curve:p => { const A = TA.to(num(p, atk)), D = TD.to(num(p, dec)), sa = shapeLxS(num(p, slope), -1), sd = shapeLxS(num(p, slope), 1);
+      return {lead:A, f:t => (t < A ? shapeLxCurve(t / A, sa) : t < A + D ? shapeLxCurve(1 - (t - A) / D, sd) : 0),
+        knots:[...[0.1, 0.25, 0.5, 0.75, 1].map(k => A * k), ...Array.from({length:21}, (_, i) => A + D * i / 20), A + D * 0.975]}; }, ...extra};
+}
+SHAPES.lxdrum = shapeLx('p49', 'p50', 'p62', {p49:0, p50:21, p62:46});
+SHAPES.lxsnare = shapeLx('p55', 'p56', 'p65', {p55:0, p56:10, p65:10}, {off:p => +p.p68 > 0});   // (Repeats: the envelope starts over; no picture then)
+SHAPES.lxcym = shapeLx('p57', 'p58', 'p66', {p57:0, p58:107, p66:0}, {off:p => +p.p69 > 0});
+// (the hat: Plays picks which of its two decays sounds)
+const shapeHatC = shapeLx('p59', 'p60', 'p67', {p59:0, p60:5, p67:6}), shapeHatO = shapeLx('p59', 'p61', 'p67', {p59:0, p61:17, p67:6});
+SHAPES.lxhat = {...shapeHatC, alt:p => (+p.open >= 0.5 ? shapeHatO : null)};
+const SHAPE_PARTS = {
+  // STRIKE: the West voice (4) rings on differently on three drums, and a String (1) cymbal does
+  pstrike:shapeKit('engine', [['Kick','kick',520,6.9,[4]], ['Snare','snare',260], ['Rim','rim',60], ['Low Tom','ltom',420], ['High Tom','htom',360,6.9,[4]], ['Closed Hat','chat',60],
+    ['Open Hat','ohat',500,6.9,[4]], ['Cymbal','cym',2200,6.9,[1,4]]], shapeKitDot),
+  // KIT: the Snare model (1) on another drum falls faster
+  pkit:shapeKit('model', [['Kick','kick',450,c => (c === 1 ? 11.8 : 6.6)], ['Snare','snare',220,6.8], ['Clap','clap',260,6.8], ['Closed Hat','chat',60,c => (c === 1 ? 10 : 6.8),[2]],
+    ['Open Hat','ohat',420,c => (c === 1 ? 10 : 6.8)], ['Tom','tom',350,c => (c === 1 ? 12.2 : 6.8)], ['Perc','perc',160,c => (c === 1 ? 12.5 : 6.8),[2,3]], ['Cymbal','cym',1500,c => (c === 1 ? 10.6 : 6.8)]], shapeKitDot),
+  pboing:shapeKit('tank', [['Kick','kick',450,5.8], ['Snare','snare',0,'Snare: its springs do not follow Decay'], ['Clap','clap',0,'Clap: its springs do not follow Decay'], ['Low Tom','ltom',380,6],
+    ['High Tom','htom',320,6], ['Closed Hat','chat',0,'Closed Hat: its springs do not follow Decay'], ['Open Hat','ohat',480,6], ['Cymbal','cym',0,'Cymbal: its springs do not follow Decay']], shapeKitDot),
+  // LIFE: the tone itself; the kit's pitch-shifting delay (its repeats) is not drawn
+  plife:shapeKit(null, [320, 140, 260, 220, 180, 120, 60, 40].map((d, i) => ['Tone ' + (i + 1), 't' + (i + 1), d, 6.7]), {word:'tone', ...shapeKitDot}),
+  px0x:{parts:() => ({names:SHAPE_X0X.map(q => q[0]), row:'kd', what:'drum'}), part:(p, i) => {
+    const [, pre, d] = SHAPE_X0X[i], key = pre + '_decay', T = SHAPE_X0X_MS[pre][Math.max(0, Math.min(4, p[pre + '_machine'] | 0))];
+    if (!T) return SHAPE_NONE('No shape for this clap’s machine choice');
+    return {handles:{lk:{x:key}}, d:{[key]:d}, min:{[key]:0}, conv:{[key]:shapeSteps5(T)}, env:shapeExp, knots:SHAPE_DRUMK, say:[key], ...shapeKitDot}; }},
+  pphase:SHAPE_PHASE
+};
+for (const k in SHAPE_PARTS){ SHAPES[k] = SHAPE_PARTS[k]; SHAPES[k + 'l'] = SHAPE_PARTS[k]; }
+// which part of a definition is shown (i: the view's own, where no row picks it)
+const shapeAt = (S, p, i) => { const L = S.parts(p); return Math.max(0, Math.min(L.names.length - 1, Math.round(+(L.row ? p[L.row] : i) || 0))); };
+
 /* the parts of the ringing engines' curves (each as its render has it, at 48 kHz) */
 // the render's own defaults under whatever numbers there are
 const shapeVals = (d, p) => { for (const k in d) if (typeof p[k] === 'number' && isFinite(p[k])) d[k] = p[k]; return d; };
@@ -18066,7 +18189,7 @@ const shapeTo = (S, key, v, p) => (S.conv[key] ? S.conv[key].to(v, p) : v);
 const shapeFrom = (S, key, u, p) => (S.conv[key] ? S.conv[key].from(u, p) : u);
 // The numbers the picture is drawn from
 // The definition for an engine at these values
-const shapeDef = (eng, p) => { const S = SHAPES[eng]; return (S && S.alt && S.alt(p)) || S; };
+const shapeDef = (eng, p, i) => { let S = SHAPES[eng]; if (S && S.parts) S = S.part(p, shapeAt(S, p, i)); return (S && S.alt && S.alt(p)) || S; };
 // n + 1 times from 0 to T, evenly across a square-root axis
 const shapeSteps = (n, T) => Array.from({length:n + 1}, (_, i) => T * (i / n) * (i / n));
 function shapeRead(S, p){
@@ -18084,7 +18207,7 @@ function shapeTimes(S, p){
     ma:M ? time(H.ms && H.ms.x, 0) : 0, md:M ? time(H.mk && H.mk.x, 0) : 0, mr:M && M.sus ? time(M.rel || (H.mr && H.mr.x), 0) : 0};
 }
 // One range for a drum; two for an envelope: up to "note off" (the longest of the attack-and-decays) and after it (the longest release)
-function shapeRange(p, eng){ const S = shapeDef(eng || 'tone', p); if (S.amp){ const t = shapeTimes(S, p); return [Math.max(40, 2.5 * (S.amp.from0 ? Math.max(t.a, t.d) : t.a + t.d), 2.5 * (t.ma + t.md)), Math.max(10, 3 * Math.max(t.r, t.mr))]; }
+function shapeRange(p, eng, part){ const S = shapeDef(eng || 'tone', p, part); if (S.amp){ const t = shapeTimes(S, p); return [Math.max(40, 2.5 * (S.amp.from0 ? Math.max(t.a, t.d) : t.a + t.d), 2.5 * (t.ma + t.md)), Math.max(10, 3 * Math.max(t.r, t.mr))]; }
   const v = shapeRead(S, p), C = S.curve ? S.curve(p) : {};   // (lead: an attack before the decay; tail: how much later the last repeat starts)
   return Math.max(10, (C.lead || 0) + (C.tail || 0) + 10 / 3 * v.dec, 10 / 3 * Math.max(v.bendT, v.nLev > 0 ? v.nDec : 0)); }
 // Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
@@ -18098,20 +18221,20 @@ function shapeEnv(S, p, w, h, o){
   const A = S.amp, M = S.mod, H0 = S.handles, c01 = v => Math.max(0, Math.min(1, v)), num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
   const {a, d, r, ma, md, mr} = shapeTimes(S, p), C = A.curve ? A.curve(p) : null, noRel = !!(A.noRel && A.noRel(p));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top, amp = H * 0.76;
-  const [Th, Tr] = o.range || shapeRange(p, o.eng), off = x0 + (x1 - x0) * 0.66;
+  const [Th, Tr] = o.range || shapeRange(p, o.eng, o.part), off = x0 + (x1 - x0) * 0.66;
   const val = key => shapeTo(S, key, num(key), p), unit = id => v => shapeTo(S, H0[id].y, v, p), row = id => u => shapeFrom(S, H0[id].y, u, p);
-  const Xh = t => x0 + Math.sqrt(c01(t / Th)) * (off - x0), Xr = t => off + Math.sqrt(c01(t / Tr)) * (x1 - off), Y = level => base - level * amp;
+  const Xh = t => x0 + Math.sqrt(c01(t / Th)) * (off - x0), Xr = t => off + Math.sqrt(c01(t / Tr)) * (x1 - off), peak = A.peak ? c01(val(H0.at.y)) : 1, Y = level => base - level * peak * amp;
   const segH = ofs => ({x0, w:off - x0, T:Th, ofs, end:off}), segR = {x0:off, w:x1 - off, T:Tr, ofs:0, end:x1};
   // loudness, 1 = the top of the attack
   const fall = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.k * u)), rest = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.kr * u));
   const sus = v => c01(A.inv ? 1 - v : v), s0 = H0.lk && H0.lk.y ? sus(val(H0.lk.y)) : 1, s = A.q ? Math.round(s0 * A.q) / A.q : s0;
-  const body = t => s + (1 - s) * (d > 0 ? fall(t / d) : 0);
-  const held = C ? C.f : t => (A.from0 ? (a > 0 ? Math.min(1, t / a) : 1) * body(t) : t < a ? t / a : body(t - a));
+  const body = t => (A.clamp ? Math.max(s, d > 0 ? fall(t / d) : 0) : s + (1 - s) * (d > 0 ? fall(t / d) : 0)), up = A.up || (u => u);
+  const held = C ? C.f : t => (A.from0 ? (a > 0 ? Math.min(1, t / a) : 1) * body(t) : t < a ? up(t / a) : body(t - a));
   // after note off, t ms on
   const after = C ? t => C.after(t, Th) : t => (A.relFull ? 1 : held(Th)) * (r > 0 ? rest(t / r) : 0);
   // the knots of both sides, in ms
   const uniq = (list, T) => [...new Set(list.filter(t => t >= 0 && t < T).concat(T))].sort((m, n) => m - n);
-  const atkK = [0.06, 0.2, 0.4, 0.65, 1];   // (a straight rise in time is a curve on a square-root axis)
+  const atkK = A.up ? [0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] : [0.06, 0.2, 0.4, 0.65, 1];   // (a straight rise in time is a curve on a square-root axis)
   const decK = [0, 0.05, 0.15, 0.3, 0.5, 0.75, 1, 1.4, 2, 3], relK = [0.06, 0.15, 0.3, 0.5, 0.75, 1, 1.5, 2.2];
   const curve = (atk, dec, rel, heldF, afterF, Yf) => [
     ...uniq([0, ...atkK.map(k => atk * k), ...decK.map(k => (A.from0 && atk === a ? 0 : atk) + dec * k)], Th).map(t => [Xh(t), Yf(heldF(t))]),
@@ -18143,7 +18266,7 @@ function shapeEnv(S, p, w, h, o){
   }
   const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res), susPer = Math.max(100, amp * (1 - res));
   const make = {
-    at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0)}),
+    at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0), ...(A.peak ? {yOf:v => -unit('at')(v) * Math.max(100, amp), vOf:y => row('at')(c01(-y / Math.max(100, amp)))} : null)}),
     lk:() => (C ? {x:Xh(d), y:Y(held(d)), seg:segH(0)}
       : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(unit('lk')(v)) * susPer, vOf:y => { const q = c01(-y / susPer); return row('lk')(A.inv ? 1 - q : q); }}),
     rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : (A.relFull ? 1 : held(Th)) * rest(1)), seg:segR},
@@ -18168,12 +18291,12 @@ function shapeEnv(S, p, w, h, o){
 // params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
   o = o || {};
-  const S = shapeDef(o.eng || 'tone', p); if (S.draw) return S.draw(S, p, w, h, o);
+  const S = shapeDef(o.eng || 'tone', p, o.part); if (S.none) return null; if (S.draw) return S.draw(S, p, w, h, o);
   if (S.amp) return shapeEnv(S, p, w, h, o);
   const C = S.curve ? S.curve(p) : null;
   const {pitch, bend, bendT, dec, lev, nDec, nLev} = shapeRead(S, p), c01 = v => Math.max(0, Math.min(1, v));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
-  const T = +o.range > 0 ? +o.range : shapeRange(p, o.eng);
+  const T = +o.range > 0 ? +o.range : shapeRange(p, o.eng, o.part);
   const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
   // a few points a curve: the definition's knots (in time constants) and the end of the axis
   const times = (tau, knots) => { const a = knots.map(k => tau * k).filter(t => t < T); a.push(T); return a; };
@@ -18183,7 +18306,8 @@ function shapePts(p, w, h, o){
   const amp = H * 0.76, yL = (level, tau, env) => t => base - level * (C && env !== shapeExp ? C.f(t) : env(t, tau, p)) * amp;
   const line = (tau, knots, f) => times(tau, knots).map(t => [Math.min(x1, X(t)), f(t)]);
   const expK = [0, 0.25, 1, 2, 4], toneY = yL(lev, dec, S.env), noiseY = yL(nLev, nDec || 1, shapeExp), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
-  const lead = (C && C.lead) || 0, make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => Object.assign(at('lk', lead + dec, toneY(lead + dec)), lead ? {seg:{x0, w:x1 - x0, T, ofs:lead}} : null),
+  const lead = (C && C.lead) || 0, per = 150, make = {at:() => Object.assign(at('at', lead, toneY(lead)), {seg:{x0, w:x1 - x0, T, ofs:0}}),
+    hd:() => Object.assign(at('hd', lead + dec / 2, toneY(lead + dec / 2)), {yOf:v => -S.halfY(v) * per, vOf:y => S.halfFrom(-y / per)}), ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => Object.assign(at('lk', lead + dec, toneY(lead + dec)), lead ? {seg:{x0, w:x1 - x0, T, ofs:lead}} : null),
     nk:() => (nLev > 0 || o.noise ? at('nk', nDec, noiseY(nDec)) : null)};
   const handles = Object.keys(S.handles).map(id => make[id]()).filter(Boolean);
   // ticks: the decay (with its unit) and the bend time first, then round figures where there is room. A decay the slider names as something else (Skin, muffled) has
@@ -18221,14 +18345,14 @@ function shapePick(handles, x, y, r, last){
 /* SHAPE MATHS END */
 // Each handle's colour: pink for pitch (or the second envelope), hatched-grey for noise
 const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz', at:'', hd:'', rl:'', ms:'pi', mk:'pi', mr:'pi'};
-var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null;
+var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null, shPart = [];   // shPart: the part shown, per pad, while the page is open
 // (src: an engine whose rows and values are not in XUI)
 // (the default engine has no name in a voice; which layer is shown is part of what a drag or a type box belongs to)
-const shEng = () => V().engine || 'layers', shKey = () => shEng() + (shEng() === 'layers' ? ':' + V().sel : '');
+const shEng = () => V().engine || 'layers', shKey = () => { const k = shEng(), S = SHAPES[k]; return k + (k === 'layers' ? ':' + V().sel : S && S.parts ? ':' + shapeAt(S, shParams(), shPart[cur]) : ''); };
 const shSrc = () => { const S = SHAPES[shEng()]; return S && S.src; };
 const shParams = () => { const k = shEng(), at = shSrc(); return at && at.own ? at.own() : Object.assign(at ? at.d() : XENG[k].d(), V()[k] || {}); };
 // (off: a definition with no picture at these values)
-const shShape = () => { const S = SHAPES[shEng()]; if (!S) return; const p = shParams(); return S.off && S.off(p) ? undefined : shapeDef(shEng(), p); };
+const shShape = () => { const S = SHAPES[shEng()]; if (!S) return; const p = shParams(); return S.off && S.off(p) ? undefined : shapeDef(shEng(), p, shPart[cur]); };
 // The Shape has the waveform's box (the unfolded phone): the live dot runs on it there
 const shapeStands = () => { const box = $('vShape'); return !box.hidden && box.parentNode === $('wave').parentNode; };
 // The picture a dot runs on: its time axis too (the same line can stand for other times, the axis being ranged from the longest)
@@ -18257,7 +18381,10 @@ function shapeDraw(){
   const plot = $('shPlot'), svg = $('shSvg'), S = shShape(); if ($('vShape').hidden || view !== 'synth' || !S || !plot.clientWidth) return;
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
   const drag = shDrag && shDrag.pad === cur && shDrag.eng === shKey() ? shDrag : null;
-  const G = shGeo = shapePts(p, w, h, {eng:shEng(), rows:D, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  shPickUpd(p);
+  const G = shGeo = shapePts(p, w, h, {eng:shEng(), part:shPart[cur], rows:D, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  if (!G){ shapeNone(S.none, w, h); return; }
+  G.key = cur + ':' + shKey();
   shapeDots(shapeSig(G));
   const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
   const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
@@ -18304,10 +18431,33 @@ function shapeDraw(){
     hit.style.cursor = d.x && d.y ? 'move' : d.x ? 'ew-resize' : 'ns-resize';
     hit.title = [d.x, d.y].filter(Boolean).map(key => D[key].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu';
   }
-  $('shLegNz').hidden = !G.noise;
+  $('shLegNz').hidden = !G.noise; $('shLegInk').hidden = false;
   $('shLegInkT').textContent = S.word || 'loudness';
   const word = S.amp ? S.mod && S.mod.word : S.handles.pk && 'pitch'; $('shLegPi').hidden = !word; if (word) $('shLegPiT').textContent = word;
   $('shLegPi').firstElementChild.classList.toggle('two', !!S.amp);
+}
+// a part with no line: the panel stays (its picker is in it), with the reason
+function shapeNone(why, w, h){
+  const svg = $('shSvg'); shapeDots('none');
+  svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('aria-label', why + '. The sliders below still change the sound.');
+  const words = why.split(': '); svg.innerHTML = words.map((t, i) => `<text x="${Math.round(w / 2)}" y="${Math.round(h / 2) + (i - (words.length - 1) / 2) * 15}" text-anchor="middle"></text>`).join('');
+  [...svg.querySelectorAll('text')].forEach((q, i) => { q.textContent = words[i]; });
+  $('shPlot').querySelectorAll('.shhit').forEach(q => { q.hidden = true; });
+  for (const id of ['shLegNz', 'shLegPi', 'shLegInk']) $(id).hidden = true;
+}
+/* The picker (build 907): ‹ name ›, in the head line, for a definition with parts. A tap on the name lists them (two: the other one). A kit's picker IS the Drum
+   slider (written through its row, one undo step); else the view's own. */
+const shParts = () => { const S = SHAPES[shEng()]; if (!S || !S.parts) return null; const p = shParams(), L = S.parts(p); return {...L, at:shapeAt(S, p, shPart[cur])}; };
+function shPickUpd(p){
+  const box = $('shPick'), L = shParts(); box.hidden = !L; $('vShape').classList.toggle('parts', !!L); if (!L) return;
+  const name = L.names[L.at]; $('shName').textContent = name;
+  $('shName').setAttribute('aria-label', 'Shape shows ' + name + ': ' + (L.names.length > 2 ? 'choose the ' + L.what : 'show the other ' + L.what));
+  $('shPrev').setAttribute('aria-label', 'Previous ' + L.what + ' in the Shape'); $('shNext').setAttribute('aria-label', 'Next ' + L.what + ' in the Shape');
+}
+function shPickSet(i){
+  const L = shParts(); if (!L) return; const n = L.names.length; i = ((i % n) + n) % n;
+  if (L.row){ const row = shRow(L.row); if (row && row.getObj()[L.row] !== i) row.set(i); } else shPart[cur] = i;
+  shapeSoon();
 }
 // One value written the way its slider writes it (snapped and held to the row's range; nothing when it hasn't changed)
 function shSet(key, v){
@@ -18329,7 +18479,14 @@ function shTypeDrop(on){
 }
 (function shapeInit(){
   const plot = $('shPlot'); let tap = null;
-  const hitAt = e => { const S = shShape(); if (!shGeo || !S) return null; const b = plot.getBoundingClientRect();   // (the picture may still be the last engine's: only handles this one has)
+  $('shPrev').addEventListener('click', () => { const L = shParts(); if (L) shPickSet(L.at - 1); });
+  $('shNext').addEventListener('click', () => { const L = shParts(); if (L) shPickSet(L.at + 1); });
+  $('shName').addEventListener('click', async () => {
+    const L = shParts(); if (!L) return; if (L.names.length < 3) return shPickSet(L.at + 1);
+    const pad = cur, eng = shEng(), k = await askPick({title:'Shape: which ' + L.what}, L.names);
+    if (k >= 0 && cur === pad && shEng() === eng) shPickSet(k);   // (the pad or engine changed under the list: nothing)
+  });
+  const hitAt = e => { const S = shShape(); if (!shGeo || !S || shGeo.key !== cur + ':' + shKey()) return null; const b = plot.getBoundingClientRect();   // (the picture may still be the last engine's: only handles this one has)
     return shapePick(shGeo.handles.filter(q => S.handles[q.id]), e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
   plot.addEventListener('pointerdown', e => {
     if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
@@ -20028,6 +20185,7 @@ function anWaveHit(i, t0, rate, mono, ev){
     if (S && S.draw && isSyn(i) && ev) till = from;
     if (S && S.amp){ const V0 = V(), syn = isSyn(i), fn = typeof S.hold === 'function', [fb, most] = !S.hold || fn ? [] : S.hold, h = fn ? S.hold(V0) : syn ? V0.len : Math.min(V0.len || fb, most);
       till = !S.hold || (syn && (ev || S.live || liveX(V0))) ? from : Math.min(end, h || fb); if (from > till) till = from; }
+    if (S && (S.none || (S.nodot && S.nodot(i)))) till = from;   // (a part's line is not the whole sound's)
     const P = shGeo && shapeDotPath(shGeo, from, till);
     if (!P){ const at = performance.now() + wait * 1000; for (const p of anDots.slice()) if (p.t0 <= at && at < p.end) anDotCut(p, at); return; }   // (all of it is past the picture's end: no dot, but it still ends the one before)
     lead = Math.abs(P.s0 - from) / rate; run = Math.abs(P.s1 - P.s0) / rate; par = $('shPlot'); sig = shapeSig(shGeo);
@@ -29664,7 +29822,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=905', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=907', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32688,7 +32846,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 905;
+const BUILD = 907;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44361,6 +44519,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [907, '25 Dec', ['The Shape panel is now on the drum machines Strike, Boing, X0X, Life and Kit, on pump Phase and on the LXR engines. A ‹ › picker chooses which drum or operator is drawn.']],
   [905, '25 Dec', ['The Shape panel is now on Layers (the selected layer’s envelope) and on the pump synths Mono, Poly, Orbit, Gloss, Tract, Freeze, Wob, pump Vector, Zip, Coil and pump Modal, live ones too.']],
   [904, '25 Dec', ['The Shape panel is now on Modal, Piano, Tine EP, Strings, Scanned, Resynth, Wind, Partials, Blip, Bass and Voice. Where the sound does more than its envelope, the legend says envelope (on Piano, strings).']],
   [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.', 'STEM: a STEM in slot 8 stays unlinked and no longer switches LINK off for its group.']],

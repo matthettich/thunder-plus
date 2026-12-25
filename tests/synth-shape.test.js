@@ -13,6 +13,9 @@ const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, s
 // the …pump synths with a Shape (build 905); their live twins are the same names with an 'l'
 const PUMP = ['pmono', 'ppoly', 'porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
 const isPump = k => PUMP.includes(k) || PUMP.includes(k.slice(0, -1));
+// build 907: the engines with an envelope per drum or operator (checked further down)
+const LX = ['lxdrum', 'lxsnare', 'lxcym', 'lxhat'], D907 = ['pstrike', 'pkit', 'pboing', 'plife', 'px0x', 'pphase'];
+const is907 = k => LX.includes(k) || D907.includes(k) || D907.includes(k.slice(0, -1));
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
 
@@ -91,7 +94,7 @@ test('the formulas it draws are FmDrumCore.render\'s and SkinCore.render\'s', ()
 });
 test('every definition: its rows are the engine\'s own sliders', () => {
   const own = { blip: 'BLU', bass: 'BU', vox: 'VU' };
-  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k) && k !== 'layers'), ['modal', SHAPE_BOWED]]){
+  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k) && k !== 'layers' && !is907(k)), ['modal', SHAPE_BOWED]]){
     const from = own[eng] ? html.indexOf(`const ${own[eng]} = {`) : html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf(own[eng] ? '\n};' : 'secs:[', from));
     const keys = [...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean), ...S.say];
     for (const k of keys) assert.match(rows, new RegExp(`\\b${k}:\\{l:`), eng + ' has no row ' + k);
@@ -159,7 +162,7 @@ const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t
   let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
 
 test('the engines drawn, and the ones left out', () => {
-  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l']), 'layers']);
+  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l']), 'layers', ...LX, ...D907.flatMap(k => [k, k + 'l'])]);
   for (const e of ['sf', 'wavesl']) assert.ok(!SHAPES[e], e);
 });
 test('the formulas they draw are the renders\' own', () => {
@@ -415,7 +418,7 @@ test('905: the pump definitions name the synths\' own rows; a live twin shares i
     }
   }
   // the ones left out: the note in HANDOVER, build 905, says why
-  for (const e of PS.core.rendered) assert.equal(!!SHAPES[e], PUMP.includes(e), e);
+  for (const e of PS.core.rendered) assert.equal(!!SHAPES[e], PUMP.includes(e) || D907.includes(e), e);
   const g = shapeDef('pgloss', { ...psDefs('pgloss'), filter_type: 3 }); assert.ok(!g.mod && !g.handles.ms, 'GLOSS with its filter Off: no second line');
   assert.ok(SHAPES.pcoil.off({ bowed: 1 }) && !SHAPES.pcoil.off(psDefs('pcoil')));
   assert.ok(SHAPES.pmodal.off({ exciter: 2 }) && SHAPES.pmodal.off({ exciter: 3 }) && !SHAPES.pmodal.off({ exciter: 1 }));
@@ -479,6 +482,64 @@ test('905: the drawn loudness against a real render of each pump synth', { timeo
 const lay = { n: 2, adsr: false, lines: false, atk: 40, hold: 60, dec: 300, sus: 0.5, rel: 150, gate: 500, burst: 0, spacing: 10, bpm: 120, lpb: 4, atkL: 1, holdL: 2, decL: 4, relL: 3 };
 const layPic = x => shapePts({ ...lay, ...x }, 700, 176, { eng: 'layers', pad: 20 });
 const xAt = (G, t) => G.x0 + Math.sqrt(t / G.T) * (G.x1 - G.x0);
+
+/* ---------- build 907: a picker for the engines with an envelope per drum or operator; LXR ---------- */
+const LXE = (() => { const vm = require('vm'), c = { console: { warn() {}, log() {} }, Math, Float32Array, Uint8Array, Int16Array, Int32Array, Uint16Array, DataView, WebAssembly, Object, Array, Set, Map, JSON, String, Number, isFinite };
+  c.globalThis = c; c.self = c; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'lxr/lxr-engine.js'), 'utf8'), c);
+  return { ui: c.LxrCore.xui(), x: c.LxrCore.xeng() }; })();
+const hKeys = S => Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean);
+
+test('907: every part\'s rows are the engine\'s own sliders, six squares at most; a live twin shares its engine\'s; a kit\'s picker is its Drum row', () => {
+  const check = (e, S, rows) => { assert.ok(Object.keys(S.handles).length <= 6, e); for (const k of [...hKeys(S), ...S.say]) assert.ok(rows[k], e + ' has no row ' + k); };
+  for (const e of D907){
+    assert.equal(SHAPES[e], SHAPES[e + 'l'], e);
+    for (const k of [e, e + 'l']){
+      const p = psDefs(k), L = SHAPES[k].parts(p), rows = PS.ui[k].rows;
+      for (const engine of e === 'pphase' ? [0, 1, 2, 3, 4, 5] : [p.engine]){
+        const names = SHAPES[k].parts({ ...p, engine }).names;
+        names.forEach((n, i) => { const S = shapeDef(k, { ...p, engine, kd: i }, i); if (!S.none) check(`${k} ${n}`, S, rows); });
+      }
+      if (e === 'pphase') assert.ok(!L.row);
+      else if (e !== 'plife' || L.row){ assert.equal(L.row, 'kd'); assert.equal(rows.kd.max + 1, L.names.length, k); assert.deepEqual(L.names, L.names.map((_, i) => rows.kd.f(i)), k); }
+    }
+  }
+  for (const e of LX){ const rows = LXE.ui[e].rows; for (const open of [0, 1]) check(e, shapeDef(e, { ...LXE.x[e].d(), open }), rows); }
+  assert.deepEqual([shapeDef('lxhat', { open: 0 }).handles.lk.x, shapeDef('lxhat', { open: 1 }).handles.lk.x], ['p60', 'p61']);
+  assert.ok(SHAPES.lxsnare.off({ p68: 2 }) && SHAPES.lxcym.off({ p69: 1 }) && !SHAPES.lxsnare.off(LXE.x.lxsnare.d()));
+});
+
+test('907: a drum\'s square sits where 37 % is left; choices and drums that do not follow Decay have no line', () => {
+  const G = shapePts({ ...psDefs('pstrike'), kd: 1, snare_decay: 690 }, 700, 176, { eng: 'pstrike' }), k = by(G, 'lk');
+  assert.ok(Math.abs(k.x - (G.x0 + Math.sqrt(100 / G.T) * (G.x1 - G.x0))) < 1e-6 && Math.abs(lev(G, k) - 1 / Math.E) < 1e-6, 'the kit\'s Drum picks the part');
+  for (const [eng, p] of [['pboing', { kd: 1 }], ['pkit', { kd: 3, chat_model: 2 }], ['pstrike', { kd: 7, cym_engine: 4 }], ['px0x', { kd: 2, cp_machine: 1 }]]){
+    const q = { ...psDefs(eng), ...p }; assert.ok(shapeDef(eng, q).none, eng); assert.equal(shapePts(q, 700, 176, { eng }), null, eng);
+  }
+  // X0X's Decay is a percentage: the time and back, at every step, both ends
+  const S = shapeDef('px0x', { kd: 0 });
+  for (let v = 0; v <= 100; v += 5) assert.ok(Math.abs(shapeFrom(S, 'bd_decay', S.conv.bd_decay.to(v), {}) - v) < 1e-6, 'x0x ' + v);
+});
+
+test('907: pump Phase says what each operator is; Level, Sustain and the LXR Slope drag back to the value they came from', () => {
+  const p = psDefs('pphase'), word = (q, i) => shapeDef('pphase', { ...p, ...q }, i).word;
+  assert.deepEqual([0, 1, 2, 3].map(i => word({}, i)), ['modulator: brightness', 'modulator: brightness', 'modulator: brightness', 'carrier: loudness']);
+  assert.equal(word({ algorithm: 7 }, 0), 'carrier: loudness'); assert.equal(word({ engine: 5 }, 2), 'DCW: brightness'); assert.equal(word({ engine: 5 }, 1), 'line not heard');
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(engine => SHAPES.pphase.parts({ engine }).names.length), [4, 4, 2, 4, 6, 3]);
+  for (const [eng, q, part] of [['pphase', p, 0], ['pphase', { ...p, engine: 5 }, 2], ...LX.map(e => [e, LXE.x[e].d(), 0])]){
+    const G = shapePts(q, 700, 176, { eng, part, pad: 20 });
+    for (const k of G.handles) if (k.vOf){ const key = shapeDef(eng, q, part).handles[k.id].y, v = +q[key]; assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6, `${eng} ${k.id}: ${k.vOf(k.yOf(v))} for ${v}`);
+      const span = Math.abs(k.yOf(key.startsWith('p') && eng !== 'pphase' ? 127 : key.startsWith('pd_') ? 100 : key.endsWith('level') ? 99 : 100) - k.yOf(0)); assert.ok(span >= 99 && span <= 220, `${eng} ${key} takes ${span} px`); }
+    assert.ok(G.handles.every(k => Number.isFinite(k.x) && Number.isFinite(k.y) && k.x >= 0 && k.x <= 700 && k.y >= 0 && k.y <= 176), eng);
+  }
+});
+
+test('907: the drawn lines against renders of each part alone, at the Init values', { timeout: 300000 }, async () => {
+  const { measure } = await import('../tools/drum-shape-measure.mjs');
+  for (const k of [...LX, 'pstrike', 'pboing', 'px0x', 'pkit', 'plife', 'pphase']) for (const r of measure(k, () => {}, true)){
+    // LIFE: its kit's delay repeats the tone (one window high); PHASE: the console chip's own floor under its first operator at its low Init level
+    if (k === 'plife') assert.ok(r.mean < 0.05, `${k} ${r.label} ${r.mean}`);
+    else if (!(k === 'pphase' && r.label === 'engine 0 Operator 1')) assert.ok(r.worst < 0.2, `${k} ${r.label} ${r.worst}`);
+  }
+});
 
 test('905 Layers: the envelope is renderLayer\'s', () => {
   for (const line of ['const atk = Math.max(L.atk, 0.05) / 1000, hold = L.hold / 1000, dec = Math.max(L.dec, 1) / 1000, sus = L.sus,', 'rel = Math.max(L.rel, 1) / 1000, gate = V.gate / 1000, adsr = L.mode === \'ADSR\';',
@@ -981,3 +1042,58 @@ test('the second line reads in every skin: its ink edge is 3 : 1 on the panel; a
     assert.deepEqual(bad, []); assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
+
+// (one page a size: the picker, then one drag of every square build 907 added)
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: the part picker and every build 907 square`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const settle = () => P.waitForTimeout(500);
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 6; i++){ await tch('touchMove', a.x + dx * i / 6, a.y + dy * i / 6); await P.waitForTimeout(20); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 6 }); await P.mouse.up(); }
+      await settle(); };
+    const set = async (eng, o = {}) => { await B.app(`setEngine('${eng}'); XEV(); V().${eng} = Object.assign(XENG.${eng}.d(), ${JSON.stringify(o)}); delete shPart[cur]; changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(900); };
+    const state = eng => B.app(`JSON.parse(JSON.stringify(V().${eng}))`), name = () => P.locator('#shName').textContent();
+    const rects = () => P.evaluate(() => ['shPrev', 'shName', 'shNext', 'shPlot'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+    try {
+      // a kit's picker is its Drum row
+      await set('pstrike');
+      assert.equal(await name(), 'Kick'); const at = await rects();
+      for (const r of at.slice(0, 3)) assert.ok(r[3] >= (touch ? 40 : 24), 'size ' + r);
+      assert.ok(at[0][1] + at[0][3] <= at[3][1] + 1 && at[3][3] >= (touch ? 70 : 170), 'the head line is above the picture: ' + at);
+      await P.locator('#shNext').click(); await settle();
+      assert.equal(await name(), 'Snare'); assert.equal((await state('pstrike')).kd, 1); assert.deepEqual(await rects(), at, 'nothing moved');
+      await B.app('undoStep(-1); 0'); await settle(); assert.equal(await name(), 'Kick', 'one Undo');
+      await P.locator('#shPrev').focus(); await P.keyboard.press('Enter'); await settle(); assert.equal(await name(), 'Cymbal', 'by keyboard, and round the end');
+      assert.match(await P.locator('#shName').getAttribute('aria-label'), /Cymbal: choose the drum/);
+      await P.locator('#shName').click(); await P.getByRole('button', { name: 'Rim', exact: true }).click(); await settle(); assert.equal((await state('pstrike')).kd, 2);
+      // the Drum slider moves the picker
+      await B.app("shRow('kd').set(5); 0"); await settle(); assert.equal(await name(), 'Closed Hat');
+      // a part with no line keeps the picker
+      await set('pboing', { kd: 1 }); assert.equal(await P.locator('#shPlot .shhit:visible').count(), 0); assert.match(await P.locator('#shSvg').textContent(), /do not follow Decay/); assert.ok(await P.locator('#shNext').isVisible());
+      // Phase: the view's own, per pad, saved nowhere, and auditioning leaves it
+      await set('pphase'); const before = await state('pphase');
+      await P.locator('#shNext').click(); await settle(); assert.equal(await name(), 'Operator 2'); assert.deepEqual(await state('pphase'), before);
+      await B.app('audition(cur); 0'); await settle(); assert.equal(await name(), 'Operator 2');
+      // the part changes under a press: the drag ends
+      { const a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await B.app('shPart[cur] = 2; shapeSoon(); 0'); await settle(); await P.mouse.move(a.x + 60, a.y, { steps: 4 }); await P.mouse.up(); await settle();
+        assert.deepEqual(await state('pphase'), before, 'nothing written to another part'); }
+      const CASES = [
+        ['pstrike', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['pboing', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['px0x', {}, 0, [['lk', 60, 0, ['bd_decay']]]],
+        ['pkit', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['plife', {}, 0, [['lk', 60, 0, ['t1_decay']]]],
+        ['pphase', {}, 3, [['at', 0, 30, ['op4_level']], ['lk', 0, 30, ['op4_sustain']], ['lk', -50, 0, ['op4_decay']], ['rl', -30, 0, ['op4_release']]]],
+        ['pphase', { engine: 5 }, 2, [['at', 40, 0, ['pd_attack']], ['at', 0, 30, ['pd_dcw1']], ['lk', -50, 0, ['pd_decay']], ['rl', -30, 0, ['pd_release']]]],
+        ...LX.map(e => { const k = { lxdrum: ['p49', 'p50', 'p62'], lxsnare: ['p55', 'p56', 'p65'], lxcym: ['p57', 'p58', 'p66'], lxhat: ['p59', 'p60', 'p67'] }[e];
+          return [e, { [k[0]]: 30, [k[1]]: 50, [k[2]]: 60 }, 0, [['at', 40, 0, [k[0]]], ['lk', 40, 0, [k[1]]], ['hd', 0, -30, [k[2]]]]]; })];
+      for (const [eng, o, part, cases] of CASES){
+        await set(eng, o); if (part){ await B.app(`shPart[cur] = ${part}; shapeSoon(); 0`); await settle(); }
+        for (const [id, dx, dy, keys] of cases){
+          const p0 = await state(eng); await drag(id, dx, dy); const p1 = await state(eng);
+          assert.deepEqual(Object.keys(p1).filter(k => p1[k] !== p0[k]).sort(), keys, `${eng} ${id}: ${keys.map(k => k + ' ' + p0[k] + ' -> ' + p1[k])}`);
+          await B.app('undoStep(-1); 0'); await settle(); assert.deepEqual(await state(eng), p0, `one Undo: ${eng} ${id}`);
+        }
+      }
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
