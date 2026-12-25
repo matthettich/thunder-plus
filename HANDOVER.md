@@ -4,11 +4,12 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 905, native = 900 (with STEM), main = 856
+## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 906, native = 905 (with STEM) once #1032 is merged, main = 856
 
-- **Branches:** `beta` = build 905: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug. The `Native` checks of that commit (fa4622ae) passed except the macOS core job, which got no runner (cancelled after 15 min); it passed on the PR. Run again on 25 Dec, 05:27.
-- **Next step, needs the owner's word:** the next sync of `beta` into `native` (builds 901 to 905: page, tests, CI and docs only).
+- **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, reviewed); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, branch `shape-drums`).
+- **Needs the owner's word:** build 906's native twin (`sound-906-native`, ready) may go into `native` or not. Until it does, songs with Piano or Partials sound different in the apps than on the web.
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers started: all done.** Built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed (903 and 904 together in #1028).
   - [x] Native sync, PR #1023: web builds 887 to 899.
@@ -20,10 +21,10 @@ Keep this file up to date at the end of a work session.
 
 ## Build 906 (25 Dec 2026): the Piano's hammer thump and the Partials release (the owner said yes to both)
 
-**Old songs that use Piano or Partials pads sound different.** Other engines are unchanged (engine goldens: only Piano and Partials entries moved).
+**Old songs that use Piano or Partials pads sound different, and Piano pads sit louder in the mix.** A render is brought to the same peak as before, and the knock used to be that peak: with it down, the strings come up. Default Piano, RMS from 100 to 500 ms, before → after: C2 −22 → −15 dB, C4 −29 → −11.5 dB, C5 −41 → −14 dB. The owner may want Piano pads in old songs turned down. Other engines are unchanged (engine goldens: only Piano and Partials entries moved).
 
 - **Piano:** the thump's way into the soundboard resonators now has a gain per resonator (peak gain 1) times the RMS of the note's own strings over 20 ms (`PianoCore.THUMP`), with the noise and the DC trap made up for at other sample rates. The strings' path and the direct thump are unchanged; Hammer thump 0 is bit-identical and the random numbers come in the same order. A single fixed gain could not meet the target: the board lifts the strings about 40 times more in the low octaves than the high.
-- Knock against strings (thump alone / strings alone, RMS, first 20 ms, default settings, 48 kHz): **before** 3.3, 6.1, 12, 116, 223, 249 (Octave 0 to 5); **after** 0.73, 0.73, 0.72, 0.77, 0.80, 0.82. Thump 1: 2.1 to 2.3 (before 9.5 to 710). 44.1 and 96 kHz are within 0.03 of these. With Soundboard at 0 the knock is about 0.03, as before; with Soundboard at 1 about 1.8.
+- Knock against strings (thump alone / strings alone, RMS, first 20 ms, default settings, 48 kHz): **before** 3.3, 6.1, 12, 116, 223, 249 (Octave 0 to 5); **after** 0.73, 0.73, 0.72, 0.77, 0.80, 0.82. Thump 1: 2.1 to 2.3 (before 9.5 to 710). 44.1 and 96 kHz are within 0.05 of these. With Soundboard at 0 the knock is about 0.03, as before; with Soundboard at 1 about 1.8.
 - Factory presets (before → after): Init 12.3→0.72, Grand 12.2→0.81, Soft felt 18.6→1.07, Bright pop 12.4→0.54, Honky-tonk 12.2→0.72, Upright 17.4→1.82, Pedal wash 12.3→0.72, House piano stab 12.5→0.46, Toy-ish 139→0.80, Low grand 3.4→1.09, Mellow upright 15.8→1.88, Detuned tack 4.7→0.43, Ballad grand 14.0→1.25, Dark felt pad 13.1→1.31, Dry studio grand 10.6→0.54, Muted felt 14.2→1.62, Prepared piano 17.2→0.76, Sub piano 4.4→2.21, Wide pedal pad 12.3→1.10, Stab chord piano 14.2→0.62, Broken upright 17.2→2.08, Long soft decay 10.7→0.79. Music box piano, Bell piano and Glass hammers have no thump.
 - **Partials:** the release starts from the level at note off. Sustain 0, Decay 0.5 s, 2 s note: just after note off it was 49 times as loud as just before, now 0.9. Sustain 1 with a finished attack is bit-identical.
 - **Shape:** Partials falls from where the line is (`amp.relFull` removed); Piano's legend says "loudness" again (the line is the strings' fall; the thump is not drawn).
@@ -32,7 +33,7 @@ Keep this file up to date at the end of a work session.
 - Owner's punch list:
   - [ ] Computer or phone with headphones, a Piano pad: play low, middle and high notes (Octave 0, 2, 4), then Hammer thump at 0, 0.35 and 1. Pass: at the default you hear a soft knock under the strings in every octave, and at 1 a clear one. (906)
   - [ ] A Partials pad with Sustain at 0 and Decay about 0.5 s: hold a note for 2 s and let go. Pass: it fades on from where it was, with no jump in level at note off. (906)
-  - [ ] Open a song of yours that uses a Piano or Partials pad. Pass: it sounds different in those two ways only, and you are happy with the balance (say which pad or preset if the knock is too much or too little). (906)
+  - [ ] Open a song of yours that uses a Piano or Partials pad. Pass: the only differences are a softer knock, much louder Piano strings after it (about 7 to 27 dB: turn the pad’s Level down if it sticks out) and no jump on Partials, and you are happy with the balance (say which pad or preset is not right). (906)
 
 ## Build 900 (24 Dec 2026): the STEM effect in the web app (phase 5 stage S2; the owner said to merge it, web then native, 24 Dec 22:54)
 
@@ -3358,7 +3359,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**Next native sync (25 Dec), yes or no:** may builds 901 to 905 (FX rows, the Shape panels, a small STEM fix for slot 8) go into `native` for the Mac, Windows and Android apps?
+**Build 906's sound in the native apps (25 Dec), yes or no:** the Piano and Partials fixes are ready for `native` too (`sound-906-native`). May they go in?
 
 **Shape on drum machines and operator synths (25 Dec), if you want it:** they have one envelope per drum or operator, so the panel would need a small picker. Worth it, or leave them without?
 
