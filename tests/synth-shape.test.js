@@ -540,7 +540,7 @@ test('computer: drag the decay handle: the handle lands under the pointer, the s
     assert.ok(await P.locator('#shSvg .sh-noise').count() === 1 && await P.locator('#shPlot .shhit[data-h="nk"]').isVisible());
     assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /noise level 60%/);
     await B.app('select(2); 0'); await P.waitForTimeout(400);
-    assert.equal(await P.locator('#vShape').isVisible(), await B.app("V().engine === 'tone'"));
+    assert.equal(await P.locator('#vShape').isVisible(), await B.app("!!shShape()"), 'the panel follows the pad: ' + await B.app("shEng()"));
     await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine'}]); afterVoiceSwap(); 0"); await P.waitForTimeout(400);
     assert.equal(await P.locator('#shLegInkT').textContent(), 'layer 1', 'a Layers pad: the selected layer (build 905)'); assert.ok(await P.locator('#wave').isVisible());
     assert.deepEqual(B.errs(), []);
