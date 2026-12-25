@@ -5,7 +5,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), cp = require('child_process'), path = require('path');
 const src = require('./helpers').read('index.html');
 test('source: the rule is the plain Phrase view in Flat grip; 32 rows, 11 px floor, height only', () => {
-  assert.match(src, /const PH_UNFOLD = \{id:'uf', rows:32, min:11, max:13, lh:12 \/ 11, chrome:66, head:208\};/);
+  assert.match(src, /const PH_UNFOLD = \{id:'uf', rows:32, min:11, max:13, lh:12 \/ 11, chrome:66, head:218\};/);
   assert.match(src, /ufActive\(\) \? PH_UNFOLD : isMobile\(\) && !mqUnfolded\.matches \? PH_FOLDED : null : null;/);
   assert.equal((src.match(/'thunderplus-arrange-w-fg-v1'/g) || []).length, 1, 'the saved width keeps its one key: nothing clears or migrates it');
 });
@@ -64,6 +64,29 @@ test('A− A+ step TEXT SIZE by 10 % within 60 to 200 and Settings reads it; the
     await t.p.locator('.pvseg button[data-pv="ph"]').tap(); await t.wait(800); const d = await read(t.p); assert.equal(d.fs, a.fs, 'no size carried back'); assert.equal(d.arr, a.arr);
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
+});
+
+test('the title line never wraps: 60 to 100 %, the master\u2019s phrase, and Arrange dragged to its widest while playing', { skip, timeout: 240000 }, async () => {
+  for (const [w, h] of [[843, 543], [960, 690]]) {
+    const t = await open(w, h);
+    try {
+      await t.go('phrase');
+      const head = () => t.p.evaluate(() => { const hd = document.querySelector('.tscr .thd'), r = hd.getBoundingClientRect(), s = document.getElementById('tScr').getBoundingClientRect();
+        return { h: Math.round(r.height), out: Math.max(...[...document.querySelectorAll('.tscr .thl .ufzm button, .tscr .thl .pvseg button')].map(e => Math.round(e.getBoundingClientRect().right - s.right))) }; });
+      const h0 = (await head()).h, ok = async what => { const r = await head(); assert.ok(r.h <= h0 + 1 && r.out <= 0, `${w} ${what}: ` + JSON.stringify([h0, r])); };
+      assert.ok(h0 <= 42, 'one line: ' + h0);
+      for (let i = 0; i < 4; i++) { await t.p.locator('.ufzm button[data-d="-10"]').tap(); await t.wait(500); await ok((90 - i * 10) + ' %'); }
+      for (let i = 0; i < 4; i++) { await t.p.locator('.ufzm button[data-d="10"]').tap(); await t.wait(300); }
+      await t.app('cs.phrase.y = 0; cTrack = MT; draw(); 0'); await t.wait(700); await ok('master'); await t.app('cTrack = 0; draw(); 0'); await t.wait(500);
+      await t.p.locator('#tSong').tap(); await t.wait(1200);
+      const on = await t.app('tp.on');
+      const b = await t.p.locator('#tArrH').boundingBox();
+      await t.p.evaluate(([x, y]) => { const e = document.getElementById('tArrH'), f = (n, X) => e.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: X, clientY: y }));
+        f('pointerdown', x); for (let i = 1; i <= 12; i++) f('pointermove', x + i * 25); f('pointerup', x + 300); }, [b.x + b.width / 2, b.y + b.height / 2]);
+      await t.wait(700); assert.ok(on, 'it is playing'); const r = await head(); assert.ok(r.out <= 0, `${w} dragged wide while playing: ` + JSON.stringify(r));
+      assert.deepEqual(t.errors(), []);
+    } finally { await t.B.close(); }
+  }
 });
 
 test('the first visit of each screen is the size of the second, from a start on the synth too', { skip, timeout: 240000 }, async () => {

@@ -31829,7 +31829,7 @@ const PH_FOLDED = {id:'fp', rows:16, min:11, max:13, lh:13 / 12, cols:38, chrome
 /* UNFOLDED PHRASE (24 Dec, design step 10): Flat grip's plain Phrase view is sized from the height alone (no `cols`: never from the pane's width, so dragging Arrange does not change the text,
    and the pane's width follows the text, not the other way: no loop). rows is 32 for a shorter phrase too, so the size (and Arrange's width) does not jump between phrases; longer ones scroll.
    head: the least width of the text column, so PHRASE 000, A− A+ and PHR | PAT fit at a small TEXT SIZE. */
-const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head:208};
+const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head:218};
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, B = document.body.classList; if (B.contains('foldph') === fold && B.contains('ufph') === uf) return false; B.toggle('foldph', fold); B.toggle('ufph', uf);
@@ -37590,9 +37590,11 @@ function drumsBeat(bar, ms){
 // TITLE LINE FIT (see the CSS): measured only when something on the line or its width changed, so a redraw while
 // playing doesn't force a layout.
 let thdSig = '', thdW = 0;
+let thdFitW = -1;
 function thdFit(){
-  if (COARSE && tp.on) return;   // (as hintFit)
+  if (COARSE && tp.on && thdW === thdFitW) return;   // (as hintFit; a new width, as when Arrange is dragged, is fitted while playing too)
   const hd = scr.querySelector('.thd'); if (!hd || !hd.offsetParent) return;
+  thdFitW = thdW;
   const sw = $('tStagePs'), sub = $('tSub');
   const sig = [thdW, tv === 'mixer' ? mixScale : tScale, $('tTitle').textContent, psetHTML, sub.textContent, pvSeg.hidden, !!scr.querySelector('.fppin:not([hidden])'), sw.hidden, [...sw.querySelectorAll('button')].map(b => b.hidden ? 0 : 1).join(''), [...scr.querySelector('.thl').children].map(e => e.hidden ? 0 : e.textContent.length).join(',')].join('|');   // (Arrange's FOLLOWS / PINNED tag too)
   if (sig === thdSig) return; thdSig = sig;

@@ -14,7 +14,9 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Step 10 of the design build, the last approved one. `PH_UNFOLD` joins `phRule` / `phRuleSync`: in Flat grip the plain Phrase view is sized from its height for 32 rows, 11 px floor, 13 px ceiling (843x543: 11.3 px; 960x690: 13 px), the same for shorter phrases so Arrange does not jump.
 - **The owner's condition:** Arrange still resizes by dragging, a saved width (`thunderplus-arrange-w-fg-v1`) always wins and is never cleared, a double tap goes back to automatic, and dragging does not change the text size. TEXT SIZE keeps its saved value and multiplies the new size; A− / A+ step it by 10 % (in Pattern view they still change PATTERN TEXT).
 - Poly tracks (four note columns) at 843 px: Arrange goes to its 190 px minimum and the phrase scrolls sideways. A drag may narrow the text column to 168 px.
-- LEN, LPB and the track name are usually not drawn on the title line there; moving the cursor onto LEN or LPB shows them.
+- LEN, LPB and the track name are usually not drawn on the title line there. A phrase's length is still on ROWS − / +; the title line's LPB had no touch route before this build either (a tap on it did nothing in 898).
+- Known, small: if TEXT SIZE is changed on another screen, Arrange's automatic width follows only once Phrase has been visited.
+- Review (separate Opus 5.6 session): FIX FIRST, both fixed: the title line wrapped at 90 % and below and on the master track (`PH_UNFOLD.head` 208 → 218), and PHR | PAT left the column while Arrange was dragged wide during playback (`thdFit` now fits a new width while playing).
 - INST, FX, MOD, PROJ and MIX text grew a little where the rows allow; no layout change.
 - Tests: `tests/unfolded-phrase.test.js`; `fg-polish3`, `folded-phrase` and `unfold-flatgrip` follow the new grip and sizes.
 - Owner's punch list:
