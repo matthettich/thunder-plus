@@ -87,6 +87,25 @@ test('poly tracks keep all four note columns and every other column on screen; F
   }
 });
 
+test('every visible cell is hit by its own tap, edge to edge (nothing over the rows), mono and poly', { skip, timeout: 120000 }, async () => {
+  for (const [w, h] of [[475, 694], [416, 657]]) {
+    const t = await open(w, h);
+    try {
+      await t.go('phrase');
+      for (const tr of ['0', 'polyFrom()']) {
+        await t.app(`cTrack = ${tr}; draw(); 0`); await t.wait();
+        const bad = await t.p.evaluate(() => { const g = document.getElementById('tGrid').getBoundingClientRect(), out = []; let n = 0;
+          for (const c of document.querySelectorAll('#tGrid span[data-x]')) { const b = c.getBoundingClientRect(); if (b.bottom > g.bottom + 0.5) continue; n++;
+            for (const [x, y] of [[b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2], [(b.left + b.right) / 2, (b.top + b.bottom) / 2]])
+              if (document.elementFromPoint(x, y) !== c) { out.push(c.dataset.x + ':' + c.dataset.y); break; } }
+          return n > 100 ? out : ['only ' + n]; });
+        assert.deepEqual(bad, [], w + ' ' + tr);
+      }
+      assert.deepEqual(t.errors(), []);
+    } finally { await t.B.close(); }
+  }
+});
+
 test('PIN on the title line, the strip (tap moves round the song, ink frame, pages above 16 tracks) and "?"', { skip, timeout: 120000 }, async () => {
   const t = await open(475, 694);
   try {
@@ -94,7 +113,8 @@ test('PIN on the title line, the strip (tap moves round the song, ink frame, pag
     const pin = t.p.locator('.thd .fppin'); assert.equal(await pin.isVisible(), true); assert.equal(await t.p.locator('#apStrip .appin').count(), 0);
     const hit = (s, dy) => t.p.evaluate(([s, dy]) => { const e = document.querySelector(s), b = e.getBoundingClientRect(); return e === document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2 + dy); }, [s, dy]);
     for (const dy of [-13, 0, 13]) assert.ok(await hit('.thd .fppin', dy), 'PIN takes the whole 28 px title row ' + dy);
-    for (const dy of [-28, -15, 0, 8]) assert.ok(await hit('#fpQ', dy), '"?" 40 px tall touch area ' + dy);
+    for (const dy of [-10, 0, 10]) assert.ok(await hit('#fpQ', dy), '"?" takes the whole status line ' + dy);
+    assert.ok(await t.p.evaluate(() => { const q = document.getElementById('fpQ'), b = q.getBoundingClientRect(); return document.elementFromPoint(b.left - 50, b.y + b.height / 2) === q; }), '"?" reaches left');
     await t.p.locator('#apStrip b[data-t="2"]').tap(); await t.wait();
     assert.equal(await t.p.evaluate(() => document.body.classList.contains('apfs')), true);
     assert.equal(await t.p.evaluate(() => getComputedStyle(document.getElementById('apStrip')).outlineStyle), 'solid', 'the frame while moving');
