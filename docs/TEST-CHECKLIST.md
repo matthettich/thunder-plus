@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 201 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 206 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -32,9 +32,17 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 904: the Shape panel on the rest of the built-in engines
+### New in build 905: the Shape panel on the pump synths and on Layers
 
 *The newest build.*
+
+- [ ] Computer or unfolded phone, a pad set to pump Orbit, then pump Vector, Audition on: drag each square on the ink line and the dashed (filter) line (the filter line moves more with Cutoff low). Pass: the sound changes the way the picture does, and one Undo puts each drag back. (905)
+- [ ] Same, a Mono, Poly, Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)
+- [ ] A Coil pad and a pump Modal pad: drag both squares, then set pump Modal’s Exciter to Bow. Pass: it rings longer or shorter as you drag; on Bow the Shape goes away and on Mallet it comes back. (905)
+- [ ] Computer or unfolded phone, a Layers pad: pick a layer, drag each square in A·H·D, then ADSR, then with Time in BARS + LINES. Pass: the picture is the layer you picked, each drag moves that layer’s slider, and one Undo puts it back. (905)
+- [ ] Unfolded phone, a Layers pad: load a sample, then turn that layer off and on again. Pass: with the sample on you get the waveform (tap to play, length and peak, its moving dot); with it off, or on a pad with no sample, you get the Shape. (905)
+
+### New in build 904: the Shape panel on the rest of the built-in engines
 
 - [ ] Computer or unfolded phone, a pad set to Modal, then Piano, Tine EP and Strings, Audition on: drag each square. Pass: the sound rings longer or shorter as the picture does, and one Undo puts each drag back. (904)
 - [ ] Same, Modal with Exciter on Bow, then Piano with the Sustain pedal down. Pass: Bow gets a rise and a "note off"; with the pedal down the Dampers square is gone. (904)

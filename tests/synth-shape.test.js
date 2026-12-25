@@ -10,6 +10,9 @@ const classes = html.slice(html.indexOf('class BassCore {'), html.indexOf('const
 const NAMES = 'shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED';
 const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
   'const stereoTrim = L => L; const songBpm = () => 120;' + classes + src + '; return {' + NAMES + ', ModalCore, PianoCore, TineEPCore, StringsCore, ScannedCore, ResynthCore, WindCore, PartialsCore, BlipVoice, BassCore, VoxCore};')();
+// the …pump synths with a Shape (build 905); their live twins are the same names with an 'l'
+const PUMP = ['pmono', 'ppoly', 'porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
+const isPump = k => PUMP.includes(k) || PUMP.includes(k.slice(0, -1));
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
 
@@ -88,7 +91,7 @@ test('the formulas it draws are FmDrumCore.render\'s and SkinCore.render\'s', ()
 });
 test('every definition: its rows are the engine\'s own sliders', () => {
   const own = { blip: 'BLU', bass: 'BU', vox: 'VU' };
-  for (const [eng, S] of [...Object.entries(SHAPES), ['modal', SHAPE_BOWED]]){
+  for (const [eng, S] of [...Object.entries(SHAPES).filter(([k]) => !isPump(k) && k !== 'layers'), ['modal', SHAPE_BOWED]]){
     const from = own[eng] ? html.indexOf(`const ${own[eng]} = {`) : html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')), rows = html.slice(from, html.indexOf(own[eng] ? '\n};' : 'secs:[', from));
     const keys = [...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean), ...S.say];
     for (const k of keys) assert.match(rows, new RegExp(`\\b${k}:\\{l:`), eng + ' has no row ' + k);
@@ -156,7 +159,7 @@ const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t
   let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
 
 test('the engines drawn, and the ones left out', () => {
-  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox']);
+  assert.deepEqual(Object.keys(SHAPES), ['tone', 'fmdrum', 'skin', ...ENV, 'modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'partials', 'blip', 'bass', 'vox', ...PUMP.flatMap(k => [k, k + 'l']), 'layers']);
   for (const e of ['sf', 'wavesl']) assert.ok(!SHAPES[e], e);
 });
 test('the formulas they draw are the renders\' own', () => {
@@ -272,7 +275,7 @@ const NEW = ['modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'p
 const CLS = { modal: 'ModalCore', piano: 'PianoCore', ep: 'TineEPCore', strings: 'StringsCore', scanned: 'ScannedCore', resynth: 'ResynthCore', wind: 'WindCore', partials: 'PartialsCore', blip: 'BlipVoice', bass: 'BassCore', vox: 'VoxCore' };
 const defs = e => K[CLS[e]].defaults();
 const rows904 = e => { const own = { blip: 'BLU', bass: 'BU', vox: 'VU' }[e], from = own ? html.indexOf(`const ${own} = {`) : html.indexOf(`  ${e}:{title:`, html.indexOf('const XUI = {')); return html.slice(from, html.indexOf(own ? '\n};' : 'secs:[', from)); };
-const range904 = (e, key) => { const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
+const range904 = (e, key) => { if (isPump(e)) { const r = PS.ui[e].rows[key]; return [r.min, r.max]; } const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
 const words = { piano: 'strings', scanned: 'envelope', resynth: 'envelope', wind: 'envelope', partials: 'envelope', vox: 'envelope' };
 
 test('904: the formulas are the renders\' own', () => {
@@ -392,6 +395,154 @@ test('904: the drawn loudness against a real render', { timeout: 300000 }, () =>
   }
 });
 
+/* ---------- the …pump synths (build 905): their curves were measured from the wasm (tools/pump-shape-measure.mjs) ---------- */
+const PS = (() => { const vm = require('vm'), c = { console: { warn() {}, log() {} }, Math, Float32Array, Uint8Array, WebAssembly, Object, Array, Set, Map, JSON, String, Number, isFinite };
+  c.globalThis = c; c.self = c; vm.createContext(c);
+  for (const f of ['pump-synth-meta.js', 'pump-synth-engine.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'pump/synth', f), 'utf8'), c);
+  c.PsynCore.attachModule(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, '..', 'pump/synth/pump-synth.wasm'))));
+  return { core: c.PsynCore, ui: c.PsynCore.xui(), x: c.PsynCore.xeng() }; })();
+const psDefs = e => Object.assign(PS.x[e].d(), { tune: 0, level: 0, drive: 0 });
+const psKeys = S => [...new Set([...S.say, ...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean)])];
+
+test('905: the pump definitions name the synths\' own rows; a live twin shares its engine\'s; cutoff ranges are the sliders\'', () => {
+  for (const e of PUMP){
+    assert.equal(SHAPES[e], SHAPES[e + 'l'], e);
+    for (const k of [e, e + 'l']){
+      const S = shapeDef(k, psDefs(k)), rows = PS.ui[k].rows, shown = PS.ui[k].secs.flatMap(q => q[1]);
+      for (const key of psKeys(S)) assert.ok(rows[key] && shown.includes(key), k + ' has no row ' + key);
+      assert.ok(Object.keys(S.handles).length <= 6, k);
+      if (S.mod) assert.deepEqual([S.mod.rest[1], S.mod.rest[2]], [rows[S.mod.rest[0]].min, rows[S.mod.rest[0]].max], k);
+    }
+  }
+  // the ones left out: the note in HANDOVER, build 905, says why
+  for (const e of PS.core.rendered) assert.equal(!!SHAPES[e], PUMP.includes(e), e);
+  const g = shapeDef('pgloss', { ...psDefs('pgloss'), filter_type: 3 }); assert.ok(!g.mod && !g.handles.ms, 'GLOSS with its filter Off: no second line');
+  assert.ok(SHAPES.pcoil.off({ bowed: 1 }) && !SHAPES.pcoil.off(psDefs('pcoil')));
+  assert.ok(SHAPES.pmodal.off({ exciter: 2 }) && SHAPES.pmodal.off({ exciter: 3 }) && !SHAPES.pmodal.off({ exciter: 1 }));
+});
+
+test('905: pump pictures: handles on their curves, percent rows drag as percent, both ends in reach, extremes stay in the box', () => {
+  for (const e of PUMP){
+    const S = shapeDef(e, psDefs(e)), rows = PS.ui[e].rows, p = { ...psDefs(e), ...(S.mod ? { [S.handles.ms.y]: e === 'pwob' ? 3 : 50, ...(S.handles.mr ? { [S.handles.mk.y]: 40 } : {}) } : {}), ...(S.handles.lk.y ? { [S.handles.lk.y]: 40, [S.handles.at.x]: 200 } : {}) };
+    const G = shapePts(p, 700, 176, { eng: e, pad: 20 });
+    assert.deepEqual(G.handles.map(k => k.id), Object.keys(S.handles), e);
+    assert.equal(!!G.pitch, !!S.mod, e);
+    if (S.handles.lk.y) assert.ok(Math.abs(lev(G, by(G, 'lk')) - (0.4 + 0.6 * Math.exp(-9.21))) < 1e-6, e + ': the sustain square at Sustain');
+    for (const k of G.handles){
+      const d = S.handles[k.id];
+      assert.ok([G.tone, G.pitch || []].some(L => L.some((q, i) => { if (!i) return false; const a = L[i - 1]; if (k.tx < a[0] - 0.5 || k.tx > q[0] + 0.5) return false;
+        const y = q[0] > a[0] ? a[1] + (q[1] - a[1]) * Math.max(0, Math.min(1, (k.tx - a[0]) / (q[0] - a[0]))) : k.y; return Math.abs(y - k.y) < 4; })), e + ' ' + k.id + ' is on a line');
+      if (d.y && k.vOf){
+        const v = p[d.y], { min, max } = rows[d.y];
+        assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6 * Math.max(1, Math.abs(v)), `${e} ${k.id} ${d.y}`);
+        if (d.y !== 'cutoff'){ const travel = Math.abs(k.yOf(max) - k.yOf(min)); assert.ok(travel >= 90 && travel <= 400, `${e} ${k.id} ${d.y}: the whole row over ${travel} px`); }
+      }
+    }
+    for (let n = 0; n < 30; n++){
+      const q = psDefs(e); psKeys(S).forEach((k, i) => { const { min, max } = rows[k]; q[k] = n === 0 ? min : n === 1 ? max : (n * 7 + i * 3) % 5 < 2 ? min : (n + i) % 3 ? max : (min + max) / 2; });
+      for (const [w, h] of [[640, 100], [120, 60]]){
+        const H = shapePts(q, w, h, { eng: e, pad: 20 });
+        for (const [x, y] of [...H.tone, ...(H.pitch || []), ...H.handles.map(k => [k.x, k.y]), ...H.ticks.map(k => [k.x, H.base])])
+          assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${e} ${x},${y} ${n}`);
+      }
+    }
+  }
+});
+
+// (MONO and POLY with no detune: at Init their oscillators beat about the line)
+const MONO0 = { osc2_pitch: 0, osc3_pitch: 0, drift: 0 }, POLY0 = { b_fine: 0, slop: 0 };
+
+// Each pump picture against a real render, in 50 ms windows. Full is the loudness with no attack and full sustain (the wave's own, averaged), so nothing is fitted
+// to the line; COIL and MODAL have no sustain row, so theirs is fitted at the start. `worst`: one window; `mean`: the average. TRACT, FREEZE, COIL wander.
+test('905: the drawn loudness against a real render of each pump synth', { timeout: 300000 }, () => {
+  const sr = 48000, rms = (d, a, b) => { let s = 0; for (let i = a; i < b; i++) s += ((d[i] || 0) ** 2 + ((d.r || d)[i] || 0) ** 2) / 2; return Math.sqrt(s / (b - a)); };
+  // [engine, values, worst, mean]
+  for (const [e, x, worst, mean] of [['pmono', MONO0, 0.05, 0.02], ['ppoly', POLY0, 0.05, 0.02], ['porbit', {}, 0.05, 0.01], ['porbit', { attack: 150, sustain: 30, release: 700 }, 0.05, 0.01], ['pgloss', {}, 0.3, 0.02], ['ptract', {}, 0.3, 0.07], ['pfreeze', {}, 0.35, 0.09],
+    ['pwob', {}, 0.1, 0.03], ['pvector', {}, 0.05, 0.01], ['pvector', { sustain: 25, decay: 300 }, 0.05, 0.01], ['pzip', {}, 0.08, 0.03], ['pcoil', {}, 0.25, 0.07], ['pmodal', {}, 0.02, 0.01], ['pmodal', { decay: 5, damp: 0.3 }, 0.03, 0.01]]){
+    const p = { ...psDefs(e), ...x }, G = shapePts(p, 640, 176, { eng: e }), [Th] = G.T, hold = Th / 1000, render = q => PS.core.render(e, q, sr, hold, { len: hold }, 120), d = render(p);
+    const line = t => drawn(G, t * 1000), win = t => { let c = 0; for (let i = 0; i < 40; i++) c += line(Math.max(0, t - 0.025 + 0.05 * (i + 0.5) / 40)) ** 2; return Math.sqrt(c / 40); };
+    const loud = t => rms(d, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr));
+    let full;
+    const H = SHAPES[e].handles;
+    if (H.lk.y){ const flat = render({ ...p, [H.at.x]: 0.5, [H.lk.y]: 100 }); let s = 0, n = 0; for (let t = 0.1; t < hold - 0.05; t += 0.05, n++) s += rms(flat, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr)); full = s / n; }
+    else full = loud(0.03) / win(0.03);
+    let sum = 0, n = 0;
+    for (let t = 0.03; t < d.length / sr - 0.025; t += 0.05, n++){
+      const err = Math.abs(loud(t) / full - win(t)); sum += err;
+      assert.ok(err < worst, `${e} ${JSON.stringify(x)} at ${t.toFixed(2)} s: sound ${(loud(t) / full).toFixed(2)}, drawn ${win(t).toFixed(2)}`);
+    }
+    assert.ok(n > 8 && sum / n < mean, `${e} ${JSON.stringify(x)}: mean ${sum / n} over ${n}`);
+  }
+});
+
+/* ---------- Layers: the selected layer's envelope (build 905) ---------- */
+const lay = { n: 2, adsr: false, lines: false, atk: 40, hold: 60, dec: 300, sus: 0.5, rel: 150, gate: 500, burst: 0, spacing: 10, bpm: 120, lpb: 4, atkL: 1, holdL: 2, decL: 4, relL: 3 };
+const layPic = x => shapePts({ ...lay, ...x }, 700, 176, { eng: 'layers', pad: 20 });
+const xAt = (G, t) => G.x0 + Math.sqrt(t / G.T) * (G.x1 - G.x0);
+
+test('905 Layers: the envelope is renderLayer\'s', () => {
+  for (const line of ['const atk = Math.max(L.atk, 0.05) / 1000, hold = L.hold / 1000, dec = Math.max(L.dec, 1) / 1000, sus = L.sus,', 'rel = Math.max(L.rel, 1) / 1000, gate = V.gate / 1000, adsr = L.mode === \'ADSR\';',
+    'const lv = t => t < atk ? t / atk : sus + (1 - sus) * Math.exp(-6.9 * (t - atk) / dec);', 'if (adsr) return t < gate ? lv(t) : gLv * Math.exp(-6.9 * (t - gate) / rel);',
+    'if (t < atk) return t / atk; if (t < atk + hold) return 1; return Math.exp(-6.9 * (t - atk - hold) / dec);', 'const nb = L.burst | 0, sp = L.spacing / 1000, bd = Math.max(Math.min(dec, sp*1.5), 0.003);',
+    'const e = tk < 0.0004 ? tk / 0.0004 : Math.exp(-6.9 * (tk - 0.0004) / bd); if (e > m) m = e; }'])
+    assert.ok(html.includes(line), 'gone from the render: ' + line);
+});
+
+test('905 Layers: AHD has Attack, Hold, Decay; ADSR has note off at the Gate; bars + lines are drawn as they sound', () => {
+  const A = layPic({});
+  assert.deepEqual(A.handles.map(k => k.id), ['at', 'hd', 'lk']); assert.equal(A.off, undefined);
+  for (const [id, t] of [['at', 40], ['hd', 100], ['lk', 400]]) assert.ok(Math.abs(by(A, id).x - xAt(A, t)) < 1e-6, id);
+  assert.ok(Math.abs((A.base - by(A, 'hd').y) / A.amp - 1) < 1e-9);
+  assert.equal(shapeDef('layers', lay).word, 'layer 2');
+  const S = layPic({ adsr: true });
+  assert.deepEqual(S.handles.map(k => k.id), ['at', 'lk', 'rl']);
+  assert.ok(Math.abs(S.off - xAt(S, 500)) < 1e-6, 'note off at the Gate'); assert.equal(S.ghost, null);
+  assert.ok(Math.abs(by(S, 'rl').x - xAt(S, 650)) < 1e-6);
+  assert.ok(Math.abs((S.base - by(S, 'lk').y) / S.amp - 0.5) < 1e-9);
+  const k = by(S, 'lk'); assert.ok(Math.abs(k.vOf(k.yOf(0.8)) - 0.8) < 1e-9);
+  const short = layPic({ adsr: true, gate: 100 }); assert.ok(short.ghost && short.ghost.length > 3 && by(short, 'lk').x > short.off, 'note off before the decay is done: the decay goes on dashed');
+  // at 120 BPM, 4 lines a beat, a line is 125 ms
+  const L = layPic({ lines: true }), D = shapeDef('layers', { ...lay, lines: true });
+  assert.deepEqual(D.handles, { at: { x: 'atkL' }, hd: { x: 'holdL' }, lk: { x: 'decL' } });
+  for (const [id, t] of [['at', 125], ['hd', 375], ['lk', 875]]) assert.ok(Math.abs(by(L, id).x - xAt(L, t)) < 1e-6, id);
+  assert.equal(shapeFrom(D, 'decL', 990, lay), 8, 'a drag writes whole lines');
+  const B = layPic({ burst: 3, spacing: 20 }); assert.ok(Math.abs(by(B, 'at').x - xAt(B, 100)) < 1e-6, 'the burst hits come first');
+  assert.ok(SHAPES.layers.off({ chip: true }) && !SHAPES.layers.off(lay));
+});
+
+test('905 Layers: the axis leaves room to drag longer, and in bars + lines at least a line', () => {
+  for (const x of [{}, { adsr: true }, { dec: 1, hold: 0 }]){
+    const G = layPic(x), end = x.adsr ? 650 : 40 + (x.hold ?? 60) + (x.dec || 300);
+    assert.ok(Math.abs(G.T - Math.max(40, 2.5 * end)) < 1e-9, JSON.stringify(x) + ' ' + G.T);
+    const k = by(G, 'lk'), far = G.T * ((G.x1 - G.x0) / G.dW) ** 2 - k.seg.ofs;
+    assert.ok(far > 2 * (x.dec || 300), 'one drag more than doubles the Decay: ' + far);
+  }
+  // Decay of 1, 2, 3 lines: the end of the picture is past the next line
+  for (const decL of [1, 2, 3]) for (const adsr of [false, true]){
+    const p = { lines: true, adsr, decL, atkL: 0, holdL: 0, relL: 1, gate: 5 }, G = layPic(p), D = shapeDef('layers', { ...lay, ...p });
+    const k = by(G, 'lk'); assert.ok(shapeFrom(D, 'decL', G.T - k.seg.ofs, lay) >= decL + 1, `${decL} ${adsr}`);
+  }
+});
+
+test('905 Layers: a Held pad has note off at a fixed place and the Release on its own axis', () => {
+  for (const gate of [300, 6000, 30000]){
+    const G = layPic({ adsr: true, held: true, gate }), k = by(G, 'rl');
+    assert.ok(Math.abs(G.off - (G.x0 + (G.x1 - G.x0) * 0.66)) < 1e-9 && Math.abs(G.T[0] - 2.5 * 340) < 1e-9 && G.T[1] === 450, JSON.stringify(G.T));
+    assert.ok(Math.abs(k.x - (G.off + Math.sqrt(150 / 450) * (G.x1 - G.off))) < 1e-6 && k.seg.ofs === 0 && k.seg.x0 === G.off);
+    for (const id of ['at', 'lk']) assert.equal(by(G, id).seg.end, G.off, id);
+  }
+  assert.equal(layPic({ held: true }).T, layPic({}).T, 'A·H·D has no note off: as a one-shot');
+});
+
+test('905 Layers: extremes stay in the box', () => {
+  for (const adsr of [false, true]) for (const lines of [false, true]) for (const atk of [0, 2000]) for (const dec of [1, 6000]) for (const gate of [5, 4000]) for (const burst of [0, 8]) for (const held of [false, true]) for (const [w, h] of [[640, 100], [120, 60]]){
+    const G = shapePts({ ...lay, held, adsr, lines, atk, atkL: atk, hold: atk * 100, holdL: atk, dec, decL: dec, rel: dec, relL: dec, gate, burst, spacing: 200, sus: 0 }, w, h, { eng: 'layers', pad: 20 });
+    for (const [x, y] of [...G.tone, ...(G.ghost || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
+      assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${x},${y}`);
+  }
+  for (const [x, y] of shapePts({ atk: NaN, dec: 'x' }, 300, 90, { eng: 'layers' }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+});
+
 /* ---------- the real page ---------- */
 const flat = { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' };
 async function open(w, h, touch, storage) {
@@ -441,9 +592,9 @@ test('computer: drag the decay handle: the handle lands under the pointer, the s
     assert.ok(await P.locator('#shSvg .sh-noise').count() === 1 && await P.locator('#shPlot .shhit[data-h="nk"]').isVisible());
     assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /noise level 60%/);
     await B.app('select(2); 0'); await P.waitForTimeout(400);
-    assert.equal(await P.locator('#vShape').isVisible(), await B.app("V().engine === 'tone'"));
+    assert.equal(await P.locator('#vShape').isVisible(), await B.app("!!shShape()"), 'the panel follows the pad: ' + await B.app("shEng()"));
     await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine'}]); afterVoiceSwap(); 0"); await P.waitForTimeout(400);
-    assert.equal(await P.locator('#vShape').isVisible(), false); assert.ok(await P.locator('#wave').isVisible());
+    assert.equal(await P.locator('#shLegInkT').textContent(), 'layer 1', 'a Layers pad: the selected layer (build 905)'); assert.ok(await P.locator('#wave').isVisible());
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
@@ -677,6 +828,141 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
+// the pump synths on the real page: every handle moves its own rows, one Undo puts them back
+const ADSR = [['at', 40, 0, ['attack']], ['lk', -40, 20, ['decay', 'sustain']], ['rl', 40, 0, ['release']]];
+const FOUR = pre => [...ADSR, ['ms', 30, -14, [pre + 'attack', 'env_cut']], ['mk', 30, -14, [pre + 'decay', pre + 'sustain']], ['mr', 30, 0, [pre + 'release']]];
+const FILT = amt => [...ADSR, ['ms', 0, -14, [amt]], ['mk', 40, -12, ['filter_decay', 'cutoff']]];
+const TWO = [['at', 40, 0, ['a_a']], ['lk', -40, 20, ['a_d', 'a_s']], ['rl', 40, 0, ['a_r']], ['ms', 30, -14, ['f_a', 'filter_env']], ['mk', 30, -14, ['f_d', 'f_s']], ['mr', 30, 0, ['f_r']]];
+const TWOSET = { a_s: 60, filter_env: 40, f_s: 40, f_a: 100, cutoff: 1000 };
+const CASES905 = [['pmono', TWOSET, TWO], ['ppoly', TWOSET, TWO], ['pmonol', TWOSET, TWO], ['ppolyl', TWOSET, TWO], ['porbit', { sustain: 60, env_cut: 40, mod_sustain: 40, mod_attack: 100 }, FOUR('mod_')], ['pvector', { sustain: 60, env_cut: 40, f_sustain: 40, f_attack: 100, cutoff: 1000 }, FOUR('f_')],
+  ['pgloss', { sustain: 60, cutoff: 1000 }, FILT('filter_env')], ['pwob', { sustain: 60, attack: 40 }, FILT('filter_env')], ['ptract', { sustain: 60 }, ADSR], ['pfreeze', { sustain: 60 }, ADSR], ['pzip', { sustain: 60 }, ADSR],
+  ['pcoil', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['release']]]], ['pmodal', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['damp']]]],
+  ['porbitl', { sustain: 60 }, [...ADSR, ['ms', 0, -14, ['env_cut']], ['mk', 30, -14, ['mod_decay', 'mod_sustain']], ['mr', 30, 0, ['mod_release']]]]];
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every pump synth handle drags its own sliders, one Undo each`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    try {
+      for (const [eng, set, cases] of CASES905){
+        await B.app(`setEngine('${eng}'); XEV(); Object.assign(V().${eng}, ${JSON.stringify(set)}); changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(1500);
+        const state = () => B.app(`JSON.parse(JSON.stringify(V().${eng}))`);
+        assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, eng);
+        for (const [id, dx, dy, keys] of cases){
+          const p0 = await state(); await drag(id, dx, dy); const p1 = await state();
+          assert.deepEqual(Object.keys(p1).filter(k => p1[k] !== p0[k]).sort(), [...keys].sort(), `${eng} ${id}: ${keys.map(k => k + ' ' + p0[k] + ' -> ' + p1[k])}`);
+          for (const k of keys) assert.ok(await B.app(`(() => { const r = shRow('${k}'); return Math.abs(+r.inp.value - Math.round(toPos(r.def, V().${eng}.${k}) * 1000)) <= 1; })()`), `the slider moved: ${eng} ${k}`);
+          await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+          assert.deepEqual(await state(), p0, `one Undo: ${eng} ${id}`);
+        }
+      }
+      // MODAL's Bow has no picture (the waveform is back on the phone); a struck one has it again
+      await B.app("setEngine('pmodal'); changed(cur, true); refreshAll(); 0"); await P.waitForTimeout(900);
+      await B.app("shRow('exciter').set(2); 0"); await P.waitForTimeout(700);
+      assert.equal(await P.locator('#vShape').isVisible(), false); if (touch) assert.ok(await P.locator('#wave').isVisible());
+      await B.app("shRow('exciter').set(0); 0"); await P.waitForTimeout(700);
+      assert.ok(await P.locator('#vShape').isVisible());
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every Layers handle drags its own slider (ms and bars + lines), one Undo each; the drawn line is the render's`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    const state = () => B.app('JSON.parse(JSON.stringify(V().layers.map(L => { const o = {...L}; delete o.sample; return o; })))');
+    const check = async (label, cases) => {
+      assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, label);
+      for (const [id, dx, dy, keys] of cases){
+        const p0 = await state(); await drag(id, dx, dy); const p1 = await state(), i = await B.app('V().sel');
+        assert.deepEqual(p1.map((L, n) => Object.keys(L).filter(k => L[k] !== p0[n][k]).map(k => n + '.' + k)).flat().sort(), keys.map(k => i + '.' + k).sort(), `${label} ${id}`);
+        await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+        assert.deepEqual(await state(), p0, `one Undo: ${label} ${id}`);
+      }
+    };
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', atk:40, hold:60, dec:300, level:1}, {type:'sine', atk:20, dec:200, sus:0.6, rel:300, mode:'ADSR', level:1}], {gate:500, tune:36}); kit.voices[cur].layers[1].on = false; afterVoiceSwap(); 0"); await P.waitForTimeout(1500);
+      await check('AHD', [['at', 30, 0, ['atk']], ['hd', 30, 0, ['hold']], ['lk', 40, 0, ['dec']]]);
+      // the drawn line against the render (one layer on, a sine three octaves up: the peak of each 10 ms is the envelope)
+      const worst = () => B.app(`(() => { const sr = 48000, d = renderVoice(V(), sr), G = shGeo, L = G.tone, lv = V().layers[V().sel].level ** 2;
+        const line = ms => { const x = G.x0 + Math.sqrt(ms / G.T) * (G.x1 - G.x0); let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i];
+          return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
+        let most = 0; for (let t = 15; t + 5 < d.length / sr * 1000; t += 10){ let pk = 0, want = 0; for (let i = Math.round((t - 5) * sr / 1000); i < Math.round((t + 5) * sr / 1000); i++){ pk = Math.max(pk, Math.abs(d[i])); want = Math.max(want, line(i / sr * 1000)); }
+          most = Math.max(most, Math.abs(pk / lv - want)); } return most; })()`);
+      assert.ok(await worst() < 0.08, 'AHD against the render: ' + await worst());
+      await B.app('V().sel = 1; V().layers[0].on = false; V().layers[1].on = true; refreshLayer(); changed(); 0'); await P.waitForTimeout(1200);
+      assert.equal(await P.locator('#shLegInkT').textContent(), 'layer 2');
+      await check('ADSR', [['at', 30, 0, ['atk']], ['lk', -20, 20, ['dec', 'sus']], ['rl', -30, 0, ['rel']]]);
+      assert.ok(await worst() < 0.08, 'ADSR against the render: ' + await worst());
+      await B.app("V().layers[1].aU = 'l'; Object.assign(V().layers[1], {atkL:2, holdL:0, decL:4, relL:4}); refreshLayer(); changed(); 0"); await P.waitForTimeout(1200);
+      await check('lines', [['at', 80, 0, ['atk', 'atkL']], ['lk', -20, 20, ['dec', 'decL', 'sus']], ['rl', -30, 0, ['rel', 'relL']]]);
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+// a Held pad: note off at a fixed place, an example, with the Release on its own axis: whatever the pad's length, it can be steered
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: a Held Layers pad: note off as an example; every handle reaches both ends and Release is fine at 150 ms, for notes of 0.3, 6 and 30 s`, { skip, timeout: 300000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    const L = () => B.app('(() => { const L = V().layers[0]; return {atk:L.atk, dec:L.dec, rel:L.rel}; })()'), G = () => B.app('(() => { const G = shGeo; return {off:(G.off - G.x0) / (G.x1 - G.x0), x0:G.x0, x1:G.x1, offx:G.off, T:G.T, dT:G.dT, dW:G.dW}; })()');
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', mode:'ADSR', atk:20, dec:200, sus:0.6, rel:150, level:1}], {gate:100, len:1.5}); kit.held = Array.from({length:kit.voices.length}, () => false); syncHeld(); afterVoiceSwap(); changed(); 0"); await P.waitForTimeout(1200);
+      let g = await G(); assert.ok(typeof g.T === 'number' && Math.abs(g.off - Math.sqrt(100 / g.T)) < 1e-6, 'one-shot: one axis, the Gate ' + JSON.stringify(g)); assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /note off at the pad’s Gate/);
+      for (const len of [0.3, 6, 30]){
+        await B.app(`kit.held[cur] = true; V().len = ${len}; Object.assign(V().layers[0], {atk:20, dec:200, rel:150}); refreshLayer(); changed(); 0`); await P.waitForTimeout(1200);
+        g = await G(); assert.ok(Math.abs(g.off - 0.66) < 1e-6 && Math.abs(g.dW - (g.offx - g.x0)) < 1e-6 && g.dT === g.T[0], `${len} s: note off at 66%, the dot ends there`);
+        assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /note off shown as an example/);
+        // Release per pixel at 150 ms, on its own axis
+        const per = await B.app("(() => { const k = shGeo.handles.find(q => q.id === 'rl'), s = k.seg, u = (k.tx - s.x0) / s.w; return (s.T * (u + 1 / s.w) ** 2 - s.T * u * u) / (s.T * u * u); })()");
+        assert.ok(per <= 0.1, `${len} s: Release moves ${per} per px`);
+        for (const [id, key] of [['at', 'atk'], ['lk', 'dec'], ['rl', 'rel']]){
+          // to the start of its axis: the shortest; to its end: all the room there is (at least twice as long)
+          const set = () => B.app(`Object.assign(V().layers[0], {atk:20, dec:200, rel:150}); refreshLayer(); changed(); 0`);
+          await set(); await P.waitForTimeout(500); await drag(id, -900); const lo = (await L())[key];
+          await set(); await P.waitForTimeout(500); const was = (await L())[key]; await drag(id, 900); const hi = (await L())[key];
+          assert.ok(lo <= 1.5 && hi >= 2 * was, `${len} s ${key}: ${lo} .. ${was} .. ${hi}`);
+        }
+      }
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+// a Layers pad that plays a sample keeps the unfolded phone's waveform (tap to play, length and peak, its dot); a computer shows both
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: a sample on a Layers pad: ${touch ? 'the waveform, not the Shape' : 'waveform and Shape'}; loading one and turning its layer off switch it`, { skip, timeout: 180000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page;
+    const shows = async (shape, label) => { await P.waitForTimeout(900);
+      assert.equal(await P.locator('#vShape').isVisible(), shape, 'Shape: ' + label);
+      assert.equal(await P.locator('#wave').isVisible(), !touch || !shape, 'waveform: ' + label); };
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine'}]); afterVoiceSwap(); changed(); 0");
+      await shows(true, 'no sample');
+      await B.app("(() => { const d = new Float32Array(12000).map((_, i) => Math.sin(i / 20) * 0.6); assignSample(cur, d, 48000, 'beep'); })(); 0");
+      await shows(!touch, 'a sample loaded');
+      if (touch) assert.match(await P.locator('#wMeta').textContent(), /peak .*to play/);
+      await B.app("window.smpLi = V().sel; V().layers[smpLi].on = false; changed(); refreshAll(); 0");
+      await shows(true, 'its layer off');
+      await B.app("V().layers[smpLi].on = true; changed(); refreshAll(); 0");
+      await shows(!touch, 'on again');
+      // another layer picked: the pad still plays the sample
+      await B.app("V().sel = smpLi ? 0 : 1; refreshAll(); 0");
+      await shows(!touch, 'another layer picked');
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
 test('the second line reads in every skin: its ink edge is 3 : 1 on the panel; an envelope\'s is dashed', { skip, timeout: 180000 }, async () => {
   const B = await open(1440, 900, false), P = B.page;
   try {

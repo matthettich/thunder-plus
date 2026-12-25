@@ -25,13 +25,26 @@ for (const [name, opts, where] of LAYOUTS) {
     process.env.PLAYWRIGHT = PW; const { boot, app, takeErrors } = await import('./sweep/ui-lib.mjs'); const B = await boot(opts), p = B.page;
     try {
       await app(p, `setView('synth'); cur = 8; setEngine('layers'); { const v = kit.voices[cur]; v.name = 'OPZ glass'; v.layers[0].on = true; for (let i = 1; i < 8; i++) v.layers[i].on = false; } refreshAll(); 0`); await p.waitForTimeout(1200);
-      const g = await p.evaluate(() => { const b = id => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom, w: q.width, h: q.height }; };
-        return { num: b('vNum'), wave: b('wave'), meter: b('vMeter'), meta: b('wMeta'), bar: b('vRight'), hdr: document.querySelector('.vbar').getBoundingClientRect().toJSON(), inScreen: ['vNum', 'vMeter', 'wMeta'].map(i => !!document.getElementById(i).closest('.screen')), numText: document.getElementById('vNum').textContent }; });
+      const measure = () => p.evaluate(() => { const b = id => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom, w: q.width, h: q.height }; };
+        // box: what the waveform and the Shape share (the unfolded phone shows one of them in it)
+        const q = document.getElementById('vMeter').closest('.screen').getBoundingClientRect();
+        return { num: b('vNum'), wave: b('wave'), shape: b('vShape'), plot: b('shPlot'), box: { t: q.top, b: q.bottom, w: q.width, h: q.height }, meter: b('vMeter'), meta: b('wMeta'), bar: b('vRight'), hdr: document.querySelector('.vbar').getBoundingClientRect().toJSON(), inScreen: ['vNum', 'vMeter', 'wMeta'].map(i => !!document.getElementById(i).closest('.screen')), numText: document.getElementById('vNum').textContent }; });
+      const meterAtBottom = g => assert.ok(g.meter.b <= g.box.b + 0.5 && g.box.b - g.meter.b <= 2.5 && g.meter.h <= 5 && g.meter.w > 40, 'meter a thin line at the bottom of the box: ' + g.meter.b + ' vs ' + g.box.b);
+      let g = await measure();
       assert.deepEqual(g.inScreen, [true, true, true]); assert.equal(g.numText, 'Pad 08');
+      // Flat grip: a Layers pad with no sample has the Shape in the box (build 905), its label and readout hidden as on the other engines; with a sample, the waveform
+      if (where === 'beside'){
+        assert.ok(g.shape.h > 60 && !g.wave.h && !g.num.h && !g.meta.h, 'the Shape has the box');
+        meterAtBottom(g);
+        assert.ok(g.plot.b <= g.meter.t + 0.5 && g.shape.b <= g.box.b, 'nothing of the Shape under the meter: ' + g.plot.b + ' vs ' + g.meter.t);
+        assert.ok(g.bar.t >= g.hdr.bottom - 1, 'under the controls');
+        await app(p, `assignSample(cur, new Float32Array(24000).map((_, i) => Math.sin(i / 20) * 0.6), 48000, 'beep'); V().name = 'OPZ glass'; refreshAll(); 0`); await p.waitForTimeout(1200);
+        g = await measure(); assert.ok(g.wave.h > 60 && !g.shape.h, 'a sample: the waveform has the box');
+      }
       if (phone){
         assert.ok(g.num.t >= g.wave.t - 1 && g.num.b <= g.wave.t + 20, 'label on the top of the waveform strip: ' + g.num.t + ' vs ' + g.wave.t);
         assert.ok(g.meta.t >= g.wave.t - 1 && g.meta.b <= g.wave.t + 20, 'length / peak readout there too');
-        assert.ok(Math.abs(g.meter.b - g.wave.b) <= 2 && g.meter.h <= 5 && g.meter.w > 40, 'meter a thin line at the bottom of the strip: ' + g.meter.b + ' vs ' + g.wave.b);
+        meterAtBottom(g);
         assert.ok(g.bar.t >= g.hdr.bottom - 1, 'waveform under the controls');
       } else {
         assert.ok(g.num.b <= g.wave.t + 1, 'label above the waveform: ' + g.num.b + ' vs ' + g.wave.t);
