@@ -21,7 +21,7 @@
     var bg = localStorage.getItem('thunderplus-skinbg-v1'); if (bg && /^(#[0-9a-f]{3,8}|rgba?\([0-9 ,.%\/]+\))$/i.test(bg)) de.style.setProperty('--bootbg', bg);
   } catch(e){}
   // (24 Dec, folded Phrase) a new install: nothing of this app is saved yet, read before anything here writes (see KEY HINTS)
-  try { window.tpFresh = !Object.keys(localStorage).some(function(k){ return k.indexOf('thunder') === 0; }); } catch(e){}
+  try { window.tpFresh = !Object.keys(localStorage).some(function(k){ return k.indexOf('thunder') === 0; }); } catch(e){ window.tpFresh = false; }
   de.classList.add('booting'); window.__bootT = setTimeout(function(){ de.classList.remove('booting'); }, 3000);
 })();
 </script>
@@ -10419,7 +10419,7 @@ let keyHints = (() => { try { return localStorage.getItem(KHK) !== '0'; } catch(
 function keyHintsApply(){ document.body.classList.toggle('nohints', !keyHints); }
 function setKeyHints(on){ keyHints = !!on; try { localStorage.setItem(KHK, on ? '1' : '0'); } catch(e){} keyHintsApply(); try { scheduleRefit(true); draw(); } catch(e){} }
 // (24 Dec, folded Phrase) a new install on a phone starts with KEY HINTS off (the folded Phrase view has "?" for them); a saved choice, or an install that never chose, keeps what it shows now
-try { if (window.tpFresh && isMobile() && localStorage.getItem(KHK) == null){ keyHints = false; localStorage.setItem(KHK, '0'); } } catch(e){}
+try { if (window.tpFresh && isMobile() && localStorage.getItem(KHK) == null){ keyHints = false; localStorage.setItem(KHK, '0'); } } catch(e){ tpLog('key hints default', e); }
 keyHintsApply(); setTimeout(keyHintsApply, 0);   // at once too: applied only a tick later, the start's first layout was measured with the hint lines still there
 // Settings → App: Mobile normally hides the waves and chains editors (they still play). Two ticks bring them back one at a
 // time (owner, 21 Oct: chains may fit on the unfolded Fold, waves stays hidden). Both off by default. The old single tick
