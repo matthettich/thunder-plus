@@ -72,9 +72,10 @@ test('DSP: a NaN in one block does not stay, and a slot switched off forgets wha
 });
 test('any STEM keeps a native song on the page engine until the engine says it has it: at 0 dB and switched off too', () => {
   for (const [set, want] of [[null, false], [{}, true], [{ on: false }, true]]) for (const has of [false, true]) {
-    const S = { tfx: [[null], [set && { type: 'stem', on: true, grp: 1, lvl: 204, lc: 0, hc: 255, link: 0, ...set }]] };
+    const S = { mfx: [], tfx: [[null], [set && { type: 'stem', on: true, grp: 1, lvl: 204, lc: 0, hc: 255, link: 0, ...set }]] };
     const f = X.runClosure('index.html', ['stemNeedsPage'], { NCON: () => true, NC: () => ({ stemOk: () => has }) }, { stop: ['S', 'NCON', 'NC'] }); f.S = S;
     assert.equal(f.stemNeedsPage(), want && !has, JSON.stringify([set, has]));
+    f.S = { tfx: [[null]], mfx: S.tfx[1] }; assert.equal(f.stemNeedsPage(), want && !has, 'on the master, from a song file');
   }
 });
 
@@ -100,6 +101,10 @@ test('stepping GROUP through a group in use leaves nothing behind: own values an
   assert.equal(at(0, 0).lvl, 50); assert.equal(at(0, 1).type, 'comp');
   // an edit in the group settles it: leaving then keeps what it has
   edit(1, 0, { grp: 2 }); edit(1, 0, { lvl: 90 }); edit(1, 0, { grp: 3 }); assert.equal(at(1, 0).lvl, 90); assert.equal(at(0, 0).lvl, 90); assert.equal(at(1, 1).type, 'comp');
+  // so does an edit made on ANOTHER member, of the values or of the linked insert
+  edit(1, 0, { lvl: 180 }); edit(1, 0, { grp: 2 }); edit(0, 0, { lvl: 70 }); edit(1, 0, { grp: 3 }); assert.equal(at(1, 0).lvl, 70);
+  P.S.tfx[1][1] = P.freshTfx('eq'); edit(1, 0, { link: 0 }); edit(1, 0, { grp: 2 }); assert.equal(at(1, 1).type, 'comp');
+  P.fxSwap(0, 1, P.S.tfx[0], 'drive'); P.stemSync(); assert.equal(at(1, 1).type, 'drive'); edit(1, 0, { grp: 3 }); assert.equal(at(1, 1).type, 'drive');
 });
 test('LINK: the slot after each member is the group’s insert, each with its own copy', () => {
   const { P, add, edit, at, asked } = app();
