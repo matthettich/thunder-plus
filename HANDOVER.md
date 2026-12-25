@@ -4,10 +4,22 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
+## PICK UP HERE (24 Dec 2026, 23:00 Central): beta = build 899, native = 886, main = 856
+
+- **Branches:** `beta` = build 899 (all ten design steps; #1022, notes only, merged; checks green). `native` = page build 886, newest Android build 1689. `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
+- **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
+  - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Open, not reviewed yet. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
+  - [ ] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Not started.
+  - [ ] Shape: the live dot on the Tone drum's curve. Not started.
+  - [ ] Shape on the other engines, in groups: FM Drum and Skin; then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Not started.
+- **STEM (web #1008, native #1011) waits for the owner's word.** #1008 conflicts with `beta` and is titled build 888, a number now used: it needs a new number and a merge of `beta` first. #1011 goes after it. The owner asked on 24 Dec what STEM is.
+- **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). Not looked at in this session: check whether they are still needed.
+
 ## DESIGN BUILD (24 Dec 2026): the approved design review, one PR per step
 
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
-**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` does not have them yet: it needs a sync the owner has not asked for. Open questions are in "Owner's to-do".
+**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
 ### Build 899: Phrase on the unfolded phone
@@ -67,7 +79,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 - Step 6 of the design build. The fold is worked out from the song on every redraw (`deckMiniWant` / `deckMiniSet` / `deckMiniDraw`, `#dkMini`) and never saved: `thunderplus-deck-v1` stays as the user left it. Only the FX screen, only the computer; master and bus tracks by the same rule. A switched-off effect, or one from a newer version, counts.
 - `fitAsOpen`: text is always sized as with the panel open, so nothing jumps. The dogs give way when the chain's boxes would drop under about 18 px.
-- The slot list keeps today's look: the mockup's ruled rows and + ADD EFFECT button were not in the written plan.
+- The slot list keeps today's look: the mockup's ruled rows and + ADD EFFECT button were not in the written plan (owner, 24 Dec: build them).
 - Tests: `tests/desk-fx-mini.test.js`.
 - Owner's punch list:
   - [ ] Computer, FX: go to an empty track (bar), add an effect (the panel opens), remove it (bar again). (895)
@@ -76,7 +88,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 ### Build 894: the Shape panel (Tone drum only)
 
-- Step 5 of the design build. **Tone drum only: the owner judges it before any other engine gets one.** Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
+- Step 5 of the design build. **Tone drum only in this build** (owner, 24 Dec: every engine is to get one). Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
 - The decay and bend-time handles sit where the sound has fallen to 37 %, which is what those settings mean in this engine.
 - Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line, the live dot and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
 - The handles are for pointer and finger; the sliders are the keyboard and screen-reader path.
@@ -85,7 +97,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
   - [ ] Computer or unfolded phone, a Tone drum pad (00 Kick): drag the decay handle with Audition on. Pass: it gets longer or shorter as you drag, and one Undo puts it back. (894)
   - [ ] Same pad: drag the top pink handle up and down, and the lower pink one sideways. Pass: the pitch drop changes the way it is drawn. (894)
   - [ ] Unfolded phone: swipe up from the Shape, away from a handle. Pass: the page scrolls and nothing changes. (894)
-  - [ ] Your verdict: is the Shape panel worth having on other engines, and which first? (894)
+  - [x] Your verdict: is the Shape panel worth having on other engines, and which first? **Owner, 24 Dec: yes, all of them, in any order.** (894)
 
 ### Build 893: the Synth page on the computer
 
@@ -112,7 +124,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 - Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
 - `sndProbe` (Synth page Play) logs render, pad bus and master levels, the last 150 ms of each, the clock and the limiter's state, with a verdict. Reads analysers that already exist; nothing in the sound changes. `sndInput` logs which input opened and its settings; each take logs its peak. Tests: `tests/hand-sound-report.test.js`.
-- **The Mac app gets this only after `beta` is synced into `native`.**
+- **The Mac app gets this only after `beta` is synced into `native`** (PR #1023) and a new desktop build is made.
 - Suspects: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
 - Owner's punch list:
   - [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
@@ -139,16 +151,16 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
   - [ ] Phone: Settings, any slider: drag it with a finger. Pass: it follows, and the fill ends at the handle. (888)
   - [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
 
-## NEWEST (24 Dec 2026): build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
+## 24 Dec 2026: build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
-- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is coming.
+- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is built and waits for the owner (#1008).
 - Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 887 still drop such a slot.
 - The song's own presets of such an effect are kept too (`normFxPre`). **Not kept:** saving a PERFORM part again leaves a newer effect's values out of that part.
 - Owner's punch list (24 Dec): **Phone, build 887:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
 
 ## Before it (24 Dec 2026, midday Central): beta = build 886
 
-- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, #1004, entry below); `native` a72d51c7 (#1006), Android beta 1689 with page build 886 (BUILD.txt checked). Build 887 (#1005) was merged into `beta` afterwards and is NOT in `native` yet: the next sync carries it. Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
+- **Live:** web beta 886 (the MONO / POLY TRACKS sliders, #1004, entry below); `native` a72d51c7 (#1006), Android beta 1689 with page build 886 (BUILD.txt checked). Build 887 (#1005) was merged into `beta` afterwards; PR #1023 carries it into `native`. Before it: 885 (PRs #994, #996, #997, #1001), Android beta 1685. `main` and the desktop release were not touched.
 - **Owner's results, Fold 8, build 885 (24 Dec):** the bugs fixed in 880 to 885 seem to be gone; stutter: **smooth so far** (keep watching, the 881 box stays open); all the animations work; MONO TRACKS can go up without disrupting the effects. Ticked below and in `docs/TEST-CHECKLIST.md`.
 - **Still open from 880 to 885** (not named by the owner, and not only a bug fix): Clouds / Cross-mod and the other listening checks (883, 884); Android text size (884); the preset list, and the Arrange cursor + Quick counts (883); SEL staying on across patterns (882); hearing a transposed note (881).
 - **Not reproduced:** the background colour change while typing a tempo (883).
@@ -156,7 +168,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - **Known and left:** an edit stringifies the whole song twice (undo, autosave); `mixFaders` alternates layout reads and writes; step REC's `rec.chord` survives an undo; on native, the playhead may blink on long groove steps (no step length in native rows); a moved track that is not stepping leaves its old live-engine state at its number.
 - **Working note:** a clone made with `--depth 1` tracks only `main`: set `remote.origin.fetch` to all heads first, or `origin/beta` goes stale and a sync merges nothing.
 
-## PICK UP HERE (28 Nov 2026, 10:50): beta = main = build 704, desktop v1.3.22
+## History: 28 Nov 2026, build 704, desktop v1.3.22 (not the current state)
 
 - **Build 704 (28 Nov; PR #362 into `beta`, PR #363 beta → main; desktop v1.3.22; the owner's tests are in the punch list):** nine new tracker commands after the OP-Z / OP-XY step components, all in `makeSeq` (so `core/seq-core.js`, regenerated): RST RUP RDN MUL SWP GTO SPK PUL HLD (details in the 28 Nov entry under To-do; tests `tests/step-components.test.js`; punch list "Step components"). UI: command list groups, tooltips, value descriptions, manual, README, changelog. Not wired: the master column (`MST_FXC` unchanged), the native engine port (`docs/port/ENGINE-INVENTORY.md` has a line).
 - **Build 703 (27 Nov, 14:30):** FOLLOW froze on a track that had played one stray block and gone quiet (tp.pos kept its old row; `posLive` in followPlay now goes by tracks that played in the last 16 lines). PLY on live engines: a reversed note swells up from silence and stops dead (bassNote, `rvd` from the sequencer: until KIL / OFF, else PLY X1 = X lines, 01 = 4). Not heard by the lead: on the punch list.
@@ -174,7 +186,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - **Checks to run before any merge:** full `npm test` (with `npm i --no-save acorn@8 acorn-walk@8 eslint@9 globals@15`; ~5 min,
   the per-file runs miss source pins), `npm run lint`, `node tools/precache-check.mjs`, both generator `--check`s.
 
-## Where things stand (13 Oct 2026, morning; newest work is in the dated entries below)
+## History: where things stood on 13 Oct 2026 (not the current state)
 
 - **One repo now:** `matthettich/thunder-plus` (this one), branch `main`, pushed, nothing uncommitted.
   `matthettich/Thunder-` is **retired** (13 Oct): its page forwards to this app and its service worker removes
@@ -3234,11 +3246,13 @@ The owner's top priority to add is the MOD screen. Work down the list; ask befor
 
 The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which contains `freeze-warm`, PR #8). See the 29 Nov build 707 entry. **Native still pins e43ee10 (PR #225 held):** re-pin it to pump a4635be; its host should call `psyn_warm(1 << 30)` until it returns 0 off the audio thread after making a FREEZE (or build pump with `-DPUMP_FREEZE_EAGER=1`, which does that inside `psyn_new`); `psyn_warm` and `psyn_process` must be called from one thread.
 
-### Owner's to-do: what only Matt can do (keep it current; newest state 3 Dec)
+### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
-**Design build, builds 888-899 (25 Dec), decisions:** (1) copy `beta` into `native` so the Mac and Android apps get the new design? (2) the Shape panel is on the Tone drum only: which engine next, if any? (3) computer FX screen: build the mockup's ruled slot rows and + ADD EFFECT button? (4) unfolded phone: should the live dot run along the Shape's curve? The checks are in the punch list under each build.
+**Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later, copy the playback report before resetting: it says where the sound stops.
+**STEM, a yes or no (24 Dec):** a track and bus effect that puts tracks in up to 8 linked groups, so one level and one low / high cut move the whole group. May it go into the app (web #1008, then native #1011)?
+
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later (after PR #1023 and a new desktop build), copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 
