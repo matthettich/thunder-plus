@@ -32,6 +32,14 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
+### New in build 900: the STEM effect
+
+*The newest build.*
+
+- [ ] Phone and computer: add STEM (FX, Utility) to two or three drum tracks and play. Move LEVEL, LOW CUT and HIGH CUT on one. Pass: all of them move together, no clicks, and one Undo takes one move back on all. (900)
+- [ ] Phone and computer: put a compressor in the slot after one STEM and set LINK to ON. Pass: every track of the group gets the compressor, and changing one changes all. (900)
+- [ ] Phone: › NAME GROUP, type "drums". Pass: the GROUP row of every STEM reads "1 drums", and still does after closing and reopening the app. (900)
+
 ### New in build 899: Phrase on the unfolded phone
 
 - [ ] Unfolded phone, Phrase: drag Arrange wider, change screens, close and reopen the app. Pass: the width is still yours. Double-tap the divider: it goes back to automatic. (899)
@@ -102,8 +110,6 @@ If something fails, tell Claude the build number and what happened; tick an item
 - [ ] Phone or computer: turn a learned MIDI knob. Pass: the slider's fill follows it. (888)
 
 ### New in build 886: the Mono and Poly tracks sliders stay put
-
-*The newest build.*
 
 - [ ] Phone: Settings → Quick, then Settings → Song: change Mono tracks with + and −, then by dragging; the same with Poly tracks. Pass: the other slider's thumb does not move. (886)
 - [ ] Phone: drag Mono tracks as far right as it goes. Pass: the thumb stops at today's limit before the end of the bar, and the label above it says why. (886)

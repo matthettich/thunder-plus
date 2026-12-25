@@ -38,6 +38,7 @@
 
 #include "fx/clkcores.h"
 #include "fx/idmcores.h"
+#include "fx/stemcore.h"
 #include "fx/u17cores.h"
 #include "rt/auto.h"
 #include "rt/json.h"
@@ -56,7 +57,8 @@ constexpr int kFxKey = 24;           // "slot:type"
 inline bool fx_is_clocked(int id) { return id >= 93 && id <= 95; }   // Retrigger, Step gate, Flex (the tempo-locked JS cores)
 inline bool fx_is_idm(int id) { return id >= 100 && id <= 103; }    // U16: Beat grains, Beat scramble, Glitch sequencer, Vintage sampler (the other JS cores; 100..102 are tempo-locked, 103 is not)
 inline bool fx_is_u17(int id) { return id >= 96 && id <= 99; }      // U17: Pitch reverb 96, Pitch delay 97, Resonator 98, Degrade 99 (JS cores that never read the clock)
-inline bool fx_is_core(int id) { return fx_is_clocked(id) || fx_is_idm(id) || fx_is_u17(id); }   // a slot kind that is a JS core run by the host itself (a ClkFx), not a tfx effect
+constexpr int kStemType = 104;                                      // STEM (fx/stemcore.h): level and cuts shared by a group; no clock, never napped
+inline bool fx_is_core(int id) { return fx_is_clocked(id) || fx_is_idm(id) || fx_is_u17(id) || id == kStemType; }   // a slot kind that is a JS core run by the host itself (a ClkFx), not a tfx effect
 // U18: pump effects. Kind = kPumpT0 + the pump type (pump_wasm.cpp's order: EQ 0, COMP, LIMIT, CALM, TONE, BAND, WIDE, HEAT, METER, TUBE, SNAP, GATE, ECHO, SPRING, VERB,
 // GRAIN, VOX, TUNE, CRUSH, SWIRL, STUTTER, CHOP, TWANG, MASTER, STRIP 24). The page's own slot id for them is none (it keys them by `pt`).
 constexpr int kPumpT0 = 200, kPumpTypes = 27;
@@ -219,6 +221,8 @@ class FxHost {
   int reapGhosts();                             // control thread: deletes the ghosts whose fade is over; returns how many
   bool running() const { return nSlots_ > 0 || nGhost_ > 0; }   // AUDIO thread: the host has slots or ghosts still fading (its mixer hook must stay on)
   int ghostsFading() const { return nGhost_; }  // audio thread / tests
+  // STEM (phase 5 S4; offline renders only, before the first block): bit g-1 = every STEM slot of group g puts out silence (the slot still runs; off or fading, it follows its switch as always)
+  void setStemSilence(uint32_t mask) { stemSil_ = mask; }
   void kill();                                  // the `null` message: dead, the objects are retired by the next commit (or the destructor)
   // ---- pump effects (U18; audio thread, between blocks) ----
   void psetPump(double at, int slot, const float* pv, int n);   // FXV for a pump slot, the core's `{pset:{slot, pv}}` at a time (the slot's whole value list)
@@ -288,6 +292,7 @@ class FxHost {
     char key[kFxKey] = {0};
     Fx* fx = nullptr;
     PumpSlot* pu = nullptr;               // U18: the pump instance and its state when t is a pump kind (owned by `fx`, a PumpHold)
+    uint8_t grp = 0;                      // STEM: its group, 1 .. 8 (else 0)
     int t = -1, slot = -1, wi = -1;       // wi: the REVERB MIX parameter index (8: 4, 20: 7, 24: 3), else -1
     bool on = true, gset = false, zz = false, nn = false;
     double g = 0, zq = 0, rvDry = 1, rvWet = 0;
@@ -392,6 +397,7 @@ class FxHost {
   bool spareAdopt(PumpSlot& u);                   // audio, in the gate, at a wake: take the spare if it matches and swap it in (false: nothing changed but a refused spare, handed back)
   // ---- FX1 ----
   double bpm_ = 120; int startN_ = 0;            // this.bpm (a MODFX entry's `bpm`: the tempo when the clock is stopped), the transport's startN
+  uint32_t stemSil_ = 0;                          // setStemSilence
   uint32_t refused_[kRefN] = {0}, modRemakes_ = 0, modDead_ = 0;
 };
 

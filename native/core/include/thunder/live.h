@@ -184,13 +184,16 @@ uint32_t thunder_live_caps(void);
               bit 2  THUNDER_LIVE_CAP2_RENDER (n1/native-render): thunder_live_render_snap_* exist (hello `caps.nativeRender`; section "OFFLINE RENDER FROM THE LIVE HOST"). Set in every build.
               bit 4  THUNDER_LIVE_CAP2_LAYERS: thunder_live_pad_layers_set / _take and thunder_live_pad_layer exist (section "LAYERED PADS"). Set in every build. The bridges send no name for it: Thunder Plus
                      never makes a layered pad.
-              bits 5 .. 31: free. */
+              bit 5  THUNDER_LIVE_CAP2_STEM: the track effect STEM (type 'stem', 104) is in the effect host (hello `caps.stem`; without it the page keeps a song with any STEM on its own engine).
+                     Set in every build.
+              bits 6 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
 #define THUNDER_LIVE_CAP2_RENDER_SEED 8u   /* bit 3 (n1/render-seed): render.start takes a `seed` (thunder_render_opts.has_seed / seed): a seeded export is repeatable and agrees with the page's (hello `caps.renderSeed`; set in every build) */
 #define THUNDER_LIVE_CAP2_RENDER 4u       /* bit 2 (n1/native-render): thunder_live_render_snap_make / _render / _opts / _bytes / _free: the export renders on the core (set in every build) */
 #define THUNDER_LIVE_CAP2_LAYERS 16u      /* bit 4: layered pads (set in every build) */
+#define THUNDER_LIVE_CAP2_STEM 32u        /* bit 5: the STEM track effect (set in every build; hello `caps.stem`) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the

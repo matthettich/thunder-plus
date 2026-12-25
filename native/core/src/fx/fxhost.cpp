@@ -91,14 +91,17 @@ using VSampFx = ClkFx<VSampCore, VsDp>;
 using PitchFx = ClkFx<PitchFxCore, PfDp>;       // U17 (96 and 97)
 using ResonFx = ClkFx<ResonCore, RsDp>;
 using DegradeFx = ClkFx<DegradeCore, DgDp>;
+using StemFx = ClkFx<StemCore, StemDp>;
 static Fx* make_clk(int type, double sr) {
   switch (type) { case 93: return new RetrigFx(sr); case 94: return new SgateFx(sr); case 95: return new FlexFx(sr);
     case 100: return new GrainsFx(sr); case 101: return new ScrambleFx(sr); case 102: return new GlitchFx(sr); case 103: return new VSampFx(sr);
-    case 96: case 97: return new PitchFx(sr); case 98: return new ResonFx(sr); case 99: return new DegradeFx(sr); default: return nullptr; }
+    case 96: case 97: return new PitchFx(sr); case 98: return new ResonFx(sr); case 99: return new DegradeFx(sr);
+    case kStemType: return new StemFx(sr); default: return nullptr; }
 }
 // c.p -> s.dp: the worklet's set(): {pat, mix, xf, wait} (Flex), {pat, m1, m2, div, len, depth, smooth, wait} (Step gate), {mode, div, decay, pitch, gate, mix} (Retrigger)
 static void setClkDp(Fx* fx, int t, const double* q) {
-  if (t == 100) static_cast<GrainsFx*>(fx)->dp = GrDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11]};   // {div, density, size, pos, spray, pitch, rpitch, rev, shape, spread, freeze, mix}
+  if (t == kStemType) static_cast<StemFx*>(fx)->dp = StemDp{q[0], q[1], q[2]};                                                        // {gain, lc, hc}
+  else if (t == 100) static_cast<GrainsFx*>(fx)->dp = GrDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11]};   // {div, density, size, pos, spray, pitch, rpitch, rev, shape, spread, freeze, mix}
   else if (t == 101) static_cast<ScrambleFx*>(fx)->dp = ScDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]};                      // {div, chance, rev, keep, vary, seed, xf, mix}
   else if (t == 102) static_cast<GlitchFx*>(fx)->dp = GlDp{q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10]};     // {div, chance, stut, rev, pitch, tape, crush, gate, vary, seed, mix}
   else if (t == 103) static_cast<VSampFx*>(fx)->dp = VsDp{q[0], q[1], q[2], q[3], q[4], q[5]};                                      // {model, drive, filter, rate, noise, mix}
@@ -238,6 +241,7 @@ static void rvMix(double m, double* dry, double* wet) {   // rvMix(m): [cos(a), 
 }
 void FxHost::applyEntry(Slot& s, const FxEntry& c, bool fresh) {
   copyKey(s.key, c.key); s.t = c.t; s.slot = c.slot; s.on = c.on;
+  s.grp = c.t == kStemType && c.vals[0] >= 1 && c.vals[0] <= 8 ? (uint8_t)c.vals[0] : 0;
   if (s.pu) {   // a pump slot (set(): `s.pv = c.pv; s.dirty = true`, a new slot has just been staged and is not dirty)
     PumpSlot& u = *s.pu; s.nn = keyHas(c.key, "pcrush");   // (slotNap: "vinyl|pcrush" always run: CRUSH speaks up on its own after a pause)
     if (!fresh) {
@@ -338,6 +342,7 @@ void FxHost::runClk(Slot& s, bool feed, int n) {
     case 98: { ResonFx* f = static_cast<ResonFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 99: { DegradeFx* f = static_cast<DegradeFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
     case 103: { VSampFx* f = static_cast<VSampFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); break; }
+    case kStemType: { StemFx* f = static_cast<StemFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp); if (s.grp && (stemSil_ >> (s.grp - 1) & 1u)) { std::memset(Lb_, 0, sizeof(float) * (size_t)n); std::memset(Rb_, 0, sizeof(float) * (size_t)n); } break; }
     default: { RetrigFx* f = static_cast<RetrigFx*>(s.fx); f->core.process(Lb_, Rb_, n, f->dp, tr_); break; }
   }
 }
@@ -509,7 +514,7 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
   }
   if (!s.gset) { s.g = tg; s.gset = true; }
   tr_.sw = (double)sv;
-  if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); return; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
+  if (!tg && s.g <= 0) { if (s.t == 95) runClk(s, true, n); else if (s.t == kStemType) static_cast<StemFx*>(s.fx)->core.feed(); return; }   // (a switched-off Flex is always fed: switching it on mid-bar already has the bar to play from)
   const bool fade = s.g != (double)tg;
   if (fade) { std::memcpy(dL_, L, sizeof(float) * (size_t)n); std::memcpy(dR_, R, sizeof(float) * (size_t)n); }
   const bool lvm = tel_ && (s.t == 7 || s.t == 26 || s.t == 28);
@@ -521,7 +526,8 @@ void FxHost::runSlot(Slot& s, int n, bool pqOn, bool meter) {
   if (lvm) { const float a = pk(n); if (!(s.lop > a)) s.lop = a; }
   if (fade) { const double d = 1 / (sr_ * 0.005); double g = s.g;
     for (int k = 0; k < n; k++) { g = tg ? std::min(1.0, g + d) : std::max(0.0, g - d); L[k] = (float)((double)dL_[k] + ((double)L[k] - (double)dL_[k]) * g); R[k] = (float)((double)dR_[k] + ((double)R[k] - (double)dR_[k]) * g); }
-    s.g = g; }
+    s.g = g;
+    if (tg && s.t == kStemType && s.grp && (stemSil_ >> (s.grp - 1) & 1u)) { std::memset(L, 0, sizeof(float) * (size_t)n); std::memset(R, 0, sizeof(float) * (size_t)n); } }   // a silenced STEM an FXO switches on: none of the dry side of its fade
   if (meter && lvl_ && s.slot >= 0 && s.slot < 8) { const float a = pk(n); if (a > lvlP_[s.slot]) lvlP_[s.slot] = a; }   // FX BAR: each slot's level out
 }
 // SWAP FADE: s (may be null) and the ghosts g[0..ng) each run on this block's input x; out = x + sum of w * (unit's out - x), s's weight ramped up to 1 and each ghost's down to 0, per sample, over kSwapFadeS.

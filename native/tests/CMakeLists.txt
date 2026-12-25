@@ -519,6 +519,25 @@ else()
   add_test(NAME fxidm COMMAND test_fxidm)   # no directory: prints FAIL and exits 1
 endif()
 
+# STEM (phase 5): the STEM track effect (104) against the real worklet with the page's StemCore (tools/fx-stem-dump.mjs), bit-exact. As fxidm: a missing fixture is a failure.
+add_executable(test_fxstem test_fxstem.cpp)
+target_link_libraries(test_fxstem PRIVATE thunder_core)
+target_include_directories(test_fxstem PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_fxstem PRIVATE -Wall -Wextra)
+endif()
+if(NODE_EXE)
+  add_test(NAME fxstem_ref COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/fx-stem-dump.mjs ${CMAKE_CURRENT_BINARY_DIR}/fxstem-ref)
+  set_tests_properties(fxstem_ref PROPERTIES FIXTURES_SETUP fxstem_ref)
+  add_test(NAME fxstem COMMAND test_fxstem ${CMAKE_CURRENT_BINARY_DIR}/fxstem-ref)
+  set_tests_properties(fxstem PROPERTIES FIXTURES_REQUIRED fxstem_ref)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_test(NAME fxstem_golden_current COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/fx-stem-dump.mjs --check)
+  endif()
+else()
+  add_test(NAME fxstem COMMAND test_fxstem)   # no directory: prints FAIL and exits 1
+endif()
+
 # NAT-011: the tempo-locked cores read the beat clock only up to its published length (no zero padding as beat 0)
 add_executable(test_clk_len test_clk_len.cpp)
 target_link_libraries(test_clk_len PRIVATE thunder_core)
@@ -1307,6 +1326,12 @@ add_executable(test_render_stems_bus test_render_stems_bus.cpp)
 target_link_libraries(test_render_stems_bus PRIVATE thunder_core)
 target_include_directories(test_render_stems_bus PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME render_stems_bus COMMAND test_render_stems_bus)
+
+# STEM (phase 5 stage S4): STEM groups silenced in the offline render (opts.stem_silence, thunder_render_stem_groups): the passes telescope to the song, bus and sidechain rules, arguments.
+add_executable(test_render_stem_silence test_render_stem_silence.cpp)
+target_link_libraries(test_render_stem_silence PRIVATE thunder_core)
+target_include_directories(test_render_stem_silence PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR}/../core/include ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME render_stem_silence COMMAND test_render_stem_silence)
 
 add_executable(test_players test_players.cpp)
 target_link_libraries(test_players PRIVATE thunder_core)

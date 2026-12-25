@@ -31,7 +31,7 @@ export function load() {
     else if ((st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') && !by.has(st.id.name)) { by.set(st.id.name, src.slice(st.start, st.end)); pos.set(st.id.name, st.start); }
   }
   // the command layer: TFX, normTfx, tfxChain (their helpers are found by the ReferenceErrors they raise)
-  const need = ['clamp', 'u8', 'sdb', 'pc', 'khz', 'P_', 'dlySec', 'int', 'EN', 'FlexCore', 'StepGateCore', 'GrainsCore', 'RetrigCore', 'VSampCore', 'SPACE_SIZE_MAX', 'fxRestartN', 'freshTfx', 'normTfx', 'tfxChain', 'TFX'], stub = ['pumpFresh', 'pumpNorm1', 'pumpSync', 'pumpFx', 'pumpIdx', 'PUMP_CREATIVE', 'PUMP_STATE_UI', 'PUMP_STATE_OUT', 'isPumpT'];
+  const need = ['clamp', 'u8', 'sdb', 'pc', 'khz', 'P_', 'dlySec', 'int', 'EN', 'FlexCore', 'StepGateCore', 'GrainsCore', 'RetrigCore', 'VSampCore', 'STEM_UNITY', 'stemDb', 'stemGain', 'stemLcHz', 'stemHcHz', 'SPACE_SIZE_MAX', 'fxRestartN', 'freshTfx', 'normTfx', 'tfxChain', 'TFX'], stub = ['pumpFresh', 'pumpNorm1', 'pumpSync', 'pumpFx', 'pumpIdx', 'PUMP_CREATIVE', 'PUMP_STATE_UI', 'PUMP_STATE_OUT', 'isPumpT'];
   let ctx, ok = false;
   for (let tries = 0; tries < 80 && !ok; tries++) {
     ctx = vm.createContext({ S: { bpm: 120 }, Math, Number, Array, Object, String, JSON, Map, Set, Float32Array });
@@ -42,7 +42,7 @@ export function load() {
   }
   const T = ctx.__T;
   // the worklet: the cores it names (WK), then TFX_SRC as the page builds it
-  const WK = ['rvMix', 'DegradeCore', 'VSampCore', 'ResonCore', 'PitchFxCore', 'clkSpb', 'FlexCore', 'StepGateCore', 'RetrigCore', 'beatLock', 'bkHash', 'GrainsCore', 'ScrambleCore', 'GlitchCore'];
+  const WK = ['rvMix', 'DegradeCore', 'VSampCore', 'ResonCore', 'PitchFxCore', 'clkSpb', 'FlexCore', 'StepGateCore', 'RetrigCore', 'beatLock', 'bkHash', 'GrainsCore', 'ScrambleCore', 'GlitchCore', 'StemCore'];
   const a = h.indexOf('const TFX_SRC = `') + 'const TFX_SRC = `'.length, b = h.indexOf('`;\nlet tfxBytes', a);
   const workletSrc = WK.map(n => by.get(n)).join('\n') + '\n' + new Function('return `' + h.slice(a, b) + '`')();
   const tfxWasm = fs.readFileSync(path.join(ROOT, 'dsp/tfx/../../chains/dsp/tfx.wasm'));
@@ -72,4 +72,10 @@ export function idmEffects() {
   const { TFX } = load(), out = [];
   for (const key of Object.keys(TFX)) { const D = TFX[key]; if (D.id >= 100 && D.id <= 103) out.push({ key, id: D.id, ps: D.ps.map(p => ({ k: p.k, d: p.d, min: p.min, max: p.max })), mapSrc: String(D.map) }); }
   out.sort((x, y) => x.id - y.id); return out;
+}
+// STEM 104 (phase 5): level and cuts shared by a group (StemCore)
+export function stemEffects() {
+  const { TFX } = load(), out = [];
+  for (const key of Object.keys(TFX)) { const D = TFX[key]; if (D.id === 104) out.push({ key, id: D.id, ps: D.ps.map(p => ({ k: p.k, d: p.d, min: p.min, max: p.max })), mapSrc: String(D.map) }); }
+  return out;
 }

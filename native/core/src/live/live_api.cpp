@@ -113,6 +113,7 @@ uint32_t thunder_live_caps2(void) {
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
   c |= THUNDER_LIVE_CAP2_RENDER_SEED; /* bit 3, n1/render-seed: render.start seed (thunder_render_opts.has_seed / seed) */
   c |= THUNDER_LIVE_CAP2_LAYERS;      /* bit 4: thunder_live_pad_layers_set / _take / thunder_live_pad_layer (LiveHost::padLayers / padLayer) */
+  c |= THUNDER_LIVE_CAP2_STEM;        /* bit 5: the STEM track effect (fx/stemcore.h, FxHost kind 104) */
   return c;
 }
 
