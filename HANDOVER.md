@@ -4,12 +4,12 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 907, native = 905 (with STEM) once #1032 is merged, main = 856
+## PICK UP HERE (25 Dec 2026, 12:30 Central): beta = build 907, native = 905 (with STEM) plus 906's sound fix once #1035 is merged, main = 856
 
-- **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 905 (#1032), with STEM; build 906 comes with #1035, 907 with the next sync. `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug. The `Native` checks of that commit (fa4622ae) passed except the macOS core job, which got no runner (cancelled after 15 min); it passed on the PR. Run again on 25 Dec, 05:27.
-- **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, reviewed); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, branch `shape-drums`).
-- **Needs the owner's word:** build 906's native twin (`sound-906-native`, ready) may go into `native` or not. Until it does, songs with Piano or Partials sound different in the apps than on the web.
+- **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, merged 25 Dec); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, #1034).
+- **Standing permission (owner, 25 Dec, 10:31): "you have permission to merge as we go".** Reviewed work with green checks may go into `beta` **and** `native` without asking each time. `main` still needs his word. It was his answer to whether build 906's sound fix may go into `native`: yes (#1035).
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers started: all done.** Built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed (903 and 904 together in #1028).
   - [x] Native sync, PR #1023: web builds 887 to 899.
@@ -3381,7 +3381,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**Build 906's sound in the native apps (25 Dec), yes or no:** the Piano and Partials fixes are ready for `native` too (`sound-906-native`). May they go in?
+**Piano and Partials (build 906, 25 Dec): you said yes, on the web and in the apps.** Left for you: Piano is much louder without the knock, so check the balance in songs that use it. If old songs should keep their balance, say so: Piano's overall level can come down.
 
 **Shape on drum machines and operator synths (25 Dec): you said yes.** Built in 907; left for you: its checks under Build 907. Still without a Shape, on purpose: SoundFont, waves live, live chip layers, pump Acid, Prism, Fold, Break.
 
