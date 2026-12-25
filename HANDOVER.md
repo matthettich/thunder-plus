@@ -48,7 +48,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 - Step 5 of the design build. **Tone drum only: the owner judges it before any other engine gets one.** Pure maths in `shapePts` (points, handles, ticks), `shapePick` (nearest handle), `shapeRange`, `shapeBend`; drawing and drags in `shapeDraw` / `shapeInit`; every write goes through the slider's row, so Audition, undo (one step a drag), MIDI and saving are the sliders' own. No audio code, no song fields.
 - The decay and bend-time handles sit where the sound has fallen to 37 %, which is what those settings mean in this engine.
-- Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
+- Unfolded phone: the Shape takes the waveform's box for Tone drum pads, so the length / peak line, the live dot and tapping the waveform to play are not there for them (Play is in the top bar). Folded phone: no Shape.
 - The handles are for pointer and finger; the sliders are the keyboard and screen-reader path.
 - Tests: `tests/synth-shape.test.js`.
 - Owner's punch list:
