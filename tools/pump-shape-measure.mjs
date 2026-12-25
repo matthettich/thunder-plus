@@ -60,9 +60,15 @@ function filter(k, amt, amount, rows, extra) {
   console.log(`  filter ${amt} ${amount}, octaves over the cutoff at t/T = .02 .1 .2 .3 .5 .7 1: ${oct.join(' ')}`);
 }
 
+function two(k, clean) {
+  adsr(k, AF);
+  filter(k, 'filter_env', 60, { f_a: 0.5, f_d: 1000, f_s: 0 }, { ...clean, a_a: 1, a_d: 100, a_s: 100, a_r: 100, f_a: 0.5, f_d: 100, f_s: 100, f_r: 100, key_track: 0, vel_filter: 0 });
+}
+
 const PLAIN = ['attack', 'decay', 'sustain', 'release'], AF = ['a_a', 'a_d', 'a_s', 'a_r'];
 const RUN = {
-  pmono: () => adsr('pmono', AF), ppoly: () => adsr('ppoly', AF),
+  // MONO and POLY: measured with no detune (at Init their oscillators beat); the Init report says what that leaves
+  pmono: () => two('pmono', { osc2_pitch: 0, osc3_pitch: 0, drift: 0 }), ppoly: () => two('ppoly', { b_fine: 0, slop: 0 }),
   pcoil: () => ring('pcoil', 'release'), pmodal: () => ring('pmodal', 'damp'),
   porbit: () => { adsr('porbit', PLAIN); filter('porbit', 'env_cut', 60, { mod_attack: 0.5, mod_decay: 1000, mod_sustain: 0 }); },
   pgloss: () => { adsr('pgloss', PLAIN); filter('pgloss', 'filter_env', 60, { filter_decay: 1000 }, { pitch_env: 0 }); },

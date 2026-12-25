@@ -37,10 +37,10 @@ If something fails, tell Claude the build number and what happened; tick an item
 *The newest build.*
 
 - [ ] Computer or unfolded phone, a pad set to pump Orbit, then pump Vector, Audition on: drag each square on the ink line and the dashed (filter) line (the filter line moves more with Cutoff low). Pass: the sound changes the way the picture does, and one Undo puts each drag back. (905)
-- [ ] Same, a Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)
+- [ ] Same, a Mono, Poly, Gloss, Wob, Zip, Tract and Freeze pad (and one of their “live” twins): drag each square. Pass: every square moves its own slider and the sound follows. (905)
 - [ ] A Coil pad and a pump Modal pad: drag both squares, then set pump Modal’s Exciter to Bow. Pass: it rings longer or shorter as you drag; on Bow the Shape goes away and on Mallet it comes back. (905)
 - [ ] Computer or unfolded phone, a Layers pad: pick a layer, drag each square in A·H·D, then ADSR, then with Time in BARS + LINES. Pass: the picture is the layer you picked, each drag moves that layer’s slider, and one Undo puts it back. (905)
-- [ ] Unfolded phone: Layers pads now show the Shape where the waveform was (no tap on the waveform to play; Play is in the top bar). Pass: you want it that way; if not, say so and Layers keeps the waveform on the phone. (905)
+- [ ] Unfolded phone, a Layers pad: load a sample, then turn that layer off and on again. Pass: with the sample on you get the waveform (tap to play, length and peak, its moving dot); with it off, or on a pad with no sample, you get the Shape. (905)
 
 ### New in build 904: the Shape panel on the rest of the built-in engines
 

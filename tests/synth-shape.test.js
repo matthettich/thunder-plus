@@ -11,7 +11,7 @@ const NAMES = 'shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDot
 const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
   'const stereoTrim = L => L; const songBpm = () => 120;' + classes + src + '; return {' + NAMES + ', ModalCore, PianoCore, TineEPCore, StringsCore, ScannedCore, ResynthCore, WindCore, PartialsCore, BlipVoice, BassCore, VoxCore};')();
 // the …pump synths with a Shape (build 905); their live twins are the same names with an 'l'
-const PUMP = ['porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
+const PUMP = ['pmono', 'ppoly', 'porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
 const isPump = k => PUMP.includes(k) || PUMP.includes(k.slice(0, -1));
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
@@ -275,7 +275,7 @@ const NEW = ['modal', 'piano', 'ep', 'strings', 'scanned', 'resynth', 'wind', 'p
 const CLS = { modal: 'ModalCore', piano: 'PianoCore', ep: 'TineEPCore', strings: 'StringsCore', scanned: 'ScannedCore', resynth: 'ResynthCore', wind: 'WindCore', partials: 'PartialsCore', blip: 'BlipVoice', bass: 'BassCore', vox: 'VoxCore' };
 const defs = e => K[CLS[e]].defaults();
 const rows904 = e => { const own = { blip: 'BLU', bass: 'BU', vox: 'VU' }[e], from = own ? html.indexOf(`const ${own} = {`) : html.indexOf(`  ${e}:{title:`, html.indexOf('const XUI = {')); return html.slice(from, html.indexOf(own ? '\n};' : 'secs:[', from)); };
-const range904 = (e, key) => { const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
+const range904 = (e, key) => { if (isPump(e)) { const r = PS.ui[e].rows[key]; return [r.min, r.max]; } const m = rows904(e).match(new RegExp(`\\b${key}:\\{l:(?:'[^']*'|"[^"]*")(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, e + ' ' + key); return [+m[1], +m[2]]; };
 const words = { piano: 'strings', scanned: 'envelope', resynth: 'envelope', wind: 'envelope', partials: 'envelope', vox: 'envelope' };
 
 test('904: the formulas are the renders\' own', () => {
@@ -423,7 +423,7 @@ test('905: the pump definitions name the synths\' own rows; a live twin shares i
 
 test('905: pump pictures: handles on their curves, percent rows drag as percent, both ends in reach, extremes stay in the box', () => {
   for (const e of PUMP){
-    const S = shapeDef(e, psDefs(e)), rows = PS.ui[e].rows, p = { ...psDefs(e), ...(S.mod ? { [S.handles.ms.y]: e === 'pwob' ? 3 : 50, ...(S.handles.mr ? { [S.handles.mk.y]: 40 } : {}) } : {}), ...(S.handles.lk.y ? { sustain: 40, attack: 200 } : {}) };
+    const S = shapeDef(e, psDefs(e)), rows = PS.ui[e].rows, p = { ...psDefs(e), ...(S.mod ? { [S.handles.ms.y]: e === 'pwob' ? 3 : 50, ...(S.handles.mr ? { [S.handles.mk.y]: 40 } : {}) } : {}), ...(S.handles.lk.y ? { [S.handles.lk.y]: 40, [S.handles.at.x]: 200 } : {}) };
     const G = shapePts(p, 700, 176, { eng: e, pad: 20 });
     assert.deepEqual(G.handles.map(k => k.id), Object.keys(S.handles), e);
     assert.equal(!!G.pitch, !!S.mod, e);
@@ -449,18 +449,22 @@ test('905: pump pictures: handles on their curves, percent rows drag as percent,
   }
 });
 
+// (MONO and POLY with no detune: at Init their oscillators beat about the line)
+const MONO0 = { osc2_pitch: 0, osc3_pitch: 0, drift: 0 }, POLY0 = { b_fine: 0, slop: 0 };
+
 // Each pump picture against a real render, in 50 ms windows. Full is the loudness with no attack and full sustain (the wave's own, averaged), so nothing is fitted
 // to the line; COIL and MODAL have no sustain row, so theirs is fitted at the start. `worst`: one window; `mean`: the average. TRACT, FREEZE, COIL wander.
 test('905: the drawn loudness against a real render of each pump synth', { timeout: 300000 }, () => {
   const sr = 48000, rms = (d, a, b) => { let s = 0; for (let i = a; i < b; i++) s += ((d[i] || 0) ** 2 + ((d.r || d)[i] || 0) ** 2) / 2; return Math.sqrt(s / (b - a)); };
   // [engine, values, worst, mean]
-  for (const [e, x, worst, mean] of [['porbit', {}, 0.05, 0.01], ['porbit', { attack: 150, sustain: 30, release: 700 }, 0.05, 0.01], ['pgloss', {}, 0.3, 0.02], ['ptract', {}, 0.3, 0.07], ['pfreeze', {}, 0.35, 0.09],
+  for (const [e, x, worst, mean] of [['pmono', MONO0, 0.05, 0.02], ['ppoly', POLY0, 0.05, 0.02], ['porbit', {}, 0.05, 0.01], ['porbit', { attack: 150, sustain: 30, release: 700 }, 0.05, 0.01], ['pgloss', {}, 0.3, 0.02], ['ptract', {}, 0.3, 0.07], ['pfreeze', {}, 0.35, 0.09],
     ['pwob', {}, 0.1, 0.03], ['pvector', {}, 0.05, 0.01], ['pvector', { sustain: 25, decay: 300 }, 0.05, 0.01], ['pzip', {}, 0.08, 0.03], ['pcoil', {}, 0.25, 0.07], ['pmodal', {}, 0.02, 0.01], ['pmodal', { decay: 5, damp: 0.3 }, 0.03, 0.01]]){
     const p = { ...psDefs(e), ...x }, G = shapePts(p, 640, 176, { eng: e }), [Th] = G.T, hold = Th / 1000, render = q => PS.core.render(e, q, sr, hold, { len: hold }, 120), d = render(p);
     const line = t => drawn(G, t * 1000), win = t => { let c = 0; for (let i = 0; i < 40; i++) c += line(Math.max(0, t - 0.025 + 0.05 * (i + 0.5) / 40)) ** 2; return Math.sqrt(c / 40); };
     const loud = t => rms(d, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr));
     let full;
-    if ('sustain' in p){ const flat = render({ ...p, attack: 0.5, sustain: 100 }); let s = 0, n = 0; for (let t = 0.1; t < hold - 0.05; t += 0.05, n++) s += rms(flat, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr)); full = s / n; }
+    const H = SHAPES[e].handles;
+    if (H.lk.y){ const flat = render({ ...p, [H.at.x]: 0.5, [H.lk.y]: 100 }); let s = 0, n = 0; for (let t = 0.1; t < hold - 0.05; t += 0.05, n++) s += rms(flat, Math.round((t - 0.025) * sr), Math.round((t + 0.025) * sr)); full = s / n; }
     else full = loud(0.03) / win(0.03);
     let sum = 0, n = 0;
     for (let t = 0.03; t < d.length / sr - 0.025; t += 0.05, n++){
@@ -804,7 +808,9 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
 const ADSR = [['at', 40, 0, ['attack']], ['lk', -40, 20, ['decay', 'sustain']], ['rl', 40, 0, ['release']]];
 const FOUR = pre => [...ADSR, ['ms', 30, -14, [pre + 'attack', 'env_cut']], ['mk', 30, -14, [pre + 'decay', pre + 'sustain']], ['mr', 30, 0, [pre + 'release']]];
 const FILT = amt => [...ADSR, ['ms', 0, -14, [amt]], ['mk', 40, -12, ['filter_decay', 'cutoff']]];
-const CASES905 = [['porbit', { sustain: 60, env_cut: 40, mod_sustain: 40, mod_attack: 100 }, FOUR('mod_')], ['pvector', { sustain: 60, env_cut: 40, f_sustain: 40, f_attack: 100, cutoff: 1000 }, FOUR('f_')],
+const TWO = [['at', 40, 0, ['a_a']], ['lk', -40, 20, ['a_d', 'a_s']], ['rl', 40, 0, ['a_r']], ['ms', 30, -14, ['f_a', 'filter_env']], ['mk', 30, -14, ['f_d', 'f_s']], ['mr', 30, 0, ['f_r']]];
+const TWOSET = { a_s: 60, filter_env: 40, f_s: 40, f_a: 100, cutoff: 1000 };
+const CASES905 = [['pmono', TWOSET, TWO], ['ppoly', TWOSET, TWO], ['pmonol', TWOSET, TWO], ['ppolyl', TWOSET, TWO], ['porbit', { sustain: 60, env_cut: 40, mod_sustain: 40, mod_attack: 100 }, FOUR('mod_')], ['pvector', { sustain: 60, env_cut: 40, f_sustain: 40, f_attack: 100, cutoff: 1000 }, FOUR('f_')],
   ['pgloss', { sustain: 60, cutoff: 1000 }, FILT('filter_env')], ['pwob', { sustain: 60, attack: 40 }, FILT('filter_env')], ['ptract', { sustain: 60 }, ADSR], ['pfreeze', { sustain: 60 }, ADSR], ['pzip', { sustain: 60 }, ADSR],
   ['pcoil', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['release']]]], ['pmodal', {}, [['lk', 40, 0, ['decay']], ['rl', 40, 0, ['damp']]]],
   ['porbitl', { sustain: 60 }, [...ADSR, ['ms', 0, -14, ['env_cut']], ['mk', 30, -14, ['mod_decay', 'mod_sustain']], ['mr', 30, 0, ['mod_release']]]]];
@@ -873,6 +879,30 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.ok(await worst() < 0.08, 'ADSR against the render: ' + await worst());
       await B.app("V().layers[1].aU = 'l'; Object.assign(V().layers[1], {atkL:2, holdL:0, decL:4, relL:4}); refreshLayer(); changed(); 0"); await P.waitForTimeout(1200);
       await check('lines', [['at', 80, 0, ['atk', 'atkL']], ['lk', -20, 20, ['dec', 'decL', 'sus']], ['rl', -30, 0, ['rel', 'relL']]]);
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+// a Layers pad that plays a sample keeps the unfolded phone's waveform (tap to play, length and peak, its dot); a computer shows both
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: a sample on a Layers pad: ${touch ? 'the waveform, not the Shape' : 'waveform and Shape'}; loading one and turning its layer off switch it`, { skip, timeout: 180000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page;
+    const shows = async (shape, label) => { await P.waitForTimeout(900);
+      assert.equal(await P.locator('#vShape').isVisible(), shape, 'Shape: ' + label);
+      assert.equal(await P.locator('#wave').isVisible(), !touch || !shape, 'waveform: ' + label); };
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine'}]); afterVoiceSwap(); changed(); 0");
+      await shows(true, 'no sample');
+      await B.app("(() => { const d = new Float32Array(12000).map((_, i) => Math.sin(i / 20) * 0.6); assignSample(cur, d, 48000, 'beep'); })(); 0");
+      await shows(!touch, 'a sample loaded');
+      if (touch) assert.match(await P.locator('#wMeta').textContent(), /peak .*to play/);
+      await B.app("window.smpLi = V().sel; V().layers[smpLi].on = false; changed(); refreshAll(); 0");
+      await shows(true, 'its layer off');
+      await B.app("V().layers[smpLi].on = true; changed(); refreshAll(); 0");
+      await shows(!touch, 'on again');
+      // another layer picked: the pad still plays the sample
+      await B.app("V().sel = smpLi ? 0 : 1; refreshAll(); 0");
+      await shows(!touch, 'another layer picked');
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });

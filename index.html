@@ -17872,17 +17872,18 @@ const SHAPE_BOWED = {
    e^(-9.21·t/T) (80 dB in the time named); sustain straight in percent; COIL and MODAL e^(-6.9·t/T) (60 dB), after note off by the shorter of the two times.
    A live twin ('…l') shares its engine's. Left out: see HANDOVER, build 905. */
 const SHAPE_PCT = {to:v => v / 100, from:u => u * 100};
-// attack / decay / sustain / release; len: the pad render's note length in s
-const shapePAmp = len => ({
-  handles:{at:{x:'attack'}, lk:{x:'decay', y:'sustain'}, rl:{x:'release'}},
-  amp:{k:9.21, kr:9.21}, hold:[len, 12], d:{attack:5, decay:600, sustain:80, release:300}, min:{attack:0.5, decay:1, release:1}, conv:{sustain:SHAPE_PCT}, say:['attack', 'decay', 'sustain', 'release']});
-// ... with a filter envelope of its own four rows (ORBIT, VECTOR): pre: their names' start, cut: the cutoff row's range
-function shapePAdsr(len, pre, cut){
-  const S = shapePAmp(len), a = pre + 'attack', d = pre + 'decay', s = pre + 'sustain', r = pre + 'release';
-  return {...S, handles:{...S.handles, ms:{x:a, y:'env_cut'}, mk:{x:d, y:s}, mr:{x:r}},
+// attack / decay / sustain / release; len: the pad render's note length in s; names: those four rows'
+const SHAPE_PADSR = ['attack', 'decay', 'sustain', 'release'];
+const shapePAmp = (len, [a, d, s, r] = SHAPE_PADSR) => ({
+  handles:{at:{x:a}, lk:{x:d, y:s}, rl:{x:r}},
+  amp:{k:9.21, kr:9.21}, hold:[len, 12], d:{[a]:5, [d]:400, [s]:80, [r]:300}, min:{[a]:0.5, [d]:1, [r]:1}, conv:{[s]:SHAPE_PCT}, say:[a, d, s, r]});
+// ... with a filter envelope of its own four rows (MONO, POLY, ORBIT, VECTOR): mod: their names, amt: the amount's row, cut: the cutoff row's range
+function shapePAdsr(len, [a, d, s, r], amt, cut, names){
+  const S = shapePAmp(len, names);
+  return {...S, handles:{...S.handles, ms:{x:a, y:amt}, mk:{x:d, y:s}, mr:{x:r}},
     mod:{word:'filter', k:9.21, kr:9.21, sus:true, signed:true, rest:['cutoff', ...cut]},
-    d:{...S.d, [a]:5, [d]:400, [s]:0, [r]:300, env_cut:0, cutoff:6000}, min:{...S.min, [a]:0.5, [d]:1, [r]:1},
-    conv:{...S.conv, env_cut:SHAPE_PCT, [s]:SHAPE_PCT}, say:[...S.say, a, 'env_cut', d, s, r, 'cutoff']};
+    d:{...S.d, [a]:5, [d]:400, [s]:0, [r]:300, [amt]:0, cutoff:6000}, min:{...S.min, [a]:0.5, [d]:1, [r]:1},
+    conv:{...S.conv, [amt]:SHAPE_PCT, [s]:SHAPE_PCT}, say:[...S.say, a, amt, d, s, r, 'cutoff']};
 }
 // ... with an amount and a decay only (GLOSS, WOB). k: the decay's fall; amt: its row and unit
 function shapePDec(len, k, amt, unit, cut){
@@ -17900,14 +17901,19 @@ function shapePRing(len, relKey, d, off){
       return {f, after:(t, Th) => f(Th) * Math.exp(-t / rel)}; }}};
 }
 const shapeGloss = shapePDec(2, 3, 'filter_env', SHAPE_PCT, [30, 20000]), shapeGlossOff = shapePAmp(2);
+// MONO and POLY: their oscillators beat at Init, so the sound swells and dips about the line; the line is the envelope ('envelope' in the legend)
+const shapePTwo = len => ({...shapePAdsr(len, ['f_a', 'f_d', 'f_s', 'f_r'], 'filter_env', [20, 20000], ['a_a', 'a_d', 'a_s', 'a_r']), word:'envelope'});
+const shapeOwn = pre => SHAPE_PADSR.map(n => pre + n);
 const SHAPE_PUMP = {
-  porbit:shapePAdsr(3, 'mod_', [30, 18000]),
+  pmono:shapePTwo(2),
+  ppoly:shapePTwo(4),
+  porbit:shapePAdsr(3, shapeOwn('mod_'), 'env_cut', [30, 18000]),
   // (filter type 3 is Off: no second line)
   pgloss:{...shapeGloss, alt:p => ((p.filter_type | 0) === 3 ? shapeGlossOff : null)},
   ptract:{...shapePAmp(4), word:'envelope'},
   pfreeze:{...shapePAmp(4), word:'envelope'},
   pwob:shapePDec(2, 4.6, 'filter_env', {to:v => v / 6, from:u => u * 6}, [20, 16000]),
-  pvector:shapePAdsr(3, 'f_', [30, 18000]),
+  pvector:shapePAdsr(3, shapeOwn('f_'), 'env_cut', [30, 18000]),
   pzip:shapePAmp(3),
   // bowed springs, and MODAL's bow and breath, are driven for as long as the note: their loudness is not these rows' (no Shape then)
   pcoil:shapePRing(4, 'release', {decay:2, release:0.4}, p => p.bowed >= 0.5),
@@ -17960,13 +17966,15 @@ SHAPES.layers = {
   handles:{at:{x:'atk'}, hd:{x:'hold'}, lk:{x:'dec'}}, conv:{}, say:['atk', 'hold', 'dec'], d:{atk:0.5, hold:0, dec:300, sus:0.6, rel:150, gate:200, burst:0, spacing:10}, draw:shapeLayer,
   // (a live chip layer has its own envelopes, not these)
   off:p => !!p.chip,
+  // on the unfolded phone a pad that plays a sample keeps the waveform (tap to play, length and peak, its dot)
+  wave:p => !!p.smp,
   // AHD or ADSR, in ms or lines: the handles name the rows that show
   alt:p => { const adsr = !!p.adsr, L = p.lines ? 'L' : '', K = {atk:'atk' + L, hold:'hold' + L, dec:'dec' + L, rel:'rel' + L};
     const handles = adsr ? {at:{x:K.atk}, lk:{x:K.dec, y:'sus'}, rl:{x:K.rel}} : {at:{x:K.atk}, hd:{x:K.hold}, lk:{x:K.dec}};
     return {...SHAPES.layers, alt:null, adsr, keys:K, handles, word:'layer ' + (p.n || 1), conv:p.lines ? Object.fromEntries(Object.values(K).map(k => [k, SHAPE_LINES])) : {},
       say:adsr ? [K.atk, K.dec, 'sus', K.rel] : [K.atk, K.hold, K.dec], show:adsr ? [['at', K.atk], ['lk', K.dec], ['rl', K.rel]] : [['at', K.atk], ['hd', +p[K.hold] > 0 && K.hold], ['lk', K.dec]]}; },   // (no label for a Hold of nothing)
   // the selected layer's values, and its Amp section's rows (ms, or bars + lines)
-  src:{own:() => { const v = V(), L = Lc(), o = {n:v.sel + 1, adsr:L.mode === 'ADSR', lines:L.aU === 'l', sus:L.sus, gate:v.gate, burst:L.burst, spacing:L.spacing, chip:isClV(v), bpm:songBpm(), lpb:songLpb()};
+  src:{own:() => { const v = V(), L = Lc(), o = {n:v.sel + 1, smp:v.layers.some(l => l.on && l.type === 'sample' && !!(l.sample && l.sample.data && l.sample.data.length)), adsr:L.mode === 'ADSR', lines:L.aU === 'l', sus:L.sus, gate:v.gate, burst:L.burst, spacing:L.spacing, chip:isClV(v), bpm:songBpm(), lpb:songLpb()};
       for (const k of ['atk', 'hold', 'dec', 'rel']){ o[k] = L[k]; o[k + 'L'] = envLinesOf(L, k, o.bpm, o.lpb); } return o; },
     rows:() => Object.fromEntries(SHAPES.layers.src.made().map(r => [r.key, r.def])), made:() => [...Object.values(ampRows), ...Object.values(ampUnit.rows)]}
 };
@@ -18115,7 +18123,7 @@ function shapeEnv(S, p, w, h, o){
     const res = Math.exp(-k);
     // Up and down a drag has its own travel, as the pitch's does: the whole row over `per` px, whatever the picture's scale (yOf is only for steering, not where the handle is
     // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
-    const per = Math.max(100, H), ar = o.rows && H0.ms && o.rows[H0.ms.y], span = ar ? ar.max - ar.min : M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
+    const per = Math.max(100, H), ar = o.rows && H0.ms && o.rows[H0.ms.y], span = ar ? Math.abs(unit('ms')(ar.max) - unit('ms')(ar.min)) : M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
     ms = {
       amtY:v => -unit('ms')(v) / span * per, amtV:y => row('ms')(-y / per * span),
       kneeY:v => (M.sus ? -unit('mk')(v) * turn * per : -Math.log(v / R[1]) / oct * per),
@@ -18222,7 +18230,8 @@ function shapeDots(keep){
 // Shown, hidden and put in its place at once (the waveform's size depends on it); drawn at the next frame, once however many ask.
 function shapeSoon(){
   const box = $('vShape'); if (!box || view !== 'synth') return;
-  const m = isMobile(), on = !!shShape() && (!m || document.documentElement.dataset.unfold === 'flatgrip');
+  // (wave: a definition that leaves the unfolded phone its waveform at these values; a computer shows both)
+  const m = isMobile(), S = shShape(), on = !!S && (!m || (document.documentElement.dataset.unfold === 'flatgrip' && !(S.wave && S.wave(shParams()))));
   if (on){ const scr = $('wave').parentNode, home = m ? scr : $('vRight'); if (box.parentNode !== home){ if (m) scr.insertBefore(box, $('wave')); else $('vRows').after(box); } }
   shTypeDrop(on);
   if (box.hidden === on){ box.hidden = !on; if (!on && m) requestAnimationFrame(() => drawWave()); }
@@ -44341,7 +44350,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
-  [905, '25 Dec', ['The Shape panel is now on Layers (the selected layer’s envelope) and on the pump synths Orbit, Gloss, Tract, Freeze, Wob, pump Vector, Zip, Coil and pump Modal, live ones too.']],
+  [905, '25 Dec', ['The Shape panel is now on Layers (the selected layer’s envelope) and on the pump synths Mono, Poly, Orbit, Gloss, Tract, Freeze, Wob, pump Vector, Zip, Coil and pump Modal, live ones too.']],
   [904, '25 Dec', ['The Shape panel is now on Modal, Piano, Tine EP, Strings, Scanned, Resynth, Wind, Partials, Blip, Bass and Voice. Where the sound does more than its envelope, the legend says envelope (on Piano, strings).']],
   [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.', 'STEM: a STEM in slot 8 stays unlinked and no longer switches LINK off for its group.']],
   [902, '24 Dec', ['The Shape panel is now on FM Drum and Skin pads as well as Tone drum: drag the squares to change decay, pitch bend and noise. On the unfolded phone, the live dot now runs along the loudness line when a pad plays.']],
