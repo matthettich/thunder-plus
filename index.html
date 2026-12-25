@@ -24253,9 +24253,12 @@ function stemSync(){
     if (isStem(n) || isStem(cur) || JSON.stringify(n) === JSON.stringify(cur)) return;
     dst.A[dst.k + 1] = n ? JSON.parse(JSON.stringify(n)) : null; hit.add(dst.t);
   };
-  const copyVals = (src, dst) => {
+  // link: the group's LINK, handed on only when it was that which changed (or on joining). A STEM in slot 8 has no next slot: it stays unlinked, and editing its level must not
+  // unlink the others.
+  const copyVals = (src, dst, link) => {
     let ch = false;
-    for (const key of ['lvl', 'lc', 'hc', 'link', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    for (const key of ['lvl', 'lc', 'hc', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    if (link !== undefined){ const v = dst.k >= FXSLOTS - 1 ? 0 : link; if (dst.f.link !== v){ dst.f.link = v; ch = true; } }
     if (ch){ delete dst.f.pname; delete dst.f.pmod; hit.add(dst.t); }
   };
   // 1. JOINERS: just added, or moved to another group
@@ -24271,8 +24274,7 @@ function stemSync(){
     own.at = now; own.got = null;
     Object.defineProperty(m.f, '_own', {value:own, writable:true, configurable:true});
     const D = all.filter(o => o.f.grp === m.f.grp && !joins.includes(o)); if (!D.length) continue;
-    copyVals(D[0], m);
-    const src = m.f.link && D.find(o => o.f.link && o.k < FXSLOTS - 1);
+    const src = D.find(o => o.f.link && o.k < FXSLOTS - 1); copyVals(D[0], m, src ? 1 : 0);
     if (src){
       if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot');
       else {
@@ -24299,7 +24301,7 @@ function stemSync(){
         }
       }
     }
-    for (const o of others) copyVals(m, o);
+    for (const o of others) copyVals(m, o, m.f.link !== m.w.link ? m.f.link : undefined);
     if (linking && m.f.link){
       for (const o of others) copyIns(m, o);
       if (others.some(o => o.k >= FXSLOTS - 1)) toast('A STEM in slot 8 cannot link: there is no next slot', 4000);
