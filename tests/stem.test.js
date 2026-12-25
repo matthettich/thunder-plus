@@ -169,5 +169,6 @@ test('pins: the funnel is first in saveSong (so it is one undo step), presets ke
 test('native client: NC.stemOk follows hello caps.stem', () => {
   const C = H.read('thunder-core-client.js');
   assert.ok(C.includes('NC.stemOk = function () { return !!(NC.on && tc && NC.caps && NC.caps.stem === true); };'));
-  assert.ok(H.read('native/core/include/thunder/live.h').includes('#define THUNDER_LIVE_CAP2_STEM 32u'));
+  // (the wasm parity job runs the suite in a copy of the tree without native/)
+  if (require('fs').existsSync(require('path').join(__dirname, '../native/core/include/thunder/live.h'))) assert.ok(H.read('native/core/include/thunder/live.h').includes('#define THUNDER_LIVE_CAP2_STEM 32u'));
 });
