@@ -17932,7 +17932,9 @@ function shapeLayer(S, p, w, h, o){
   const lv = t => (t < a ? t / a : sus + (1 - sus) * fall((t - a) / d)), atGate = lv(gate);
   const env = t => (t < 0 ? 0 : adsr ? (t < gate ? lv(t) : atGate * fall((t - gate) / r)) : t < a ? t / a : t < a + hd ? 1 : fall((t - a - hd) / d));
   const level = u => { let m = env(u - s0); for (let k = 0; k < nb; k++){ const t = u - k * sp; if (t < 0) break; const e = t < 0.4 ? t / 0.4 : fall((t - 0.4) / bd); if (e > m) m = e; } return m; };
-  const end = s0 + (adsr ? gate + r : a + hd + d), T = +o.range > 0 ? +o.range : Math.max(40, 1.15 * Math.max(end, adsr ? s0 + a + d : 0));
+  // room to drag longer, as the other engines have; in bars + lines always a line and a half more (a drag rounds to lines)
+  const end = s0 + (adsr ? gate + r : a + hd + d), far = Math.max(end, adsr ? s0 + a + d : 0), line = p.lines ? SHAPE_LINES.to(1, p) : 0;
+  const T = +o.range > 0 ? +o.range : Math.max(40, 2.5 * far, far + 1.5 * line);
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top, amp = H * 0.76;
   const X = t => x0 + Math.sqrt(c01(t / T)) * (x1 - x0), Y = v => base - v * amp, pt = (t, v) => [X(t), Y(v)], uniq = list => [...new Set(list.filter(t => t >= 0 && t <= T))].sort((m, n) => m - n);
   const parts = [0.25, 0.5, 0.75, 1], knots = [...shapeSteps(64, T), ...parts.map(k => s0 + a * k), s0 + a + hd, ...[0.05, 0.15, 0.3, 0.5, 1].map(k => s0 + a + hd + d * k),
@@ -17974,8 +17976,11 @@ SHAPES.layers = {
     return {...SHAPES.layers, alt:null, adsr, keys:K, handles, word:'layer ' + (p.n || 1), conv:p.lines ? Object.fromEntries(Object.values(K).map(k => [k, SHAPE_LINES])) : {},
       say:adsr ? [K.atk, K.dec, 'sus', K.rel] : [K.atk, K.hold, K.dec], show:adsr ? [['at', K.atk], ['lk', K.dec], ['rl', K.rel]] : [['at', K.atk], ['hd', +p[K.hold] > 0 && K.hold], ['lk', K.dec]]}; },   // (no label for a Hold of nothing)
   // the selected layer's values, and its Amp section's rows (ms, or bars + lines)
-  src:{own:() => { const v = V(), L = Lc(), o = {n:v.sel + 1, smp:v.layers.some(l => l.on && l.type === 'sample' && !!(l.sample && l.sample.data && l.sample.data.length)), adsr:L.mode === 'ADSR', lines:L.aU === 'l', sus:L.sus, gate:v.gate, burst:L.burst, spacing:L.spacing, chip:isClV(v), bpm:songBpm(), lpb:songLpb()};
-      for (const k of ['atk', 'hold', 'dec', 'rel']){ o[k] = L[k]; o[k + 'L'] = envLinesOf(L, k, o.bpm, o.lpb); } return o; },
+  src:{own:() => { const v = V(), L = Lc(), o = {n:v.sel + 1, smp:v.layers.some(l => l.on && l.type === 'sample' && !!(l.sample && l.sample.data && l.sample.data.length)), adsr:L.mode === 'ADSR', lines:L.aU === 'l', sus:L.sus, held:isSyn(cur), gate:v.gate, burst:L.burst, spacing:L.spacing, chip:isClV(v), bpm:songBpm(), lpb:songLpb()};
+      for (const k of ['atk', 'hold', 'dec', 'rel']){ o[k] = L[k]; o[k + 'L'] = envLinesOf(L, k, o.bpm, o.lpb); }
+      // a Held pad is rendered with its note as long as the pad (longer when times in lines need it), not the Gate
+      if (o.held) o.gate = (envLinesFit(v, v.len) || {hold:v.len}).hold * 1000;
+      return o; },
     rows:() => Object.fromEntries(SHAPES.layers.src.made().map(r => [r.key, r.def])), made:() => [...Object.values(ampRows), ...Object.values(ampUnit.rows)]}
 };
 
@@ -18263,7 +18268,7 @@ function shapeDraw(){
   const sz = coarse ? 14 : 12;
   for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
-  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + (G.off ? (S.draw ? ', note off at the pad’s Gate' : ', note off shown as an example') : '') + '. The sliders below change each one.');
+  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + (G.off ? (S.draw && !p.held ? ', note off at the pad’s Gate' : ', note off shown as an example') : '') + '. The sliders below change each one.');
   // labels: Bend and Decay always, and what a drag is changing; each takes the first spot clear of the handles, the other labels and the edges
   const by = id => G.handles.find(k => k.id === id), taken = G.handles.map(k => [k.x - sz / 2 - 1, k.y - sz / 2 - 1, k.x + sz / 2 + 1, k.y + sz / 2 + 1]);
   // (an envelope: the decay, the release and how far the second line goes, named)

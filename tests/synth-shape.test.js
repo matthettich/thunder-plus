@@ -510,6 +510,20 @@ test('905 Layers: AHD has Attack, Hold, Decay; ADSR has note off at the Gate; ba
   assert.ok(SHAPES.layers.off({ chip: true }) && !SHAPES.layers.off(lay));
 });
 
+test('905 Layers: the axis leaves room to drag longer, and in bars + lines at least a line', () => {
+  for (const x of [{}, { adsr: true }, { dec: 1, hold: 0 }]){
+    const G = layPic(x), end = x.adsr ? 650 : 40 + (x.hold ?? 60) + (x.dec || 300);
+    assert.ok(Math.abs(G.T - Math.max(40, 2.5 * end)) < 1e-9, JSON.stringify(x) + ' ' + G.T);
+    const k = by(G, 'lk'), far = G.T * ((G.x1 - G.x0) / G.dW) ** 2 - k.seg.ofs;
+    assert.ok(far > 2 * (x.dec || 300), 'one drag more than doubles the Decay: ' + far);
+  }
+  // Decay of 1, 2, 3 lines: the end of the picture is past the next line
+  for (const decL of [1, 2, 3]) for (const adsr of [false, true]){
+    const p = { lines: true, adsr, decL, atkL: 0, holdL: 0, relL: 1, gate: 5 }, G = layPic(p), D = shapeDef('layers', { ...lay, ...p });
+    const k = by(G, 'lk'); assert.ok(shapeFrom(D, 'decL', G.T - k.seg.ofs, lay) >= decL + 1, `${decL} ${adsr}`);
+  }
+});
+
 test('905 Layers: extremes stay in the box', () => {
   for (const adsr of [false, true]) for (const lines of [false, true]) for (const atk of [0, 2000]) for (const dec of [1, 6000]) for (const gate of [5, 4000]) for (const burst of [0, 8]) for (const [w, h] of [[640, 100], [120, 60]]){
     const G = shapePts({ ...lay, adsr, lines, atk, atkL: atk, hold: atk * 100, holdL: atk, dec, decL: dec, rel: dec, relL: dec, gate, burst, spacing: 200, sus: 0 }, w, h, { eng: 'layers', pad: 20 });
@@ -879,6 +893,20 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       assert.ok(await worst() < 0.08, 'ADSR against the render: ' + await worst());
       await B.app("V().layers[1].aU = 'l'; Object.assign(V().layers[1], {atkL:2, holdL:0, decL:4, relL:4}); refreshLayer(); changed(); 0"); await P.waitForTimeout(1200);
       await check('lines', [['at', 80, 0, ['atk', 'atkL']], ['lk', -20, 20, ['dec', 'decL', 'sus']], ['rl', -30, 0, ['rel', 'relL']]]);
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+// a Held pad's render has its note as long as the pad, not the Gate: note off is drawn there
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: a Held Layers pad: note off at the pad's length, said as an example`, { skip, timeout: 180000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page;
+    const at = () => B.app('(() => { const G = shGeo; return {off:(G.off - G.x0) / G.dW, T:G.T}; })()'), say = () => P.locator('#shSvg').getAttribute('aria-label');
+    try {
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', mode:'ADSR', atk:20, dec:200, sus:0.6, rel:300, level:1}], {gate:100, len:1.5}); kit.held = Array.from({length:kit.voices.length}, () => false); syncHeld(); afterVoiceSwap(); changed(); 0"); await P.waitForTimeout(1200);
+      let q = await at(); assert.ok(Math.abs(q.off - Math.sqrt(100 / q.T)) < 1e-6, 'one-shot: the Gate'); assert.match(await say(), /note off at the pad’s Gate/);
+      await B.app('kit.held[cur] = true; changed(); 0'); await P.waitForTimeout(1200);
+      q = await at(); assert.ok(Math.abs(q.off - Math.sqrt(1500 / q.T)) < 1e-6, 'Held: the pad length ' + JSON.stringify(q)); assert.match(await say(), /note off shown as an example/);
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
