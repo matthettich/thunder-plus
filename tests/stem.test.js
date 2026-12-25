@@ -63,6 +63,21 @@ test('DSP: changes ramp over 5 ms, whatever the block size, and a cut switched o
   assert.deepEqual(Array.from(L.subarray(3072)), Array.from(n.subarray(3072)));
 });
 
+test('DSP: a NaN in one block does not stay, and a slot switched off forgets what its filters held', () => {
+  const { P } = app(), p = { gain: 1, lc: 300, hc: 2000 }, c = new P.StemCore(48000), bad = noise(128); bad[7] = NaN;
+  const go = x => { const L = Float32Array.from(x), R = Float32Array.from(x); c.process(L, R, x.length, p); return L; };
+  go(noise(512)); go(bad); assert.ok(go(noise(512)).every(Number.isFinite), 'the next block is sound again');
+  go(Float32Array.from({ length: 4800 }, (_, i) => Math.sin(2 * Math.PI * 440 * i / 48000))); c.feed();
+  assert.ok(go(new Float32Array(512)).every(v => v === 0), 'silence in, silence out after it was off');
+});
+test('any STEM keeps a native song on the page engine until the engine says it has it: at 0 dB and switched off too', () => {
+  for (const [set, want] of [[null, false], [{}, true], [{ on: false }, true]]) for (const has of [false, true]) {
+    const S = { tfx: [[null], [set && { type: 'stem', on: true, grp: 1, lvl: 204, lc: 0, hc: 255, link: 0, ...set }]] };
+    const f = X.runClosure('index.html', ['stemNeedsPage'], { NCON: () => true, NC: () => ({ stemOk: () => has }) }, { stop: ['S', 'NCON', 'NC'] }); f.S = S;
+    assert.equal(f.stemNeedsPage(), want && !has, JSON.stringify([set, has]));
+  }
+});
+
 test('a group moves together: level, cuts, link, on / off; another group does not', () => {
   const { add, edit, at, moved } = app();
   add(0, 0, 'stem'); add(1, 3, 'stem'); add(2, 0, 'stem', { grp: 2 });
