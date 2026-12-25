@@ -67,6 +67,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - › ADD TO SLOT n stays under the list: it is the keyboard's one-press add.
 - Fix, computer only (also in 899): the pinned ACTIVE line and the list's split line ran the full width, over the signal diagram, and cut a box. Both now stop at 72ch, where the rows do.
 - 900 is left for STEM.
+- A mouse drag on a slot row only moves the slot. Before (899 too), dragging the row the cursor was on also stepped through the effects, so it landed as another effect. A click on it still opens the list.
 - Tests: `tests/fx-rows.test.js`.
 - Owner's punch list:
   - [ ] Computer, FX, an empty track: press + ADD EFFECT on the row, pick an effect. Pass: it lands in that slot and the row shows its name. (901)
