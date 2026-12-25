@@ -145,6 +145,12 @@ test('moved out of slot 8 a STEM is linked again, moved into it it lets go; the 
   P.fxMove(1, 3, 7); assert.deepEqual([at(1, 7).link, at(0, 0).link, at(0, 1).type], [0, 1, 'eq'], 'into slot 8');
   P.fxMove(1, 3, 7); assert.equal(at(1, 6).type, 'stem'); assert.deepEqual([at(1, 6).link, at(0, 0).link], [1, 1], 'pushed up out of slot 8 by another effect');
 });
+test('an effect dragged in behind a STEM that leaves slot 8 is kept; LINK pressed there takes the group’s insert and asks nothing', () => {
+  const { P, add, edit, at, asked, toasts } = app();
+  add(0, 0, 'stem'); add(0, 1, 'eq'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); add(1, 2, 'comp');
+  P.fxMove(1, 2, 7); assert.deepEqual([at(1, 6).type, at(1, 6).link, at(1, 7).type], ['stem', 0, 'comp']); assert.match(toasts.join(' | '), /stays unlinked: linking it would replace/);
+  edit(1, 6, { link: 1 }); assert.deepEqual([at(1, 7).type, at(0, 1).type, at(0, 0).link, at(1, 6).link], ['eq', 'eq', 1, 1]); assert.equal(asked.length, 0);
+});
 test('a move copies nothing (stemRebase), and fxMove uses it', () => {
   const { P, add, edit, at } = app();
   add(0, 0, 'stem'); add(1, 0, 'stem'); edit(0, 0, { link: 1 }); add(0, 1, 'eq');
