@@ -7,14 +7,14 @@ Keep this file up to date at the end of a work session.
 ## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 905, native = 900 (with STEM), main = 856
 
 - **Branches:** `beta` = build 905: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
-- **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug.
+- **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug. The `Native` checks of that commit (fa4622ae) passed except the macOS core job, which got no runner (cancelled after 15 min); it passed on the PR. Run again on 25 Dec, 05:27.
 - **Next step, needs the owner's word:** the next sync of `beta` into `native` (builds 901 to 905: page, tests, CI and docs only).
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
-- **Work these answers started: all done.** One PR each, built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed.
+- **Work these answers started: all done.** Built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed (903 and 904 together in #1028).
   - [x] Native sync, PR #1023: web builds 887 to 899.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
-  - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, LXR, waves live, live chip layers, pump Acid, Prism, Fold, pump Phase, and the pump drum and step synths (Strike, Boing, X0X, Life, Kit, Break). Most have an envelope per drum or operator: they would need a picker for which one to draw, which is the owner's choice.
+  - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build, except LXR, which was not looked into): SoundFont, LXR, waves live, live chip layers, pump Acid, Prism, Fold, pump Phase, and the pump drum and step synths (Strike, Boing, X0X, Life, Kit, Break). Most have an envelope per drum or operator: they would need a picker for which one to draw, which is the owner's choice.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
@@ -3342,7 +3342,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**Next native sync (25 Dec), yes or no:** may builds 901 to 905 (FX rows, the Shape panels) go into `native` for the Mac, Windows and Android apps?
+**Next native sync (25 Dec), yes or no:** may builds 901 to 905 (FX rows, the Shape panels, a small STEM fix for slot 8) go into `native` for the Mac, Windows and Android apps?
 
 **Shape on drum machines and operator synths (25 Dec), if you want it:** they have one envelope per drum or operator, so the panel would need a small picker. Worth it, or leave them without?
 
