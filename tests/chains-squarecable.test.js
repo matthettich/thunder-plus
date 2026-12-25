@@ -27,8 +27,8 @@ for (const ed of ['chains', 'waves']){
     assert.deepEqual(JSON.parse(JSON.stringify(c.squareUpPts([[0, 0], [100, 0]], []))), [], 'already straight: nothing added');
   });
   test(ed + ': the menus offer it and a bend drag with Alt skips the snap', () => {
-    assert.match(src, /its\.splice\(its\.length - 1, 0, \['Square up', \(\) => squareUpCable\(cab\)\]\);/);
-    assert.match(src, /\['Square up this cable', \(\) => squareUpCable\(c\)\]/);
+    assert.match(src, /its\.splice\(its\.length - 1, 0, \.\.\.shapeItems\(list\)\);/);   // (24 Dec, step 8: Square up became Segment, for every picked cable)
+    assert.match(src, /showMenu\(x, y, \[\.\.\.\(many \? [^\n]*\.\.\.shapeItems\(list\), \['Remove this bend'/);
     assert.match(src, /if \(!e\.altKey\)\{ const en = cableEndPts\(c\); if \(en\) P = snapBendPt\(en, c\.pts, i, P, SNAP_PX \/ view\(\)\.zoom\); \}/);
   });
 }
