@@ -326,7 +326,7 @@ test('904: every handle sits at the time its slider means, and a drag there writ
   at('ep', 'lk', { ...defs('ep'), oct: 2, dec: 1 }, 4500 * Math.pow(261.6 / (65.406 * 4), 0.5));
   at('strings', 'lk', { ...defs('strings'), decay: 2 }, 2000);
   at('partials', 'lk', { ...defs('partials'), decay: 2, sus: 0.5 }, 2000);
-  const B = shapePts({ ...defs('blip'), decay: 690 }, 700, 176, { eng: 'blip' }); assert.ok(Math.abs(by(B, 'lk').x - (B.x0 + Math.sqrt(100 / B.T) * (B.x1 - B.x0))) < 1e-6);
+  const B = shapePts({ ...defs('blip'), decay: 690 }, 700, 176, { eng: 'blip' }); assert.ok(Math.abs(by(B, 'lk').x - (B.x0 + Math.sqrt(100.5 / B.T) * (B.x1 - B.x0))) < 1e-6);
 });
 
 test('904: ringing pictures: no release handle with the pedal down, Bow and Breath get a note off, Partials jumps to full', () => {
@@ -337,6 +337,30 @@ test('904: ringing pictures: no release handle with the pedal down, Bow and Brea
   assert.ok(Math.abs((G.base - Math.min(...after.map(q => q[1]))) / G.amp - 1) < 1e-9, 'full again at note off');
 });
 
+test('904: Blip\'s range holds the attack and every Grain repeat', () => {
+  const p = { ...defs('blip'), decay: 70, grain: 6, grainT: 120 }, G = shapePts(p, 700, 176, { eng: 'blip' });
+  assert.ok(G.T >= 6 * 120 + 70 / 6.9 * 10 / 3, 'T ' + G.T);
+  for (let i = 1; i <= 6; i++){ const x = G.x0 + Math.sqrt((i * 120 + 0.5) / G.T) * (G.x1 - G.x0), q = G.tone.find(a => Math.abs(a[0] - x) < 1e-6);
+    assert.ok(q && Math.abs((G.base - q[1]) / G.amp - Math.pow(0.72, i)) < 1e-9, 'repeat ' + i + ' shows'); }
+});
+test('904: Blip\'s Decay square sits after the attack, on the fall, and a drag there writes Decay', () => {
+  const p = { ...defs('blip'), atk: 100, decay: 69 }, G = shapePts(p, 700, 176, { eng: 'blip' }), k = by(G, 'lk'), X = t => G.x0 + Math.sqrt(t / G.T) * (G.x1 - G.x0);
+  assert.ok(G.T >= 100 + 10 * 10 / 3 - 1e-9);
+  assert.ok(Math.abs(k.x - X(110)) < 1e-6 && k.x > X(100), 'past the top');
+  assert.ok(Math.abs((G.base - k.y) / G.amp - 1 / Math.E) < 1e-9, 'at 37%');
+  const u = (k.x - k.seg.x0) / k.seg.w; assert.ok(Math.abs(shapeFrom(SHAPES.blip, 'decay', k.seg.T * u * u - k.seg.ofs, p) - 69) < 1e-6);
+});
+test('the second envelope\'s amount takes 100 to 220 px for the whole of its own row (Bass: -6 to 6)', () => {
+  for (const [e, S] of Object.entries(SHAPES)){
+    if (!S.mod || !S.handles.ms) continue;
+    const key = S.handles.ms.y, [lo, hi] = range904(e, key);
+    for (const [w, h] of [[640, 176], [520, 100]]){
+      const k = by(shapePts({ ...S.d }, w, h, { eng: e, pad: 20, rows: { [key]: { min: lo, max: hi } } }), 'ms'), px = Math.abs(k.yOf(hi) - k.yOf(lo));
+      assert.ok(px >= 100 - 1e-9 && px <= 220, `${e} ${key} ${h}: ${px}`);
+      for (const v of [lo, hi]) assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-9, e);
+    }
+  }
+});
 test('904: extremes: no NaN, everything inside the box', { timeout: 120000 }, () => {
   for (const e of NEW){
     const S = SHAPES[e], keys = [...new Set([...S.say, ...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean)])].filter(k => k !== 'exc');
