@@ -524,9 +524,19 @@ test('905 Layers: the axis leaves room to drag longer, and in bars + lines at le
   }
 });
 
+test('905 Layers: a Held pad has note off at a fixed place and the Release on its own axis', () => {
+  for (const gate of [300, 6000, 30000]){
+    const G = layPic({ adsr: true, held: true, gate }), k = by(G, 'rl');
+    assert.ok(Math.abs(G.off - (G.x0 + (G.x1 - G.x0) * 0.66)) < 1e-9 && Math.abs(G.T[0] - 2.5 * 340) < 1e-9 && G.T[1] === 450, JSON.stringify(G.T));
+    assert.ok(Math.abs(k.x - (G.off + Math.sqrt(150 / 450) * (G.x1 - G.off))) < 1e-6 && k.seg.ofs === 0 && k.seg.x0 === G.off);
+    for (const id of ['at', 'lk']) assert.equal(by(G, id).seg.end, G.off, id);
+  }
+  assert.equal(layPic({ held: true }).T, layPic({}).T, 'A·H·D has no note off: as a one-shot');
+});
+
 test('905 Layers: extremes stay in the box', () => {
-  for (const adsr of [false, true]) for (const lines of [false, true]) for (const atk of [0, 2000]) for (const dec of [1, 6000]) for (const gate of [5, 4000]) for (const burst of [0, 8]) for (const [w, h] of [[640, 100], [120, 60]]){
-    const G = shapePts({ ...lay, adsr, lines, atk, atkL: atk, hold: atk * 100, holdL: atk, dec, decL: dec, rel: dec, relL: dec, gate, burst, spacing: 200, sus: 0 }, w, h, { eng: 'layers', pad: 20 });
+  for (const adsr of [false, true]) for (const lines of [false, true]) for (const atk of [0, 2000]) for (const dec of [1, 6000]) for (const gate of [5, 4000]) for (const burst of [0, 8]) for (const held of [false, true]) for (const [w, h] of [[640, 100], [120, 60]]){
+    const G = shapePts({ ...lay, held, adsr, lines, atk, atkL: atk, hold: atk * 100, holdL: atk, dec, decL: dec, rel: dec, relL: dec, gate, burst, spacing: 200, sus: 0 }, w, h, { eng: 'layers', pad: 20 });
     for (const [x, y] of [...G.tone, ...(G.ghost || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
       assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${x},${y}`);
   }
@@ -897,16 +907,34 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
     } finally { await B.close(); }
   });
 
-// a Held pad's render has its note as long as the pad, not the Gate: note off is drawn there
+// a Held pad: note off at a fixed place, an example, with the Release on its own axis: whatever the pad's length, it can be steered
 for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
-  test(`${vw}x${vh}: a Held Layers pad: note off at the pad's length, said as an example`, { skip, timeout: 180000 }, async () => {
-    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page;
-    const at = () => B.app('(() => { const G = shGeo; return {off:(G.off - G.x0) / G.dW, T:G.T}; })()'), say = () => P.locator('#shSvg').getAttribute('aria-label');
+  test(`${vw}x${vh}: a Held Layers pad: note off as an example; every handle reaches both ends and Release is fine at 150 ms, for notes of 0.3, 6 and 30 s`, { skip, timeout: 300000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    const L = () => B.app('(() => { const L = V().layers[0]; return {atk:L.atk, dec:L.dec, rel:L.rel}; })()'), G = () => B.app('(() => { const G = shGeo; return {off:(G.off - G.x0) / (G.x1 - G.x0), x0:G.x0, x1:G.x1, offx:G.off, T:G.T, dT:G.dT, dW:G.dW}; })()');
     try {
-      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', mode:'ADSR', atk:20, dec:200, sus:0.6, rel:300, level:1}], {gate:100, len:1.5}); kit.held = Array.from({length:kit.voices.length}, () => false); syncHeld(); afterVoiceSwap(); changed(); 0"); await P.waitForTimeout(1200);
-      let q = await at(); assert.ok(Math.abs(q.off - Math.sqrt(100 / q.T)) < 1e-6, 'one-shot: the Gate'); assert.match(await say(), /note off at the pad’s Gate/);
-      await B.app('kit.held[cur] = true; changed(); 0'); await P.waitForTimeout(1200);
-      q = await at(); assert.ok(Math.abs(q.off - Math.sqrt(1500 / q.T)) < 1e-6, 'Held: the pad length ' + JSON.stringify(q)); assert.match(await say(), /note off shown as an example/);
+      await B.app("kit.voices[cur] = mkVoice('x', [{type:'sine', mode:'ADSR', atk:20, dec:200, sus:0.6, rel:150, level:1}], {gate:100, len:1.5}); kit.held = Array.from({length:kit.voices.length}, () => false); syncHeld(); afterVoiceSwap(); changed(); 0"); await P.waitForTimeout(1200);
+      let g = await G(); assert.ok(typeof g.T === 'number' && Math.abs(g.off - Math.sqrt(100 / g.T)) < 1e-6, 'one-shot: one axis, the Gate ' + JSON.stringify(g)); assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /note off at the pad’s Gate/);
+      for (const len of [0.3, 6, 30]){
+        await B.app(`kit.held[cur] = true; V().len = ${len}; Object.assign(V().layers[0], {atk:20, dec:200, rel:150}); refreshLayer(); changed(); 0`); await P.waitForTimeout(1200);
+        g = await G(); assert.ok(Math.abs(g.off - 0.66) < 1e-6 && Math.abs(g.dW - (g.offx - g.x0)) < 1e-6 && g.dT === g.T[0], `${len} s: note off at 66%, the dot ends there`);
+        assert.match(await P.locator('#shSvg').getAttribute('aria-label'), /note off shown as an example/);
+        // Release per pixel at 150 ms, on its own axis
+        const per = await B.app("(() => { const k = shGeo.handles.find(q => q.id === 'rl'), s = k.seg, u = (k.tx - s.x0) / s.w; return (s.T * (u + 1 / s.w) ** 2 - s.T * u * u) / (s.T * u * u); })()");
+        assert.ok(per <= 0.1, `${len} s: Release moves ${per} per px`);
+        for (const [id, key] of [['at', 'atk'], ['lk', 'dec'], ['rl', 'rel']]){
+          // to the start of its axis: the shortest; to its end: all the room there is (at least twice as long)
+          const set = () => B.app(`Object.assign(V().layers[0], {atk:20, dec:200, rel:150}); refreshLayer(); changed(); 0`);
+          await set(); await P.waitForTimeout(500); await drag(id, -900); const lo = (await L())[key];
+          await set(); await P.waitForTimeout(500); const was = (await L())[key]; await drag(id, 900); const hi = (await L())[key];
+          assert.ok(lo <= 1.5 && hi >= 2 * was, `${len} s ${key}: ${lo} .. ${was} .. ${hi}`);
+        }
+      }
       assert.deepEqual(B.errs(), []);
     } finally { await B.close(); }
   });
