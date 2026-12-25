@@ -10,7 +10,7 @@ function app(answer = true) {
     queueMicrotask() {}, rtFx: t => moved.push(t), draw() {}, pumpSyncT() {}, PumpFX: { _notify() {} }, toast: m => toasts.push(m), cFxT: 0, ntr: () => 16,
     askYes: m => { asked.push(m); return { then: f => f(answer) }; } };
   const P = X.runClosure('index.html', ['normSong', 'freshSong', 'songOut', 'normTfx', 'freshTfx', 'stemSync', 'stemSetName', 'stemGrpName', 'stemRebase', 'stemGain', 'stemDb', 'stemLcHz', 'stemHcHz', 'StemCore',
-    'TFX', 'FXT_LIST', 'fxtL', 'fxtOk', 'tfxChain', 'fxSwap'], g, { stop: ['S', 'localStorage', 'tpLog', 'rtFx', 'draw', 'pumpSyncT', 'PumpFX', 'toast', 'cFxT', 'ntr', 'askYes', 'fxChanged', 'queueMicrotask'] });
+    'TFX', 'FXT_LIST', 'fxtL', 'fxtOk', 'tfxChain', 'fxSwap', 'fxMove'], g, { stop: ['S', 'localStorage', 'tpLog', 'rtFx', 'draw', 'pumpSyncT', 'PumpFX', 'toast', 'cFxT', 'ntr', 'askYes', 'fxChanged', 'queueMicrotask'] });
   P.S = P.normSong(copy(P.freshSong()));
   P.fxChanged = () => P.stemSync();   // (the page's: saveSong, which calls stemSync first)
   const add = (t, k, type, set) => { const A = P.S.tfx[t]; P.fxSwap(t, k, A, type); Object.assign(A[k], set); P.stemSync(); return A[k]; };
@@ -128,12 +128,39 @@ test('slot 8 cannot link, and says so', () => {
   const { add, edit, at, toasts } = app();
   add(0, 7, 'stem'); edit(0, 7, { link: 1 }); assert.equal(at(0, 7).link, 0); assert.match(toasts.pop(), /slot 8 cannot link/i);
 });
+test('slot 8 in a linked group: it stays unlinked, says so, moves with the group, and never unlinks the others', () => {
+  const { add, edit, at, toasts } = app();
+  add(0, 0, 'stem'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); assert.deepEqual([at(0, 0).link, at(1, 7).link], [1, 0]); assert.match(toasts.at(-1), /slot 8 cannot link/i);
+  add(0, 1, 'eq'); edit(1, 7, { lvl: 90 }); assert.deepEqual([at(0, 0).lvl, at(0, 0).link, at(0, 1).type], [90, 1, 'eq'], 'its level goes to the group, its LINK does not');
+  edit(1, 7, { link: 1 }); assert.deepEqual([at(0, 0).link, at(1, 7).link], [1, 0], 'pressing LINK there changes nobody');
+  add(2, 7, 'stem'); assert.deepEqual([at(2, 7).link, at(2, 7).lvl], [0, 90]); assert.match(toasts.at(-1), /slot 8 cannot link/i);
+  add(3, 2, 'stem'); assert.deepEqual([at(3, 2).link, at(3, 3).type], [1, 'eq'], 'a joiner elsewhere is linked');
+  edit(3, 2, { link: 0 }); assert.deepEqual([at(0, 0).link, at(1, 7).link, at(2, 7).link], [0, 0, 0], 'LINK off goes to all');
+});
+test('moved out of slot 8 a STEM is linked again, moved into it it lets go; the group keeps its LINK and its insert', () => {
+  const { P, add, edit, at } = app();
+  add(0, 0, 'stem'); add(0, 1, 'eq'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); assert.deepEqual([at(0, 0).link, at(1, 7).link], [1, 0]);
+  P.fxMove(1, 7, 3); assert.deepEqual([at(1, 3).link, at(1, 4) && at(1, 4).type], [1, 'eq'], 'back in the group');
+  edit(0, 1, { treble: 200 }); assert.equal(at(1, 4).treble, 200, 'insert edits reach it'); edit(1, 3, { lvl: 50 }); assert.deepEqual([at(0, 0).lvl, at(0, 0).link], [50, 1]);
+  P.fxMove(1, 3, 7); assert.deepEqual([at(1, 7).link, at(0, 0).link, at(0, 1).type], [0, 1, 'eq'], 'into slot 8');
+  P.fxMove(1, 3, 7); assert.equal(at(1, 6).type, 'stem'); assert.deepEqual([at(1, 6).link, at(0, 0).link], [1, 1], 'pushed up out of slot 8 by another effect');
+});
+test('an effect dragged in behind a STEM that leaves slot 8 is kept; LINK pressed there takes the group’s insert and asks nothing', () => {
+  const { P, add, edit, at, asked, toasts } = app();
+  add(0, 0, 'stem'); add(0, 1, 'eq'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); add(1, 2, 'comp');
+  P.fxMove(1, 2, 7); assert.deepEqual([at(1, 6).type, at(1, 6).link, at(1, 7).type], ['stem', 0, 'comp']); assert.match(toasts.join(' | '), /stays unlinked: linking it would replace/);
+  edit(1, 6, { link: 1 }); assert.deepEqual([at(1, 7).type, at(0, 1).type, at(0, 0).link, at(1, 6).link], ['eq', 'eq', 1, 1]); assert.equal(asked.length, 0);
+  // two held unlinked: LINK on one leaves the other, and the effect behind it, alone
+  add(2, 7, 'stem'); add(2, 2, 'drive'); P.fxMove(2, 2, 7); add(3, 7, 'stem'); add(3, 2, 'comp'); P.fxMove(3, 2, 7); assert.deepEqual([at(2, 6).link, at(3, 6).link], [0, 0]);
+  edit(2, 6, { link: 1 }); assert.deepEqual([at(2, 6).link, at(2, 7).type, at(3, 6).link, at(3, 7).type], [1, 'eq', 0, 'comp']);
+  edit(0, 1, { treble: 77 }); assert.deepEqual([at(2, 7).treble, at(3, 7).type], [77, 'comp']);
+});
 test('a move copies nothing (stemRebase), and fxMove uses it', () => {
   const { P, add, edit, at } = app();
   add(0, 0, 'stem'); add(1, 0, 'stem'); edit(0, 0, { link: 1 }); add(0, 1, 'eq');
   const A = P.S.tfx[0], f = A.splice(1, 1)[0]; A.splice(3, 0, f); A.length = 8; P.stemRebase(A); P.stemSync();
   assert.equal(at(1, 1).type, 'eq');
-  assert.match(H.read('index.html'), /function fxMove[\s\S]{0,400}stemRebase\(A\)/);
+  assert.match(H.read('index.html'), /function fxMove[\s\S]{0,400}stemMoved\(t, A\)/);
 });
 test('a loaded song whose members disagree is left alone until the next edit', () => {
   const { P, edit, at } = app();
