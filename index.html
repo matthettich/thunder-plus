@@ -2068,7 +2068,8 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .shleg{display:flex; align-items:center; gap:18px; font-size:var(--fs-2); line-height:16px; color:var(--muted)}
 #vShape .shleg b{color:var(--ink)} #vShape .shleg span{display:flex; align-items:center; gap:6px} #vShape .shleg span[hidden]{display:none}
 #vShape .shleg i{display:block; box-sizing:border-box; width:14px; height:10px; border:1px solid var(--ink); background:color-mix(in srgb, var(--ink) 10%, transparent)}
-#vShape .shleg i.pi{width:16px; height:3px; border:0; background:var(--acc)}
+#vShape .shleg i.pi{width:16px; height:5px; border:1px solid var(--ink); background:var(--acc)}
+#vShape .shleg i.pi.two{width:20px; background:linear-gradient(90deg, var(--acc) 40%, var(--panel) 40% 60%, var(--acc) 60%)}
 #vShape .shleg i.nz{background:repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px)}
 #vShape .shplot{position:relative; height:176px}
 #vShape svg{display:block; position:absolute; left:0; top:0; overflow:visible; font-family:inherit}
@@ -2076,6 +2077,9 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .sh-noise{stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3}
 #vShape .sh-hatch{stroke:var(--muted); stroke-width:1; opacity:.7}
 #vShape .sh-pitch{fill:none; stroke:var(--acc); stroke-width:3}
+#vShape .sh-edge{fill:none; stroke:var(--ink); stroke-width:5}
+#vShape .sh-pitch.two{stroke-dasharray:8 4}
+#vShape .sh-edge.two{stroke-dasharray:10 2; stroke-dashoffset:1}   /* (dashed: told from the loudness line where the accent is the ink) */
 #vShape .sh-axis{stroke:var(--ink); stroke-width:1}
 #vShape .sh-off{stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; fill:none}
 #vShape text{fill:var(--muted); font-size:11px}
@@ -17703,7 +17707,7 @@ const SHAPES = {
       dec:{to:(v, p) => v / (1 + 0.9 * (+p.muffle || 0)), from:(t, p) => t * (1 + 0.9 * (+p.muffle || 0))}},
     env:shapeExp, knots:[0, 0.25, 1, 2, 4], say:['pitch', 'tension', 'tenT', 'dec', 'muffle']},
   /* ---------- build 903: the engines with an attack / decay / sustain / release ----------
-     Left out, their loudness does not follow these rows: Scanned (the ring of masses swells and dips by itself over the ADSR), Resynth (the sample's own level under it),
+     Left out, their loudness does not follow these rows: Scanned (its ADSR is ordinary; not in this build), Resynth (the sample's own level under it),
      Wind (the reed or string starts when it will: the breath's envelope is not the loudness), Partials (every partial dies with Decay even at full Sustain, and the release
      starts from full again), SoundFont (the font's envelope; the sliders only multiply it). */
   // AcidCore.block: attack e0 + dt·1000/2 (2 ms, straight); decay sus + (e0-sus)·e^(-4.6·dt/ampDec); release e0·e^(-4.6·dt/rel). Filter: fe·e^(-4.6·dt/max(10,dec)),
@@ -17794,7 +17798,7 @@ function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 
 function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
 // An attack / decay / sustain / release picture: the loudness filled in ink, the second envelope as the accent line. Held up to "note off" (an example: a note's length is
 // no setting), released after it; each side has its own square-root time axis. Each handle carries where it really is (tx), its own axis (seg) and, up and down, yOf(row
-// value) and vOf(px).
+// value) and vOf(px), the drag's own travel.
 function shapeEnv(S, p, w, h, o){
   const A = S.amp, M = S.mod, H0 = S.handles, c01 = v => Math.max(0, Math.min(1, v)), num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
   const {a, d, r, ma, md, mr} = shapeTimes(S, p);
@@ -17819,27 +17823,27 @@ function shapeEnv(S, p, w, h, o){
   // the second envelope: its height is where it rests (the cutoff) plus its share of the room above, or below when negative
   let line = null, mm = null, ms = null;
   if (M){
-    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? Math.max(-1, Math.min(1, num(H0.ms.y) * scale)) : 0;
+    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? num(H0.ms.y) * scale : 0;   // (not held here: the render holds level × amount, after the envelope)
     const r0 = M.signed ? 0.25 : 0.08, rs = M.signed ? 0.4 : 0.35, restOf = v => (R ? r0 + rs * c01(Math.log(v / R[1]) / Math.log(R[2] / R[1])) : 0), lo = restOf(R ? num(R[0]) : 0);
-    const hOf = (level, am, z) => { const q = level * am; return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
+    const hOf = (level, am, z) => { const q = Math.max(-1, Math.min(1, level * am)); return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
     const msus = M.sus && H0.mk ? c01(num(H0.mk.y)) : 0, mbody = t => msus + (1 - msus) * (md > 0 ? Math.exp(-k * t / md) : 0);
     mm = t => (t < ma ? t / ma : mbody(t - ma));
     const after = t => (M.sus ? mm(Th) * (mr > 0 ? Math.exp(-M.kr * t / mr) : 0) : mm(Th + t));
     line = curve(ma, md, mr, mm, after, v => Ym(hOf(v, amt, lo)));
     const res = Math.exp(-k);
+    // Up and down a drag has its own travel, as the pitch's does: the whole row over `per` px, whatever the picture's scale (yOf is only for steering, not where the handle is
+    // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
+    const per = Math.max(100, H), span = M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
     ms = {
-      amtY:v => Ym(hOf(1, Math.max(-1, Math.min(1, v * scale)), lo)),
-      amtV:y => { const q = (base - y) / H - lo; return q / (q > 0 ? 0.95 - lo : lo * 0.9) / scale; },
-      kneeY:v => (M.sus ? Ym(hOf(v + (1 - v) * res, amt, lo)) : Ym(hOf(res, amt, restOf(v)))),
-      kneeV:y => { const hh = (base - y) / H;
-        if (M.sus){ const unit = hOf(1, amt, lo) - lo; return Math.abs(unit) < 0.02 ? num(H0.mk.y) : ((hh - lo) / unit - res) / (1 - res); }
-        const q = amt * res, z = q > 0 ? (hh - 0.95 * q) / (1 - q) : hh / (1 + 0.9 * q); return R[1] * Math.pow(R[2] / R[1], c01((z - r0) / rs)); },
+      amtY:v => -v / span * per, amtV:y => -y / per * span,
+      kneeY:v => (M.sus ? -v * turn * per : -Math.log(v / R[1]) / oct * per),
+      kneeV:y => (M.sus ? -y / per * turn : R[1] * Math.exp(-y / per * oct)),
       knee:hOf(msus + (1 - msus) * res, amt, lo), peak:hOf(1, amt, lo), end:hOf(after(mr), amt, lo), Ym};
   }
-  const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res);
+  const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res), susPer = Math.max(100, amp * (1 - res));
   const make = {
     at:() => ({x:Xh(a), y:Y(A.from0 ? body(a) : 1), seg:segH(0)}),
-    lk:() => ({x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => Y(knee(sus(v))), vOf:y => { const q = c01(((base - y) / amp / (under || 1) - res) / (1 - res)); return A.inv ? 1 - q : q; }}),
+    lk:() => ({x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(v) * susPer, vOf:y => { const q = c01(-y / susPer); return A.inv ? 1 - q : q; }}),
     rl:() => ({x:Xr(r), y:Y(held(Th) * rest(1)), seg:segR}),
     ms:() => ms && {x:Xh(ma), y:ms.Ym(ms.peak), seg:segH(0), yOf:ms.amtY, vOf:ms.amtV},
     mk:() => ms && {x:Xh(ma + md), y:ms.Ym(ms.knee), seg:segH(ma), yOf:ms.kneeY, vOf:ms.kneeV},
@@ -17951,10 +17955,10 @@ function shapeDraw(){
   let s = '<defs><pattern id="shHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sh-hatch" x1="0" y1="0" x2="0" y2="5"/></pattern></defs>';
   s += area(G.tone, 'sh-tone');
   if (G.noise) s += area(G.noise, 'sh-noise', 'fill="url(#shHatch)"');
-  if (G.pitch) s += `<polyline class="sh-pitch" points="${pts(G.pitch)}"/>`;
+  if (G.pitch){ const two = S.amp ? ' two' : ''; s += `<polyline class="sh-edge${two}" points="${pts(G.pitch)}"/><polyline class="sh-pitch${two}" points="${pts(G.pitch)}"/>`; }   // (the ink edge: some skins' accent is faint on the panel)
   if (G.off) s += `<path class="sh-off" d="M${n1(G.off)} ${n1(G.top - 4)}V${n1(G.base)}"/><text x="${n1(G.off + 4)}" y="${n1(G.top - 3)}">note off</text>`;
   s += `<path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
-  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + 15)}" text-anchor="middle">${k.label}</text>`;
+  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + (G.off && coarse ? 17 : 15))}" text-anchor="middle">${k.label}</text>`;
   const sz = coarse ? 14 : 12;
   for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
@@ -17990,6 +17994,7 @@ function shapeDraw(){
   }
   $('shLegNz').hidden = !G.noise;
   const word = S.amp ? S.mod && S.mod.word : 'pitch'; $('shLegPi').hidden = !word; if (word) $('shLegPiT').textContent = word;
+  $('shLegPi').firstElementChild.classList.toggle('two', !!S.amp);
 }
 // One value written the way its slider writes it (snapped and held to the row's range; nothing when it hasn't changed)
 function shSet(key, v){

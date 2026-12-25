@@ -36,7 +36,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 *The newest build.*
 
-- [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the coloured (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
+- [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the dashed (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
 - [ ] Same, a Phase pad (six squares) and a Drift pad. Pass: every square can be caught with a finger and goes where you drag it; none jumps to another. (903)
 - [ ] A Chip, Organ (Pluck up) and Table pad: change Attack, Decay, Sustain and Release by their sliders. Pass: the picture follows; "note off" reads as an example, not as your note's length. (903)
 - [ ] Unfolded phone, a Table or Swarm drum pad: tap it several times, then a synth slot with the same engine in a playing song. Pass: the dot runs along the ink line and stops at note off; no dot for the synth slot's song notes. (903)
