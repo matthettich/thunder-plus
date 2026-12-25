@@ -29,8 +29,9 @@ size_t xeng_partials(const PartialsP& p, double sr, double hold, float* out, siz
     Part q; q.f = f; q.a1 = a1; q.a2 = a2; q.tau = tau; q.id = id; q.ph = rnd() * 6.283; q.rt = 0.5 + rnd(); parts[np++] = q;
   }
   const size_t CR = 32; const double mt = mx(0.01, p.mtime / 1000), ba = mx(0.0005, p.batk / 1000), bd = mx(0.005, p.bdec / 1000);
+  const double eh = mn(1, h / atk) * (p.sus + (1 - p.sus) * js_exp(-h / T));   // the level at note off: the release starts from it
   for (size_t i0 = 0; i0 < N; i0 += CR) {
-    const double t = (double)i0 / sr, env = (t < h ? mn(1, t / atk) * (p.sus + (1 - p.sus) * js_exp(-t / T)) : js_exp(-(t - h) / rel));
+    const double t = (double)i0 / sr, env = (t < h ? mn(1, t / atk) * (p.sus + (1 - p.sus) * js_exp(-t / T)) : eh * js_exp(-(t - h) / rel));
     const double m = p.morph * mn(1, t / mt), be = mn(1, t / ba) * js_exp(-t / bd);
     const double top = f0 * (2 + js_pow(2, (p.bright + be * 0.6) * 8));
     for (int j = 0; j < np; j++) {
