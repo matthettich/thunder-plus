@@ -93,6 +93,23 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .pb
 body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .bar{cursor:help}
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
 .tscr .tgrid .ln.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 16%, transparent); box-shadow:inset 4px 0 0 var(--fxac, #ff5a1f)} .tscr .tgrid .ln.fxsel span{font-weight:700}
+/* COMPUTER FX SLOT ROWS (build 901, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
+   made on the computer (draw), never on a phone. 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel:not(.fxdrop){box-shadow:none}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.lb{flex:none; width:6.85em; color:var(--ts-ink); font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span.lb{font-weight:800}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span:not(.lb){flex:1; min-width:0; overflow:hidden; font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.fxmt{color:color-mix(in srgb, var(--ts-th) 55%, color-mix(in srgb, var(--ts-ink) 70%, var(--fxfar, #000000)))}
+/* the cursor's tint is lighter than on the old rows: at 16 % the ink fell under 4.5:1 in several coloured skins */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, transparent)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span{color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000))}   /* (--fxfar: black on a light skin, white on a dark one) */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
+  background:var(--fxac, #ff5a1f); color:var(--fxon, #000000); box-shadow:none; text-shadow:none; font:700 .857em/1 var(--mono); letter-spacing:0; text-transform:none; cursor:pointer}
+/* the pane's split line and the pinned ACTIVE line (opaque, above the stage) stop where the rows do, so the signal chain beside them stays whole (it was cut since before 901) */
+:root body:not(.mob) .tscr .tgrid .fxpane, :root body:not(.mob) .tscr .tgrid .ln.fxact{max-width:72ch}
 .tscr .tgrid .ln.fxdrag{opacity:.5} .tscr .tgrid .ln.fxdrop{box-shadow:inset 0 -3px 0 var(--fxac, #ff5a1f), inset 0 3px 0 var(--fxac, #ff5a1f)}
 body.edoff #tGrid{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--rec, #d0302a) 70%, transparent)}
 /* EDIT OFF, easier to see (owner, 2 Nov: "make something look different when you push escape and turn off edit"): on the
@@ -2044,7 +2061,7 @@ html body:not(.mob) .padfold .foldh{flex-wrap:nowrap}
 html body:not(.mob) .padfold .foldh .fsum{flex:1 1 0; padding-left:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(260px,calc(50% - 18px))),1fr)); column-gap:36px}
 /* END COMPUTER SYNTH */
-/* SHAPE PANEL (design step 5, 24 Dec): Tone drum drawn as its two curves with handles (the JS: shapeSoon / shapePts). On a computer it sits under Level and Tune; on the unfolded phone (Flat grip)
+/* SHAPE PANEL (design step 5, 24 Dec): a drum engine drawn as its curves with handles (the JS: shapeSoon / shapePts). On a computer it sits under Level and Tune; on the unfolded phone (Flat grip)
    it takes the waveform's place in its box (the meter stays along the bottom). No Shape on a folded phone. */
 #vShape{position:relative; box-sizing:border-box; min-width:0; background:var(--panel); color:var(--ink); border:2px solid var(--ink); padding:8px 10px 4px; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
 #vShape[hidden]{display:none}
@@ -2507,7 +2524,8 @@ body.arrsmall #tArr .tatop button{width:26px} body.asong #tArr .tatop button{wid
 .tagrid .ar{margin-bottom:2px}
 .tagrid .ar>.afk{position:absolute; left:4px; right:4px; top:-2px; height:3px; background:var(--ar-cur); opacity:0; pointer-events:none; z-index:1} .tagrid .ar>.afk.b{top:auto; bottom:-2px}   /* LOOP FLICK */
 
-.screen>.awd{position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; box-sizing:border-box; border:2px solid var(--screen-ink); border-radius:50%; background:var(--screen); opacity:0; pointer-events:none}   /* LIVE DOT */
+.screen>.awd, #shPlot>.awd{position:absolute; width:8px; height:8px; margin:-4px 0 0 -4px; box-sizing:border-box; border:2px solid var(--screen-ink); border-radius:50%; background:var(--screen); opacity:0; pointer-events:none}   /* LIVE DOT */
+#shPlot>.awd{left:0; top:0; border-color:var(--ink); background:var(--panel)}   /* (on the Shape panel: its own colours) */
 
 .agboxes>.abp{position:absolute; width:5px; height:5px; background:var(--ar-ink); pointer-events:none}   /* BUS PULSE */
 .tagrid b>.ash{position:absolute; inset:0; background:var(--ar-ink); opacity:.45; pointer-events:none}   /* MUTE SHUTTER */
@@ -4371,7 +4389,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="vright" id="vRight">
       <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
       <div class="vrows" id="vRows"></div>
-      <!-- SHAPE PANEL (design step 5, Tone drum): after Level and Tune, before the engine's card; on the unfolded phone it moves into .screen (shapeSoon) -->
+      <!-- SHAPE PANEL (design step 5; SHAPES): after Level and Tune, before the engine's card; on the unfolded phone it moves into .screen (shapeSoon) -->
       <div id="vShape" hidden><div class="shleg" aria-hidden="true"><span><b>Shape</b></span><span><i class="pi"></i>pitch</span><span><i></i>loudness</span><span id="shLegNz"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
     </div>
   </section>
@@ -17636,44 +17654,103 @@ function drawWave(){
   inUse(); pinDraw();
   if (typeof anSwOn === 'function' && anSwOn('dot')) anBoxRead();
 }
-/* ---------- SHAPE PANEL (design step 5, 24 Dec; Tone drum only) ----------
-   What ToneDrum.render does, drawn: loudness tLev·e^(-t/tdec), pitch pitch·2^(bend·e^(-t/bendT)/12), noise nLev·e^(-t/nDec). So tdec and bendT are the times to fall to 37%,
-   not end points, and the handles sit on the curves at those times. Time runs on a square-root axis, ranged from the longest time. Every drag writes through the slider's own
-   row (row.set), so Audition, undo (one step: nothing settles while the pointer is down), MIDI, saving and the slider's fill are the sliders' own. The sliders stay the keyboard
-   and screen-reader way in: the handles are pointer only. */
+/* ---------- SHAPE PANEL (design step 5, 24 Dec; an engine at a time: SHAPES) ----------
+   What each engine's render does to loudness, pitch and noise over the sound, drawn (the formulas are beside each definition). Times are not end points: each handle sits on its
+   curve at the time the slider names. Time runs on a square-root axis, ranged from the longest time. Every drag writes through the slider's own row (row.set), so Audition,
+   undo (one step: nothing settles while the pointer is down), MIDI, saving and the slider's fill are the sliders' own. The sliders stay the keyboard and screen-reader way in:
+   the handles are pointer only.
+   To add an engine: one entry in SHAPES (its slider rows are XUI[engine].rows). Nothing below the maths names an engine. */
 /* SHAPE MATHS BEGIN (pure: tests/synth-shape.test.js) */
-function shapeRange(p){ return Math.max(10, 10 / 3 * Math.max(+p.tdec || 1, +p.bendT || 1, +p.nLev > 0 ? +p.nDec || 1 : 0)); }
+/* A definition:
+     handles  which of the five the engine has, and the slider rows each one drags (x sideways, a time; y up and down):
+              ps the bend's start (y: the bend), pk the bend's knee (x: bend time, y: pitch), ls the loudness start (y: level, left out if it has none),
+              lk the loudness knee (x: decay), nk the noise knee (x: noise decay, y: noise level; left out if it has no noise of its own)
+     d, min   what a missing value counts as, and the floor the render puts under a time (by row)
+     conv     only where a slider is not already the drawn unit (times in ms to fall to 37%, bend in semitones): {to(value, params), from(drawn, params)}
+     env      loudness at t (same unit as tau, the decay), 1 = the start; knots: where the line gets its points, in decays
+     say      the rows the picture's spoken description reads out (the noise rows join it while there is noise) */
+const shapeExp = (t, tau) => Math.exp(-t / tau);
+const SHAPES = {
+  // ToneDrum.render: tone tLev·e^(-t/tdec), pitch pitch·2^(bend·e^(-t/bendT)/12), noise nz·nLev·e^(-t/nDec)
+  tone:{
+    handles:{ps:{y:'bend'}, pk:{x:'bendT', y:'pitch'}, ls:{y:'tLev'}, lk:{x:'tdec'}, nk:{x:'nDec', y:'nLev'}},
+    d:{pitch:160, bend:0, bendT:45, tdec:320, tLev:0.85, nDec:160, nLev:0}, min:{bendT:1, tdec:1, nDec:1}, conv:{},
+    env:shapeExp, knots:[0, 0.25, 1, 2, 4], say:['pitch', 'bend', 'bendT', 'tdec', 'tLev']},
+  // FmDrumCore.render: loudness e^(-t/dec)·(1-curve) + curve·(t < dec ? 1-(t/dec)²/2 : e^(-(t-dec)/(0.4·dec))/2), so dec is where Curve's straight-then-drop turns
+  // (37% left at Curve 0, 50% at 1); pitch pitch·2^(bend/12·e^(-t/bendT)); noise lpn2·noise·1.6·e^(-t/ndec). No level row. The two index decays change the tone, not
+  // the loudness: not drawn (nor is the click, under 4 ms)
+  fmdrum:{
+    handles:{ps:{y:'bend'}, pk:{x:'bendT', y:'pitch'}, lk:{x:'dec'}, nk:{x:'ndec', y:'noise'}},
+    d:{pitch:110, bend:0, bendT:60, dec:400, curve:0.5, ndec:120, noise:0}, min:{bendT:2, dec:1, ndec:1}, conv:{},
+    env:(t, tau, p) => { const c = Math.max(0, Math.min(1, isFinite(+p.curve) ? +p.curve : 0.5));
+      return Math.exp(-t / tau) * (1 - c) + c * (t < tau ? 1 - Math.pow(t / tau, 2) * 0.5 : 0.5 * Math.exp(-(t - tau) / (tau * 0.4))); },
+    knots:[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4], say:['pitch', 'bend', 'bendT', 'dec', 'curve']},
+  // SkinCore.render: each mode falls as e^(-t/tau), tau = dec/(1+(ratio-1)(0.3+2·damp))/(1+0.9·muffle·ratio²). Drawn: the lowest mode (ratio 1), the one that rings longest,
+  // tau = dec/(1+0.9·muffle): the handle sits there, not at dec. Every mode bends: f·2^(bend/12·e^(-t/tenT)), bend = tension²·24. The strike noise is inside the mallet hit
+  // (a few ms) and has no decay of its own; the higher modes and the shell are not drawn
+  skin:{
+    handles:{ps:{y:'tension'}, pk:{x:'tenT', y:'pitch'}, lk:{x:'dec'}},
+    d:{pitch:110, tension:0.3, tenT:80, dec:600, muffle:0.2}, min:{tenT:5, dec:3},
+    conv:{tension:{to:v => v * v * 24, from:st => Math.sqrt(Math.max(0, st) / 24)},
+      dec:{to:(v, p) => v / (1 + 0.9 * (+p.muffle || 0)), from:(t, p) => t * (1 + 0.9 * (+p.muffle || 0))}},
+    env:shapeExp, knots:[0, 0.25, 1, 2, 4], say:['pitch', 'tension', 'tenT', 'dec', 'muffle']}
+};
+// A slider value in the drawn unit, and back
+const shapeTo = (S, key, v, p) => (S.conv[key] ? S.conv[key].to(v, p) : v);
+const shapeFrom = (S, key, u, p) => (S.conv[key] ? S.conv[key].from(u, p) : u);
+// The numbers the picture is drawn from
+function shapeRead(S, p){
+  const num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]), c01 = v => Math.max(0, Math.min(1, v)), H = S.handles;
+  const time = key => Math.max(S.min[key], shapeTo(S, key, Math.max(S.min[key], num(key)), p));
+  return {pitch:Math.max(20, num(H.pk.y)), bend:shapeTo(S, H.ps.y, num(H.ps.y), p), bendT:time(H.pk.x), dec:time(H.lk.x),
+    lev:H.ls ? c01(num(H.ls.y)) : 1, nDec:H.nk ? time(H.nk.x) : 0, nLev:H.nk ? c01(num(H.nk.y)) : 0};
+}
+function shapeRange(p, eng){ const v = shapeRead(SHAPES[eng || 'tone'], p); return Math.max(10, 10 / 3 * Math.max(v.dec, v.bendT, v.nLev > 0 ? v.nDec : 0)); }
 // Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
 // and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
 function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
 function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
-// params, the plot's size, {pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
+// params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
   o = o || {};
-  const num = (v, d) => (isFinite(+v) ? +v : d), c01 = v => Math.max(0, Math.min(1, v));
-  const pitch = Math.max(20, num(p.pitch, 160)), bend = num(p.bend, 0), bendT = Math.max(1, num(p.bendT, 45)), tdec = Math.max(1, num(p.tdec, 320)), nDec = Math.max(1, num(p.nDec, 160));
-  const tLev = c01(num(p.tLev, 0.85)), nLev = c01(num(p.nLev, 0));
-  const pad = num(o.pad, 12), x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
-  const T = num(o.range, 0) > 0 ? o.range : shapeRange(p);
+  const S = SHAPES[o.eng || 'tone'], {pitch, bend, bendT, dec, lev, nDec, nLev} = shapeRead(S, p), c01 = v => Math.max(0, Math.min(1, v));
+  const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
+  const T = +o.range > 0 ? +o.range : shapeRange(p, o.eng);
   const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
-  // about six points a curve: the start, a quarter, ONE (the knee), two and four time constants, the end of the axis
-  const times = tau => { const a = [0, tau / 4, tau, tau * 2, tau * 4].filter(t => t < T); a.push(T); return a; };
+  // a few points a curve: the definition's knots (in time constants) and the end of the axis
+  const times = (tau, knots) => { const a = knots.map(k => tau * k).filter(t => t < T); a.push(T); return a; };
   // pitch: a height for the pitch itself, and above or below it the bend (shapeBend; it dies away in semitones, as the sound's does)
   const baseF = 0.25 + 0.3 * c01(Math.log(pitch / 20) / Math.log(200));
   const yP = t => base - c01(baseF + shapeBend(bend * Math.exp(-t / bendT), baseF)) * H;
-  const amp = H * 0.76, yL = (lev, tau) => t => base - lev * Math.exp(-t / tau) * amp;
-  const line = (tau, f) => times(tau).map(t => [Math.min(x1, X(t)), f(t)]);
-  const toneY = yL(tLev, tdec), noiseY = yL(nLev, nDec), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
-  const handles = [at('ps', 0, yP(0)), at('pk', bendT, yP(bendT)), at('ls', 0, toneY(0)), at('lk', tdec, toneY(tdec))];
-  if (nLev > 0 || o.noise) handles.push(at('nk', nDec, noiseY(nDec)));
-  // ticks: the tone decay (with its unit) and the bend time first, then round figures where there is room
-  const ticks = [], gap = 36;
-  for (const [t, unit] of [[tdec, true], [bendT], [100], [1000], [250], [2500], [30], [10000], [10]]){
+  const amp = H * 0.76, yL = (level, tau, env) => t => base - level * env(t, tau, p) * amp;
+  const line = (tau, knots, f) => times(tau, knots).map(t => [Math.min(x1, X(t)), f(t)]);
+  const expK = [0, 0.25, 1, 2, 4], toneY = yL(lev, dec, S.env), noiseY = yL(nLev, nDec || 1, shapeExp), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
+  const make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => at('lk', dec, toneY(dec)),
+    nk:() => (nLev > 0 || o.noise ? at('nk', nDec, noiseY(nDec)) : null)};
+  const handles = Object.keys(S.handles).map(id => make[id]()).filter(Boolean);
+  // ticks: the decay (with its unit) and the bend time first, then round figures where there is room. A decay the slider names as something else (Skin, muffled) has
+  // no tick of its own: two different figures for one setting would read as a fault
+  const ticks = [], gap = 36, same = Math.abs(dec - Math.max(S.min[S.handles.lk.x], +p[S.handles.lk.x] || S.d[S.handles.lk.x])) < 0.5;
+  for (const [t, unit] of [...(same ? [[dec, true], [bendT]] : [[bendT, true]]), [100], [1000], [250], [2500], [30], [10000], [10]]){
     if (t > T) continue; const x = X(t); if (ticks.some(k => Math.abs(k.x - x) < (k.unit || unit ? gap + 10 : gap))) continue;
     const label = t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : '');
     ticks.push({t, x, label, unit:!!unit});
   }
-  return {T, x0, x1, top, base, H, amp, baseF, pitch:line(bendT, yP), tone:line(tdec, toneY), noise:nLev > 0 ? line(nDec, noiseY) : null, handles, ticks};
+  const tone = line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
+  return {T, x0, x1, top, base, H, amp, baseF, pitch:line(bendT, expK, yP), tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
+}
+// The live dot's way along the drawn loudness line, for the stretch of the sound from a to b (seconds into the render; b < a: reversed). Times are spaced evenly across the
+// picture (square-root axis) with the line's own corners added, so the dot never cuts one. null: that stretch is off the picture. at: 0-1 of the time from s0 to s1.
+function shapeDotPath(G, a, b){
+  const T = G.T / 1000, c = s => Math.max(0, Math.min(T, s)), s0 = c(a), s1 = c(b); if (!(Math.abs(s1 - s0) > 1e-6)) return null;
+  const L = G.loud, W = G.x1 - G.x0, u0 = Math.sqrt(s0), u1 = Math.sqrt(s1), us = [];
+  const y = x => { let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const [ax, ay] = L[i - 1], [bx, by] = L[i]; return bx > ax ? ay + (by - ay) * Math.max(0, Math.min(1, (x - ax) / (bx - ax))) : by; };
+  for (let k = 0; k <= 32; k++) us.push(u0 + (u1 - u0) * k / 32);
+  for (const q of L){ const u = Math.sqrt(T) * (q[0] - G.x0) / W; if (u > Math.min(u0, u1) && u < Math.max(u0, u1)) us.push(u); }
+  us.sort((m, n) => (u1 > u0 ? m - n : n - m));
+  const pts = us.map(u => { const x = G.x0 + u / Math.sqrt(T) * W; return {x, y:y(x), at:Math.max(0, Math.min(1, (u * u - s0) / (s1 - s0)))}; });
+  pts[0].at = 0; pts[pts.length - 1].at = 1;
+  return {s0, s1, pts};
 }
 // The handle under (x, y): the nearest whose square (half a side: r) holds the point; level pegging goes to the one last used.
 function shapePick(handles, x, y, r, last){
@@ -17683,28 +17760,40 @@ function shapePick(handles, x, y, r, last){
   return best;
 }
 /* SHAPE MATHS END */
-// What each handle changes: x = the row a sideways drag moves (a time), y = the row an up-and-down drag moves
-const SHAPE_H = {ps:{y:'bend', cls:'pi'}, pk:{x:'bendT', y:'pitch', cls:'pi'}, ls:{y:'tLev', cls:''}, lk:{x:'tdec', cls:''}, nk:{x:'nDec', y:'nLev', cls:'nz'}};
+// Each handle's colour: pink for pitch, hatched-grey for noise
+const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz'};
 var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null;
-const shParams = () => Object.assign(ToneDrum.defaults(), V().tone || {});
+const shShape = () => SHAPES[V().engine];
+const shParams = () => { const k = V().engine; return Object.assign(XENG[k].d(), V()[k] || {}); };
+// The Shape has the waveform's box (the unfolded phone): the live dot runs on it there
+const shapeStands = () => { const box = $('vShape'); return !box.hidden && box.parentNode === $('wave').parentNode; };
+// The picture a dot runs on: its time axis too (the same line can stand for other times, the axis being ranged from the longest)
+const shapeSig = G => G.T + ':' + G.loud;
+// Dots left from the other picture go: the waveform's when the Shape takes its box, the Shape's when it leaves or its picture changes (keep: shapeSig of the one now drawn)
+function shapeDots(keep){
+  if (!anDots) return; const stands = shapeStands();
+  for (const n of anDots.slice()) if (n.sh ? !stands || (keep && n.sh !== keep) || n.c !== slotAt(cache, cur) : stands) anDotDrop(n);   // (another pad can draw the very same line)
+}
 // Shown, hidden and put in its place at once (the waveform's size depends on it); drawn at the next frame, once however many ask.
 function shapeSoon(){
   const box = $('vShape'); if (!box || view !== 'synth') return;
-  const m = isMobile(), on = V().engine === 'tone' && (!m || document.documentElement.dataset.unfold === 'flatgrip');
+  const m = isMobile(), on = !!shShape() && (!m || document.documentElement.dataset.unfold === 'flatgrip');
   if (on){ const scr = $('wave').parentNode, home = m ? scr : $('vRight'); if (box.parentNode !== home){ if (m) scr.insertBefore(box, $('wave')); else $('vRows').after(box); } }
   shTypeDrop(on);
   if (box.hidden === on){ box.hidden = !on; if (!on && m) requestAnimationFrame(() => drawWave()); }
+  shapeDots();
   if (!shRO && window.ResizeObserver){ shRO = new ResizeObserver(() => shapeSoon()); shRO.observe($('shPlot')); }
   if (on && !shRaf) shRaf = requestAnimationFrame(shapeDraw);
 }
-const shRow = key => { if (xKind !== 'tone') xBuild(); return xRows.find(r => r.key === key); };
-const shRows = () => XUI.tone.rows;
+const shRow = key => { if (xKind !== V().engine) xBuild(); return xRows.find(r => r.key === key); };
+const shRows = () => XUI[V().engine].rows;
 function shapeDraw(){
   shRaf = 0;
-  const plot = $('shPlot'), svg = $('shSvg'); if ($('vShape').hidden || view !== 'synth' || V().engine !== 'tone' || !plot.clientWidth) return;
+  const plot = $('shPlot'), svg = $('shSvg'), S = shShape(); if ($('vShape').hidden || view !== 'synth' || !S || !plot.clientWidth) return;
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
-  const drag = shDrag && shDrag.pad === cur ? shDrag : null;
-  const G = shGeo = shapePts(p, w, h, {pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  const drag = shDrag && shDrag.pad === cur && shDrag.eng === V().engine ? shDrag : null;
+  const G = shGeo = shapePts(p, w, h, {eng:V().engine, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  shapeDots(shapeSig(G));
   const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
   const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
   const say = key => (D[key].s || D[key].l) + ' ' + D[key].f(p[key]);
@@ -17714,14 +17803,14 @@ function shapeDraw(){
   s += `<polyline class="sh-pitch" points="${pts(G.pitch)}"/><path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
   for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + 15)}" text-anchor="middle">${k.label}</text>`;
   const sz = coarse ? 14 : 12;
-  for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_H[k.id].cls}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
+  for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
-  svg.setAttribute('aria-label', 'Shape of the sound: ' + ['pitch', 'bend', 'bendT', 'tdec', 'tLev', ...(p.nLev > 0 ? ['nDec', 'nLev'] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + '. The sliders below change each one.');
+  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + '. The sliders below change each one.');
   // labels: Bend and Decay always, and what a drag is changing; each takes the first spot clear of the handles, the other labels and the edges
   const by = id => G.handles.find(k => k.id === id), taken = G.handles.map(k => [k.x - sz / 2 - 1, k.y - sz / 2 - 1, k.x + sz / 2 + 1, k.y + sz / 2 + 1]);
-  const want = [['ps', say('bend')], ['lk', say('tdec')]], dots = [];
+  const fixed = [S.handles.ps.y, S.handles.lk.x], want = [['ps', say(fixed[0])], ['lk', say(fixed[1])]], dots = [];
   for (const a of [G.pitch, G.tone, G.noise || []]) for (let i = 1; i < a.length; i++){ const [x, y] = a[i - 1], [u, v] = a[i], n = Math.ceil(Math.hypot(u - x, v - y) / 4); for (let j = 0; j <= n; j++) dots.push([x + (u - x) * j / (n || 1), y + (v - y) * j / (n || 1)]); }
-  if (drag && drag.moved){ const d = SHAPE_H[drag.id], t = [d.x, d.y].filter(k => k && k !== 'bend' && k !== 'tdec').map(say).join(' · '); if (t && by(drag.id)) want.unshift([drag.id, t]); }
+  if (drag && drag.moved){ const d = S.handles[drag.id], t = [d.x, d.y].filter(k => k && !fixed.includes(k)).map(say).join(' · '); if (t && by(drag.id)) want.unshift([drag.id, t]); }
   for (const [id, text] of want){
     const k = by(id), el0 = document.createElementNS('http://www.w3.org/2000/svg', 'text'); el0.setAttribute('class', 'sh-lab'); el0.textContent = text; svg.append(el0);
     const tw = el0.getComputedTextLength(), g = sz / 2 + 5; let spot = null, least = Infinity;
@@ -17734,11 +17823,12 @@ function shapeDraw(){
     el0.setAttribute('x', n1(spot[0])); el0.setAttribute('y', n1(spot[1])); taken.push(spot[2]);
   }
   // the hit squares (HTML, so touch-action holds): kept, not rebuilt, so a drag keeps its target
-  for (const id in SHAPE_H){
+  for (const id in SHAPE_CLS){
     let hit = plot.querySelector(`.shhit[data-h="${id}"]`);
-    if (!hit){ hit = el('div', 'shhit'); hit.dataset.h = id; hit.setAttribute('aria-hidden', 'true'); const d = SHAPE_H[id];
-      hit.title = [d.x, d.y].filter(Boolean).map(k => D[k].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu'; plot.append(hit); }
-    const k = by(id); hit.hidden = !k; if (k){ hit.style.left = n1(k.x) + 'px'; hit.style.top = n1(k.y) + 'px'; }
+    if (!hit){ hit = el('div', 'shhit'); hit.dataset.h = id; hit.setAttribute('aria-hidden', 'true'); plot.append(hit); }
+    const k = by(id), d = S.handles[id]; hit.hidden = !k; if (!k) continue;
+    hit.style.left = n1(k.x) + 'px'; hit.style.top = n1(k.y) + 'px';
+    hit.title = [d.x, d.y].filter(Boolean).map(key => D[key].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu';
   }
   $('shLegNz').hidden = !G.noise;
 }
@@ -17750,19 +17840,20 @@ function shSet(key, v){
 function shReset(key){ const row = shRow(key); if (row && row.def.d != null) row.set(row.def.d); }
 function shType(key, id){
   const row = shRow(key), plot = $('shPlot'), k = shGeo && shGeo.handles.find(q => q.id === id); if (!row || !k || plot.querySelector('.shtype')) return;
-  const box = el('div', 'shtype'), pad = cur, here = () => cur === pad && V().engine === 'tone'; box.dataset.pad = pad; plot.append(box);
+  const box = el('div', 'shtype'), pad = cur, eng = V().engine, here = () => cur === pad && V().engine === eng; box.dataset.pad = pad; box.dataset.eng = eng; plot.append(box);
   box.style.left = clamp(k.x + 10, 0, Math.max(0, plot.clientWidth - 96)) + 'px'; box.style.top = clamp(k.y - 14, 0, Math.max(0, plot.clientHeight - 30)) + 'px';
   // the sliders' own type box (rowTypeBox), shown at the handle. Its pad or engine gone, it writes nowhere and touches no row (XEV would throw on a Layers pad)
   rowTypeBox({def:row.def, key, getObj:() => here() ? row.getObj() : {}, fmt:row.fmt, out:box, inp:row.inp, refresh(){ box.remove(); if (here()) row.refresh(); }}, {on:() => { if (here()) changed(cur, true); }});
 }
 // Another pad or engine: an open type box goes (its blur first, while there is something to blur).
 function shTypeDrop(on){
-  const box = $('shPlot').querySelector('.shtype'); if (!box || (on && +box.dataset.pad === cur)) return;
+  const box = $('shPlot').querySelector('.shtype'); if (!box || (on && +box.dataset.pad === cur && box.dataset.eng === V().engine)) return;
   const i = box.querySelector('input'); if (i) i.blur(); box.remove();
 }
 (function shapeInit(){
   const plot = $('shPlot'); let tap = null;
-  const hitAt = e => { if (!shGeo) return null; const b = plot.getBoundingClientRect(); return shapePick(shGeo.handles, e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
+  const hitAt = e => { const S = shShape(); if (!shGeo || !S) return null; const b = plot.getBoundingClientRect();   // (the picture may still be the last engine's: only handles this one has)
+    return shapePick(shGeo.handles.filter(q => S.handles[q.id]), e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
   plot.addEventListener('pointerdown', e => {
     if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
     const k = hitAt(e); if (!k) return;   // off a handle: a swipe scrolls the page
@@ -17770,27 +17861,27 @@ function shTypeDrop(on){
     // a text box lets go, as it does for a slider drag (which takes the focus): or Ctrl+Z and Space would go on into it. An open type box commits here.
     const a = document.activeElement; if (a && a.matches('input:not([type=range]), textarea, select')){ a.blur(); shapeDraw(); }
     if (ctxPress(e)) return;   // Ctrl+click on a Mac is the right-click
-    const touch = e.pointerType === 'touch', d = SHAPE_H[k.id], p = shParams();
+    const touch = e.pointerType === 'touch', S = shShape(), eng = V().engine, d = S.handles[k.id], p = shParams();
     if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
-    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
+    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
     // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
-    const v0 = d.y && p[d.y], per = d.y === 'tLev' ? G.amp : Math.max(100, G.H);
-    const yAt = v => d.y === 'bend' ? (shapeBend(v0, G.baseF) - shapeBend(v, G.baseF)) * G.H : d.y === 'pitch' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
-    const yVal = dy => d.y === 'bend' ? shapeBendSt(shapeBend(v0, G.baseF) - dy / G.H, G.baseF) : d.y === 'pitch' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
+    const v0 = d.y && p[d.y], per = k.id === 'ls' ? G.amp : Math.max(100, G.H), bf = G.baseF, st = v => shapeTo(S, d.y, v, p);
+    const yAt = v => k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
+    const yVal = dy => k.id === 'ps' ? shapeFrom(S, d.y, shapeBendSt(shapeBend(st(v0), bf) - dy / G.H, bf), p) : k.id === 'pk' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
     // travel stops at the row's ends, as a slider's does: coming back answers at once
-    const xAt = t => G.x0 + Math.sqrt(t / dr.T) * (G.x1 - G.x0), D = shRows();
+    const xAt = v => G.x0 + Math.sqrt(shapeTo(S, d.x, v, p) / dr.T) * (G.x1 - G.x0), D = shRows();
     const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, xAt(D[d.x].max) - dr.x) : 0, holdY = v => d.y ? clamp(v, yAt(D[d.y].max), yAt(D[d.y].min)) : 0;
     // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
     const slop = touch ? 8 : 3; let ax = 0, ay = 0, onX = false, onY = false, lx = e.clientX, ly = e.clientY; const sx = lx, sy = ly;
     try { plot.setPointerCapture(e.pointerId); } catch(_){}
-    const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || V().engine !== 'tone') return end(ev);
+    const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || V().engine !== eng) return end(ev);
       const mul = dragMul(ev), dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
       if (onX) ax = holdX(ax + dx * mul); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = holdX((ev.clientX - sx) * mul); }   // (joining, it takes all of its way: the handle is under the pointer)
       if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
       if (!onX && !onY) return; dr.moved = true; tap = null;
       // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
-      if (onX && ax){ const u = Math.max(0, dr.x + ax - G.x0) / (G.x1 - G.x0); shSet(d.x, dr.T * u * u); }
+      if (onX && ax){ const u = Math.max(0, dr.x + ax - G.x0) / (G.x1 - G.x0); shSet(d.x, shapeFrom(S, d.x, dr.T * u * u, p)); }
       if (onY && ay) shSet(d.y, yVal(ay));
       shapeSoon(); };
     const end = ev => { if (ev.pointerId !== dr.pid) return; plot.removeEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.removeEventListener(t, end); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
@@ -17800,10 +17891,10 @@ function shTypeDrop(on){
     plot.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(t, end);
     addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
   });
-  plot.addEventListener('dblclick', e => { const k = hitAt(e); if (!k || e.target.closest('.shtype')) return; e.preventDefault(); const d = SHAPE_H[k.id]; shType(d.x || d.y, k.id); });
+  plot.addEventListener('dblclick', e => { const k = hitAt(e); if (!k || e.target.closest('.shtype')) return; e.preventDefault(); const d = shShape().handles[k.id]; shType(d.x || d.y, k.id); });
   // the right-click menu (a long press on Android): the slider's own items, for each of the handle's two values
   plot.addEventListener('contextmenu', e => {
-    const k = hitAt(e); if (!k) return; const d = SHAPE_H[k.id], keys = [d.x, d.y].filter(Boolean), D = shRows(), first = keys[0];
+    const k = hitAt(e); if (!k) return; const d = shShape().handles[k.id], keys = [d.x, d.y].filter(Boolean), D = shRows(), first = keys[0];
     const learn = key => () => { const row = shRow(key); setLearn(true); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); };
     const more = keys.slice(1).flatMap(key => [{l:'Reset ' + D[key].l + ' to default', f:() => shReset(key)}, {l:'Type ' + D[key].l + '…', f:() => shType(key, k.id)}, {l:'Learn a MIDI knob for ' + D[key].l, f:learn(key)}]);
     valMenu(e, D[first].l, {reset:() => shReset(first), type:() => shType(first, k.id), learn:learn(first), more:more.length ? more : null});
@@ -19438,8 +19529,8 @@ function anDotCut(p, at){
 }
 function anWaveHit(i, t0, rate, mono, ev){
   if (i !== cur || view !== 'synth' || !anOn('dot') || !(rate > 0)) return;
-  const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !anBox) return;
-  const {cv, w, h} = anBox;
+  const sh = shapeStands();   // the Shape has the waveform's box: the dot runs along its loudness line
+  const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !(sh || anBox)) return;
   const D = c.data.length / c.sr; let from = 0, to = D;
   if (ev){
     const sl = ev.ofsSec != null, s0 = sl ? ev.ofsSec : clamp(ev.ofs || 0, 0, 255) / 256 * D, e0 = sl ? Math.min(D, ev.ofsSec + (ev.durSec || D)) : D;
@@ -19448,14 +19539,25 @@ function anWaveHit(i, t0, rate, mono, ev){
   let dur = Math.abs(to - from) / rate; if (ev && ev.cut != null) dur = Math.min(dur, ev.cut - t0);
   let wait = t0 - heardNow(); if (!(Math.abs(wait) < 3)) wait = 0;
   if (!(dur > 0) || dur + wait <= 0) return;
-  const E = waveEnv(c), slim = h < 64, top = slim ? 14 : 0, hh = slim ? h - 18 : h, amp = hh / 2 - (slim ? 0 : 8), mid = top + hh / 2;   // (drawWave's own places)
-  const N = 48, end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from)), half = Math.max(1, Math.round(WENV * Math.abs(end - from) / D / N / 2)), kf = [];
-  for (let k = 0; k <= N; k++){ const s = from + (end - from) * k / N, m = Math.round(clamp(s / D, 0, 1) * (WENV - 1)); let v = 0;
-    for (let j = Math.max(0, m - half); j <= Math.min(WENV - 1, m + half); j++) if (E.mx[j] > v) v = E.mx[j];
-    kf.push({transform:`translate(${(clamp(s / D, 0, 1) * w).toFixed(1)}px,${(mid - Math.min(1, v) * amp).toFixed(1)}px)`, opacity:1}); }
+  let par, left = 0, top0 = 0, kf, lead = 0, run = dur, sig = '';   // lead: the dot is not on the picture yet (reversed from past its end)
+  const end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from));
+  if (sh){
+    if (shRaf){ cancelAnimationFrame(shRaf); shapeDraw(); }   // (a new pad or value not painted yet)
+    const P = shGeo && shapeDotPath(shGeo, from, end);
+    if (!P){ const at = performance.now() + wait * 1000; for (const p of anDots.slice()) if (p.t0 <= at && at < p.end) anDotCut(p, at); return; }   // (all of it is past the picture's end: no dot, but it still ends the one before)
+    lead = Math.abs(P.s0 - from) / rate; run = Math.abs(P.s1 - P.s0) / rate; par = $('shPlot'); sig = shapeSig(shGeo);
+    kf = P.pts.map(q => ({transform:`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, opacity:1, offset:q.at}));
+  } else {
+    const {cv, w, h} = anBox; par = cv.parentNode; left = anBox.x; top0 = anBox.y;
+    const E = waveEnv(c), slim = h < 64, top = slim ? 14 : 0, hh = slim ? h - 18 : h, amp = hh / 2 - (slim ? 0 : 8), mid = top + hh / 2;   // (drawWave's own places)
+    const N = 48, half = Math.max(1, Math.round(WENV * Math.abs(end - from) / D / N / 2)); kf = [];
+    for (let k = 0; k <= N; k++){ const s = from + (end - from) * k / N, m = Math.round(clamp(s / D, 0, 1) * (WENV - 1)); let v = 0;
+      for (let j = Math.max(0, m - half); j <= Math.min(WENV - 1, m + half); j++) if (E.mx[j] > v) v = E.mx[j];
+      kf.push({transform:`translate(${(clamp(s / D, 0, 1) * w).toFixed(1)}px,${(mid - Math.min(1, v) * amp).toFixed(1)}px)`, opacity:1}); }
+  }
   while (anDots.length >= 16) anDotDrop(anDots[0]);
-  const d = document.createElement('i'); d.className = 'awd'; d.style.left = anBox.x + 'px'; d.style.top = anBox.y + 'px'; cv.parentNode.append(d);
-  const now = performance.now(), a = d.animate(kf, {duration:dur * 1000, delay:wait * 1000}), n = {d, a, c, cut:null, t0:now + wait * 1000, end:now + (wait + dur) * 1000};
+  const d = document.createElement('i'); d.className = 'awd'; d.style.left = left + 'px'; d.style.top = top0 + 'px'; par.append(d);
+  const now = performance.now(), a = d.animate(kf, {duration:run * 1000, delay:(wait + lead) * 1000}), n = {d, a, c, sh:sig, cut:null, t0:now + wait * 1000, end:now + (wait + lead + run) * 1000};
   for (const p of anDots){ if (p.t0 <= n.t0){ if (n.t0 < p.end) anDotCut(p, n.t0); } else if (p.t0 < n.end) anDotCut(n, p.t0); }
   anDots.push(n); anWave = n; a.onfinish = () => anDotDrop(n);
 }
@@ -19546,6 +19648,13 @@ function skinAccent(sk){
     const sc = ch + Math.min(dl, 0.4) + (i === 1 ? 0.08 : 0); if (sc > bs){ bs = sc; best = h; } });
   return best;
 }
+// Black or white on the accent, whichever reads better (one of the two is always 4.5:1 or more)
+function onAccent(h){
+  let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(h); if (!m) return '#000000';
+  const x = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+  const [r, g, b] = [0, 2, 4].map(i => { const v = parseInt(x.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
+}
 function applySkin(id){
   const sk = SKINS.find(k => k.id === id) || SKINS[2]; skin = sk.id;
   const de = document.documentElement;
@@ -19553,7 +19662,7 @@ function applySkin(id){
   else { de.setAttribute('data-skin', sk.id); de.setAttribute('data-skinbase', sk.base || sk.id); }
   try { localStorage.setItem(SKK, sk.id); localStorage.setItem('thunderplus-skinbase-v1', sk.base || sk.id); } catch(e){}
   { let ac = skinAccent(sk); if (!ac) try { ac = getComputedStyle(de).getPropertyValue('--ink').trim(); } catch(e){}   // SKIN ACCENT FOR THE FX BAR
-    fxAcV = ac || '#ff5a1f'; de.style.setProperty('--fxac', fxAcV); }
+    fxAcV = ac || '#ff5a1f'; de.style.setProperty('--fxac', fxAcV); de.style.setProperty('--fxon', onAccent(fxAcV)); de.style.setProperty('--fxfar', onAccent((sk.dots || [])[0] || '#ffffff')); }
   document.querySelectorAll('#skins .skin').forEach(b => b.setAttribute('aria-checked', String(b.dataset.id === sk.id)));
   try { drawWave(); renderPads(); } catch(e){}
   rbWheel();
@@ -29052,7 +29161,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=900', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=902', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32076,7 +32185,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 900;
+const BUILD = 902;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36811,6 +36920,9 @@ grid.addEventListener('pointerdown', e => {
     if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true);
 }, true);
+// + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
+grid.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fxadd')) e.preventDefault(); });
+grid.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.fxadd'); if (!b || tv !== 'fx') return; const k = +b.dataset.k; cs.fx.y = k + 1; draw(); rowsOf('fx')[k + 1].tap(); });
 grid.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('fxpane')){ fxPaneTop = e.target.scrollTop; fxPaneCue(); } }, true);
 let CW = 0.6, meterEls = [], masterEls = [], trimEls = [], trimLit = '';
 const MH = 8, MW = 36;
@@ -37276,8 +37388,13 @@ function draw(){
       if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; L.push([], ln); }
       else if (r.gap) L.push([]);
       if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); return; }
-      const val = r.show ? r.show() : r.fmt ? r.fmt(r.get()) : (r.min < 0 ? sgn(r.get()) : hx(r.get()));
-      L.push([{t:r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v'), x:0, y}]);
+      let val = r.show ? r.show() : r.fmt ? r.fmt(r.get()) : (r.min < 0 ? sgn(r.get()) : hx(r.get()));
+      // COMPUTER FX SLOT ROWS: the label is just SLOT n; an empty slot under the cursor says Empty and gets + ADD EFFECT
+      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && !isMobile(), none = fr && !r.get(), add = none && y - 1 === cFxS;
+      if (add) val = 'Empty';
+      L.push([{t:fr ? 'SLOT ' + y : r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v') + (none ? ' fxmt' : ''), x:0, y}]);
+      if (add) L[L.length - 1].push(`<button type="button" class="fxadd" tabindex="-1" data-k="${y - 1}">+ ADD EFFECT</button>`);
+      if (fr){ L[L.length - 1].fxrow = true; if (y === 1) L[L.length - 1].fxtop = true; }
       // FX: the slot whose controls are shown is highlighted (owner, 2 Nov: "make it clearer what effect you are editing")
       if (tv === 'fx' && y >= 1 && y <= FXSLOTS && y - 1 === cFxS) L[L.length - 1].fxsel = true;
       if (tv === 'fx' && y === FXSLOTS + 1) L[L.length - 1].fxact = true;   // PINNED (15 Nov): the open slot's ACTIVE line stays at the top of the controls while a long effect scrolls
@@ -37285,7 +37402,7 @@ function draw(){
     });
   }
   const spanH = s => typeof s === 'string' ? s : `<span class="${s.cls || ''}"${s.x != null ? ` data-x="${s.x}" data-y="${s.y}"` : ''}${s.r != null ? ` data-r="${s.r}"` : ''}${s.lfo ? ` data-lfo="${esc(s.lfo)}"` : ''}${s.title ? ` title="${esc(s.title)}"` : ''}${s.st ? ` style="${s.st}"` : ''}>${esc(s.t)}</span>`;
-  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + '">' + ln.map(spanH).join('') + '</div>');
+  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + '">' + ln.map(spanH).join('') + '</div>');
   if (tv === 'fx' && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
   const gh = gl.join('');
   let rebuilt = gh !== gridHTML, pvKept = false;
@@ -42471,7 +42588,9 @@ const gridDown = e => {
   // and a drag only changes what is already there. A click on an effect cell still opens the effect picker. Touch is
   // unchanged: a tap on the cursor's cell is EDIT.
   const mp = tv === 'phrase' && e.pointerType === 'mouse';
-  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:mp && getCell('phrase', x, y) < 0};
+  // FX SLOT ROWS + MOUSE (build 901): a drag there moves the slot (FX SCREEN DRAG) and never steps through the effects; a click is still EDIT
+  const slotRow = tv === 'fx' && e.pointerType === 'mouse' && !!(e.target.closest && e.target.closest('.fxrow'));
+  drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:was, moved:false, sy:c.y, mp, hold:slotRow || (mp && getCell('phrase', x, y) < 0), at:slotRow ? [e.clientX, e.clientY] : null};
   // HOLD BEFORE A DRAG EDITS (owner, 7 Nov, touch): a finger on the cursor's cell changes its value only after resting there
   // ~250 ms (a short buzz says so); a swipe that starts sooner scrolls, as it does anywhere else. A tap is still EDIT.
   if (e.pointerType !== 'mouse'){ drag.wait = {t0:performance.now(), x0:e.clientX, y0:e.clientY};
@@ -42537,7 +42656,7 @@ function cmdCtx(e){
 scr.addEventListener('contextmenu', cmdCtx);
 scr.addEventListener('wheel', () => sxMenuClose(), {passive:true});
 scr.addEventListener('pointerdown', e => {
-  if (sdrag || drag || (e.button && e.button > 0) || e.target.closest('[data-x],[data-r],#fxPick,#tArr,.sxsw,.sxpk,#tGridTop')) return;   // #tGridTop: TO TOP in the classic grid's corner (a swipe's pointer capture took its click); #tArr: Arrange as the Song screen has its own touch; .sxsw/.sxpk: SONG EXTRAS' buttons in the stage
+  if (sdrag || drag || (e.button && e.button > 0) || e.target.closest('[data-x],[data-r],#fxPick,#tArr,.sxsw,.sxpk,.fxadd,#tGridTop')) return;   // #tGridTop: TO TOP in the classic grid's corner (a swipe's pointer capture took its click); #tArr: Arrange as the Song screen has its own touch; .sxsw/.sxpk: SONG EXTRAS' buttons in the stage
   startScroll(e);
 });
 let sdragPend = 0;
@@ -42575,6 +42694,7 @@ function gridDragMove(){
 }
 grid.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.at && Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) >= 6) drag.moved = true;   // (a slot row: a drag, so letting go is no click)
   // HOLD BEFORE A DRAG EDITS (touch): until the hold is up, a move past 8 px hands the gesture to the scroll from where it
   // started; smaller moves are a resting finger and change nothing
   if (drag.wait){ const W = drag.wait;
@@ -43738,6 +43858,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [902, '24 Dec', ['The Shape panel is now on FM Drum and Skin pads as well as Tone drum: drag the squares to change decay, pitch bend and noise. On the unfolded phone, the live dot now runs along the loudness line when a pad plays.']],
+  [901, '24 Dec', ['Computer, FX: the eight slots are ruled rows. An empty slot under the cursor says Empty and has a + ADD EFFECT button that opens the effect list for that slot.']],
   [900, '24 Dec', ['New effect: STEM, for tracks (Utility). Level, low cut and high cut, with a group number: every STEM of a group moves together, so one fader can turn all the drum tracks down. LINK makes the slot after each of them the group’s insert. Groups can be named (› NAME GROUP).']],
   [899, '24 Dec', ['Unfolded phone, Phrase: bigger text (about 11 px), with all 32 rows still showing. A− and A+ beside PHR and PAT change the text size, and the divider beside Arrange is easier to grab. If you had raised TEXT SIZE to cope with the small text, Phrase now looks bigger: press A− to bring it down.']],
   [898, '24 Dec', ['Folded phone, Phrase: bigger text (about 12 px, 16 rows) across the whole width, and the song strip is one row with every track on it. PIN is beside PHRASE and PATTERN. With Key hints off, a ? at the bottom right shows them; new phone installs start that way.']],
