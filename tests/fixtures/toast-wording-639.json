@@ -369,7 +369,7 @@
   "id": "T534",
   "file": "waves/index.html",
   "old": "'Squared up.'",
-  "new": "'Cable squared up'"
+  "new": "'Cable segmented'"
  },
  {
   "id": "T567",
@@ -399,7 +399,7 @@
   "id": "T605",
   "file": "chains/index.html",
   "old": "'Squared up.'",
-  "new": "'Cable squared up'"
+  "new": "'Cable segmented'"
  },
  {
   "id": "T628",
@@ -1329,13 +1329,13 @@
   "id": "T560",
   "file": "waves/index.html",
   "old": "'Select on: tap modules to pick them, drag the background for a box. Hold a module for Group, Copy or Delete.' : 'Select off.'",
-  "new": "'Select: tap modules, or drag a box. Hold a module for Group, Copy, Delete.' : 'Select off'"
+  "new": "'Select: tap modules or cables, or drag a box. Hold one for its menu.' : 'Select off'"
  },
  {
   "id": "T632",
   "file": "chains/index.html",
   "old": "'Select on: tap modules to pick them, drag the background for a box. Hold a module for Group, Copy or Delete.' : 'Select off.'",
-  "new": "'Select: tap modules, or drag a box. Hold a module for Group, Copy, Delete.' : 'Select off'"
+  "new": "'Select: tap modules or cables, or drag a box. Hold one for its menu.' : 'Select off'"
  },
  {
   "id": "T562",
