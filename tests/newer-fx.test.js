@@ -8,7 +8,7 @@ const ls = {};
 const P = X.runClosure('index.html', ['normSong', 'freshSong', 'songOut', 'normTfx', 'tfxChain', 'fxCount', 'fxAny', 'hasTailAny', 'fxList', 'fxShort', 'fxNameOf', 'tfxDef', 'freshFx', 'voiceFromJSON', 'voiceToJSON', 'TFX_KEEP_MAX'],
   { console, setTimeout() {}, clearTimeout() {}, Float32Array, localStorage: { getItem: k => k in ls ? ls[k] : null, setItem: (k, v) => { ls[k] = String(v); } }, tpLog() {}, document: { addEventListener() {} } }, { stop: ['S', 'localStorage', 'tpLog'] });
 const copy = o => JSON.parse(JSON.stringify(o));
-const STEM = { type: 'stem', on: true, grp: 3, x: { y: [1] } };
+const STEM = { type: 'newfx', on: true, grp: 3, x: { y: [1] } };
 function song() {
   const j = copy(P.songOut(P.normSong(copy(P.freshSong()))));
   j.tfx[2][5] = copy(STEM); j.mfx[0] = copy(STEM);
@@ -33,12 +33,12 @@ test('it is silent: not in the live chain, not counted, no tail; the other slots
   const chain = copy(P.tfxChain(A, 48000, 120));
   assert.deepEqual(chain.map(c => c.slot), [1]);
   assert.equal(P.fxCount([copy(STEM)]), 0); assert.ok(!P.fxAny([copy(STEM)])); assert.ok(!P.hasTailAny([copy(STEM)]));
-  assert.equal(P.fxList([copy(STEM)]), 'STEM'); assert.equal(P.fxShort([copy(STEM)]), 'STEM'); assert.equal(P.fxNameOf('stem'), 'newer version');
-  assert.deepEqual(copy(P.tfxDef('stem').ps), []); assert.match(P.tfxDef('stem').long, /From a newer version of Thunder Plus\. It is kept with the song but does nothing here\./);
+  assert.equal(P.fxList([copy(STEM)]), 'NEWFX'); assert.equal(P.fxShort([copy(STEM)]), 'NEWFX'); assert.equal(P.fxNameOf('newfx'), 'newer version');
+  assert.deepEqual(copy(P.tfxDef('newfx').ps), []); assert.match(P.tfxDef('newfx').long, /From a newer version of Thunder Plus\. It is kept with the song but does nothing here\./);
 });
 test('junk is still dropped', () => {
   for (const type of ['__proto__', 'constructor', 'toString', '', 7, null, undefined, ['x'], {}]) assert.equal(P.normTfx({ type, on: true }), null, String(type));
-  assert.equal(P.normTfx({ type: 'stem', big: 'x'.repeat(P.TFX_KEEP_MAX) }), null);
+  assert.equal(P.normTfx({ type: 'newfx', big: 'x'.repeat(P.TFX_KEEP_MAX) }), null);
 });
 test('a song with only known effects is unchanged by all this', () => {
   const j = copy(P.songOut(P.normSong(copy(P.freshSong())))); j.tfx[0][0] = copy(P.normTfx({ type: 'eq' }));
@@ -55,7 +55,7 @@ test('readers of a slot type are guarded', () => {
     /const D = tfxDef\(f\.type\), on = /, /for \(const q of tfxDef\(f\.type\)\.ps\)/, /\(k \+ 1\) \+ ' ' \+ tfxDef\(f\.type\)\.n \+ ' ' \+ fxNameOf/]) assert.match(src, re);
 });
 test('the song’s own presets of a newer effect are kept with it', () => {
-  const j = copy(P.freshSong()); j.fxPre = { stem: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }], constructor: [{ name: 'x', v: {} }] };
+  const j = copy(P.freshSong()); j.fxPre = { newfx: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }], constructor: [{ name: 'x', v: {} }] };
   const o = copy(P.songOut(P.normSong(j)));
-  assert.deepEqual(o.fxPre, { stem: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }] });
+  assert.deepEqual(o.fxPre, { newfx: [{ name: 'Drums', v: { lvl: 3 }, more: [1] }] });
 });

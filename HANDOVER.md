@@ -4,22 +4,30 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (24 Dec 2026, 23:00 Central): beta = build 899, native = 886, main = 856
+## PICK UP HERE (24 Dec 2026, 23:15 Central): beta = build 900 (STEM), native = 886 until #1023, main = 856
 
-- **Branches:** `beta` = build 899 (all ten design steps; #1022, notes only, merged; checks green). `native` = page build 886, newest Android build 1689. `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 900 (the ten design steps, 888 to 899, then STEM). `native` = page build 886 until #1023 is merged; newest Android build 1689 (it lacks #1007, merged after it was built). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers start** (one PR each, reviewed by a separate Opus 5.6 or Fable session; the owner lets a session merge into `beta` once checks pass and that review is done; `native` only for the sync he said yes to):
-  - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Open, not reviewed yet. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
-  - [ ] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Not started.
-  - [ ] Shape: the live dot on the Tone drum's curve. Not started.
+  - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
+  - [ ] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Being built as build 901 (branch `fx-rows`).
+  - [ ] Shape: the live dot on the Tone drum's curve. Being built as build 902 (branch `shape-all`), with FM Drum and Skin.
   - [ ] Shape on the other engines, in groups: FM Drum and Skin; then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Not started.
-- **STEM (web #1008, native #1011) waits for the owner's word.** #1008 conflicts with `beta` and is titled build 888, a number now used: it needs a new number and a merge of `beta` first. #1011 goes after it. The owner asked on 24 Dec what STEM is.
-- **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). Not looked at in this session: check whether they are still needed.
+- **STEM: the owner said yes, web then native (24 Dec, 22:54), with a CodeRabbit review if possible.** Web #1008 = build 900. Then native #1011: merge `beta` into `stem-native` first (after #1023); web files change on `beta` only, so `stemOk` in `thunder-core-client.js` came over with #1008.
+- **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
+
+## Build 900 (24 Dec 2026): the STEM effect in the web app (phase 5 stage S2; the owner said to merge it, web then native, 24 Dec 22:54)
+
+- **STEM** (`TFX.stem`, id 104, Utility; tracks and buses, not the master): `grp` 1–8, `lvl` (204 = exactly 0 dB, 0 = off), `lc`, `hc`, `link`; order only ever appended to. Maps `stemGain` / `stemLcHz` / `stemHcHz` and DSP `StemCore` in `index.html` (for stage S3 to port).
+- **Groups:** `stemSync()`, first thing in `saveSong`, copies an edit of one STEM (level, cuts, link, on / off) to its group before the undo step; a new or regrouped STEM takes the group’s values. A group only passed through while stepping GROUP (3 s, `f._own`) leaves nothing behind. LINK makes the next slot the group’s insert (turning it on asks before replacing a different effect; joining a group that is already linked takes its insert at once, with a message, and Undo brings the old effect back). Moving an effect (`fxMove`) copies nothing: a moved STEM moves alone. Presets keep GROUP and LINK. Pattern commands, LFOs, macros and scenes stay on their track. Group names: `S.stemNm`, saved only when set.
+- **Native apps:** the engine does not know STEM yet, so a song with any STEM, one at 0 dB or switched off too, plays and renders on the page’s engine (`stemNeedsPage`; lifts when the client has `stemOk()`). A STEM added during a native PLAY is heard from the next PLAY.
+- **Audio thread:** `StemCore`, the `c.t === 104` branch in `ThunderFx.set` (both in `index.html`).
+- Owner’s punch list (24 Dec): **Phone and computer, build 900:** put STEM (Utility) on two or three drum tracks: moving LEVEL, LOW CUT or HIGH CUT on one moves them all, without clicks. Put a compressor in the slot after one, set LINK on: each gets it. Name the group (› NAME GROUP): every STEM shows it. Undo once takes back one move on all of them.
 
 ## DESIGN BUILD (24 Dec 2026): the approved design review, one PR per step
 
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
-**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 belongs to another chat; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
+**Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 was never used; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
 
 ### Build 899: Phrase on the unfolded phone
@@ -132,7 +140,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 ### Build 890: Synth labels and headers
 
-- Step 2 of the design build. (889 is left for STEM, PR #1008.) Tone drum rows carry a short label `s` for display only; `l` stays the full name for MIDI learn, menus, tooltips, `rowLabel` and screen readers.
+- Step 2 of the design build. (889 was left for STEM, which became build 900.) Tone drum rows carry a short label `s` for display only; `l` stays the full name for MIDI learn, menus, tooltips, `rowLabel` and screen readers.
 - `engHeadInit` moves ?, Random and Init to the first visible section heading on the Bass, Blip, Engine and Voice cards; the tag line now opens the ? text. The Layers card keeps its header.
 - The words Engine and Preset show beside the steppers from 1200 px up; the unfolded phone gets them in step 3.
 - Tests: `tests/synth-labels-headers.test.js`; `synth-compact-header` now pins the ? at 40 px beside the heading (was 44 in the old header).
@@ -153,7 +161,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 
 ## 24 Dec 2026: build 887, an effect from a newer version is kept (phase 5 stage S1, approved by the owner)
 
-- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, is built and waits for the owner (#1008).
+- A track or master effect slot whose type this build does not know keeps its place and its whole JSON through load, edit, autosave and save (`normTfx` / `keepTfx`). Before, the next save deleted it. It is silent (not in the audio chain, not counted as on), shows its name and a note, and can be moved or removed. A newer effect, STEM, came with build 900.
 - Pad effects already survived (test added, `tests/newer-fx.test.js`). Builds before 887 still drop such a slot.
 - The song's own presets of such an effect are kept too (`normFxPre`). **Not kept:** saving a PERFORM part again leaves a newer effect's values out of that part.
 - Owner's punch list (24 Dec): **Phone, build 887:** open a song that holds an effect from a newer version (none exists until STEM ships): the slot shows its name and "From a newer version…", sounds as if empty, and is still there after save and reopen. For now: open a few usual songs and check their effects show and sound as before.
@@ -3250,7 +3258,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**STEM, a yes or no (24 Dec):** a track and bus effect that puts tracks in up to 8 linked groups, so one level and one low / high cut move the whole group. May it go into the app (web #1008, then native #1011)?
+**STEM (24 Dec): you said yes.** Left for you: its checks under Build 900 at the top.
 
 **Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Once the app has build 891 or later (after PR #1023 and a new desktop build), copy the playback report before resetting: it says where the sound stops.
 
@@ -3262,9 +3270,9 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ~~**Master sleep, the silence floor (9 Dec, native #719)**~~ **DONE: owner said "floor on" (9 Dec); native #723 sets 1e-15 in `LiveHost::create`.** The master's suppressor now sleeps on ELECTRO too; the output differs from the unfloored engine by up to 3.5e-18.
 
-**Google Drive on the Mac and Windows apps (11 Dec, build 802 / native #759):** create an OAuth client of type **Desktop app** in the same Google Cloud project as the Drive web client (APIs & Services > Credentials; keep the `drive` scope and the test users) and give its client ID and secret to the build as repository secrets `THUNDER_DRIVE_CLIENT_ID` / `THUNDER_DRIVE_CLIENT_SECRET` (the native-desktop workflow's configure step must export them: a workflow edit outside `native/`, not done yet). Until then the desktop app shows no Drive items (the shell says `drive.auth` false). The web client ID in `index.html` cannot be used: Google only allows loopback redirects for Desktop clients.
+**Google Drive on the Mac and Windows apps (11 Dec, build 802 / native #759):** create an OAuth client of type **Desktop app** in the same Google Cloud project as the Drive web client (APIs & Services > Credentials; keep the `drive` scope and the test users) and give its client ID and secret to the build as repository secrets `THUNDER_DRIVE_CLIENT_ID` / `THUNDER_DRIVE_CLIENT_SECRET` (the native-desktop workflow already passes them on). Until then the desktop app shows no Drive items (the shell says `drive.auth` false). The web client ID in `index.html` cannot be used: Google only allows loopback redirects for Desktop clients.
 
-**Google Drive on the Android app (11 Dec, build 804 / native #773):** in the same Google Cloud project create an OAuth client of type **Android** for each package `app.thunderplus.android`, `app.thunderplus.android.beta` and `app.thunderplus.nativetest` (or only the one you test), each with its signing key's SHA-1 (your release key, or `ci-debug.keystore` for DEBUGKEY builds); in each client's Advanced settings enable **custom URI scheme** (off by default for new clients); keep the `drive` scope and the test users. Then set the client ID as the repository secret `THUNDER_DRIVE_ANDROID_CLIENT_ID` (the Android workflow must export it to the build: a workflow edit outside `native/`, the lead's follow-up). Until then the app shows the page's old Google popup path (the shell says `auth` false or has no `thunderDrive`).
+**Google Drive on the Android app (11 Dec, build 804 / native #773):** in the same Google Cloud project create an OAuth client of type **Android** for each package `app.thunderplus.android`, `app.thunderplus.android.beta` and `app.thunderplus.nativetest` (or only the one you test), each with its signing key's SHA-1 (your release key, or `ci-debug.keystore` for DEBUGKEY builds); in each client's Advanced settings enable **custom URI scheme** (off by default for new clients); keep the `drive` scope and the test users. Then set the client ID as the repository secret `THUNDER_DRIVE_ANDROID_CLIENT_ID` (the Android workflow already passes it on). Until then the app shows the page's old Google popup path (the shell says `auth` false or has no `thunderDrive`).
 
 **When the owner asks "what do I need to do?" (or "what's waiting on me?"): answer from THIS section, most useful first, in a few lines; then offer the punch list below.** An item leaves when he says it is done or decides against it. Add an item whenever work is waiting on him (a decision, a secret, a device test, an account). Port details: `docs/port/PICKUP.md` on `native`.
 
@@ -3298,7 +3306,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 8. **Owner's parity tester (5 Dec):** the owner may hand a low-cost agent (e.g. Freebuff) a prompt to compare the web beta with the native desktop app area by area and open a PR into `beta` with `PARITY-TEST-<date>-<os>.md` (report only, no merging, no other files). When that PR arrives: turn its mismatches into to-dos here, checked against `docs/port/PARITY-AUDIT.md`.
 
 0a. ~~Fable: review PR #566~~ DONE 5 Dec: the audio-thread pool adoption read line by line, approved (single owner per pool, no allocation / lock / free on the audio thread; every reader of the adopted pool is on the audio thread).
-0b. **Windows: not tested at all yet (owner, 3 Dec).** Plan a thorough pass on the owner's Windows machine this weekend (5 / 6 Dec): the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
+0b. **Windows: a thorough pass on the owner's Windows machine (planned 3 Dec for 5 / 6 Dec; no result recorded here):** the `desktop-native-test` win-x64 zip and the regular desktop app, with the punch list's computer items. Claude prepares a Windows checklist before then. Checklist: punch list → Windows weekend pass.
 1. **Android signing secrets: DONE (check).** Signed betas exist (1082, 1099, 1113, 1127, 1134), so the secrets are set. Keep the keystore file and password safe: losing them means a later build cannot install over an earlier one.
 2. **Build 677 / 678 on the web app (2 minutes; the phone passed 677 on 25 Nov, the computer is left):** the app opens and plays as before; Settings → Audio → Sequencer shows only the two old choices. (Items in the punch list below.)
 3. **Debug-key test APK (25 Nov): OBSOLETE (check).** Replaced by the signed betas. Only if that old APK is still on the Fold: uninstall it before installing a signed beta, and save songs to the songs folder first.
