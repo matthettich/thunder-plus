@@ -1773,7 +1773,6 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdrail{flex:none; height:auto; flex-flow:column nowrap; background:transparent; padding:2px 2px 10px; overflow:visible}
 :root[data-unfold="flatgrip"] #fgDock .fgdrail .dkcb{width:auto; max-width:calc(100% - 8px)}
 :root[data-unfold="flatgrip"] .tscr .pstail{display:none}   /* owner 19 Dec: no "1/32 song" label; the PHRASE / PATTERN switch takes its place right after LPB */
-:root[data-unfold="flatgrip"] body.arrvis .tarrh{width:26px}   /* a 26 px hit area (>= 24) on the Arrange | phrase divider */
 :root[data-unfold="flatgrip"] #fgDock .fgdadd{flex:none; min-height:0; height:auto; margin:0; padding:5px; border:1px dashed var(--ink); background:transparent; color:var(--ink); font:inherit; font-weight:700; letter-spacing:.05em; text-align:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdempty{flex:none; padding:4px 2px; color:var(--muted); text-align:center}
 /* build (owner 20 Dec): an open effect in the dock's FX tab: its values as touch sliders (rows 40 px, the whole row drags sideways; the value text is the FX bar's own handler) */
@@ -1787,11 +1786,11 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdps .fr.sel b{text-decoration:underline}
 :root[data-unfold="flatgrip"] #fgDock .fgdps .fr span{isolation:isolate}
 /* build (owner 20 Dec): MOD / MIX tabs: touch controls, rows 40 px, slider track 32 px */
-:root[data-unfold="flatgrip"] #fgDock .fgds.row{display:grid; grid-template-columns:minmax(0, 11ch) minmax(0, 1fr) minmax(0, 8ch); align-items:center; min-height:40px; gap:6px; margin:0}
+:root[data-unfold="flatgrip"] #fgDock .fgds.row{display:grid; grid-template-columns:minmax(0, 11ch) minmax(64px, 1fr) minmax(0, 8ch); align-items:center; min-height:40px; gap:6px; margin:0}
 :root[data-unfold="flatgrip"] #fgDock .fgds.row label{font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
 :root[data-unfold="flatgrip"] #fgDock .fgds.row input[type=range]{width:100%; height:32px; margin:0; touch-action:pan-y}
 :root[data-unfold="flatgrip"] #fgDock .fgds.row output{font-size:13px; text-align:right; white-space:nowrap; min-height:32px; display:flex; align-items:center; justify-content:flex-end}
-:root[data-unfold="flatgrip"] #fgDock .fgdst{display:grid; grid-template-columns:minmax(0, 11ch) 40px minmax(0, 1fr) 40px; align-items:stretch; gap:4px; min-height:40px; font-size:13px}
+:root[data-unfold="flatgrip"] #fgDock .fgdst{display:grid; grid-template-columns:minmax(0, 11ch) 40px minmax(48px, 1fr) 40px; align-items:stretch; gap:4px; min-height:40px; font-size:13px}
 :root[data-unfold="flatgrip"] #fgDock .fgdst > span{display:flex; align-items:center}
 :root[data-unfold="flatgrip"] #fgDock .fgdst button, :root[data-unfold="flatgrip"] #fgDock .fgdtg{min-width:0; min-height:40px; height:auto; margin:0; padding:0 4px; border:1px solid var(--ink); background:transparent; color:var(--ink); font:inherit; font-size:13px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 :root[data-unfold="flatgrip"] #fgDock .fgdst button:active, :root[data-unfold="flatgrip"] #fgDock .fgdtg:active{background:var(--ink); color:var(--inv)}
@@ -3891,6 +3890,36 @@ body.apfs #apStrip .apsh span{color:var(--ts-bg)}
 body.apfs #apStrip .apsh i{background:#9a63ff; border-color:#9a63ff; color:#fff}
 body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
 /* ===== END ARRANGE PAGING ===== */
+/* UNFOLDED PHRASE (24 Dec, design step 10, owner-approved mockup): Flat grip's plain Phrase view, about 11 px at TEXT SIZE 100 % (PH_UNFOLD). Title (28 px) and status (22 px) are fixed, so the text size does
+   not depend on what they hold. LEN / LPB and the track stay on the title line only where they fit (thdFit). */
+.ufzm{display:none}
+body.ufph .tscr .thd{position:relative; z-index:2; height:28px; align-items:center; font-size:13px; gap:6px}
+body.ufph .tscr .thd.f7{height:auto}   /* dragged narrower than the title line: the buttons drop to a second line (the text's size stays, a row or two fewer show) */
+body.ufph .tscr .thd.f7 .thl{flex-wrap:wrap; height:auto; row-gap:16px; min-height:28px}
+body.ufph .tscr .thl{flex:1 1 auto; align-items:center; gap:6px; height:28px}
+body.ufph .tscr #tTitle{font-weight:800}
+body.ufph .tscr .tpset{font-size:11px}
+body.ufph .tscr .tsub{font-size:11px}
+body.ufph .tscr .thd:has(.tpset .cur) .tpset{display:inline}   /* the cursor on LEN / LPB (the keys above row 00): shown even where the line is too tight, in place of the title */
+body.ufph .tscr .thd:has(.tpset .cur) #tTitle{display:none}
+body.ufph .tscr .ufzm{display:flex; flex:none; margin-left:auto}
+body.ufph .tscr .thl .pvseg{font-size:11px; flex:none}
+body.ufph .tscr .thl :is(.ufzm, .pvseg) button{position:relative; font:700 11px/1 var(--mono); height:24px; min-height:0; min-width:28px; padding:0 6px; border:1px solid var(--ts-ink); border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; cursor:pointer}
+body.ufph .tscr .thl .ufzm button + button{border-left:0}
+body.ufph .tscr .thl .pvseg button.on{background:var(--ts-ink); color:var(--ts-bg)}
+body.ufph .tscr .thl :is(.ufzm, .pvseg) button::before{content:''; position:absolute; left:0; right:0; top:-11px; height:40px}   /* 40 px tall: up into the screen's edge, a few px over the column letters, never a row of notes */
+body.ufph .tscr .tgrid{padding-top:0}
+body.ufph .tscr .tgrid .ln{height:var(--fprh); line-height:var(--fprh)}
+body.ufph .tscr .tgrid .ln:first-child{font-size:1em}
+body.ufph .tscr .tinfo{height:22px; box-sizing:border-box; overflow:hidden; margin:0; padding:3px 0 0}
+body.ufph .tscr #tInfo{height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:18px}
+/* FLAT GRIP DIVIDER (design step 10): a square 5 x 56 px ink bar, 24 px to touch, between Arrange's last track and the text column's first. */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong).arrleft .tbody > .tarr .tarrh{right:-12px; width:24px}
+/* on the plain Phrase view the grip sits 2 px further in: 10 px inside Arrange (its own padding, past MST) to 14 px into the text column, clear of the last track and of the row numbers */
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong).arrleft.ufph .tbody > .tarr .tarrh{right:-14px}
+:root[data-unfold="flatgrip"] body.arrvis.arrleft.ufph .tscr{padding-left:14px}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong):not(.arrleft) .tbody > .tarr .tarrh{left:-12px; width:24px}
+:root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tbody > .tarr .tarrh::after{left:9.5px; width:5px; height:56px; margin-top:-28px; border-radius:0; background:var(--ar-ink); opacity:1}
 /* FOLDED PHRASE (24 Dec, design step 9, owner-approved mockup): the plain Phrase view on a phone under 600 px read at about 7 px. body.foldph (phRuleSync: PHRASE view,
    Mobile setup, under 600 px; never Pattern view, unfolded or the computer): 16 rows of about 12 px with the columns across the full width, the song strip as one row, PIN
    on the title line and the key hints behind "?". Title (28 px), strip (28 px) and status (23 px) are fixed, so the room for the rows, and so the text size, does not depend
@@ -31397,10 +31426,15 @@ function setSp(on){ spOn = !!on; try { localStorage.setItem(SIMPK, spOn ? '1' : 
    TEXT SIZE 100 % (a screen too short for `rows` shows fewer, never smaller text); lh: row height per text px; cols: characters that must fit across (poly, four notes);
    chrome: px of title, strip and status around the grid. A new layout (the unfolded phone, step 10) adds its own entry and its test in phRule. */
 const PH_FOLDED = {id:'fp', rows:16, min:11, max:13, lh:13 / 12, cols:38, chrome:79};
+/* UNFOLDED PHRASE (24 Dec, design step 10): Flat grip's plain Phrase view is sized from the height alone (no `cols`: never from the pane's width, so dragging Arrange does not change the text,
+   and the pane's width follows the text, not the other way: no loop). rows is 32 for a shorter phrase too, so the size (and Arrange's width) does not jump between phrases; longer ones scroll.
+   head: the least width of the text column, so PHRASE 000, A− A+ and PHR | PAT fit at a small TEXT SIZE. */
+const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head:208};
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
-const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && isMobile() && !mqUnfolded.matches && !pvActive() ? PH_FOLDED : null;
-function phRuleSync(){ const on = !!phRule(), B = document.body.classList; if (B.contains('foldph') === on) return false; B.toggle('foldph', on);
-  if (!on){ fpRH = 0; grid.style.removeProperty('--fprh'); const h = $('fpHelp'); if (h) h.hidden = true; }
+const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
+function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, B = document.body.classList; if (B.contains('foldph') === fold && B.contains('ufph') === uf) return false; B.toggle('foldph', fold); B.toggle('ufph', uf);
+  if (!r){ fpRH = 0; grid.style.removeProperty('--fprh'); }
+  if (!fold){ const h = $('fpHelp'); if (h) h.hidden = true; }
   if (apReady) apStrip(apStripOk());   // the strip is one row or three: drawn so before anything is measured (else PATTERN was sized under the one-row strip)
   return true; }
 // Puts the body class on (Arrange hides) and returns true when it changed, so the text is sized again.
@@ -34812,7 +34846,7 @@ function go(v){
     else if (t === MT) cs.mixer.y = 7; else { cs.mixer.x = t; if (cs.mixer.y === 7) cs.mixer.y = 0; }
   }
   if (v === 'mixer' && (tv === 'fx' || tv === 'mod')){ if (cFxT < NT){ cs.mixer.x = cFxT; if (cs.mixer.y === 7) cs.mixer.y = 0; } else cs.mixer.y = 7; }   // FX on the master: the Mixer's master row
-  const refit = (tv === 'mixer') !== (v === 'mixer');   // the Mixer is sized for more rows
+  const refit = (tv === 'mixer') !== (v === 'mixer') || (tv !== v && ufActive());   // the Mixer is sized for more rows; Flat grip: each screen has its own size (design step 10), so the first visit is the size of the second
   if (loopSel && !tp.on && !(tv !== 'song' && loopArm && loopArm.v === 'song')) loopFor(tv);   /* (LOOP SEL: keep the selection's rows as the armed loop before the selection goes with the screen; 15 Nov. 24 Nov, build 675: not when Arrange's rows are already armed and the screen being left is another one: a note selected in a phrase replaced the armed rows with the phrase's, so back on Arrange PLAY no longer looped them) */
   tv = v; if (MID.includes(v)) midV = v; selA = null; sxPicks = []; if (refit) fit(); draw(); saveCur();
 }
@@ -36261,20 +36295,23 @@ function fit(){
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
-  if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), W / (rule.cols * CW)));
+  if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
   for (let i = 0; i < 6 && !rule; i++){
     scr.style.fontSize = fs.toFixed(2) + 'px';
     const gh = grid.clientHeight, fit = gh / (fs * 1.3);
     if (!gh || fit >= ROWS + 0.2 || fs <= 7) break;
     fs = Math.max(7, fs * fit / (ROWS + 0.3));
   }
+  // UNFOLDED TEXT (design step 10): the wider Flat grip column lets the other screens' text grow too, up to 11 px, only as far as their widest line (and INST's rows) allow. [characters, rows]; MIXER has its own size.
+  const uc = {inst:[28, 30], fx:[31, 0], mod:[49, 0], project:[44, 0]}[tv];
+  if (uc && ufActive()) fs = Math.max(fs, Math.min(11, W / (uc[0] * CW), uc[1] ? (scr.clientHeight - 90) / (uc[1] * 1.3) : 11));
   const sc = tv === 'mixer' ? mixScale : tScale, phraseView = tv === 'phrase' && !spc;
   if (phraseView){
     // Held through resizes, but not across PHRASE ↔ PATTERN or a change of font (FIX 26 Oct: keyed on TEXT SIZE alone, the
     // size fitted for one stayed on the other: PATTERN's smaller text stuck on PHRASE, PHRASE's on PATTERN, until a Mixer visit).
     const key = sc + '|' + (pvActive() ? 'pv' : 'ph') + '|' + CW + (rule ? '|' + rule.id + scr.clientWidth + 'x' + scr.clientHeight : '');   // (rule: its size comes from the room alone, so it follows the room; folding through a half-made layout stuck it at 11 px)
     if (phraseFitBase == null || phraseFitScale !== key){
-      if (pvActive()) fs = pvFit(fs, W);
+      if (pvActive()) fs = pvFit(String(phraseFitScale).includes('|uf') ? 7 : fs, W);   // (design step 10) from the unfolded Phrase view: its column is wider than it was, and Pattern view's text stays what it was (7)
       phraseFitBase = fs; phraseFitScale = key;
     }
     fs = phraseFitBase;
@@ -36289,7 +36326,9 @@ function fgPhMeasure(){
   const lns = grid.querySelectorAll(':scope > .ln'); if (!lns.length) return;
   const g = grid.getBoundingClientRect(), rg = document.createRange(); let right = 0;
   lns.forEach(l => { rg.selectNodeContents(l); right = Math.max(right, rg.getBoundingClientRect().right); });
-  const w = right - g.left - grid.clientLeft + grid.scrollLeft; if (!(w > 20) || Math.abs(w - fgPhW) < 2) return;
+  let w = right - g.left - grid.clientLeft + grid.scrollLeft; if (!(w > 20)) return;
+  if (phRule() === PH_UNFOLD){ w = Math.max(w, PH_UNFOLD.head); const s = fgPhSeed(); if (Math.abs(w - s) < 2) w = s; }   // a mono line: the very width the other screens used before this one was seen
+  if (Math.abs(w - fgPhW) < (phRule() === PH_UNFOLD ? 0.5 : 2)) return;
   fgPhW = w; requestAnimationFrame(() => arrLayout(false));
 }
 // Song shows 16 rows, more when the screen is tall (unfolded in portrait).
@@ -36532,7 +36571,7 @@ function draw(){
     }
     const nbW = pl => pl ? (nbWide ? NCOL * 4 - 1 : NCOL) : 3;   // the cell's width, before its trailing space
     const nbHead = (has, t, pl) => (has ? d2(t + 1) : '  ').padEnd(nbW(pl) + 1);
-    const fp = !!fpRH; grid.classList.toggle('fpoly', fp && !!poly); grid.classList.toggle('fnbp', fp && !!(nbPL || nbPR)); if (fp) nbWide = false;   // FOLDED PHRASE: the classes on the header cells size its columns; a poly neighbour is one letter a voice
+    const fp = document.body.classList.contains('foldph'); grid.classList.toggle('fpoly', fp && !!poly); grid.classList.toggle('fnbp', fp && !!(nbPL || nbPR)); if (fp) nbWide = false;   // FOLDED PHRASE: the classes on the header cells size its columns; a poly neighbour is one letter a voice
     if (isMaster) L.push(['   ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]); else
     L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(!poly ? [{t:'N  ', cls:'th hn'}] : fp ? [1, 2, 3, 4].map(n => ({t:'N' + n, cls:'th hn'})) : [{t:'N1  N2  N3  N4 ', cls:'th'}]), ' ',
       ...(nbOn ? [{t:nbHead(nbHasR, cTrack + 1, nbPR), cls:'nb nbr'}] : []), {t:'V ', cls:'th hv'}, ' ', {t:'I ', cls:'th hi'}, ' ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]);
@@ -39649,11 +39688,17 @@ const SONG_MIN = () => Math.round(BASEW * CW * 12 + 24);
    all the rest. fgPhW is that text's width, MEASURED in fit() each time the plain Phrase view is laid out (kept for the other screens, so Arrange does not jump between them); Pattern view is wider and keeps the old
    270 px default. Dragging the divider saves a width; a double tap on it goes back to this. Never narrower than the pane's header needs (FGD_PANE_MIN). */
 const FG_PANE_MIN = 168; let fgPhW = 0, fgPvWas = 'n';
-const fgDefW = room => { const pv = tv === 'phrase' && typeof pvActive === 'function' && pvActive(); if (pv || !(fgPhW > 0) || !(room > 0)) return Math.min(270, Math.max(0, room - 300));
-  return Math.max(0, room - Math.max(FG_PANE_MIN, Math.ceil(fgPhW) + 24)); };
+// (design step 10) Before the Phrase view has been measured (the app opened on MIXER, say), the width its text will have is measured from a mono line's 33 characters at the same rule's size, so the first visit is the size of the second.
+function fgPhSeed(){
+  const fs = Math.max(PH_UNFOLD.min, Math.min(PH_UNFOLD.max, (scr.clientHeight - PH_UNFOLD.chrome) / ((PH_UNFOLD.rows + 1) * PH_UNFOLD.lh))) * tScale / 100;
+  const e = el('span', null, '0'.repeat(33)); e.style.cssText = 'position:absolute; visibility:hidden; white-space:pre; font-size:' + fs.toFixed(2) + 'px'; scr.append(e); const w = e.getBoundingClientRect().width; e.remove();
+  return Math.max(PH_UNFOLD.head, w || fs * CW * 33);
+}
+const fgDefW = room => { const pv = tv === 'phrase' && typeof pvActive === 'function' && pvActive(); if (pv || !(room > 0)) return Math.min(270, Math.max(0, room - 300));
+  return Math.max(0, room - Math.max(FG_PANE_MIN, Math.ceil(fgPhW || fgPhSeed()) + 26)); };   // the grid's 12 px each side, and 2 more on the divider's side
 const arrMin = () => innerWidth < 600 ? 120 : ufActive() ? 190 : 200;
 const arrMax = () => { const side = document.querySelector('.tside'), sw = side && side.offsetParent ? side.offsetWidth : 0, room = (arrEl.parentElement.clientWidth || innerWidth) - sw;
-  return Math.max(arrMin(), innerWidth < 600 ? room - 170 : ufActive() ? Math.max(room - 300, fgDefW(room)) : room - SONG_MIN()); };   // Flat grip: the Pattern view keeps 300 px (its text goes down to 9 px)
+  return Math.max(arrMin(), innerWidth < 600 ? room - 170 : ufActive() ? Math.max(room - 300, tv === 'phrase' && typeof pvActive === 'function' && pvActive() ? 0 : room - FG_PANE_MIN) : room - SONG_MIN()); };   // Flat grip: the Pattern view keeps 300 px (its text goes down to 9 px); elsewhere (design step 10) a drag may take the column down to 168 px, narrower than its text, which then scrolls sideways
 // Works out whether ARRANGE shows and how wide it is from the window's size right now. Called on every resize
 // (and once a second as a backstop), so it follows the Fold opening and closing with the app already running.
 function arrLayout(force){
@@ -44163,6 +44208,12 @@ pvBar.innerHTML = '<span class="pvrow"></span><span class="pvud"><button type="b
   + '<span class="pvwarn" hidden></span><span class="pvsp"></span><button type="button" data-pv="fx"></button><button type="button" data-pv="fold"></button>'
   + '<span class="pvzm"><button type="button" data-pv="zout" aria-label="Smaller pattern text">A−</button><button type="button" data-pv="zin" aria-label="Bigger pattern text">A+</button></span><button type="button" data-pv="fit"></button>';
 pvSeg.after(pvBar);
+// UNFOLDED PHRASE (design step 10): A− A+ on the Phrase title line, TEXT SIZE in steps of 10 % (the Pattern bar's own A− A+ keep PATTERN TEXT). Shown only under body.ufph.
+const ufZm = el('span', 'ufzm'); ufZm.setAttribute('role', 'group'); ufZm.setAttribute('aria-label', 'Text size');
+ufZm.innerHTML = '<button type="button" data-d="-10" aria-label="Smaller text" title="Smaller text (TEXT SIZE)">A−</button><button type="button" data-d="10" aria-label="Bigger text" title="Bigger text (TEXT SIZE)">A+</button>';
+ufZm.addEventListener('pointerdown', e => e.stopPropagation());
+ufZm.addEventListener('click', e => { const b = e.target.closest('button'); if (b){ b.blur(); setTScale(tScale + +b.dataset.d); toast('Text size · ' + tScale + '%'); } });
+$('tPset').after(ufZm);
 const pvB = {row:pvBar.querySelector('.pvrow'), tag:pvBar.querySelector('.pvtag'), len:pvBar.querySelector('.pvlen'), warn:pvBar.querySelector('.pvwarn'),
   fx:pvBar.querySelector('[data-pv=fx]'), fold:pvBar.querySelector('[data-pv=fold]'), fit:pvBar.querySelector('[data-pv=fit]'), zout:pvBar.querySelector('[data-pv=zout]'), zin:pvBar.querySelector('[data-pv=zin]')};
 for (const box of [pvSeg, pvBar]){
