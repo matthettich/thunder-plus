@@ -1,4 +1,4 @@
-// STEM (build 888; phase 5 stage S2): the byte maps, the DSP, the linked groups and what a song keeps. Run on the app's own declarations.
+// STEM (build 900; phase 5 stage S2): the byte maps, the DSP, the linked groups and what a song keeps. Run on the app's own declarations.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const H = require('./helpers'), X = require('./helpers/extract');

@@ -52,7 +52,7 @@ for (const [ed, src] of Object.entries(ED)) {
     assert.match(src, /el\.line\.classList\.toggle\('fb', on\)/);
     assert.match(src, /if \(o\.fb !== \(c\.fb === true\)\) paintFb\(c, o\);/, 'a mark that changes (undo, delete) is drawn without rebuilding the cable');
     assert.match(src, /hover|g:hover > \.cln/, 'hover and selected rules are untouched');
-    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.32\}/);
+    assert.match(src, /svg\.cables g\.sel > \.hit\{stroke:var\(--selc\); stroke-opacity:\.55\}/);
   });
   test(ed + ': Help says loops are allowed, one block late, limited when loud; no manual toggle in the cable menu', () => {
     assert.match(src, /\['Feedback loops', 'A cable that would close a loop is allowed:/);
