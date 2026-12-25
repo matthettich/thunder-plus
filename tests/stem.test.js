@@ -150,6 +150,10 @@ test('an effect dragged in behind a STEM that leaves slot 8 is kept; LINK presse
   add(0, 0, 'stem'); add(0, 1, 'eq'); add(1, 7, 'stem'); edit(0, 0, { link: 1 }); add(1, 2, 'comp');
   P.fxMove(1, 2, 7); assert.deepEqual([at(1, 6).type, at(1, 6).link, at(1, 7).type], ['stem', 0, 'comp']); assert.match(toasts.join(' | '), /stays unlinked: linking it would replace/);
   edit(1, 6, { link: 1 }); assert.deepEqual([at(1, 7).type, at(0, 1).type, at(0, 0).link, at(1, 6).link], ['eq', 'eq', 1, 1]); assert.equal(asked.length, 0);
+  // two held unlinked: LINK on one leaves the other, and the effect behind it, alone
+  add(2, 7, 'stem'); add(2, 2, 'drive'); P.fxMove(2, 2, 7); add(3, 7, 'stem'); add(3, 2, 'comp'); P.fxMove(3, 2, 7); assert.deepEqual([at(2, 6).link, at(3, 6).link], [0, 0]);
+  edit(2, 6, { link: 1 }); assert.deepEqual([at(2, 6).link, at(2, 7).type, at(3, 6).link, at(3, 7).type], [1, 'eq', 0, 'comp']);
+  edit(0, 1, { treble: 77 }); assert.deepEqual([at(2, 7).treble, at(3, 7).type], [77, 'comp']);
 });
 test('a move copies nothing (stemRebase), and fxMove uses it', () => {
   const { P, add, edit, at } = app();

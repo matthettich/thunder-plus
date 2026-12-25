@@ -24498,7 +24498,7 @@ function stemSync(){
         }
       }
     }
-    for (const o of others) copyVals(m, o, m.f.link !== m.w.link ? m.f.link : undefined);
+    for (const o of others) copyVals(m, o, !lead && m.f.link !== m.w.link ? m.f.link : undefined);   // (lead: only this one joins; another held unlinked keeps its next slot)
     if (linking && m.f.link){
       for (const o of others) copyIns(m, o);
       if (others.some(o => o.k >= FXSLOTS - 1)) toast('A STEM in slot 8 cannot link: there is no next slot', 4000);
