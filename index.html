@@ -2068,7 +2068,8 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .shleg{display:flex; align-items:center; gap:18px; font-size:var(--fs-2); line-height:16px; color:var(--muted)}
 #vShape .shleg b{color:var(--ink)} #vShape .shleg span{display:flex; align-items:center; gap:6px} #vShape .shleg span[hidden]{display:none}
 #vShape .shleg i{display:block; box-sizing:border-box; width:14px; height:10px; border:1px solid var(--ink); background:color-mix(in srgb, var(--ink) 10%, transparent)}
-#vShape .shleg i.pi{width:16px; height:3px; border:0; background:var(--acc)}
+#vShape .shleg i.pi{width:16px; height:5px; border:1px solid var(--ink); background:var(--acc)}
+#vShape .shleg i.pi.two{width:20px; background:linear-gradient(90deg, var(--acc) 40%, var(--panel) 40% 60%, var(--acc) 60%)}
 #vShape .shleg i.nz{background:repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px)}
 #vShape .shplot{position:relative; height:176px}
 #vShape svg{display:block; position:absolute; left:0; top:0; overflow:visible; font-family:inherit}
@@ -2076,12 +2077,15 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape .sh-noise{stroke:var(--muted); stroke-width:1; stroke-dasharray:4 3}
 #vShape .sh-hatch{stroke:var(--muted); stroke-width:1; opacity:.7}
 #vShape .sh-pitch{fill:none; stroke:var(--acc); stroke-width:3}
+#vShape .sh-edge{fill:none; stroke:var(--ink); stroke-width:5}
+#vShape .sh-pitch.two{stroke-dasharray:8 4}
+#vShape .sh-edge.two{stroke-dasharray:10 2; stroke-dashoffset:1}   /* (dashed: told from the loudness line where the accent is the ink) */
 #vShape .sh-axis{stroke:var(--ink); stroke-width:1}
+#vShape .sh-off{stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; fill:none}
 #vShape text{fill:var(--muted); font-size:11px}
 #vShape text.sh-lab{fill:var(--ink); font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--panel); stroke-width:3px; stroke-linejoin:miter}
 #vShape .sh-h{stroke:var(--ink); stroke-width:1.5; fill:var(--panel)} #vShape .sh-h.pi{fill:var(--acc)} #vShape .sh-h.nz{fill:var(--muted)}
 #vShape .shhit{position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px; touch-action:none; cursor:move}
-#vShape .shhit[data-h="lk"]{cursor:ew-resize} #vShape .shhit[data-h="ps"], #vShape .shhit[data-h="ls"]{cursor:ns-resize}
 @media (pointer:coarse){ #vShape .shhit{width:40px; height:40px; margin:-20px 0 0 -20px} }
 #vShape .shtype{position:absolute; z-index:3; background:var(--panel); border:1px solid var(--ink); padding:2px 4px}
 #vShape .shtype input{width:9ch}
@@ -4390,7 +4394,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <div class="screen"><div class="scrtop"><span class="ttl" id="vNum">Pad 1</span><div class="wmeta" id="wMeta"></div></div><canvas class="wave" id="wave" aria-label="Rendered waveform, tap or click to play"></canvas><div class="scrbot"><span class="vmeter" id="vMeter" title="Level of what you play here (pads, keys, MIDI), −48 to +6 dB. The line is 0 dB: past it the bar turns red and the safety limiter (Project → LIMITER) is holding the peaks down." aria-hidden="true"><i></i><b></b></span></div></div>
       <div class="vrows" id="vRows"></div>
       <!-- SHAPE PANEL (design step 5; SHAPES): after Level and Tune, before the engine's card; on the unfolded phone it moves into .screen (shapeSoon) -->
-      <div id="vShape" hidden><div class="shleg" aria-hidden="true"><span><b>Shape</b></span><span><i class="pi"></i>pitch</span><span><i></i>loudness</span><span id="shLegNz"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
+      <div id="vShape" hidden><div class="shleg" aria-hidden="true"><span><b>Shape</b></span><span id="shLegPi"><i class="pi"></i><span id="shLegPiT">pitch</span></span><span><i></i><span id="shLegInkT">loudness</span></span><span id="shLegNz"><i class="nz"></i>noise</span></div><div class="shplot" id="shPlot"><svg id="shSvg" role="img" aria-label="Shape of the sound"></svg></div></div>
     </div>
   </section>
 
@@ -4456,7 +4460,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <label for="voxTxt">Lyrics</label>
       <textarea id="voxTxt" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Type what it sings…"></textarea>
       <div class="voxsyl" id="voxSyl" aria-live="polite"></div>
-      <p class="note">Each note in the tracker sings the next syllable, and PLAY starts the lyrics again. A slide keeps the syllable it's on, for runs. Split a word yourself with a hyphen (to-night), or spell sounds out in brackets: [HH EH L OW]. A period, comma or _ is a <b>rest</b> (that note is silent; use several for a longer pause). If K, T or S hiss, turn <b>Consonant noise</b> down; <b>Clarity</b> sharpens the vowels. The pad sings the whole line.</p>
+      <p class="note">Each note in the tracker sings the next syllable, and PLAY starts the lyrics again. A slide keeps the syllable it's on, for runs. Split a word yourself with a hyphen (to-night), or spell sounds out in brackets: [HH EH L OW]. A period, comma or _ is a <b>rest</b> (that note is silent; use several for a longer pause). If K, T or S hiss, turn <b>Consonant noise</b> down; <b>Clarity</b> sharpens the vowels. The pad sings the whole line. The Shape draws one syllable’s envelope (Attack, Release): the words shape the loudness inside it.</p>
     </div>
     <div class="secs" id="voxSecs"></div>
   </section>
@@ -15728,7 +15732,7 @@ const XUI = {
       thump:{l:'Hammer thump', min:0, max:1, c:'lin', d:0.35, f:pct}, body:{l:'Soundboard', min:0, max:1, c:'lin', d:0.4, f:pct},
       rel:{l:'Dampers', min:2, max:2000, c:'log', d:180, f:ms}, pedal:{l:'Sustain pedal', min:0, max:1, c:'int', d:0, f:v => v ? 'Down' : 'Up'}},
     secs:[['Piano', ['oct', 'hard', 'bright', 'pos', 'dec']], ['Strings', ['strings', 'det', 'inharm']], ['Body & dampers', ['thump', 'body', 'rel', 'pedal']]],
-    note:'Held notes ring for as long as the tracker note; the dampers stop them on release (unless the pedal is down). The sound is rendered once and pitched to each note. For very wide ranges, put the low and high registers on different pads.',
+    note:'Held notes ring for as long as the tracker note; the dampers stop them on release (unless the pedal is down). The sound is rendered once and pitched to each note. For very wide ranges, put the low and high registers on different pads. The Shape draws the strings’ loudness (Sustain time, Dampers): the hammer thump at the very start is not in it, and can be much louder.',
     pre:[['Init', {}], ['Grand', {hard:0.6, bright:0.6, body:0.45}], ['Soft felt', {hard:0.15, bright:0.25, thump:0.5, det:0.2, rel:300}], ['Bright pop', {hard:0.85, bright:0.85, det:0.45, body:0.3}],
       ['Honky-tonk', {det:0.95, strings:3, bright:0.65, hard:0.7}], ['Upright', {bright:0.4, dec:0.6, body:0.7, inharm:0.6, thump:0.5}], ['Pedal wash', {pedal:1, hard:0.45, bright:0.5}],
       ['House piano stab', {hard:0.9, bright:0.9, dec:0.5, rel:90, body:0.25}, {drive:0.15}], ['Toy-ish', {oct:4, inharm:1, strings:1, bright:0.8, dec:0.4}], ['Low grand', {oct:0, hard:0.5, bright:0.45, body:0.6}],
@@ -15992,7 +15996,7 @@ const XUI = {
       vib:{l:'Vibrato', min:0, max:1, c:'lin', d:0.2, f:pct}, vrate:{l:'Vibrato rate', min:0.5, max:12, c:'log', d:5.5, f:v => v.toFixed(1) + ' Hz'}, growl:{l:'Growl', min:0, max:1, c:'lin', d:0, f:pct},
       atk:{l:'Attack', min:0.5, max:3000, c:'log', d:60, f:ms}, rel:{l:'Release', min:1, max:4000, c:'log', d:120, f:ms}},
     secs:[['Model', ['model', 'oct', 'breath', 'noise']], ['Excitation', ['stiff', 'pos', 'damp', 'body']], ['Motion', ['vib', 'vrate', 'growl']], ['Amp', ['atk', 'rel']]],
-    note:'Reed is a single reed on a tube (clarinet family), Jet an air jet across a hole (flute, pipe, bottle), Bow a bow on a string. Stiffness is the reed, the jet\'s edge or the bow\'s force; Position the jet length or where the bow sits. Each model is kept in the region where it sings and trimmed to pitch by measuring itself.',
+    note:'Reed is a single reed on a tube (clarinet family), Jet an air jet across a hole (flute, pipe, bottle), Bow a bow on a string. Stiffness is the reed, the jet\'s edge or the bow\'s force; Position the jet length or where the bow sits. Each model is kept in the region where it sings and trimmed to pitch by measuring itself. The Shape draws the envelope of the breath or bow (Attack, Release): the sound itself starts when the model does.',
     pre:[['Init', {}], ['Clarinet', {model:0, breath:0.6, stiff:0.5, damp:0.5, noise:0.1, vib:0.15, atk:40}],
       ['Bass clarinet', {model:0, oct:1, breath:0.7, stiff:0.3, damp:0.7, noise:0.2, vib:0.1, atk:80, body:0.5}],
       ['Flute', {model:1, oct:3, breath:0.6, noise:0.3, stiff:0.5, pos:0.3, damp:0.4, vib:0.35, vrate:5, atk:50}],
@@ -16085,7 +16089,7 @@ const XUI = {
       drift:{l:'Drift', min:0, max:1, c:'lin', d:0.1, f:pct}, drate:{l:'Drift rate', min:0.05, max:10, c:'log', d:0.5, f:v => v.toFixed(2) + ' Hz'},
       atk:{l:'Attack', min:0.5, max:6000, c:'log', d:10, f:ms}, sus:{l:'Sustain', min:0, max:1, c:'lin', d:1, f:pct}, rel:{l:'Release', min:1, max:8000, c:'log', d:400, f:ms}},
     secs:[['Spectrum', ['oct', 'count', 'tilt', 'comb', 'stretch']], ['Formant', ['fmt', 'fwidth', 'famt']], ['Spectrum B', ['tilt2', 'comb2', 'morph', 'mtime']], ['Decay & brightness', ['decay', 'dtilt', 'bright', 'batk', 'bdec']], ['Motion', ['drift', 'drate']], ['Amp', ['atk', 'sus', 'rel']]],
-    note:'Every partial is its own sine. Tilt is how fast they fall off, Odd/even thins one set, Stretch pushes them off the harmonic ladder (bells). Spectrum B is a second shape the note morphs into. Sustain 0 lets the partials die by Decay; Decay tilt makes the high ones go first.',
+    note:'Every partial is its own sine. Tilt is how fast they fall off, Odd/even thins one set, Stretch pushes them off the harmonic ladder (bells). Spectrum B is a second shape the note morphs into. Sustain 0 lets the partials die by Decay; Decay tilt makes the high ones go first. The Shape draws the envelope (Attack, Decay, Sustain, Release). Every partial also fades by Decay, so the sound dies away even at full Sustain.',
     pre:[['Init', {}], ['Glass pad', {count:96, tilt:0.6, atk:900, rel:2500, drift:0.4, drate:0.3, bright:0.6, batk:1500}],
       ['Bell', {oct:3, count:24, tilt:0.4, stretch:0.6, sus:0, decay:5, dtilt:0.9, atk:1, rel:1500, comb:0.3}],
       ['Pipe organ', {count:48, tilt:0.55, comb:0.5, atk:20, rel:120, drift:0, bright:0.7, bdec:50}],
@@ -16278,7 +16282,7 @@ const XUI = {
       atk:{l:'Attack', min:0.5, max:6000, c:'log', d:4, f:ms}, dec:{l:'Decay', min:1, max:8000, c:'log', d:1200, f:ms}, sus:{l:'Sustain', min:0, max:1, c:'lin', d:0.7, f:pct}, rel:{l:'Release', min:1, max:8000, c:'log', d:500, f:ms}},
     secs:[['Masses & springs', ['oct', 'masses', 'ends', 'stiff', 'center', 'damp', 'smooth', 'taper', 'hard', 'rest', 'urate']], ['Excite', ['exc', 'pos', 'width', 'rexc']],
       ['Scan', ['path', 'keep']], ['Filter', ['cut', 'res', 'fenv', 'fdec', 'key']], ['Amp', ['atk', 'dec', 'sus', 'rel']]],
-    note:'A ring of masses on springs is struck and left to move slowly; its shape, read round the ring at the note’s pitch, is the wave, so the timbre moves as the ring does. Stiffness is how fast the shape travels, Centering pulls it back to rest (it breathes), Damping lets it settle, Smoothing settles the jagged parts first. Taper and Hardening make the springs uneven or stiffer as they stretch (grit). Rest shape is the shape the ring holds at rest. It keeps the note’s pitch steady. At 0 the ring swings evenly through flat, and the sound pulses, the classic scanned sound. Update rate is how often the ring moves: slow is a gentle morph, fast a buzz. Shuffle and Scatter read the masses out of order for brighter waves. Level hold keeps the sound up as the ring settles.',
+    note:'A ring of masses on springs is struck and left to move slowly; its shape, read round the ring at the note’s pitch, is the wave, so the timbre moves as the ring does. Stiffness is how fast the shape travels, Centering pulls it back to rest (it breathes), Damping lets it settle, Smoothing settles the jagged parts first. Taper and Hardening make the springs uneven or stiffer as they stretch (grit). Rest shape is the shape the ring holds at rest. It keeps the note’s pitch steady. At 0 the ring swings evenly through flat, and the sound pulses, the classic scanned sound. Update rate is how often the ring moves: slow is a gentle morph, fast a buzz. Shuffle and Scatter read the masses out of order for brighter waves. Level hold keeps the sound up as the ring settles. The Shape draws the envelope (Attack, Decay, Sustain, Release) and the filter; the ring swells and dips on its own under it.',
     pre:[['Init', {}],
       ['Evolving bell', {oct:3, masses:96, exc:1, pos:0.2, width:0.1, stiff:0.55, center:0.05, damp:0.25, smooth:0.5, taper:0.6, keep:0.3, cut:14000, fenv:0, atk:1, dec:3500, sus:0, rel:2000}],
       ['Morphing pad', {masses:64, exc:3, pos:0.3, width:0.5, stiff:0.25, center:0.3, damp:0.15, smooth:0.6, urate:60, keep:0.9, rexc:0.4, cut:6000, fenv:0, atk:900, dec:2000, sus:0.9, rel:2200}],
@@ -16328,7 +16332,7 @@ const XUI = {
       fkeep:{l:'Formant keep', min:0, max:1, c:'lin', d:0, f:pct}, noise:{l:'Noise', min:0, max:2, c:'lin', d:0.5, f:pct},
       atk:{l:'Attack', min:0.5, max:6000, c:'log', d:2, f:ms}, dec:{l:'Decay', min:1, max:8000, c:'log', d:1000, f:ms}, sus:{l:'Sustain', min:0, max:1, c:'lin', d:1, f:pct}, rel:{l:'Release', min:1, max:8000, c:'log', d:200, f:ms}},
     secs:[['Playback', ['oct', 'orig', 'parts', 'speed', 'pos', 'freeze', 'pmot']], ['Spectrum', ['harm', 'stretch', 'tilt', 'fkeep', 'noise']], ['Amp', ['atk', 'dec', 'sus', 'rel']]],
-    note:'The loaded sample is taken apart into up to 128 sines (and a breath of noise) and played back from them at the pad’s pitch. Speed stretches it in time without changing the pitch; Position starts later; Freeze holds that one moment for as long as the note. Harmonic pulls the partials onto exact harmonics, Stretch spreads them (bell) or squeezes them, Tilt brightens or darkens, Formant keep holds the original tone color when the note is far from the sample’s own pitch. Pitch motion keeps the sample’s vibrato and glides.',
+    note:'The loaded sample is taken apart into up to 128 sines (and a breath of noise) and played back from them at the pad’s pitch. Speed stretches it in time without changing the pitch; Position starts later; Freeze holds that one moment for as long as the note. Harmonic pulls the partials onto exact harmonics, Stretch spreads them (bell) or squeezes them, Tilt brightens or darkens, Formant keep holds the original tone color when the note is far from the sample’s own pitch. Pitch motion keeps the sample’s vibrato and glides. The Shape draws the envelope (Attack, Decay, Sustain, Release): the sample’s own level rises and falls under it.',
     pre:[['Init', {}],
       ['Original pitch', {orig:1, parts:128, noise:1}],
       ['Slow motion', {speed:0.25, parts:96, noise:0.6, rel:600}],
@@ -17668,7 +17672,18 @@ function drawWave(){
      d, min   what a missing value counts as, and the floor the render puts under a time (by row)
      conv     only where a slider is not already the drawn unit (times in ms to fall to 37%, bend in semitones): {to(value, params), from(drawn, params)}
      env      loudness at t (same unit as tau, the decay), 1 = the start; knots: where the line gets its points, in decays
-     say      the rows the picture's spoken description reads out (the noise rows join it while there is noise) */
+     say      the rows the picture's spoken description reads out (the noise rows join it while there is noise)
+   An attack / decay / sustain / release engine (build 903) has `amp` instead of env and knots (shapeEnv draws it: loudness, then "note off" at a fixed place as an example,
+   then the release). Its handles, all optional: at (x attack), lk (x decay, y sustain), rl (x release); and, with `mod`, the second envelope in the accent colour:
+   ms (y amount, x its attack), mk (x its decay, y its sustain when mod.sus, else the cutoff it falls to), mr (x its release).
+     amp      a0: an attack with no slider (ms); k, kr: how hard decay and release fall, e^(-k·t/decay) (lin: straight lines to 0 instead); from0: the decay starts with
+              the note, under the attack; inv: the y row is the drop, 1 - sustain; q: the level moves in q steps
+     mod      word (the legend's), k, kr; rest: [cutoff row, its min, its max] (where the line rests); signed: the amount may be negative; rel: a release row with no
+              handle of its own; scale(p): what the render multiplies the amount by
+     hold     the pad render's note length in s: [when the pad has no Max len, the most] (renderX), or a function of the pad; none: no dot. For the live dot
+   Build 904 adds, all optional: word (the ink line's legend word, "loudness" without it); src (rows and values not in XUI); live (keys play it); alt(p) (another
+   definition for these values, same handles); curve(p) for a drum picture and amp.curve(p) for a held one (the loudness line as a function, see below); amp.noRel(p)
+   (no release just now), amp.tail (rings on after note off for the decay's time), amp.relFull (the release starts from full) */
 const shapeExp = (t, tau) => Math.exp(-t / tau);
 const SHAPES = {
   // ToneDrum.render: tone tLev·e^(-t/tdec), pitch pitch·2^(bend·e^(-t/bendT)/12), noise nz·nLev·e^(-t/nDec)
@@ -17693,27 +17708,343 @@ const SHAPES = {
     d:{pitch:110, tension:0.3, tenT:80, dec:600, muffle:0.2}, min:{tenT:5, dec:3},
     conv:{tension:{to:v => v * v * 24, from:st => Math.sqrt(Math.max(0, st) / 24)},
       dec:{to:(v, p) => v / (1 + 0.9 * (+p.muffle || 0)), from:(t, p) => t * (1 + 0.9 * (+p.muffle || 0))}},
-    env:shapeExp, knots:[0, 0.25, 1, 2, 4], say:['pitch', 'tension', 'tenT', 'dec', 'muffle']}
+    env:shapeExp, knots:[0, 0.25, 1, 2, 4], say:['pitch', 'tension', 'tenT', 'dec', 'muffle']},
+  /* ---------- build 903: the engines with an attack / decay / sustain / release ----------
+     Here the ink line is the loudness. Where it is only the envelope, see build 904 below. */
+  // AcidCore.block: attack e0 + dt·1000/2 (2 ms, straight); decay sus + (e0-sus)·e^(-4.6·dt/ampDec); release e0·e^(-4.6·dt/rel). Filter: fe·e^(-4.6·dt/max(10,dec)),
+  // cutoff cut·2^(envAmt·5·fe). Accented notes decay faster (not drawn)
+  acid:{
+    handles:{lk:{x:'ampDec', y:'sus'}, rl:{x:'rel'}, ms:{y:'envAmt'}, mk:{x:'dec', y:'cut'}},
+    amp:{a0:2, k:4.6, kr:4.6}, mod:{word:'filter', k:4.6, rest:['cut', 40, 6000]}, hold:[1, 1.2],
+    d:{ampDec:900, sus:0.8, rel:12, envAmt:0.6, dec:300, cut:380}, min:{ampDec:1, rel:1, dec:10}, conv:{}, say:['ampDec', 'sus', 'rel', 'envAmt', 'dec', 'cut']},
+  // MachCore.block: attack e0 + dt·1000/max(0.5,atk); decay sus + (e0-sus)·e^(-4.6·dt/dec); release e0·e^(-4.6·dt/rel). Filter: fe·e^(-4.6·dt/max(5,fdec)) from the
+  // note's start, cutoff lp·2^(fenv·6·fe). The LFO is not drawn
+  mach:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'lp'}},
+    amp:{k:4.6, kr:4.6}, mod:{word:'filter', k:4.6, rest:['lp', 60, 16000]}, hold:[2, 2],
+    d:{atk:3, dec:500, sus:0.7, rel:220, fenv:0.35, fdec:350, lp:3500}, min:{atk:0.5, dec:1, rel:1, fdec:5}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'lp']},
+  // TableCore.render: attack env + 1/(atk·sr) (straight); decay env += (sus-env)·2.2/(dec·sr), so sus + (1-sus)·e^(-2.2·t/dec); release env·e^(-3·t/rel).
+  // Filter: e^(-t/max(5,fdec)), cutoff cut·2^(fenv·5·fe). The Position envelope changes the wave, not drawn
+  table:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'cut'}},
+    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['cut', 40, 20000]}, hold:[2, 4],
+    d:{atk:5, dec:600, sus:0.7, rel:300, fenv:0.3, fdec:400, cut:8000}, min:{atk:0.5, dec:1, rel:1, fdec:5}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'cut']},
+  // BreathCore.render: the same amp as Table. Filter: e^(-t/max(3,fdec)), low-pass lp·2^(fenv·4·fe): fenv may be negative (starts closed and opens). Grains, Wind and Sweep are not drawn
+  breath:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'lp'}},
+    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['lp', 200, 20000], signed:true}, hold:[1, 4],
+    d:{atk:1, dec:200, sus:0, rel:80, fenv:0, fdec:200, lp:14000}, min:{atk:0.5, dec:1, rel:1, fdec:3}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'lp']},
+  // PhaseCore.render: amp as Table. DCW: denv attack straight over datk, then dsus + (1-dsus)·e^(-2.2·t/ddec), release e^(-3·t/drel); depth dcw·denv·kf, held to 0-1,
+  // kf = (261.6/f0)^(key·0.7): 1 at Octave C4
+  phase:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{x:'datk', y:'dcw'}, mk:{x:'ddec', y:'dsus'}, mr:{x:'drel'}},
+    amp:{k:2.2, kr:3}, mod:{word:'DCW', k:2.2, kr:3, sus:true, scale:p => Math.pow(261.6 / (65.406 * Math.pow(2, isFinite(+p.oct) ? +p.oct : 2)), (isFinite(+p.key) ? +p.key : 0.3) * 0.7)}, hold:[2, 4],
+    d:{atk:3, dec:800, sus:0.7, rel:250, datk:2, dcw:0.7, ddec:500, dsus:0.3, drel:300}, min:{atk:0.5, dec:1, rel:1, datk:0.5, ddec:5, drel:5}, conv:{},
+    say:['atk', 'dec', 'sus', 'rel', 'datk', 'dcw', 'ddec', 'dsus', 'drel']},
+  // SwarmCore.render: t/atk, then sus + (1-sus)·e^(-6.9·(t-atk)/dec), release e^(-6.9·t/rel). Filter: e^(-6.9·t/max(5,fdec)), cutoff cut·2^(fenv·5·fe). Bloom is not drawn
+  swarm:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'cut'}},
+    amp:{k:6.9, kr:6.9}, mod:{word:'filter', k:6.9, rest:['cut', 40, 16000], signed:true}, hold:[3, 4],
+    d:{atk:30, dec:800, sus:0.8, rel:600, fenv:0.2, fdec:600, cut:4000}, min:{atk:0.5, dec:1, rel:1, fdec:5}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'cut']},
+  // DriftCore.render: amp as Swarm. Filter: fv = t/fatk, then fsus + (1-fsus)·e^(-6.9·(t-fatk)/fdec), released with the amp's rel; cutoff cut·2^(fenv·5·fv).
+  // The tape stage (saturation, dropouts) is not drawn
+  drift:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{x:'fatk', y:'fenv'}, mk:{x:'fdec', y:'fsus'}},
+    amp:{k:6.9, kr:6.9}, mod:{word:'filter', k:6.9, kr:6.9, sus:true, rel:'rel', rest:['cut', 40, 16000], signed:true}, hold:[3, 6],
+    d:{atk:600, dec:1500, sus:0.85, rel:1800, fatk:400, fenv:0.25, fdec:1500, fsus:0.4, cut:1800}, min:{atk:0.5, dec:1, rel:1, fatk:0.5, fdec:5}, conv:{},
+    say:['atk', 'dec', 'sus', 'rel', 'fatk', 'fenv', 'fdec', 'fsus', 'cut']},
+  // VectorCore.render: amp as Table. Filter: e^(-t/max(5,fdec)), cutoff cut·2^(fenv·5·fe) (a wave sequence's Step filter pulses are not drawn)
+  vector:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'cut'}},
+    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['cut', 40, 20000], signed:true}, hold:[3, 6],
+    d:{atk:5, dec:800, sus:0.8, rel:400, fenv:0.2, fdec:500, cut:8000}, min:{atk:0.5, dec:1, rel:1, fdec:5}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'cut']},
+  // BytebeatCore.render: tt/atk, then sus + (1-sus)·e^(-6.9·(tt-atk)/dec), release e^(-6.9·t/rel). The formula's own ups and downs are not drawn
+  bytebeat:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}},
+    amp:{k:6.9, kr:6.9}, hold:[2, 4], d:{atk:1, dec:600, sus:1, rel:40}, min:{atk:0.5, dec:1, rel:1}, conv:{}, say:['atk', 'dec', 'sus', 'rel']},
+  // ChipCore.render: times in frames (60 a second), 0 = at once; straight lines: fr/atk, 1 - (1-sus)·(fr-atk)/dec, sus·(1 - fr/rel); Sustain and volume in 15ths
+  chip:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}},
+    amp:{lin:true, q:15}, hold:[1, 4], d:{atk:0, dec:12, sus:0.6, rel:4}, min:{atk:0, dec:0, rel:0},
+    conv:{atk:{to:v => Math.round(v) * 1000 / 60, from:t => t * 60 / 1000}, dec:{to:v => Math.round(v) * 1000 / 60, from:t => t * 60 / 1000}, rel:{to:v => Math.round(v) * 1000 / 60, from:t => t * 60 / 1000}},
+    say:['atk', 'dec', 'sus', 'rel']},
+  // OrganCore.render: (t < atk ? t/atk : 1), times pl = 1 - pluck·(1 - e^(-t/pluckDec)) from the note's start; release e^(-t/rel). Percussion and click are not drawn
+  organ:{
+    handles:{at:{x:'atk'}, lk:{x:'pluckDec', y:'pluck'}, rl:{x:'rel'}},
+    amp:{k:1, kr:1, from0:true, inv:true}, hold:[2, 3], d:{atk:3, pluckDec:300, pluck:0, rel:40}, min:{atk:0.5, pluckDec:10, rel:1}, conv:{}, say:['atk', 'pluckDec', 'pluck', 'rel']}
+  ,
+  /* ---------- build 904: the engines that ring out ----------
+     No sustain: the loudness is the sum of the dying partials, so these give `curve(p)` -> {f: loudness at t ms (1 = the start), knots, after(τ, Th): loudness τ ms after a
+     note off at Th}. Partials are added in power (their beating and random phases are not drawn). A handle sits at the time its slider means; the curve there is what is left.
+     Left out of 904: SoundFont (attack and decay are the font's own, different per preset and key; Attack and Release only multiply them, so the rows alone give no times). */
+  // ModalCore.render: mode k falls as e^(-t/tau), tau = max(.005, dec)·MAT[mat][0]/(1+(r-1)·dtilt·MAT[mat][1]·0.6), amplitude amp·(what the exciter puts in at its pitch).
+  // Mallet, Noise burst and Pluck ring from the hit. Bow and Breath (modal.alt) build up as 1-e^(-2t/tau) in power and ring out from note off. Noise and Width are not drawn
+  modal:{
+    handles:{lk:{x:'dec'}},
+    d:{dec:1.2}, min:{dec:0.005}, say:['dec', 'dtilt', 'mat', 'exc'],
+    conv:{dec:{to:(v, p) => v * 1000 * ModalCore.MAT[shapeMat(p)][0], from:(t, p) => t / 1000 / ModalCore.MAT[shapeMat(p)][0]}},
+    curve:p => { const m = shapeModes(p); return {f:t => shapeSum(m, t)}; },
+    alt:p => ((p.exc | 0) === 2 || (p.exc | 0) === 4 ? SHAPE_BOWED : null)},
+  // PianoCore.render: partial n is a_n·(0.68·e^(-t/tau) + 0.32·e^(-t/(4.5·tau))), tau = T0/(1+(n-1)·(0.12+(1-bright)·0.18)), T0 = max(.15, 7·dec·(261.6/f0)^0.55) s;
+  // after note off e^(-t/rel) on top, none with the pedal down. The line is the STRINGS alone (the legend says so): the hammer thump rings the soundboard far louder for
+  // the first few tens of ms at the default, and that, the soundboard and the strings' beating are not drawn
+  piano:{
+    word:'strings', handles:{lk:{x:'dec'}, rl:{x:'rel'}},
+    d:{dec:1, rel:180}, min:{dec:0.2, rel:2}, say:['dec', 'bright', 'rel', 'pedal'], hold:[3, 4],
+    conv:{dec:{to:(v, p) => Math.max(0.15, 7 * v * shapeReg(p, 0.55)) * 1000, from:(t, p) => t / 1000 / (7 * shapeReg(p, 0.55))}},
+    amp:{noRel:p => (p.pedal | 0) === 1, curve:p => { const m = shapePiano(p), f = t => shapeSum(m, t), rel = Math.max(2, +p.rel || 180);
+      return {f, after:(t, Th) => f(Th + t) * ((p.pedal | 0) === 1 ? 1 : Math.exp(-t / rel))}; }}},
+  // TineEPCore.render: the tine falls as e^(-t/tau), tau = max(.2, 4.5·dec·(261.6/f0)^0.5) s, dampers e^(-t/rel) on it after note off; what is heard is the pickup,
+  // y = (1/(1-k·x)² - 1)/2k, k = 0.15 + 0.75·bark (so it falls faster than the tine at first). The bell is the short rise at the start. Tone and Tremolo are not drawn
+  ep:{
+    handles:{lk:{x:'dec'}, rl:{x:'rel'}},
+    d:{dec:1, rel:120, hard:0.5, bark:0.45, bell:0.4}, min:{dec:0.2, rel:2}, say:['dec', 'bark', 'bell', 'rel'], hold:[3, 4],
+    conv:{dec:{to:(v, p) => Math.max(0.2, 4.5 * v * shapeReg(p, 0.5)) * 1000, from:(t, p) => t / 1000 / (4.5 * shapeReg(p, 0.5))}},
+    amp:{curve:p => { const tau = Math.max(200, 4500 * (+p.dec || 1) * shapeReg(p, 0.5)), rel = Math.max(2, +p.rel || 120), L = shapeTine(p, tau), ref = L(1, 0) || 1;
+      return {f:t => L(Math.exp(-t / tau), t) / ref, after:(t, Th) => L(Math.exp(-(Th + t) / tau) * Math.exp(-t / rel), Th + t) / ref, knots:[5, 12, 25, 50, 100]}; }}},
+  // StringsCore.render: each pass round a string's loop keeps G = e^(-D/(Decay·sr)) of it, less what the damping low-pass, the fractional read and the DC trap take from
+  // each harmonic; the pluck's spectrum and the body's four resonances weigh them. After note off e^(-t/rel)·e^(-0.04·f0·t²/rel) (the loop is turned down as it goes too).
+  // Strummed strings come in one Strum apart. Detune and Vibrato are not drawn
+  strings:{
+    handles:{lk:{x:'decay'}, rl:{x:'rel'}},
+    d:{decay:1.6, rel:120}, min:{decay:0.01, rel:1}, say:['decay', 'damp', 'rel', 'voices', 'strum'], hold:[3, 4],
+    conv:{decay:{to:v => v * 1000, from:t => t / 1000}},
+    amp:{curve:p => { const S = shapeStrings(p), rel = Math.max(1, +p.rel || 120) / 1000;
+      return {f:S.f, knots:S.starts.flatMap(t => [t, t + 0.01]), after:(t, Th) => S.f(Th + t) * Math.exp(-(t / 1000) / rel - 0.04 * S.f0 * Math.pow(t / 1000, 2) / rel)}; }}},
+  /* ---------- build 904: the envelope is drawn, the loudness does more than it says (the legend says "envelope") ---------- */
+  // ScannedCore.render: the same amp and filter as Table (the ring of masses swells and dips on its own under it)
+  scanned:{
+    word:'envelope', handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'cut'}},
+    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['cut', 40, 20000], signed:true}, hold:[3, 6],
+    d:{atk:4, dec:1200, sus:0.7, rel:500, fenv:0.2, fdec:600, cut:9000}, min:{atk:0.5, dec:1, rel:1, fdec:5}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'cut']},
+  // ResynthCore.render: attack env + 1/(atk·sr), decay env += (sus-env)·2.2/(dec·sr), release env·e^(-3·t/rel); out = (partials + noise)·env: the sample's own level is under it
+  resynth:{
+    word:'envelope', handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}},
+    amp:{k:2.2, kr:3}, hold:[12, 12], d:{atk:2, dec:1000, sus:1, rel:200}, min:{atk:0.5, dec:1, rel:1}, conv:{}, say:['atk', 'dec', 'sus', 'rel']},
+  // WindCore.render: env = min(1, t/atk), then e^(-(t-h)/rel). It is the breath (or bow) pushed into the model, which starts when it will; after note off it is on the output too
+  wind:{
+    word:'envelope', handles:{at:{x:'atk'}, rl:{x:'rel'}},
+    amp:{kr:1}, hold:[2, 4], d:{atk:60, rel:120}, min:{atk:0.5, rel:1}, conv:{}, say:['atk', 'rel']},
+  // PartialsCore.render: env = min(1, t/atk)·(sus + (1-sus)·e^(-t/T)), T = Decay s; after note off e^(-(t-h)/rel), FROM FULL whatever Sustain was (a jump up: the engine's
+  // own, drawn as it is). Every partial also fades by Decay, which the envelope does not show
+  partials:{
+    word:'envelope', handles:{at:{x:'atk'}, lk:{x:'decay', y:'sus'}, rl:{x:'rel'}},
+    amp:{k:1, kr:1, from0:true, relFull:true}, hold:[3, 4], d:{atk:10, decay:3, sus:1, rel:400}, min:{atk:0.5, decay:0.01, rel:1},
+    conv:{decay:{to:v => v * 1000, from:t => t / 1000}}, say:['atk', 'decay', 'sus', 'rel']},
+  /* ---------- build 904: the engines with their own cards (src: where their rows and values are; V().bass, .blip, .vox) ---------- */
+  // BlipVoice.render: env = t/atk, then e^(-6.9·(t-atk)/decay) (so it is at 37% near decay/6.9); pitch pitch·2^(kick·5·e^(-t/kickT)), up to 60 semitones (drawn as a share
+  // of 30, which leaves room for its label); Grain starts the hit again every Grain time, each 0.72 as loud. Noise shares the envelope; click, ring, FM, drive and filter are not drawn
+  blip:{
+    handles:{ps:{y:'kick'}, pk:{x:'kickT', y:'pitch'}, lk:{x:'decay'}},
+    src:{d:() => BlipVoice.defaults(), rows:() => BLU, made:() => blipRows},
+    d:{pitch:180, kick:0.4, kickT:35, decay:220, atk:0.5}, min:{kickT:1, decay:1}, say:['pitch', 'kick', 'kickT', 'decay', 'atk'],
+    conv:{kick:{to:v => v * 30, from:st => st / 30}, decay:{to:v => v / 6.9, from:t => t * 6.9}},
+    curve:p => { const atk = Math.max(1 / 48, +p.atk || 0), dec = Math.max(1, +p.decay || 220), n = p.grain >= 1 ? p.grain | 0 : 0, gT = Math.max(5, +p.grainT || 60), knots = [atk];
+      for (let i = 1; i <= n; i++) knots.push(gT * i - 0.01, gT * i, gT * i + atk);
+      return {knots, lead:atk, tail:n * gT, f:t => { const r = n ? Math.min(n, Math.floor(t / gT)) : 0, u = t - r * gT; return Math.pow(0.72, r) * (u < atk ? u / atk : Math.exp(-6.9 * (u - atk) / dec)); }}; }},
+  // BassCore.block: attack e0 + dt·1000/atk; decay sus + (e0-sus)·e^(-4.6·dt/dec); release e0·e^(-4.6·dt/rel). Filter: fe = e^(-4.6·t/fdec), cutoff cut·2^(fenv·fe),
+  // fenv in octaves (-6 to 6). The wobble is not drawn
+  bass:{
+    handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'cut'}},
+    src:{d:() => BassCore.defaults(), rows:() => BU, made:() => bassRows},
+    amp:{k:4.6, kr:4.6}, mod:{word:'filter', k:4.6, rest:['cut', 30, 18000], signed:true, scale:() => 1 / 6}, hold:[2, 30], live:true,
+    d:{atk:2, dec:300, sus:1, rel:80, fenv:2, fdec:250, cut:400}, min:{atk:0.5, dec:1, rel:1, fdec:1}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'cut']},
+  // VoxCore.block: env goes to its target by 1-e^(-t/atk) up and e^(-4.6·t/rel) down, once a syllable. The words shape the loudness inside it; no length known for a dot
+  vox:{
+    word:'envelope', handles:{at:{x:'atk'}, rl:{x:'rel'}},
+    src:{d:() => VoxCore.defaults(), rows:() => VU, made:() => voxRows},
+    amp:{kr:4.6, curve:p => { const atk = Math.max(0.5, +p.atk || 12), rel = Math.max(1, +p.rel || 140), f = t => 1 - Math.exp(-t / atk);
+      return {f, knots:[atk * 0.25, atk, atk * 2], after:(t, Th) => f(Th) * Math.exp(-4.6 * t / rel)}; }}, live:true,
+    d:{atk:12, rel:140}, min:{atk:0.5, rel:1}, conv:{}, say:['atk', 'rel']}
 };
+// Modal's Bow and Breath: held while the note is, rung out after it
+const SHAPE_BOWED = {
+  handles:{lk:{x:'dec'}}, d:{dec:1.2}, min:{dec:0.005}, say:['dec', 'dtilt', 'mat', 'exc'],
+  conv:{dec:{to:(v, p) => v * 1000 * ModalCore.MAT[shapeMat(p)][0], from:(t, p) => t / 1000 / ModalCore.MAT[shapeMat(p)][0]}},
+  hold:V => (V.gate || 400) / 500,
+  amp:{tail:true, curve:p => { const m = shapeModes(p, true), up = (t, q) => 1 - Math.exp(-2 * t / q[1]), f = t => Math.sqrt(m.reduce((a, q) => a + q[0] * up(t, q), 0));
+    return {f, after:(t, Th) => Math.sqrt(m.reduce((a, q) => a + q[0] * up(Th, q) * Math.exp(-2 * t / q[1]), 0))}; }}
+};
+/* the parts of the ringing engines' curves (each as its render has it, at 48 kHz) */
+// the render's own defaults under whatever numbers there are
+const shapeVals = (d, p) => { for (const k in d) if (typeof p[k] === 'number' && isFinite(p[k])) d[k] = p[k]; return d; };
+const shapeSum = (m, t) => Math.sqrt(m.reduce((a, q) => a + q[0] * Math.exp(-2 * t / q[1]), 0));   // parts: [share of the power, ms to 37%]
+const shapeShares = m => { const all = m.reduce((a, q) => a + q[0], 0) || 1; return m.map(q => [q[0] / all, q[1]]); };
+const shapeF0 = p => 65.406 * Math.pow(2, isFinite(+p.oct) ? +p.oct : 2);
+const shapeReg = (p, pow) => Math.pow(261.6 / shapeF0(p), pow);
+const shapeMat = p => Math.max(0, Math.min(11, p.mat | 0));
+// |a one-pole low-pass (coefficient a)|² at w radians a sample
+const shapeLp2 = (a, w) => a * a / (1 - 2 * (1 - a) * Math.cos(w) + (1 - a) * (1 - a));
+function shapeModes(p, held){
+  const q = shapeVals(ModalCore.defaults(), p), sr = 48000, m = shapeMat(q), R = ModalCore.ratios(m), M = ModalCore.MAT[m], f0 = shapeF0(q), exc = q.exc | 0;
+  const baseT = Math.max(0.005, q.dec) * M[0], nm = Math.max(1, Math.min(24, q.modes | 0)), pw = Math.max(2, Math.round(sr * (0.0002 + (1 - q.hard) * 0.006))), out = [];
+  for (let k = 0; k < nm; k++){
+    let r = k < R.length ? R[k] : R[R.length - 1] + (k - R.length + 1) * (R[R.length - 1] - R[R.length - 2]);
+    r *= 1 + q.inharm * 0.004 * k * k;
+    const f = f0 * r; if (f > sr * 0.45 || f < 20) continue;
+    const w = 2 * Math.PI * f / sr, amp = Math.pow(k + 1, -1.8 + q.bright * 1.9) * (Math.abs(Math.sin(Math.PI * (k + 1) * Math.max(0.01, Math.min(0.99, q.pos)))) * 0.85 + 0.15) * (m === 4 && k === 0 ? 0.6 : 1);
+    const tau = baseT / (1 + (r - 1) * q.dtilt * M[1] * 0.6);
+    let x2;   // what the exciter puts in at this pitch
+    if (held) x2 = shapeLp2(0.05 + q.hard * 0.9, w) * tau;   // (noise held: a mode's level grows with how long it rings)
+    else if (exc === 1) x2 = shapeLp2(0.05 + q.hard * 0.9, w);
+    else if (exc === 3) x2 = 3 + 4 * Math.cos(w) + 2 * Math.cos(2 * w);
+    else { let re = 0, im = 0; for (let i = 0; i < pw; i++){ const v = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / pw); re += v * Math.cos(w * i); im += v * Math.sin(w * i); } x2 = re * re + im * im; }
+    out.push([amp * amp * x2, tau * 1000]);
+  }
+  return shapeShares(out);
+}
+function shapePiano(p){
+  const q = shapeVals(PianoCore.defaults(), p), sr = 48000, f0 = shapeF0(q), T0 = Math.max(0.15, 7 * q.dec * shapeReg(q, 0.55));
+  const B = 0.00008 * (1 + q.inharm * 9) * Math.pow(f0 / 261.6, 0.6), fc = 600 + q.hard * q.hard * 9000 + q.bright * 3000, out = [];
+  for (let n = 1; n <= 64; n++){
+    const fn = n * f0 * Math.sqrt(1 + B * n * n); if (fn > sr * 0.45) break;
+    const a = Math.pow(n, -0.9 - (1 - q.bright) * 0.6) * (Math.abs(Math.sin(Math.PI * n * Math.max(0.03, q.pos))) * 0.8 + 0.2) / (1 + Math.pow(fn / fc, 2)); if (a < 1e-4) continue;
+    out.push([a * a, T0 / (1 + (n - 1) * (0.12 + (1 - q.bright) * 0.18)) * 1000]);
+  }
+  // two stages a partial: (0.68·e^(-t/tau) + 0.32·e^(-t/4.5tau))² is three falls in power
+  return shapeShares(out).flatMap(([a, tau]) => [[a * 0.4624, tau], [a * 0.4352, 1 / (0.5 / tau + 0.5 / (4.5 * tau))], [a * 0.1024, 4.5 * tau]]);
+}
+// (e: how far the tine has fallen, 1 = the hit; t: ms, for the tone bar and the bell)
+function shapeTine(p, tau){
+  const q = shapeVals(TineEPCore.defaults(), p), k = 0.15 + q.bark * 0.75, amp = 0.45 + q.hard * 0.55, f0 = shapeF0(q);
+  const pings = [[7.11, 1], [14.3, 0.5], [21.6, 0.25]].filter(([r]) => f0 * r < 21600).map(x => x[1] * q.bell * (0.25 + q.hard * 0.75) * 0.35), pt = 12 + 20 * (1 - q.hard);
+  return (e, t) => { let sum = 0, sq = 0; const N = 24, A = amp * e;
+    for (let i = 0; i < N; i++){ const a = 2 * Math.PI * i / N, x = Math.max(-0.95, Math.min(0.95, A * (0.9 * Math.sin(a) + 0.06 * (1 + q.hard) * Math.sin(2 * a)))), y = (1 / ((1 - k * x) * (1 - k * x)) - 1) / (2 * k); sum += y; sq += y * y; }
+    const bar = 0.08 * A * Math.exp(-t / (tau * 0.6)), ping = pings.reduce((s, v) => s + v * v, 0) * Math.exp(-2 * t / pt);
+    return Math.sqrt(Math.max(0, sq / N - (sum / N) * (sum / N)) + (bar * bar + ping) / 2); };
+}
+function shapeStrings(p){
+  const q = shapeVals(StringsCore.defaults(), p), sr = 48000, f0 = shapeF0(q), nv = Math.max(1, Math.min(6, Math.round(q.voices))), T = Math.max(0.01, q.decay);
+  const ivl = StringsCore.IVL[Math.max(0, Math.min(8, Math.round(q.chord)))], pb = 0.08 + q.pick * q.pick * 0.9, dc = 0.08 + (1 - q.damp) * (1 - q.damp) * 0.9;
+  const sz = Math.pow(2, (0.5 - q.size) * 3), wet = Math.max(0, Math.min(1, q.body)), starts = [], parts = [];
+  const body = [[105, 0.03, 1], [215, 0.022, 0.7], [420, 0.014, 0.5], [790, 0.009, 0.35]].map(([f, tau, a]) => { const w = 2 * Math.PI * Math.min(sr * 0.4, f * sz) / sr, r = Math.exp(-1 / (tau * sr)); return {c1:2 * r * Math.cos(w), c2:-r * r, a:a * (1 - r)}; });
+  for (let v = 0; v < nv; v++){
+    const f = Math.min(sr / 4, f0 * Math.pow(2, ivl[v] / 12)), D = sr / f, ex = Math.ceil(D), pd = Math.max(1, Math.round(q.pos * ex)), t0 = (q.down >= 0.5 ? nv - 1 - v : v) * q.strum;
+    const G = Math.exp(-D / (T * sr)), tap = Math.max(2, D - (1 - dc) / dc), rf = 1 - (tap - Math.floor(tap));
+    starts.push(t0);
+    for (let n = 1; n <= 200 && n * f < sr * 0.45; n++){
+      const w = 2 * Math.PI * n * f / sr, c = Math.cos(w), s = Math.sin(w);
+      // the body: dry + the four resonances, as complex gains
+      let re = 1 - wet * 0.6, im = 0;
+      for (const m of body){ const x = 1 - m.c1 * c - m.c2 * Math.cos(2 * w), y = m.c1 * s + m.c2 * Math.sin(2 * w), d = x * x + y * y || 1e-12; re += wet * 3 * m.a * x / d; im -= wet * 3 * m.a * y / d; }
+      const pluck = shapeLp2(pb, w) * (1.81 - 1.8 * Math.cos(w * pd));
+      const interp = 1 - 2 * rf * (1 - rf) * (1 - c), trap = (2 - 2 * c) * 0.999 * 0.999 / (1 - 2 * 0.999 * c + 0.999 * 0.999);
+      const gain = G * Math.sqrt(shapeLp2(dc, w) * interp * Math.min(1, trap));
+      parts.push([pluck * (re * re + im * im) / nv, 1000 / (f * Math.max(1e-9, -Math.log(gain))), t0]);
+    }
+  }
+  const all = parts.reduce((a, x) => a + x[0], 0) || 1;
+  return {f0, starts, f:t => Math.sqrt(parts.reduce((a, x) => (t >= x[2] ? a + x[0] * Math.exp(-2 * (t - x[2]) / x[1]) : a), 0) / all)};
+}
 // A slider value in the drawn unit, and back
 const shapeTo = (S, key, v, p) => (S.conv[key] ? S.conv[key].to(v, p) : v);
 const shapeFrom = (S, key, u, p) => (S.conv[key] ? S.conv[key].from(u, p) : u);
 // The numbers the picture is drawn from
+// The definition for an engine at these values
+const shapeDef = (eng, p) => { const S = SHAPES[eng]; return (S && S.alt && S.alt(p)) || S; };
+// n + 1 times from 0 to T, evenly across a square-root axis
+const shapeSteps = (n, T) => Array.from({length:n + 1}, (_, i) => T * (i / n) * (i / n));
 function shapeRead(S, p){
   const num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]), c01 = v => Math.max(0, Math.min(1, v)), H = S.handles;
   const time = key => Math.max(S.min[key], shapeTo(S, key, Math.max(S.min[key], num(key)), p));
-  return {pitch:Math.max(20, num(H.pk.y)), bend:shapeTo(S, H.ps.y, num(H.ps.y), p), bendT:time(H.pk.x), dec:time(H.lk.x),
+  return {pitch:H.pk ? Math.max(20, num(H.pk.y)) : 20, bend:H.ps ? shapeTo(S, H.ps.y, num(H.ps.y), p) : 0, bendT:H.pk ? time(H.pk.x) : 0, dec:time(H.lk.x),
     lev:H.ls ? c01(num(H.ls.y)) : 1, nDec:H.nk ? time(H.nk.x) : 0, nLev:H.nk ? c01(num(H.nk.y)) : 0};
 }
-function shapeRange(p, eng){ const v = shapeRead(SHAPES[eng || 'tone'], p); return Math.max(10, 10 / 3 * Math.max(v.dec, v.bendT, v.nLev > 0 ? v.nDec : 0)); }
+// The times an attack / decay / sustain / release picture is drawn from (ms)
+function shapeTimes(S, p){
+  const H = S.handles, M = S.mod, num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
+  const time = (key, or) => (key ? Math.max(S.min[key], shapeTo(S, key, Math.max(S.min[key], num(key)), p)) : or);
+  const d = time(H.lk && H.lk.x, 0), noRel = !!(S.amp.noRel && S.amp.noRel(p));
+  return {a:time(H.at && H.at.x, S.amp.a0 || 0), d, r:noRel || S.amp.tail ? d : time(H.rl && H.rl.x, 0),
+    ma:M ? time(H.ms && H.ms.x, 0) : 0, md:M ? time(H.mk && H.mk.x, 0) : 0, mr:M && M.sus ? time(M.rel || (H.mr && H.mr.x), 0) : 0};
+}
+// One range for a drum; two for an envelope: up to "note off" (the longest of the attack-and-decays) and after it (the longest release)
+function shapeRange(p, eng){ const S = shapeDef(eng || 'tone', p); if (S.amp){ const t = shapeTimes(S, p); return [Math.max(40, 2.5 * (S.amp.from0 ? Math.max(t.a, t.d) : t.a + t.d), 2.5 * (t.ma + t.md)), Math.max(10, 3 * Math.max(t.r, t.mr))]; }
+  const v = shapeRead(S, p), C = S.curve ? S.curve(p) : {};   // (lead: an attack before the decay; tail: how much later the last repeat starts)
+  return Math.max(10, (C.lead || 0) + (C.tail || 0) + 10 / 3 * v.dec, 10 / 3 * Math.max(v.bendT, v.nLev > 0 ? v.nDec : 0)); }
 // Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
 // and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
 function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
 function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
+// An attack / decay / sustain / release picture: the loudness filled in ink, the second envelope as the accent line. Held up to "note off" (an example: a note's length is
+// no setting), released after it; each side has its own square-root time axis. Each handle carries where it really is (tx), its own axis (seg) and, up and down, yOf(row
+// value) and vOf(px), the drag's own travel.
+function shapeEnv(S, p, w, h, o){
+  const A = S.amp, M = S.mod, H0 = S.handles, c01 = v => Math.max(0, Math.min(1, v)), num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
+  const {a, d, r, ma, md, mr} = shapeTimes(S, p), C = A.curve ? A.curve(p) : null, noRel = !!(A.noRel && A.noRel(p));
+  const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top, amp = H * 0.76;
+  const [Th, Tr] = o.range || shapeRange(p, o.eng), off = x0 + (x1 - x0) * 0.66;
+  const Xh = t => x0 + Math.sqrt(c01(t / Th)) * (off - x0), Xr = t => off + Math.sqrt(c01(t / Tr)) * (x1 - off), Y = level => base - level * amp;
+  const segH = ofs => ({x0, w:off - x0, T:Th, ofs, end:off}), segR = {x0:off, w:x1 - off, T:Tr, ofs:0, end:x1};
+  // loudness, 1 = the top of the attack
+  const fall = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.k * u)), rest = u => (A.lin ? Math.max(0, 1 - u) : Math.exp(-A.kr * u));
+  const sus = v => c01(A.inv ? 1 - v : v), s0 = H0.lk && H0.lk.y ? sus(num(H0.lk.y)) : 1, s = A.q ? Math.round(s0 * A.q) / A.q : s0;
+  const body = t => s + (1 - s) * (d > 0 ? fall(t / d) : 0);
+  const held = C ? C.f : t => (A.from0 ? (a > 0 ? Math.min(1, t / a) : 1) * body(t) : t < a ? t / a : body(t - a));
+  // after note off, t ms on
+  const after = C ? t => C.after(t, Th) : t => (A.relFull ? 1 : held(Th)) * (r > 0 ? rest(t / r) : 0);
+  // the knots of both sides, in ms
+  const uniq = (list, T) => [...new Set(list.filter(t => t >= 0 && t < T).concat(T))].sort((m, n) => m - n);
+  const atkK = [0.06, 0.2, 0.4, 0.65, 1];   // (a straight rise in time is a curve on a square-root axis)
+  const decK = [0, 0.05, 0.15, 0.3, 0.5, 0.75, 1, 1.4, 2, 3], relK = [0.06, 0.15, 0.3, 0.5, 0.75, 1, 1.5, 2.2];
+  const curve = (atk, dec, rel, heldF, afterF, Yf) => [
+    ...uniq([0, ...atkK.map(k => atk * k), ...decK.map(k => (A.from0 && atk === a ? 0 : atk) + dec * k)], Th).map(t => [Xh(t), Yf(heldF(t))]),
+    ...uniq(relK.map(k => (rel || dec) * k), Tr).map(t => [Xr(t), Yf(afterF(t))])];
+  // (a curve of the definition's own: evenly across the picture, with its handles' times and its corners)
+  const tone = C ? [...uniq([...shapeSteps(48, Th), d, ...(C.knots || [])], Th).map(t => [Xh(t), Y(held(t))]), ...uniq([...shapeSteps(32, Tr), r, ...(C.knots || [])], Tr).map(t => [Xr(t), Y(after(t))])]
+    : curve(a, d, r, held, after, Y);
+  if (!C && A.relFull) tone.splice(tone.findIndex(q => q[0] >= off - 1e-9) + 1, 0, [off, Y(1)]);   // (straight up at note off)
+  if (!C && !(d > 0) && !A.from0){ const i = tone.findIndex(q => q[0] >= Xh(a) - 1e-9); tone.splice(i, 0, [Xh(a), Y(1)]); }   // no decay: straight down to the sustain
+  // the second envelope: its height is where it rests (the cutoff) plus its share of the room above, or below when negative
+  let line = null, mm = null, ms = null;
+  if (M){
+    const R = M.rest, k = M.k, scale = M.scale ? M.scale(p) : 1, amt = H0.ms ? num(H0.ms.y) * scale : 0;   // (not held here: the render holds level × amount, after the envelope)
+    const r0 = M.signed ? 0.25 : 0.08, rs = M.signed ? 0.4 : 0.35, restOf = v => (R ? r0 + rs * c01(Math.log(v / R[1]) / Math.log(R[2] / R[1])) : 0), lo = restOf(R ? num(R[0]) : 0);
+    const hOf = (level, am, z) => { const q = Math.max(-1, Math.min(1, level * am)); return z + q * (q > 0 ? 0.95 - z : z * 0.9); }, Ym = hh => base - hh * H;
+    const msus = M.sus && H0.mk ? c01(num(H0.mk.y)) : 0, mbody = t => msus + (1 - msus) * (md > 0 ? Math.exp(-k * t / md) : 0);
+    mm = t => (t < ma ? t / ma : mbody(t - ma));
+    const after = t => (M.sus ? mm(Th) * (mr > 0 ? Math.exp(-M.kr * t / mr) : 0) : mm(Th + t));
+    line = curve(ma, md, mr, mm, after, v => Ym(hOf(v, amt, lo)));
+    const res = Math.exp(-k);
+    // Up and down a drag has its own travel, as the pitch's does: the whole row over `per` px, whatever the picture's scale (yOf is only for steering, not where the handle is
+    // drawn). The cutoff goes by octaves; a sustain under a negative amount turns round, so the handle still follows the finger.
+    const per = Math.max(100, H), ar = o.rows && H0.ms && o.rows[H0.ms.y], span = ar ? ar.max - ar.min : M.signed ? 2 : 1, turn = amt < 0 ? -1 : 1, oct = R ? Math.log(R[2] / R[1]) : 1;
+    ms = {
+      amtY:v => -v / span * per, amtV:y => -y / per * span,
+      kneeY:v => (M.sus ? -v * turn * per : -Math.log(v / R[1]) / oct * per),
+      kneeV:y => (M.sus ? -y / per * turn : R[1] * Math.exp(-y / per * oct)),
+      knee:hOf(msus + (1 - msus) * res, amt, lo), peak:hOf(1, amt, lo), end:hOf(after(mr), amt, lo), Ym};
+  }
+  const res = fall(1), under = A.from0 && a > 0 ? Math.min(1, d / a) : 1, knee = v => under * (v + (1 - v) * res), susPer = Math.max(100, amp * (1 - res));
+  const make = {
+    at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0)}),
+    lk:() => (C ? {x:Xh(d), y:Y(held(d)), seg:segH(0)}
+      : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(v) * susPer, vOf:y => { const q = c01(-y / susPer); return A.inv ? 1 - q : q; }}),
+    rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : (A.relFull ? 1 : held(Th)) * rest(1)), seg:segR},
+    ms:() => ms && {x:Xh(ma), y:ms.Ym(ms.peak), seg:segH(0), yOf:ms.amtY, vOf:ms.amtV},
+    mk:() => ms && {x:Xh(ma + md), y:ms.Ym(ms.knee), seg:segH(ma), yOf:ms.kneeY, vOf:ms.kneeV},
+    mr:() => ms && {x:Xr(mr), y:ms.Ym(ms.end), seg:segR}};
+  const handles = [];
+  for (const id of Object.keys(H0)){
+    const k = make[id](); if (!k) continue; k.id = id; k.tx = k.x;
+    // two on one spot could not both be caught: the later one steps aside (a drag still goes by where it really is)
+    for (let n = 0; n < 6 && handles.some(q => Math.abs(q.x - k.x) < 16 && Math.abs(q.y - k.y) < 16); n++) k.x += k.x + 16 <= x1 ? 16 : -16;
+    handles.push(k);
+  }
+  const ticks = [], fmt = (t, unit) => (t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : ''));
+  for (const t of [100, 1000, 250, 2500, 30, 10000, 500, 5000, 10, 25000]){
+    if (t > Th) continue; const x = Xh(t); if (x > off - 24 || ticks.some(k => Math.abs(k.x - x) < 44)) continue;
+    ticks.push({t, x, label:fmt(t, !ticks.length)});
+  }
+  if (r > 0 && Xr(r) > off + 20) ticks.push({t:r, x:Xr(r), label:'+' + fmt(r, true)});
+  return {T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
+}
 // params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
   o = o || {};
-  const S = SHAPES[o.eng || 'tone'], {pitch, bend, bendT, dec, lev, nDec, nLev} = shapeRead(S, p), c01 = v => Math.max(0, Math.min(1, v));
+  const S = shapeDef(o.eng || 'tone', p); if (S.amp) return shapeEnv(S, p, w, h, o);
+  const C = S.curve ? S.curve(p) : null;
+  const {pitch, bend, bendT, dec, lev, nDec, nLev} = shapeRead(S, p), c01 = v => Math.max(0, Math.min(1, v));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
   const T = +o.range > 0 ? +o.range : shapeRange(p, o.eng);
   const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
@@ -17722,28 +18053,29 @@ function shapePts(p, w, h, o){
   // pitch: a height for the pitch itself, and above or below it the bend (shapeBend; it dies away in semitones, as the sound's does)
   const baseF = 0.25 + 0.3 * c01(Math.log(pitch / 20) / Math.log(200));
   const yP = t => base - c01(baseF + shapeBend(bend * Math.exp(-t / bendT), baseF)) * H;
-  const amp = H * 0.76, yL = (level, tau, env) => t => base - level * env(t, tau, p) * amp;
+  const amp = H * 0.76, yL = (level, tau, env) => t => base - level * (C && env !== shapeExp ? C.f(t) : env(t, tau, p)) * amp;
   const line = (tau, knots, f) => times(tau, knots).map(t => [Math.min(x1, X(t)), f(t)]);
   const expK = [0, 0.25, 1, 2, 4], toneY = yL(lev, dec, S.env), noiseY = yL(nLev, nDec || 1, shapeExp), at = (id, t, y) => ({id, x:Math.min(x1, X(t)), y});
-  const make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => at('lk', dec, toneY(dec)),
+  const lead = (C && C.lead) || 0, make = {ps:() => at('ps', 0, yP(0)), pk:() => at('pk', bendT, yP(bendT)), ls:() => at('ls', 0, toneY(0)), lk:() => Object.assign(at('lk', lead + dec, toneY(lead + dec)), lead ? {seg:{x0, w:x1 - x0, T, ofs:lead}} : null),
     nk:() => (nLev > 0 || o.noise ? at('nk', nDec, noiseY(nDec)) : null)};
   const handles = Object.keys(S.handles).map(id => make[id]()).filter(Boolean);
   // ticks: the decay (with its unit) and the bend time first, then round figures where there is room. A decay the slider names as something else (Skin, muffled) has
   // no tick of its own: two different figures for one setting would read as a fault
   const ticks = [], gap = 36, same = Math.abs(dec - Math.max(S.min[S.handles.lk.x], +p[S.handles.lk.x] || S.d[S.handles.lk.x])) < 0.5;
   for (const [t, unit] of [...(same ? [[dec, true], [bendT]] : [[bendT, true]]), [100], [1000], [250], [2500], [30], [10000], [10]]){
-    if (t > T) continue; const x = X(t); if (ticks.some(k => Math.abs(k.x - x) < (k.unit || unit ? gap + 10 : gap))) continue;
+    if (!(t > 0) || t > T) continue; const x = X(t); if (ticks.some(k => Math.abs(k.x - x) < (k.unit || unit ? gap + 10 : gap))) continue;
     const label = t >= 1000 ? +(t / 1000).toFixed(t % 1000 ? 2 : 0) + ' s' : +t.toFixed(t < 10 ? 1 : 0) + (unit ? ' ms' : '');
     ticks.push({t, x, label, unit:!!unit});
   }
-  const tone = line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
-  return {T, x0, x1, top, base, H, amp, baseF, pitch:line(bendT, expK, yP), tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
+  const tone = C ? [...new Set([...shapeSteps(48, T), lead + dec, ...(C.knots || [])].filter(t => t < T).concat(T))].sort((a, b) => a - b).map(t => [Math.min(x1, X(t)), toneY(t)]) : line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
+  return {T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
 }
 // The live dot's way along the drawn loudness line, for the stretch of the sound from a to b (seconds into the render; b < a: reversed). Times are spaced evenly across the
 // picture (square-root axis) with the line's own corners added, so the dot never cuts one. null: that stretch is off the picture. at: 0-1 of the time from s0 to s1.
 function shapeDotPath(G, a, b){
-  const T = G.T / 1000, c = s => Math.max(0, Math.min(T, s)), s0 = c(a), s1 = c(b); if (!(Math.abs(s1 - s0) > 1e-6)) return null;
-  const L = G.loud, W = G.x1 - G.x0, u0 = Math.sqrt(s0), u1 = Math.sqrt(s1), us = [];
+  const T = (G.dT || G.T) / 1000, c = s => Math.max(0, Math.min(T, s)), s0 = c(a), s1 = c(b); if (!(Math.abs(s1 - s0) > 1e-6)) return null;
+  const L = G.loud, W = G.dW || G.x1 - G.x0,   // (an envelope: up to note off only)
+     u0 = Math.sqrt(s0), u1 = Math.sqrt(s1), us = [];
   const y = x => { let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const [ax, ay] = L[i - 1], [bx, by] = L[i]; return bx > ax ? ay + (by - ay) * Math.max(0, Math.min(1, (x - ax) / (bx - ax))) : by; };
   for (let k = 0; k <= 32; k++) us.push(u0 + (u1 - u0) * k / 32);
   for (const q of L){ const u = Math.sqrt(T) * (q[0] - G.x0) / W; if (u > Math.min(u0, u1) && u < Math.max(u0, u1)) us.push(u); }
@@ -17760,11 +18092,13 @@ function shapePick(handles, x, y, r, last){
   return best;
 }
 /* SHAPE MATHS END */
-// Each handle's colour: pink for pitch, hatched-grey for noise
-const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz'};
+// Each handle's colour: pink for pitch (or the second envelope), hatched-grey for noise
+const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz', at:'', rl:'', ms:'pi', mk:'pi', mr:'pi'};
 var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null;
-const shShape = () => SHAPES[V().engine];
-const shParams = () => { const k = V().engine; return Object.assign(XENG[k].d(), V()[k] || {}); };
+// (src: an engine whose rows and values are not in XUI)
+const shSrc = () => { const S = SHAPES[V().engine]; return S && S.src; };
+const shParams = () => { const k = V().engine, at = shSrc(); return Object.assign(at ? at.d() : XENG[k].d(), V()[k] || {}); };
+const shShape = () => (SHAPES[V().engine] ? shapeDef(V().engine, shParams()) : undefined);
 // The Shape has the waveform's box (the unfolded phone): the live dot runs on it there
 const shapeStands = () => { const box = $('vShape'); return !box.hidden && box.parentNode === $('wave').parentNode; };
 // The picture a dot runs on: its time axis too (the same line can stand for other times, the axis being ranged from the longest)
@@ -17785,14 +18119,14 @@ function shapeSoon(){
   if (!shRO && window.ResizeObserver){ shRO = new ResizeObserver(() => shapeSoon()); shRO.observe($('shPlot')); }
   if (on && !shRaf) shRaf = requestAnimationFrame(shapeDraw);
 }
-const shRow = key => { if (xKind !== V().engine) xBuild(); return xRows.find(r => r.key === key); };
-const shRows = () => XUI[V().engine].rows;
+const shRow = key => { const at = shSrc(); if (at) return at.made().find(r => r.key === key); if (xKind !== V().engine) xBuild(); return xRows.find(r => r.key === key); };
+const shRows = () => (shSrc() ? shSrc().rows() : XUI[V().engine].rows);
 function shapeDraw(){
   shRaf = 0;
   const plot = $('shPlot'), svg = $('shSvg'), S = shShape(); if ($('vShape').hidden || view !== 'synth' || !S || !plot.clientWidth) return;
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
   const drag = shDrag && shDrag.pad === cur && shDrag.eng === V().engine ? shDrag : null;
-  const G = shGeo = shapePts(p, w, h, {eng:V().engine, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  const G = shGeo = shapePts(p, w, h, {eng:V().engine, rows:D, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
   shapeDots(shapeSig(G));
   const n1 = v => Math.round(v * 10) / 10, pts = a => a.map(q => n1(q[0]) + ',' + n1(q[1])).join(' ');
   const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
@@ -17800,21 +18134,27 @@ function shapeDraw(){
   let s = '<defs><pattern id="shHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sh-hatch" x1="0" y1="0" x2="0" y2="5"/></pattern></defs>';
   s += area(G.tone, 'sh-tone');
   if (G.noise) s += area(G.noise, 'sh-noise', 'fill="url(#shHatch)"');
-  s += `<polyline class="sh-pitch" points="${pts(G.pitch)}"/><path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
-  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + 15)}" text-anchor="middle">${k.label}</text>`;
+  if (G.pitch){ const two = S.amp ? ' two' : ''; s += `<polyline class="sh-edge${two}" points="${pts(G.pitch)}"/><polyline class="sh-pitch${two}" points="${pts(G.pitch)}"/>`; }   // (the ink edge: some skins' accent is faint on the panel)
+  if (G.off) s += `<path class="sh-off" d="M${n1(G.off)} ${n1(G.top - 4)}V${n1(G.base)}"/><text x="${n1(G.off + 4)}" y="${n1(G.top - 3)}">note off</text>`;
+  s += `<path class="sh-axis" d="M${n1(G.x0)} ${n1(G.base)}H${n1(G.x1)}"/>`;
+  for (const k of G.ticks) s += `<path class="sh-axis" d="M${n1(k.x)} ${n1(G.base)}v4"/><text x="${n1(k.x)}" y="${n1(G.base + (G.off && coarse ? 17 : 15))}" text-anchor="middle">${k.label}</text>`;
   const sz = coarse ? 14 : 12;
   for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
-  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + '. The sliders below change each one.');
+  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + (G.off ? ', note off shown as an example' : '') + '. The sliders below change each one.');
   // labels: Bend and Decay always, and what a drag is changing; each takes the first spot clear of the handles, the other labels and the edges
   const by = id => G.handles.find(k => k.id === id), taken = G.handles.map(k => [k.x - sz / 2 - 1, k.y - sz / 2 - 1, k.x + sz / 2 + 1, k.y + sz / 2 + 1]);
-  const fixed = [S.handles.ps.y, S.handles.lk.x], want = [['ps', say(fixed[0])], ['lk', say(fixed[1])]], dots = [];
-  for (const a of [G.pitch, G.tone, G.noise || []]) for (let i = 1; i < a.length; i++){ const [x, y] = a[i - 1], [u, v] = a[i], n = Math.ceil(Math.hypot(u - x, v - y) / 4); for (let j = 0; j <= n; j++) dots.push([x + (u - x) * j / (n || 1), y + (v - y) * j / (n || 1)]); }
-  if (drag && drag.moved){ const d = S.handles[drag.id], t = [d.x, d.y].filter(k => k && !fixed.includes(k)).map(say).join(' · '); if (t && by(drag.id)) want.unshift([drag.id, t]); }
+  // (an envelope: the decay, the release and how far the second line goes, named)
+  const named = (id, key) => (S.mod && SHAPE_CLS[id] === 'pi' && !(D[key].s || D[key].l).toLowerCase().includes(S.mod.word.toLowerCase()) ? S.mod.word + ': ' : '') + say(key);
+  const H0 = S.handles, show = (S.amp ? [['at', !H0.lk && H0.at && H0.at.x], ['lk', H0.lk && H0.lk.x], ['ms', S.mod && H0.ms.y], ['rl', H0.rl && H0.rl.x]] : [['ps', H0.ps && H0.ps.y], ['lk', H0.lk.x]]).filter(q => q[1] && by(q[0]));
+  const fixed = show.map(q => q[1]), want = show.map(([id, key]) => [id, id === 'ms' ? S.mod.word + ' ' + D[key].f(p[key]) : named(id, key)]), dots = [];
+  if (G.off) taken.push([G.off + 2, G.top - 13, G.off + 52, G.top + 1]);
+  for (const a of [G.pitch || [], G.tone, G.noise || []]) for (let i = 1; i < a.length; i++){ const [x, y] = a[i - 1], [u, v] = a[i], n = Math.ceil(Math.hypot(u - x, v - y) / 4); for (let j = 0; j <= n; j++) dots.push([x + (u - x) * j / (n || 1), y + (v - y) * j / (n || 1)]); }
+  if (drag && drag.moved){ const d = S.handles[drag.id], t = [d.x, d.y].filter(k => k && !fixed.includes(k)).map(k => named(drag.id, k)).join(' · '); if (t && by(drag.id)) want.unshift([drag.id, t]); }
   for (const [id, text] of want){
     const k = by(id), el0 = document.createElementNS('http://www.w3.org/2000/svg', 'text'); el0.setAttribute('class', 'sh-lab'); el0.textContent = text; svg.append(el0);
     const tw = el0.getComputedTextLength(), g = sz / 2 + 5; let spot = null, least = Infinity;
-    const tries = [[g, 4], [g, -g], [g, g + 9], [-g - tw, 4], [-g - tw, -g], [-g - tw, g + 9], [-tw / 2, -g], [-tw / 2, g + 9], [g + 30, -g - 6], [g + 60, 4]];
+    const tries = [[g, 4], [g, -g], [g, g + 9], [-g - tw, 4], [-g - tw, -g], [-g - tw, g + 9], [-tw / 2, -g], [-tw / 2, g + 9], [g + 30, -g - 6], [g + 60, 4], ...(S.amp ? [[-tw / 2, -g - 18], [g, -g - 20], [-g - tw, -g - 20], [-tw / 2, -g - 36]] : [])];   // (an envelope: the release sits on the floor, under the second line)
     for (const [dx, dy] of tries){ const x = k.x + dx, y = k.y + dy, b = [x, y - 10, x + tw, y + 3];
       if (b[0] < 1 || b[2] > w - 1 || b[1] < 0 || b[3] > G.base - 1 || taken.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) continue;
       const n = dots.reduce((a, q) => a + (q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3] ? 1 : 0), 0);   // the spot the curves cross least
@@ -17828,9 +18168,13 @@ function shapeDraw(){
     if (!hit){ hit = el('div', 'shhit'); hit.dataset.h = id; hit.setAttribute('aria-hidden', 'true'); plot.append(hit); }
     const k = by(id), d = S.handles[id]; hit.hidden = !k; if (!k) continue;
     hit.style.left = n1(k.x) + 'px'; hit.style.top = n1(k.y) + 'px';
+    hit.style.cursor = d.x && d.y ? 'move' : d.x ? 'ew-resize' : 'ns-resize';
     hit.title = [d.x, d.y].filter(Boolean).map(key => D[key].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu';
   }
   $('shLegNz').hidden = !G.noise;
+  $('shLegInkT').textContent = S.word || 'loudness';
+  const word = S.amp ? S.mod && S.mod.word : S.handles.pk && 'pitch'; $('shLegPi').hidden = !word; if (word) $('shLegPiT').textContent = word;
+  $('shLegPi').firstElementChild.classList.toggle('two', !!S.amp);
 }
 // One value written the way its slider writes it (snapped and held to the row's range; nothing when it hasn't changed)
 function shSet(key, v){
@@ -17864,14 +18208,16 @@ function shTypeDrop(on){
     const touch = e.pointerType === 'touch', S = shShape(), eng = V().engine, d = S.handles[k.id], p = shParams();
     if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
-    const G = shGeo, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:G.T, x:(G.handles.find(q => q.id === k.id) || k).x, p, moved:false};
+    const G = shGeo, now = G.handles.find(q => q.id === k.id) || k, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:G.T, x:now.tx != null ? now.tx : now.x, p, moved:false};
+    const sg = now.seg || {x0:G.x0, w:G.x1 - G.x0, T:dr.T, ofs:0};   // the handle's own time axis
     // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
     const v0 = d.y && p[d.y], per = k.id === 'ls' ? G.amp : Math.max(100, G.H), bf = G.baseF, st = v => shapeTo(S, d.y, v, p);
-    const yAt = v => k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
-    const yVal = dy => k.id === 'ps' ? shapeFrom(S, d.y, shapeBendSt(shapeBend(st(v0), bf) - dy / G.H, bf), p) : k.id === 'pk' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
+    const yAt = v => now.yOf ? now.yOf(v) - now.yOf(v0) : k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
+    const yVal = dy => now.vOf ? now.vOf(now.yOf(v0) + dy) : k.id === 'ps' ? shapeFrom(S, d.y, shapeBendSt(shapeBend(st(v0), bf) - dy / G.H, bf), p) : k.id === 'pk' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
     // travel stops at the row's ends, as a slider's does: coming back answers at once
-    const xAt = v => G.x0 + Math.sqrt(shapeTo(S, d.x, v, p) / dr.T) * (G.x1 - G.x0), D = shRows();
-    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, xAt(D[d.x].max) - dr.x) : 0, holdY = v => d.y ? clamp(v, yAt(D[d.y].max), yAt(D[d.y].min)) : 0;
+    const xAt = v => sg.x0 + Math.sqrt(Math.max(0, sg.ofs + shapeTo(S, d.x, v, p)) / sg.T) * sg.w, D = shRows();
+    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, Math.min(xAt(D[d.x].max), sg.end || Infinity) - dr.x) : 0;   // (an envelope's time stays its own side of note off)
+    const holdY = v => { if (!d.y) return 0; const a = yAt(D[d.y].max), b = yAt(D[d.y].min); return clamp(v, Math.min(a, b), Math.max(a, b)); };
     // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
     const slop = touch ? 8 : 3; let ax = 0, ay = 0, onX = false, onY = false, lx = e.clientX, ly = e.clientY; const sx = lx, sy = ly;
     try { plot.setPointerCapture(e.pointerId); } catch(_){}
@@ -17881,7 +18227,7 @@ function shTypeDrop(on){
       if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
       if (!onX && !onY) return; dr.moved = true; tap = null;
       // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
-      if (onX && ax){ const u = Math.max(0, dr.x + ax - G.x0) / (G.x1 - G.x0); shSet(d.x, shapeFrom(S, d.x, dr.T * u * u, p)); }
+      if (onX && ax){ const u = Math.max(0, dr.x + ax - sg.x0) / sg.w; shSet(d.x, shapeFrom(S, d.x, Math.max(0, sg.T * u * u - sg.ofs), p)); }
       if (onY && ay) shSet(d.y, yVal(ay));
       shapeSoon(); };
     const end = ev => { if (ev.pointerId !== dr.pid) return; plot.removeEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.removeEventListener(t, end); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
@@ -19543,7 +19889,12 @@ function anWaveHit(i, t0, rate, mono, ev){
   const end = from + (to - from) * Math.min(1, dur * rate / Math.abs(to - from));
   if (sh){
     if (shRaf){ cancelAnimationFrame(shRaf); shapeDraw(); }   // (a new pad or value not painted yet)
-    const P = shGeo && shapeDotPath(shGeo, from, end);
+    // an envelope's dot: only while the note is held (the pad render's own length, up to note off on the picture), and not at all where that length isn't known
+    // (a synth slot's song notes, and a live engine's keys)
+    const S = shShape(); let till = end;
+    if (S && S.amp){ const V0 = V(), syn = isSyn(i), fn = typeof S.hold === 'function', [fb, most] = !S.hold || fn ? [] : S.hold, h = fn ? S.hold(V0) : syn ? V0.len : Math.min(V0.len || fb, most);
+      till = !S.hold || (syn && (ev || S.live || liveX(V0))) ? from : Math.min(end, h || fb); if (from > till) till = from; }
+    const P = shGeo && shapeDotPath(shGeo, from, till);
     if (!P){ const at = performance.now() + wait * 1000; for (const p of anDots.slice()) if (p.t0 <= at && at < p.end) anDotCut(p, at); return; }   // (all of it is past the picture's end: no dot, but it still ends the one before)
     lead = Math.abs(P.s0 - from) / rate; run = Math.abs(P.s1 - P.s0) / rate; par = $('shPlot'); sig = shapeSig(shGeo);
     kf = P.pts.map(q => ({transform:`translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`, opacity:1, offset:q.at}));
@@ -24063,6 +24414,18 @@ function stemMark(A, k){
   const f = A[k], n = A[k + 1];
   Object.defineProperty(f, '_was', {value:{grp:f.grp, v:stemVals(f), k, link:f.link, ins:f.link && k < FXSLOTS - 1 && !isStem(n) ? JSON.stringify(n || null) : null}, writable:true, configurable:true});
 }
+// A move inside a track's chain. Slot 8 has no next slot: a STEM moved (or pushed) into it lets go of LINK, and one that leaves it joins its
+// linked group again, insert and all, unless that would cost another effect the slot after it (a move must not delete one): then it stays unlinked and says so.
+function stemMoved(t, A){
+  const last = FXSLOTS - 1, back = A.filter((f, k) => isStem(f) && k < last && f._was && f._was.k === last);
+  if (isStem(A[last])) A[last].link = 0;
+  stemRebase(A);
+  for (const f of back){
+    if (f.link) continue; let ins; for (let u = 0; u < NT && ins === undefined; u++){ const B = S.tfx[u], k = B ? B.findIndex((o, j) => isStem(o) && o !== f && o.grp === f.grp && o.link && j < last) : -1; if (k >= 0) ins = JSON.stringify(B[k + 1] || null); }
+    if (ins === undefined) continue; const n = A[A.indexOf(f) + 1];
+    if (!n || JSON.stringify(n) === ins) delete f._was; else toast(`STEM on track ${d2(t + 1)} stays unlinked: linking it would replace ${stemInsName(n)}`, 4000);
+  }
+}
 const stemRebase = A => { for (let k = 0; k < FXSLOTS; k++) if (isStem(A[k])) stemMark(A, k); };   // (a move inside a track's chain copies nothing)
 const stemInsName = f => f ? tfxDef(f.type).n : 'nothing';
 let stemForce = null, stemAsking = false;
@@ -24083,9 +24446,12 @@ function stemSync(){
     if (isStem(n) || isStem(cur) || JSON.stringify(n) === JSON.stringify(cur)) return;
     dst.A[dst.k + 1] = n ? JSON.parse(JSON.stringify(n)) : null; hit.add(dst.t);
   };
-  const copyVals = (src, dst) => {
+  // link: the group's LINK, handed on only when it was that which changed (or on joining). A STEM in slot 8 has no next slot: it stays unlinked, and editing its level must not
+  // unlink the others.
+  const copyVals = (src, dst, link) => {
     let ch = false;
-    for (const key of ['lvl', 'lc', 'hc', 'link', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    for (const key of ['lvl', 'lc', 'hc', 'on']) if (dst.f[key] !== src.f[key]){ dst.f[key] = src.f[key]; ch = true; }
+    if (link !== undefined){ const v = dst.k >= FXSLOTS - 1 ? 0 : link; if (dst.f.link !== v){ dst.f.link = v; ch = true; } }
     if (ch){ delete dst.f.pname; delete dst.f.pmod; hit.add(dst.t); }
   };
   // 1. JOINERS: just added, or moved to another group
@@ -24101,8 +24467,7 @@ function stemSync(){
     own.at = now; own.got = null;
     Object.defineProperty(m.f, '_own', {value:own, writable:true, configurable:true});
     const D = all.filter(o => o.f.grp === m.f.grp && !joins.includes(o)); if (!D.length) continue;
-    copyVals(D[0], m);
-    const src = m.f.link && D.find(o => o.f.link && o.k < FXSLOTS - 1);
+    const src = D.find(o => o.f.link && o.k < FXSLOTS - 1); copyVals(D[0], m, src ? 1 : 0);
     if (src){
       if (m.k >= FXSLOTS - 1) toast('STEM in slot 8 cannot link: there is no next slot');
       else {
@@ -24118,7 +24483,11 @@ function stemSync(){
     done.add(m.f.grp);
     const others = mates(m).filter(o => !joins.includes(o));
     for (const o of [m, ...others]) delete o.f._own;   // (an edit settles everyone in the group: leaving it soon after keeps the new values)
-    const linking = m.f.link && !m.w.link;
+    let linking = m.f.link && !m.w.link;
+    // the group is linked already (this one had come out of slot 8): it takes the group's insert, as a joiner does
+    const lead = linking && m.k < FXSLOTS - 1 && others.find(o => o.f.link && o.w.link && o.k < FXSLOTS - 1);
+    if (lead){ const lost = m.A[m.k + 1]; copyIns(lead, m); linking = false;
+      if (lost && JSON.stringify(lost) !== next(m)) toast(`Track ${d2(m.t + 1)} linked to group ${stemGrpName(m.f.grp)}: its insert (${stemInsName(m.A[m.k + 1])}) replaced ${stemInsName(lost)}`, 4000); }
     if (linking){
       if (m.k >= FXSLOTS - 1){ m.f.link = 0; hit.add(m.t); toast('STEM in slot 8 cannot link: there is no next slot. Move it up.', 4000); }
       else if (stemForce !== m.f){
@@ -24129,7 +24498,7 @@ function stemSync(){
         }
       }
     }
-    for (const o of others) copyVals(m, o);
+    for (const o of others) copyVals(m, o, !lead && m.f.link !== m.w.link ? m.f.link : undefined);   // (lead: only this one joins; another held unlinked keeps its next slot)
     if (linking && m.f.link){
       for (const o of others) copyIns(m, o);
       if (others.some(o => o.k >= FXSLOTS - 1)) toast('A STEM in slot 8 cannot link: there is no next slot', 4000);
@@ -29161,7 +29530,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=902', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=904', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -29362,7 +29731,7 @@ function fxMove(t, from, to){
   const A = t >= MT ? S.mfx : S.tfx[t]; if (!A || from === to || !A[from] || to < 0 || to >= FXSLOTS) return false;
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
-  stemRebase(A);   // (STEM: a move is this track's own; nothing is copied to the group)
+  stemMoved(t, A);   // (STEM: a move is this track's own; nothing is copied to the group)
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
@@ -32185,7 +32554,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 902;
+const BUILD = 904;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -43858,6 +44227,8 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [904, '25 Dec', ['The Shape panel is now on Modal, Piano, Tine EP, Strings, Scanned, Resynth, Wind, Partials, Blip, Bass and Voice. Where the sound does more than its envelope, the legend says envelope (on Piano, strings).']],
+  [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.', 'STEM: a STEM in slot 8 stays unlinked and no longer switches LINK off for its group.']],
   [902, '24 Dec', ['The Shape panel is now on FM Drum and Skin pads as well as Tone drum: drag the squares to change decay, pitch bend and noise. On the unfolded phone, the live dot now runs along the loudness line when a pad plays.']],
   [901, '24 Dec', ['Computer, FX: the eight slots are ruled rows. An empty slot under the cursor says Empty and has a + ADD EFFECT button that opens the effect list for that slot.']],
   [900, '24 Dec', ['New effect: STEM, for tracks (Utility). Level, low cut and high cut, with a group number: every STEM of a group moves together, so one fader can turn all the drum tracks down. LINK makes the slot after each of them the group’s insert. Groups can be named (› NAME GROUP).']],
