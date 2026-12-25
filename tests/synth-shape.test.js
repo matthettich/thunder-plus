@@ -1,11 +1,11 @@
-// SHAPE PANEL (design build step 5, 24 Dec; build 902 adds FM Drum, Skin and the live dot): a drum engine's curves with handles. The maths is pure (cut from index.html); the real-page checks are opt-in: TP_BROWSER_TESTS=1.
+// SHAPE PANEL (design build step 5, 24 Dec; build 902 adds FM Drum, Skin and the live dot; 903 the attack / decay / sustain / release engines): an engine's curves with handles. The maths is pure (cut from index.html); the real-page checks are opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const skip = !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false;
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const src = html.slice(html.indexOf('/* SHAPE MATHS BEGIN'), html.indexOf('/* SHAPE MATHS END */'));
-const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, SHAPES } = new Function(src + '; return {shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, SHAPES};')();
+const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, SHAPES } = new Function(src + '; return {shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, SHAPES};')();
 const base = { pitch: 55, bend: 24, bendT: 30, tdec: 450, tLev: 0.85, nDec: 160, nLev: 0 };
 const all = G => [...G.pitch, ...G.tone, ...(G.noise || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])];
 
@@ -137,6 +137,112 @@ test('the dot\'s way: on the drawn line, in time, forwards and reversed; off the
   assert.equal(shapeDotPath(G, T + 1, T + 2), null); assert.equal(shapeDotPath(G, 0.3, 0.3), null);
   const hat = shapePts({ ...base, tLev: 0, nLev: 0.9 }, 700, 176); assert.equal(hat.loud, hat.noise, 'a silent tone: the noise line');
   assert.equal(G.loud, G.tone);
+});
+
+/* ---------- attack / decay / sustain / release engines (build 903) ---------- */
+const ENV = Object.keys(SHAPES).filter(e => SHAPES[e].amp);
+// the engines' own render code, cut from the page
+const cores = new Function('const stereoTrim = L => L; const songBpm = () => 120;' + html.slice(html.indexOf('class AcidCore {'), html.indexOf('const XENG = {'))
+  + '; return {AcidCore, MachCore, renderLiveCore, TableCore, BreathCore, PhaseCore, SwarmCore, DriftCore, VectorCore, BytebeatCore, ChipCore, OrganCore};')();
+const xui = eng => { const from = html.indexOf(`  ${eng}:{title:`, html.indexOf('const XUI = {')); return html.slice(from, html.indexOf('secs:[', from)); };
+const rowRange = (eng, key) => { const m = xui(eng).match(new RegExp(`\\b${key}:\\{l:'[^']*'(?:, s:'[^']*')?, min:(-?[\\d.]+), max:([\\d.]+)`)); assert.ok(m, eng + ' ' + key); return [+m[1], +m[2]]; };
+// the drawn loudness at time t (ms), read off the line
+const drawn = (G, t) => { const [Th, Tr] = G.T, x = t <= Th ? G.x0 + Math.sqrt(t / Th) * (G.off - G.x0) : G.off + Math.sqrt(Math.min(1, (t - Th) / Tr)) * (G.x1 - G.off), L = G.tone;
+  let i = 1; while (i < L.length - 1 && L[i][0] < x) i++; const a = L[i - 1], b = L[i]; return (G.base - (b[0] > a[0] ? a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))) : b[1])) / G.amp; };
+
+test('the engines drawn, and the ones left out', () => {
+  assert.deepEqual(ENV, ['acid', 'mach', 'table', 'breath', 'phase', 'swarm', 'drift', 'vector', 'bytebeat', 'chip', 'organ']);
+  for (const e of ['scanned', 'resynth', 'wind', 'partials', 'sf']) assert.ok(!SHAPES[e], e);
+});
+test('the formulas they draw are the renders\' own', () => {
+  for (const line of [
+    // acid, machine
+    'if (this.stage === 1){ e1 = e0 + dt * 1000 / 2; if (e1 >= 1){ e1 = 1; this.stage = 2; } }', 'else if (this.stage === 2) e1 = p.sus + (e0 - p.sus) * Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.ampDec));',
+    'this.fe *= Math.exp(-dt * 1000 * 4.6 / Math.max(10, fd));', 'p.cut * Math.pow(2, p.envAmt * 5 * this.fe',
+    'e1 = e0 + dt * 1000 / Math.max(0.5, p.atk);', 'e1 = p.sus + (e0 - p.sus) * Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.dec));', 'e1 = e0 * Math.exp(-dt * 1000 * 4.6 / Math.max(1, p.rel));',
+    'this.fe *= Math.exp(-dt * 1000 * 4.6 / Math.max(5, p.fdec));', 'p.lp * Math.pow(2, p.fenv * 6 * this.fe',
+    // table, breath, phase, vector
+    'if (tt < h){ if (st === 0){ env += (1 / (atk * sr)); if (env >= 1){ env = 1; st = 1; } } else env += (p.sus - env) * (1 / (dec * sr)) * 2.2; }', 'else env -= env * (1 / (rel * sr)) * 3;',
+    'fe = Math.exp(-t / Math.max(0.005, p.fdec / 1000));', 'fe = Math.exp(-t / Math.max(0.003, p.fdec / 1000));', 'p.lp * Math.pow(2, p.fenv * 4 * fe)',
+    'denv += (p.dsus - denv) * 2.2 / (dd * sr); }', 'else { env -= env * 3 / (rel * sr); denv -= denv * 3 / (dr * sr); }', 'const d = Math.max(0, Math.min(1, p.dcw * denv * kf));', 'kf = Math.pow(261.6 / f0, p.key * 0.7);',
+    'let fm = p.fenv * 5 * Math.exp(-t0 / fdec);',
+    // swarm, drift
+    'out[i] = v2 * (t < atk ? t / atk : t < h ? sus + (1 - sus) * Math.exp(-6.9 * (t - atk) / dec) : ah * Math.exp(-6.9 * (t - h) / rel));',
+    'const fe = Math.exp(-6.9 * t0 / Math.max(0.005, p.fdec / 1000))', 'const env = t => t < atk ? t / atk : t < h ? sus + (1 - sus) * Math.exp(-6.9 * (t - atk) / dec) : ah * Math.exp(-6.9 * (t - h) / rel);',
+    'const fv = t => t < fat ? t / fat : fsu + (1 - fsu) * Math.exp(-6.9 * (t - fat) / fdc), fh = fv(h);', 'const fenv = t => t < h ? fv(t) : fh * Math.exp(-6.9 * (t - h) / rel);',
+    // bytebeat, chip, organ
+    'env = tt < h ? (tt < atk ? tt / atk : sus + (1 - sus) * Math.exp(-6.9 * (tt - atk) / dec)) : gLv * Math.exp(-6.9 * (tt - h) / rel);',
+    'if (fr < holdF){ vol = atkF > 0 && fr < atkF ? fr / atkF : fr - atkF < decF ? 1 - (1 - sus) * (fr - atkF) / decF : sus; }', 'else vol = relF ? Math.max(0, sus * (1 - (fr - holdF) / relF)) : 0;',
+    't = i0 / sr, env = (t < atk ? t / atk : 1) * (t < h ? 1 : Math.exp(-(t - h) / rel));', 'const pl = p.pluck > 0 ? 1 - p.pluck * (1 - Math.exp(-t / Math.max(0.01, p.pluckDec / 1000))) : 1;'
+  ]) assert.ok(html.includes(line), 'gone from the render: ' + line);
+  // the pad render's note length, which the live dot stops at
+  for (const e of ENV){ const [fb, most] = SHAPES[e].hold, fn = e === 'acid' ? 'renderLiveCore\\(AcidCore' : e === 'mach' ? 'renderLiveCore\\(MachCore' : e[0].toUpperCase() + e.slice(1) + 'Core\\.render';
+    assert.match(html, new RegExp(`if \\(k === '${e}'\\) return ${fn}.*hold \\|\\| Math\\.min\\(V\\.len \\|\\| ${fb}, ${most}\\)`), e); }
+});
+test('the other rows a definition names are the engine\'s, and the cutoff range is its slider\'s', () => {
+  for (const e of ENV){ const M = SHAPES[e].mod; if (!M) continue;
+    if (M.rel) rowRange(e, M.rel);
+    if (M.rest) assert.deepEqual([M.rest[1], M.rest[2]], rowRange(e, M.rest[0]), e); }
+});
+test('the drawn loudness is the render\'s: attack, decay, sustain and release, filter wide open', { timeout: 120000 }, () => {
+  const sr = 48000, slow = { atk: 100, dec: 400, sus: 0.4, rel: 300 }, C = cores;
+  const R = { acid: [C.AcidCore, { ampDec: 900, sus: 0.4, rel: 300, cut: 6000, envAmt: 0, res: 0 }, (p, h) => C.renderLiveCore(C.AcidCore, p, sr, h)],
+    mach: [C.MachCore, { ...slow, lp: 16000, fenv: 0, res: 0, det: 0 }, (p, h) => C.renderLiveCore(C.MachCore, p, sr, h)],
+    table: [C.TableCore, { ...slow, cut: 20000, fenv: 0, res: 0, key: 0 }, (p, h) => C.TableCore.render(p, sr, h)],
+    phase: [C.PhaseCore, { ...slow, det: 0, dcw: 0 }, (p, h) => C.PhaseCore.render(p, sr, h)] };
+  for (const [e, [Core, extra, render]] of Object.entries(R)){
+    const p = { ...Core.defaults(), ...extra }, G = shapePts(p, 640, 176, { eng: e }), [Th, Tr] = G.T, d = render(p, Th / 1000), pts = [];
+    for (let t = 0.01; t < Math.min((Th + Tr) / 1000, d.length / sr - 0.01); t += 0.01){
+      let s = 0, c = 0; const a = Math.round((t - 0.01) * sr), b = Math.round((t + 0.01) * sr);
+      for (let i = a; i < b; i++){ s += d[i] * d[i]; c += drawn(G, i / sr * 1000) ** 2; }
+      pts.push([t, Math.sqrt(s / (b - a)), Math.sqrt(c / (b - a))]); }
+    const k = pts.reduce((a, q) => a + q[1] * q[2], 0) / pts.reduce((a, q) => a + q[1] * q[1], 0);
+    for (const [t, got, want] of pts) assert.ok(Math.abs(got * k - want) < 0.1, `${e} at ${t.toFixed(2)} s: sound ${(got * k).toFixed(2)}, drawn ${want.toFixed(2)}`);
+  }
+});
+test('chip is in frames and straight lines, Sustain in 15ths; organ\'s Pluck is the drop', () => {
+  const G = shapePts({ atk: 6, dec: 24, sus: 0.4, rel: 18 }, 700, 176, { eng: 'chip' });
+  assert.deepEqual(shapeTimes(SHAPES.chip, { atk: 6, dec: 24, rel: 18 }), { a: 100, d: 400, r: 300, ma: 0, md: 0, mr: 0 });
+  const lk = by(G, 'lk'); assert.ok(Math.abs(lev(G, lk) - 6 / 15) < 1e-9); assert.ok(Math.abs(shapeFrom(SHAPES.chip, 'dec', 400, {}) - 24) < 1e-9);
+  assert.equal(shapeTimes(SHAPES.chip, { atk: 0, dec: 0, rel: 0 }).d, 0, '0 frames is at once');
+  const O = shapePts({ atk: 3, pluck: 0.5, pluckDec: 400, rel: 40 }, 700, 176, { eng: 'organ' }), k = by(O, 'lk');
+  assert.ok(Math.abs(lev(O, k) - (0.5 + 0.5 / Math.E)) < 1e-9);
+  assert.ok(Math.abs(k.vOf(k.yOf(0.8)) - 0.8) < 1e-9, 'and a drag there writes Pluck');
+});
+test('envelopes: handles on their curves, up-and-down drags invert, note off parts the two sides', () => {
+  for (const e of ENV){
+    const S = SHAPES[e], p = { ...S.d, sus: 0.5, fsus: 0.5, dsus: 0.5, pluck: 0.5, atk: e === 'chip' ? 6 : 200 }, G = shapePts(p, 700, 176, { eng: e, pad: 20 });
+    assert.ok(G.handles.length >= 3 && G.handles.length <= 6, e + ' handles');
+    assert.deepEqual(G.handles.map(k => k.id), Object.keys(S.handles));
+    assert.equal(!!G.pitch, !!S.mod, e + ': a second line only where there is a second envelope');
+    assert.ok(by(G, 'lk').tx < G.off && by(G, 'rl').tx > G.off, e);
+    for (const k of G.handles){
+      const d = S.handles[k.id];
+      if (k.x === k.tx) assert.ok([G.tone, G.pitch || []].some(line => line.some((q, i) => { if (!i) return false; const a = line[i - 1]; if (k.x < a[0] - 1e-6 || k.x > q[0] + 1e-6) return false;
+        const y = q[0] > a[0] ? a[1] + (q[1] - a[1]) * (k.x - a[0]) / (q[0] - a[0]) : k.y; return Math.abs(y - k.y) < 4; })), e + ' ' + k.id + ' is on a line');
+      if (d.y){ const v = isFinite(+p[d.y]) ? +p[d.y] : S.d[d.y]; assert.ok(Math.abs(k.vOf(k.yOf(v)) - v) < 1e-6 * Math.max(1, Math.abs(v)), `${e} ${k.id}: ${d.y} ${v} -> ${k.vOf(k.yOf(v))}`); }
+    }
+    for (let i = 0; i < G.handles.length; i++) for (let j = 0; j < i; j++){ const a = G.handles[i], b = G.handles[j]; assert.ok(Math.abs(a.x - b.x) >= 16 || Math.abs(a.y - b.y) >= 16, `${e}: ${a.id} on ${b.id}`); }
+  }
+});
+test('envelope extremes: no NaN, everything inside the box, at every slider\'s ends', () => {
+  for (const e of ENV){
+    const S = SHAPES[e], keys = [...new Set([...S.say, ...Object.values(S.handles).flatMap(d => [d.x, d.y]).filter(Boolean)])];
+    for (let n = 0; n < 60; n++){
+      const p = {}; keys.forEach((k, i) => { const [lo, hi] = rowRange(e, k); p[k] = n === 0 ? lo : n === 1 ? hi : (n * 7 + i * 3) % 5 < 2 ? lo : (n + i) % 3 ? hi : (lo + hi) / 2; });
+      for (const [w, h] of [[640, 100], [120, 60]]){
+        const G = shapePts(p, w, h, { eng: e, pad: 20 });
+        for (const [x, y] of [...G.tone, ...(G.pitch || []), ...G.handles.map(k => [k.x, k.y]), ...G.ticks.map(k => [k.x, G.base])])
+          assert.ok(Number.isFinite(x) && Number.isFinite(y) && x >= -1e-6 && x <= w + 1e-6 && y >= -1e-6 && y <= h + 1e-6, `${e} ${x},${y} ${JSON.stringify(p)}`);
+        for (const k of G.handles) if (k.vOf){ const v = k.vOf(k.y - 5); assert.ok(Number.isFinite(v), e + ' ' + k.id); }
+      }
+    }
+    for (const [x, y] of shapePts({ atk: 'x', dec: NaN }, 300, 90, { eng: e }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+  }
+});
+test('envelope dot: along the held part only', () => {
+  const G = shapePts({ ...SHAPES.table.d }, 700, 176, { eng: 'table' }), P = shapeDotPath(G, 0, 99);
+  assert.ok(Math.abs(P.s1 - G.T[0] / 1000) < 1e-9 && Math.abs(P.pts[P.pts.length - 1].x - G.off) < 1e-6, 'ends at note off');
 });
 
 /* ---------- the real page ---------- */
@@ -329,4 +435,62 @@ test('review fixes: the engine changes in mid-drag, or just before a press; a pa
     assert.equal(await F.app('anWaveStop(); anWaveHit(cur, ctx.currentTime, 1); window.__old = anWave; anWaveHit(cur, ctx.currentTime + 0.1, 1, false, {ofsSec:shGeo.T / 1000 + 0.01, durSec:0.05}); JSON.stringify([!!__old.cut, anDots.length])'), '[true,1]', 'a hit past the picture still ends the dot before');
     assert.deepEqual(F.errs(), []);
   } finally { await F.close(); }
+});
+
+// every envelope engine on the real page: each handle moves its own rows (and only those), the sliders follow, one Undo puts them back
+const CASES = {   // [handle, dx, dy, the rows it writes]
+  acid: [['lk', -40, 20, ['ampDec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, 14, ['envAmt']], ['mk', 40, -12, ['dec', 'cut']]],
+  mach: [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, -12, ['fdec', 'lp']]],
+  table: [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, -12, ['fdec', 'cut']]],
+  breath: [['at', 50, 0, ['atk']], ['lk', 40, -20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, 14, ['fdec', 'lp']]],
+  phase: [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', -40, 0, ['rel']], ['ms', 30, 14, ['datk', 'dcw']], ['mk', 40, -14, ['ddec', 'dsus']], ['mr', 40, 0, ['drel']]],
+  swarm: [['at', 40, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, -12, ['fdec', 'cut']]],
+  drift: [['at', 30, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 30, -14, ['fatk', 'fenv']], ['mk', 30, -14, ['fdec', 'fsus']]],
+  vector: [['at', 50, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']], ['ms', 0, -14, ['fenv']], ['mk', 40, -12, ['fdec', 'cut']]],
+  bytebeat: [['at', 40, 0, ['atk']], ['lk', -40, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']]],
+  chip: [['at', 40, 0, ['atk']], ['lk', -50, 20, ['dec', 'sus']], ['rl', 40, 0, ['rel']]],
+  organ: [['at', 40, 0, ['atk']], ['lk', -40, 20, ['pluckDec', 'pluck']], ['rl', 40, 0, ['rel']]] };
+const SETUP = { acid: { sus: 0.6 }, bytebeat: { sus: 0.6 }, breath: { sus: 0.3 }, chip: { atk: 6, dec: 24, rel: 12 }, organ: { pluck: 0.4, atk: 40 }, mach: { sus: 0.6 } };
+for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
+  test(`${vw}x${vh}: every envelope handle drags its own sliders, one Undo each`, { skip, timeout: 600000 }, async () => {
+    const B = await open(vw, vh, touch, touch ? flat : null), P = B.page, cdp = touch && await P.context().newCDPSession(P);
+    const tch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (id, dx, dy) => { const a = await handle(B, id);
+      if (touch){ await tch('touchStart', a.x, a.y); for (let i = 1; i <= 8; i++){ await tch('touchMove', a.x + dx * i / 8, a.y + dy * i / 8); await P.waitForTimeout(30); } await tch('touchEnd'); }
+      else { await P.mouse.move(a.x, a.y); await P.mouse.down(); await P.mouse.move(a.x + dx, a.y + dy, { steps: 8 }); await P.mouse.up(); }
+      await P.waitForTimeout(700); };
+    try {
+      for (const [eng, cases] of Object.entries(CASES)){
+        await B.app(`setEngine('${eng}'); Object.assign(V().${eng}, ${JSON.stringify(SETUP[eng] || {})}); changed(cur, true); refreshAll(); 0`); await P.waitForTimeout(1500);
+        const state = () => B.app(`JSON.parse(JSON.stringify(V().${eng}))`);
+        assert.equal(await P.locator('#shPlot .shhit:visible').count(), cases.length, eng);
+        assert.equal(await P.locator('#shSvg .sh-off').count(), 1, eng);
+        for (const [id, dx, dy, keys] of cases){
+          const p0 = await state(); await drag(id, dx, dy); const p1 = await state();
+          assert.deepEqual(Object.keys(p1).filter(k => p1[k] !== p0[k]).sort(), [...keys].sort(), `${eng} ${id}: ${keys.map(k => k + ' ' + p0[k] + ' -> ' + p1[k])}`);
+          for (const k of keys) assert.equal(await P.locator('#r_x' + eng + k).evaluate(e => +e.value), await B.app(`Math.round(toPos(XUI.${eng}.rows.${k}, V().${eng}.${k}) * 1000)`), 'the slider moved: ' + k);
+          await B.app('undoStep(-1); 0'); await P.waitForTimeout(600);
+          assert.deepEqual(await state(), p0, `one Undo: ${eng} ${id}`);
+        }
+      }
+      // the drums' picture has no note off
+      await B.app("setEngine('tone'); 0"); await P.waitForTimeout(800);
+      assert.equal(await P.locator('#shSvg .sh-off').count(), 0); assert.equal(await P.locator('#shLegPiT').textContent(), 'pitch');
+      assert.deepEqual(B.errs(), []);
+    } finally { await B.close(); }
+  });
+
+test('843x543 Flat grip: an envelope\'s dot stops at note off; none for a synth slot\'s song notes', { skip, timeout: 180000 }, async () => {
+  const B = await open(843, 543, true, flat), P = B.page;
+  try {
+    await P.waitForSelector('#shPlot .shhit[data-h="lk"]'); await P.waitForTimeout(800);
+    await B.app("audio(); setEngine('table'); changed(cur, true); refreshAll(); 0"); await P.waitForTimeout(2000);
+    const x = await B.app(`(() => { anWaveStop(); anWaveHit(cur, ctx.currentTime, 1); const k = anWave.a.effect.getKeyframes(); return [parseFloat(k[k.length - 1].transform.slice(10)), shGeo.off, shGeo.x0]; })()`);
+    assert.ok(x[0] <= x[1] + 0.2 && x[0] > x[2] + 40, 'held part only: ' + x);
+    assert.equal(await B.app("select(9); setEngine('table'); 0"), 0); await P.waitForTimeout(2000);
+    assert.ok(await B.app('isSyn(cur)'));
+    assert.equal(await B.app('anWaveStop(); anWaveHit(cur, ctx.currentTime, 1, false, {ofs:0}); anDots.length'), 0, 'its length is not known');
+    assert.equal(await B.app('anWaveHit(cur, ctx.currentTime, 1); anDots.length'), 1, 'Audition: the render\'s own length');
+    assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
 });

@@ -2082,7 +2082,6 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 #vShape text.sh-lab{fill:var(--ink); font-size:12px; font-weight:700; paint-order:stroke; stroke:var(--panel); stroke-width:3px; stroke-linejoin:miter}
 #vShape .sh-h{stroke:var(--ink); stroke-width:1.5; fill:var(--panel)} #vShape .sh-h.pi{fill:var(--acc)} #vShape .sh-h.nz{fill:var(--muted)}
 #vShape .shhit{position:absolute; width:24px; height:24px; margin:-12px 0 0 -12px; touch-action:none; cursor:move}
-#vShape .shhit[data-h="at"], #vShape .shhit[data-h="rl"], #vShape .shhit[data-h="mr"]{cursor:ew-resize} #vShape .shhit[data-h="ps"], #vShape .shhit[data-h="ls"]{cursor:ns-resize}
 @media (pointer:coarse){ #vShape .shhit{width:40px; height:40px; margin:-20px 0 0 -20px} }
 #vShape .shtype{position:absolute; z-index:3; background:var(--panel); border:1px solid var(--ink); padding:2px 4px}
 #vShape .shtype input{width:9ch}
@@ -17728,7 +17727,7 @@ const SHAPES = {
   // BreathCore.render: the same amp as Table. Filter: e^(-t/max(3,fdec)), low-pass lp·2^(fenv·4·fe): fenv may be negative (starts closed and opens). Grains, Wind and Sweep are not drawn
   breath:{
     handles:{at:{x:'atk'}, lk:{x:'dec', y:'sus'}, rl:{x:'rel'}, ms:{y:'fenv'}, mk:{x:'fdec', y:'lp'}},
-    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['lp', 200, 16000], signed:true}, hold:[1, 4],
+    amp:{k:2.2, kr:3}, mod:{word:'filter', k:1, rest:['lp', 200, 20000], signed:true}, hold:[1, 4],
     d:{atk:1, dec:200, sus:0, rel:80, fenv:0, fdec:200, lp:14000}, min:{atk:0.5, dec:1, rel:1, fdec:3}, conv:{}, say:['atk', 'dec', 'sus', 'rel', 'fenv', 'fdec', 'lp']},
   // PhaseCore.render: amp as Table. DCW: denv attack straight over datk, then dsus + (1-dsus)·e^(-2.2·t/ddec), release e^(-3·t/drel); depth dcw·denv·kf, held to 0-1,
   // kf = (261.6/f0)^(key·0.7): 1 at Octave C4
@@ -17986,6 +17985,7 @@ function shapeDraw(){
     if (!hit){ hit = el('div', 'shhit'); hit.dataset.h = id; hit.setAttribute('aria-hidden', 'true'); plot.append(hit); }
     const k = by(id), d = S.handles[id]; hit.hidden = !k; if (!k) continue;
     hit.style.left = n1(k.x) + 'px'; hit.style.top = n1(k.y) + 'px';
+    hit.style.cursor = d.x && d.y ? 'move' : d.x ? 'ew-resize' : 'ns-resize';
     hit.title = [d.x, d.y].filter(Boolean).map(key => D[key].l).join(' and ') + ': drag (Shift: finer, ' + MODK + ': coarser) · double-click: type a value · Alt-click: reset · right-click: menu';
   }
   $('shLegNz').hidden = !G.noise;
@@ -29326,7 +29326,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=902', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=903', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32350,7 +32350,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 902;
+const BUILD = 903;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44020,6 +44020,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.']],
   [902, '24 Dec', ['The Shape panel is now on FM Drum and Skin pads as well as Tone drum: drag the squares to change decay, pitch bend and noise. On the unfolded phone, the live dot now runs along the loudness line when a pad plays.']],
   [901, '24 Dec', ['Computer, FX: the eight slots are ruled rows. An empty slot under the cursor says Empty and has a + ADD EFFECT button that opens the effect list for that slot.']],
   [900, '24 Dec', ['New effect: STEM, for tracks (Utility). Level, low cut and high cut, with a group number: every STEM of a group moves together, so one fader can turn all the drum tracks down. LINK makes the slot after each of them the group’s insert. Groups can be named (› NAME GROUP).']],

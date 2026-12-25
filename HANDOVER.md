@@ -12,7 +12,7 @@ Keep this file up to date at the end of a work session.
   - [ ] Native sync, PR #1023 (`sync-beta-899`): web builds 887 to 899, page, tests and docs only. Reviewed by a separate Opus 5.6 session: approved, merge when CI is green. After it: an Android build and a desktop test build, so the Mac app has build 891's playback report.
   - [x] Computer FX screen: ruled slot rows, + ADD EFFECT on the empty slot under the cursor (mockup `project/DeskFx.dc.html` in the design artifact linked below). Done: build 901.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
-  - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Not started.
+  - [ ] Shape on the other engines, in groups: FM Drum and Skin (done, 902); then the engines with an attack / decay / sustain / release; then the ones that ring out (Modal, Piano, Tine EP, Strings); then Bass, Blip, Voice, the pump synths and Layers, each to be looked at first. An engine with no envelope of its own (…waves live) has nothing to draw. Attack / decay / sustain / release: done, build 903 (Scanned, Resynth, Wind, Partials and SoundFont left out: their loudness does not follow those rows). The ringing and the rest: not started.
 - **STEM: the owner said yes, web then native (24 Dec, 22:54), with a CodeRabbit review if possible.** Web #1008 = build 900. Then native #1011: merge `beta` into `stem-native` first (after #1023); web files change on `beta` only, so `stemOk` in `thunder-core-client.js` came over with #1008.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
@@ -29,6 +29,22 @@ Keep this file up to date at the end of a work session.
 Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6AWRamjWv5debT2NPLDn. Steps: 1 square sliders, 2 Synth labels, 3 Synth on the phone, 4 Synth on the computer, 5 Shape panel (Tone drum only, then the owner judges it), 6 computer FX screen, 7 Waves / Chains module colours, 8 segment cables, 9 folded Phrase, 10 unfolded Phrase. **On hold, do not build:** the Project screen (a possible future update).
 **Status (25 Dec): all ten steps are merged into `beta`, builds 888 to 899** (889 was never used; 891 is the Mac playback report). `native` gets them with the sync the owner said yes to on 24 Dec (PR #1023). His answers to the four open questions are in PICK UP HERE above.
 **Decided:** square sliders are the look of the whole Synth page, not the FM drag cells (FM, Level and Tune keep their fill bars). Pads in use keep their thick outline.
+
+### Build 903: the Shape panel on the engines with attack / decay / sustain / release
+
+- Drawn: Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip, Organ. Loudness is the ink line; a dashed "note off" at a fixed place (an example: a note's length is no setting); release after it, on its own time axis. The accent line is the second envelope: the filter (Acid, Machine, Table, Breath, Swarm, Drift, Vector) or DCW (Phase). It rests at the cutoff's place and reaches its share of the room above or below: a picture of the move, not a frequency scale.
+- **Left out, because their loudness does not follow the rows** (checked by rendering): Scanned (the ring swells and dips by itself), Resynth (the sample's own level under the ADSR), Wind (the model starts when it will; the breath envelope is not the loudness), Partials (every partial dies with Decay even at full Sustain), SoundFont (the font's envelope; the sliders only multiply it).
+- **Seen on the way, not changed (audio code):** `PartialsCore.render` starts its release from full level whatever Sustain is (`env` at `t >= h` is `exp(-(t - h) / rel)`), so a Partials note with low Sustain jumps up at note off. Worth a look.
+- Not drawn: the LFOs, Bloom, the tape stage, grains, Position envelope, step filter, percussion, accents (their filter decays faster), Bytebeat's formula.
+- Compared with real renders (RMS against the drawn line): filter wide open, Acid 6 %, Machine 5 %, Table 2 %, Phase 2 % of full at worst; at default settings 14 %, 5 %, 2 %, 2 % (Acid's closing filter takes level the picture does not draw).
+- To add an envelope engine: one entry in `SHAPES` with `amp` (and `mod`); `shapeEnv` draws it. The drums are untouched.
+- Live dot on the unfolded phone: along the held part only, for the pad render's own note length, ending at note off. None where the length is not known (a synth slot's song notes, a live engine's synth slot).
+- Tests: `tests/synth-shape.test.js` (the browser ones drag every handle of every engine, computer and unfolded phone).
+- Owner's punch list:
+  - [ ] Computer or unfolded phone, an Acid pad and a Machine pad, Audition on: drag each square on the ink line and on the coloured (filter) line. Pass: the sound changes the way the picture does, and one Undo puts each drag back. (903)
+  - [ ] Same, a Phase pad (six squares) and a Drift pad. Pass: every square can be caught with a finger and goes where you drag it; none jumps to another. (903)
+  - [ ] A Chip, Organ (Pluck up) and Table pad: change Attack, Decay, Sustain and Release by their sliders. Pass: the picture follows; "note off" reads as an example, not as your note's length. (903)
+  - [ ] Unfolded phone, a Table or Swarm drum pad: tap it several times, then a synth slot with the same engine in a playing song. Pass: the dot runs along the ink line and stops at note off; no dot for the synth slot's song notes. (903)
 
 ### Build 902: the Shape panel on FM Drum and Skin, and the live dot on it
 
