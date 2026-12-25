@@ -16990,6 +16990,7 @@ function xBuild(){
     bt.title = 'Puts each drum on its own slot. Uses only empty slots that nothing plays, or adds new ones. Asks first. One undo reverts it.';
     bt.addEventListener('click', kitToSlots); const row = el('div', 'btnrow'); row.append(bt); if (sec) sec.append(row); }
   if (U.note) host.append(el('p', 'note', U.note));
+  if (/^pphasel?$/.test(k)) host.append(el('p', 'note', 'In the Shape panel the height of an operator or line is its Level setting, not how loud it comes out: below 99 it is much quieter than drawn.'));
   const pre = $('xPre'); pre.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Presets…'; pre.append(o0);
   U.pre.forEach(([n], i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; pre.append(o); });
 }
@@ -18029,16 +18030,18 @@ SHAPES.layers = {
    and may say nodot(pad) (the live dot would not be what sounds). Measured with tools/drum-shape-measure.mjs. */
 const SHAPE_NONE = why => ({none:why, handles:{}, d:{}, min:{}, conv:{}, say:[]});
 /* The drum machines (…pump): a drum falls as e^(-k·t/Decay), k 6.9 = 60 dB in the time named; the square sits where 37 % is left.
-   drums: [name, the parameters' prefix, default Decay, k or k(choice), choices with no line]; sel: the row of a drum's voice choice */
+   drums: [name, the parameters' prefix, default Decay, k or k(choice), choices with no line, what to say then]; sel: the row of a drum's voice choice.
+   quirk(i, choice, decay): where the line is not what is heard: word ('envelope'), none (why), low (the drag goes no lower). scale(p): a row over every Decay */
 // (close enough together that the fall reads as a curve)
 const SHAPE_DRUMK = Array.from({length:25}, (_, i) => 4 * (i / 24) * (i / 24));
-function shapeKit(sel, drums, more){
+function shapeKit(sel, drums, more, quirk, scale){
   const def = (p, i) => {
-    const [, pre, d, k = 6.9, no] = drums[i], key = pre + '_decay', ch = sel ? p[pre + '_' + sel] | 0 : 0;
+    const [, pre, d, k = 6.9, no, why] = drums[i], key = pre + '_decay', ch = sel ? p[pre + '_' + sel] | 0 : 0;
     if (!d) return SHAPE_NONE(k);
-    if (no && no.includes(ch)) return SHAPE_NONE('No shape for this drum’s ' + sel + ' choice');
-    const kk = typeof k === 'function' ? k(ch) : k;
-    return {handles:{lk:{x:key}}, d:{[key]:d}, min:{[key]:1}, conv:{[key]:{to:v => v / kk, from:t => t * kk}}, env:shapeExp, knots:SHAPE_DRUMK, say:[key], ...more};
+    if (no && no.includes(ch)) return SHAPE_NONE(why || 'No shape for this drum’s ' + sel + ' choice');
+    const kk = typeof k === 'function' ? k(ch) : k, q = (quirk && quirk(i, ch, isFinite(+p[key]) ? +p[key] : d)) || {}, mul = scale ? scale(p) : 1;
+    if (q.none) return SHAPE_NONE(q.none);
+    return {handles:{lk:{x:key}}, d:{[key]:d}, min:{[key]:1}, conv:{[key]:{to:v => v * mul / kk, from:t => Math.max(q.low || 0, t * kk / mul)}}, env:shapeExp, knots:SHAPE_DRUMK, say:[key], ...more, ...(q.word ? {word:q.word} : {})};
   };
   return {parts:() => ({names:drums.map(q => q[0]), row:'kd', what:'drum'}), part:def};
 }
@@ -18077,7 +18080,7 @@ function shapeLevAdsr(keys, lev, levUnit, susUnit, amp, d){
 function shapeOp(n, word){
   const k = q => 'op' + n + '_' + q, keys = ['attack', 'decay', 'sustain', 'release'].map(k);
   return {...shapeLevAdsr(keys, k('level'), SHAPE_OPLEV, SHAPE_EG, {k:11.05, kr:11.05, clamp:true, up:x => Math.exp(-7.6 * (1 - x) * (1 - x))},
-    {[k('level')]:n === 1 ? 72 : 99, [k('attack')]:1, [k('decay')]:n === 1 ? 900 : 2500, [k('sustain')]:n === 1 ? 40 : 70, [k('release')]:300}), word};
+    {[k('level')]:n === 1 ? 72 : 99, [k('attack')]:1, [k('decay')]:n === 1 ? 900 : 2500, [k('sustain')]:n === 1 ? 40 : 70, [k('release')]:300}), word:word + ' · height: Level', tell:'the height drawn is the Level setting, not loudness'};
 }
 // phase distortion's own envelope (DCW of line 1): how bright; straight attack, 80 dB falls, straight Sustain
 const shapeDcw = () => ({...shapeLevAdsr(['pd_attack', 'pd_decay', 'pd_sustain', 'pd_release'], 'pd_dcw1', SHAPE_PCT, SHAPE_PCT, {k:9.21, kr:9.21},
@@ -18093,12 +18096,13 @@ const SHAPE_PHASE = {
 /* LXR (the built-in drum machine): attack, decay and Slope of the amp envelope, as its source has it (SlopeEg2.c): the level goes straight from 0 to 1 and back in
    32-sample steps at 44.14 kHz, a knob x of 127 giving 1 - (1+A)x/(1+Ax) of the way a step (A 198 attack, 1998 decay), heard through (1+s)v/(1+s·v), s from Slope. */
 const SHAPE_LXSTEP = 32 / 44.14;
-const shapeLxTime = A => ({to:v => { const x = Math.max(0, Math.min(127, v)) / 127; return SHAPE_LXSTEP / Math.max(1e-5, 1 - (1 + A) * x / (1 + A * x)); },
+// (floor: the smallest step kept, so the top of the knob stays a number; Decay's is low enough that 125, 126 and 127 differ)
+const shapeLxTime = (A, floor = 1e-5) => ({to:v => { const x = Math.max(0, Math.min(127, v)) / 127; return SHAPE_LXSTEP / Math.max(floor, 1 - (1 + A) * x / (1 + A * x)); },
   from:t => { const c = Math.min(1, SHAPE_LXSTEP / Math.max(SHAPE_LXSTEP, t)); return 127 * (1 - c) / (1 + c * A); }});
 const shapeLxS = (v, sign) => { const a = sign * (Math.max(0, Math.min(127, v)) / 127 - 0.5) * 1.999; return 2 * a / (1 - a); };
 const shapeLxCurve = (v, s) => (1 + s) * v / (1 + s * Math.abs(v));
 function shapeLx(atk, dec, slope, d, extra){
-  const TA = shapeLxTime(198), TD = shapeLxTime(1998), num = (p, k) => (isFinite(+p[k]) ? +p[k] : d[k]);
+  const TA = shapeLxTime(198), TD = shapeLxTime(1998, 1e-6), num = (p, k) => (isFinite(+p[k]) ? +p[k] : d[k]);
   const half = v => shapeLxCurve(0.5, shapeLxS(v, 1)), halfFrom = h => { const u = Math.max(0.0001, Math.min(0.9999, h)), s = (2 * u - 1) / (1 - u); return 127 * (s / (2 + s) / 1.999 + 0.5); };
   return {handles:{at:{x:atk}, hd:{y:slope}, lk:{x:dec}}, d, min:{[atk]:0, [dec]:0}, conv:{[atk]:TA, [dec]:TD}, say:[atk, dec, slope], show:[['lk', dec], ['hd', slope]],
     halfY:v => half(v), halfFrom,
@@ -18114,15 +18118,20 @@ const shapeHatC = shapeLx('p59', 'p60', 'p67', {p59:0, p60:5, p67:6}), shapeHatO
 SHAPES.lxhat = {...shapeHatC, alt:p => (+p.open >= 0.5 ? shapeHatO : null)};
 const SHAPE_PARTS = {
   // STRIKE: the West voice (4) rings on differently on three drums, and a String (1) cymbal does
-  pstrike:shapeKit('engine', [['Kick','kick',520,6.9,[4]], ['Snare','snare',260], ['Rim','rim',60], ['Low Tom','ltom',420], ['High Tom','htom',360,6.9,[4]], ['Closed Hat','chat',60],
+  pstrike:shapeKit('engine', [['Kick','kick',520,6.9,[4]], ['Snare','snare',260], ['Rim','rim',60], ['Low Tom','ltom',420], ['High Tom','htom',360,6.9,[4]], ['Closed Hat','chat',60,6.9,[1,4],'Closed Hat: this engine choice dies early at a long Decay'],
     ['Open Hat','ohat',500,6.9,[4]], ['Cymbal','cym',2200,6.9,[1,4]]], shapeKitDot),
   // KIT: the Snare model (1) on another drum falls faster
   pkit:shapeKit('model', [['Kick','kick',450,c => (c === 1 ? 11.8 : 6.6)], ['Snare','snare',220,6.8], ['Clap','clap',260,6.8], ['Closed Hat','chat',60,c => (c === 1 ? 10 : 6.8),[2]],
-    ['Open Hat','ohat',420,c => (c === 1 ? 10 : 6.8)], ['Tom','tom',350,c => (c === 1 ? 12.2 : 6.8)], ['Perc','perc',160,c => (c === 1 ? 12.5 : 6.8),[2,3]], ['Cymbal','cym',1500,c => (c === 1 ? 10.6 : 6.8)]], shapeKitDot),
+    ['Open Hat','ohat',420,c => (c === 1 ? 10 : 6.8)], ['Tom','tom',350,c => (c === 1 ? 12.2 : 6.8)], ['Perc','perc',160,c => (c === 1 ? 12.5 : 6.8),[2,3]], ['Cymbal','cym',1500,c => (c === 1 ? 10.6 : 6.8)]], shapeKitDot,
+    // (the Clap model's bursts take a fixed time: up to 30 ms Decay changes nothing, up to 100 it sets only the tail under them)
+    (i, ch, v) => (ch !== 2 ? null : v <= 30 ? {none:'Clap model: Decay changes nothing up to 30 ms'} : {low:31, word:v <= 100 ? 'envelope' : null})),
   pboing:shapeKit('tank', [['Kick','kick',450,5.8], ['Snare','snare',0,'Snare: its springs do not follow Decay'], ['Clap','clap',0,'Clap: its springs do not follow Decay'], ['Low Tom','ltom',380,6],
-    ['High Tom','htom',320,6], ['Closed Hat','chat',0,'Closed Hat: its springs do not follow Decay'], ['Open Hat','ohat',480,6], ['Cymbal','cym',0,'Cymbal: its springs do not follow Decay']], shapeKitDot),
+    ['High Tom','htom',320,6], ['Closed Hat','chat',0,'Closed Hat: its springs do not follow Decay'], ['Open Hat','ohat',480,6], ['Cymbal','cym',0,'Cymbal: its springs do not follow Decay']], shapeKitDot,
+    // (the springs ring on their own: heard apart from the envelope when it is short, and on the toms and open hat when it is long)
+    (i, ch, v) => (v <= 100 || (i !== 0 && v >= 1000) ? {word:'envelope'} : null)),
   // LIFE: the tone itself; the kit's pitch-shifting delay (its repeats) is not drawn
-  plife:shapeKit(null, [320, 140, 260, 220, 180, 120, 60, 40].map((d, i) => ['Tone ' + (i + 1), 't' + (i + 1), d, 6.7]), {word:'tone', ...shapeKitDot}),
+  plife:shapeKit(null, [320, 140, 260, 220, 180, 120, 60, 40].map((d, i) => ['Tone ' + (i + 1), 't' + (i + 1), d, 6.7]), {word:'tone', ...shapeKitDot},
+    null, p => (+p.decay || 100) / 100),   // (Decay (all), a percentage over every tone's Decay)
   px0x:{parts:() => ({names:SHAPE_X0X.map(q => q[0]), row:'kd', what:'drum'}), part:(p, i) => {
     const [, pre, d] = SHAPE_X0X[i], key = pre + '_decay', T = SHAPE_X0X_MS[pre][Math.max(0, Math.min(4, p[pre + '_machine'] | 0))];
     if (!T) return SHAPE_NONE('No shape for this clap’s machine choice');
@@ -18367,7 +18376,11 @@ const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz', at:'', hd:'', rl:'',
 var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null, shPart = [];   // shPart: the part shown, per pad, while the page is open
 // (src: an engine whose rows and values are not in XUI)
 // (the default engine has no name in a voice; which layer is shown is part of what a drag or a type box belongs to)
-const shEng = () => V().engine || 'layers', shKey = () => { const k = shEng(), S = SHAPES[k]; return k + (k === 'layers' ? ':' + V().sel : S && S.parts ? ':' + shapeAt(S, shParams(), shPart[cur]) : ''); };
+// (where a switch changes which sliders the handles write, their names are part of it too, so a drag or a type box ends there)
+const shEng = () => V().engine || 'layers', shKey = () => { const k = shEng(), S = SHAPES[k]; let id = k + (k === 'layers' ? ':' + V().sel : '');
+  if (S && (S.parts || S.alt)){ const p = shParams(); if (S.parts) id += ':' + shapeAt(S, p, shPart[cur]);
+    id += ':' + Object.values(shapeDef(k, p, shPart[cur]).handles).flatMap(h => [h.x, h.y]).join(); }
+  return id; };
 const shSrc = () => { const S = SHAPES[shEng()]; return S && S.src; };
 const shParams = () => { const k = shEng(), at = shSrc(); return at && at.own ? at.own() : Object.assign(at ? at.d() : XENG[k].d(), V()[k] || {}); };
 // (off: a definition with no picture at these values)
@@ -18420,7 +18433,7 @@ function shapeDraw(){
   const sz = coarse ? 14 : 12;
   for (const k of G.handles) s += `<rect class="sh-h ${SHAPE_CLS[k.id]}" data-h="${k.id}" x="${n1(k.x - sz / 2)}" y="${n1(k.y - sz / 2)}" width="${sz}" height="${sz}"/>`;
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.innerHTML = s;
-  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + (G.off ? (S.draw && !p.held ? ', note off at the pad’s Gate' : ', note off shown as an example') : '') + '. The sliders below change each one.');
+  svg.setAttribute('aria-label', 'Shape of the sound: ' + [...S.say, ...(G.noise ? [S.handles.nk.x, S.handles.nk.y] : [])].map(k => D[k].l.toLowerCase() + ' ' + D[k].f(p[k])).join(', ') + (G.off ? (S.draw && !p.held ? ', note off at the pad’s Gate' : ', note off shown as an example') : '') + (S.tell ? ', ' + S.tell : '') + '. The sliders below change each one.');
   // labels: Bend and Decay always, and what a drag is changing; each takes the first spot clear of the handles, the other labels and the edges
   const by = id => G.handles.find(k => k.id === id), taken = G.handles.map(k => [k.x - sz / 2 - 1, k.y - sz / 2 - 1, k.x + sz / 2 + 1, k.y + sz / 2 + 1]);
   // (an envelope: the decay, the release and how far the second line goes, named)
@@ -19020,6 +19033,7 @@ function setKit(k, noUndo){
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
   forgetPresetPicks();   // the names on the Presets buttons belonged to the kit that just went
+  if (!noUndo) shPart = [];   // the Shape's shown operator too (an Undo keeps it)
   for (let i = 0; i < nslots(); i++){ dirty[i] = true; cache[i] = null; } if (NCON()) NC().newKit(ncPadApi()); buildPads(); refreshAll(); saveKit(); try { slotsUI(); } catch(e){} }
 // Before replacing the kit: when the current one has samples (recorded or imported) the new one doesn't, say so.
 async function kitReplaceOk(next, what){
@@ -32792,7 +32806,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); shPart = []; shapeSoon(); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);

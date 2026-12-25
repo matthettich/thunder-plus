@@ -520,7 +520,9 @@ test('907: a drum\'s square sits where 37 % is left; choices and drums that do n
 });
 
 test('907: pump Phase says what each operator is; Level, Sustain and the LXR Slope drag back to the value they came from', () => {
-  const p = psDefs('pphase'), word = (q, i) => shapeDef('pphase', { ...p, ...q }, i).word;
+  const p = psDefs('pphase'), full = (q, i) => shapeDef('pphase', { ...p, ...q }, i).word, word = (q, i) => full(q, i).replace(' · height: Level', '');
+  // an operator's height is its Level setting, and it says so (DCW's is its own amount)
+  assert.match(full({}, 0), /height: Level/); assert.match(shapeDef('pphase', p, 3).tell, /Level setting/); assert.doesNotMatch(full({ engine: 5 }, 2), /Level/);
   assert.deepEqual([0, 1, 2, 3].map(i => word({}, i)), ['modulator: brightness', 'modulator: brightness', 'modulator: brightness', 'carrier: loudness']);
   assert.equal(word({ algorithm: 7 }, 0), 'carrier: loudness'); assert.equal(word({ engine: 5 }, 2), 'DCW: brightness'); assert.equal(word({ engine: 5 }, 1), 'line not heard');
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(engine => SHAPES.pphase.parts({ engine }).names.length), [4, 4, 2, 4, 6, 3]);
@@ -530,6 +532,23 @@ test('907: pump Phase says what each operator is; Level, Sustain and the LXR Slo
       const span = Math.abs(k.yOf(key.startsWith('p') && eng !== 'pphase' ? 127 : key.startsWith('pd_') ? 100 : key.endsWith('level') ? 99 : 100) - k.yOf(0)); assert.ok(span >= 99 && span <= 220, `${eng} ${key} takes ${span} px`); }
     assert.ok(G.handles.every(k => Number.isFinite(k.x) && Number.isFinite(k.y) && k.x >= 0 && k.x <= 700 && k.y >= 0 && k.y <= 176), eng);
   }
+});
+
+test('907 review: away from Init', () => {
+  // Life's Decay (all) stretches every tone's line, and the square writes the tone's own Decay back
+  const life = psDefs('plife'), at = d => shapeDef('plife', { ...life, decay: d }, 0).conv.t1_decay;
+  for (const d of [25, 100, 400]){ assert.ok(Math.abs(at(d).to(320) - at(100).to(320) * d / 100) < 1e-9, 'life ' + d); assert.ok(Math.abs(at(d).from(at(d).to(320)) - 320) < 1e-9); }
+  // Strike's closed hat with a String or West voice dies early: no line
+  for (const chat_engine of [1, 4]) assert.match(shapeDef('pstrike', { ...psDefs('pstrike'), kd: 5, chat_engine }).none, /dies early/);
+  // Boing: springs heard apart from the envelope
+  const boing = (kd, pre, v) => shapeDef('pboing', { ...psDefs('pboing'), kd, [pre + '_decay']: v }).word || 'loudness';
+  assert.deepEqual([boing(0, 'kick', 100), boing(0, 'kick', 101), boing(0, 'kick', 3000), boing(3, 'ltom', 380), boing(4, 'htom', 1000), boing(6, 'ohat', 80)], ['envelope', 'loudness', 'loudness', 'loudness', 'envelope', 'envelope']);
+  // the Kit's Clap model: nothing to draw up to 30 ms, the tail only up to 100, and a drag stops above 30
+  const clap = v => shapeDef('pkit', { ...psDefs('pkit'), kd: 2, clap_model: 2, clap_decay: v });
+  assert.ok(clap(30).none); assert.equal(clap(31).word, 'envelope'); assert.equal(clap(101).word, undefined); assert.equal(clap(260).conv.clap_decay.from(0.01), 31);
+  // LXR: the last three steps of Decay are three places, and the top is reachable
+  const conv = shapeDef('lxdrum', LXE.x.lxdrum.d()).conv.p50;
+  for (const v of [125, 126, 127]) assert.equal(Math.round(conv.from(conv.to(v))), v);
 });
 
 test('907: the drawn lines against renders of each part alone, at the Init values', { timeout: 300000 }, async () => {
@@ -1079,6 +1098,16 @@ for (const [vw, vh, touch] of [[1440, 900, false], [843, 543, true]])
       // the part changes under a press: the drag ends
       { const a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await B.app('shPart[cur] = 2; shapeSoon(); 0'); await settle(); await P.mouse.move(a.x + 60, a.y, { steps: 4 }); await P.mouse.up(); await settle();
         assert.deepEqual(await state('pphase'), before, 'nothing written to another part'); }
+      // a switch that changes which slider a square writes ends the drag
+      for (const [eng, o, part, row, val] of [['lxhat', { p60: 30, p61: 60 }, 0, 'open', 1], ['pphase', {}, 2, 'engine', 5]]){
+        await set(eng, o); if (part){ await B.app(`shPart[cur] = ${part}; shapeSoon(); 0`); await settle(); }
+        const a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); await B.app(`shRow('${row}').set(${val}); 0`); await settle();
+        const p0 = await state(eng); await P.mouse.move(a.x - 60, a.y, { steps: 4 }); await P.mouse.up(); await settle();
+        assert.deepEqual(await state(eng), p0, `${eng}: nothing written after ${row} changed`);
+      }
+      // another song opened: the shown operator starts again
+      await set('pphase'); await P.locator('#shNext').click(); await settle();
+      await B.app('setSong(demoSong()); 0'); await settle(); assert.equal(await B.app('shPart.length'), 0);
       const CASES = [
         ['pstrike', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['pboing', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['px0x', {}, 0, [['lk', 60, 0, ['bd_decay']]]],
         ['pkit', {}, 0, [['lk', 60, 0, ['kick_decay']]]], ['plife', {}, 0, [['lk', 60, 0, ['t1_decay']]]],

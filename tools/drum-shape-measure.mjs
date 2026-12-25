@@ -1,6 +1,8 @@
 // The Shape's lines for the engines with an envelope per drum or operator (build 907), against renders with only that part sounding.
 // Takes the definitions from index.html, draws each part at the Init values (and each voice choice of a drum), renders it, and prints the
 // largest and mean difference in short windows as a share of full. Over 0.2 at the Init values: that choice gets no line.
+// Both the render and the line are scaled to their own peaks: this compares SHAPE over time only, never how loud (a pump Phase operator's height is its
+// Level setting; at Level 72 it renders far quieter than drawn).
 //   node tools/drum-shape-measure.mjs [engine ...]      (pstrike pboing px0x pkit plife pphase lxdrum lxsnare lxcym lxhat)
 import fs from 'fs';
 import vm from 'vm';
