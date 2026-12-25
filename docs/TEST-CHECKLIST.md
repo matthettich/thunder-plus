@@ -23,7 +23,7 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 | Section | Open items | Mostly on | Why it matters |
 | --- | --- | --- | --- |
-| 1. Do these first | 168 | Phone and computer | The newest builds (589 to 632), lost work or sound |
+| 1. Do these first | 172 | Phone and computer | The newest builds (589 to 632), lost work or sound |
 | 2. Really worth trying | 68 | Phone | Everyday features nobody has tried on a real device, the 585 to 588 editor checks and the re-checks of your last fixes |
 | 3. If you have time | 47 | Phone, then gear | Secondary features, by-ear comparisons and hardware |
 | 4. Safe to skip unless something looks wrong | 55 | Mixed | Cosmetic, older, or already covered by automated tests |
@@ -31,6 +31,13 @@ If something fails, tell Claude the build number and what happened; tick an item
 | Set aside | 5 | none | Nothing: probably superseded |
 
 ## 1. Do these first
+
+### New in build 899: Phrase on the unfolded phone
+
+- [ ] Unfolded phone, Phrase: drag Arrange wider, change screens, close and reopen the app. Pass: the width is still yours. Double-tap the divider: it goes back to automatic. (899)
+- [ ] Unfolded phone, Phrase: press A+ a few times, then A−. Pass: the text changes and nothing jumps. (899)
+- [ ] Unfolded phone, a poly track: move to the last effect column and back. Pass: the view follows the cursor. (899)
+- [ ] Unfolded phone: look at INST, MIXER, FX, MOD and PROJECT. Pass: nothing is cut off. (899)
 
 ### New in build 898: Phrase on the folded phone
 
