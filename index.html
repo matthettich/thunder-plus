@@ -24413,6 +24413,13 @@ function stemMark(A, k){
   const f = A[k], n = A[k + 1];
   Object.defineProperty(f, '_was', {value:{grp:f.grp, v:stemVals(f), k, link:f.link, ins:f.link && k < FXSLOTS - 1 && !isStem(n) ? JSON.stringify(n || null) : null}, writable:true, configurable:true});
 }
+// A move inside a track's chain. Slot 8 has no next slot: a STEM moved (or pushed) into it lets go of LINK, and one that leaves it joins its linked group again, insert and all.
+function stemMoved(t, A){
+  const last = FXSLOTS - 1, back = A.filter((f, k) => isStem(f) && k < last && f._was && f._was.k === last);
+  if (isStem(A[last])) A[last].link = 0;
+  stemRebase(A);
+  for (const f of back) if (!f.link && S.tfx.some((B, u) => u < NT && B && B.some((o, k) => isStem(o) && o !== f && o.grp === f.grp && o.link && k < last))) delete f._was;
+}
 const stemRebase = A => { for (let k = 0; k < FXSLOTS; k++) if (isStem(A[k])) stemMark(A, k); };   // (a move inside a track's chain copies nothing)
 const stemInsName = f => f ? tfxDef(f.type).n : 'nothing';
 let stemForce = null, stemAsking = false;
@@ -29714,7 +29721,7 @@ function fxMove(t, from, to){
   const A = t >= MT ? S.mfx : S.tfx[t]; if (!A || from === to || !A[from] || to < 0 || to >= FXSLOTS) return false;
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
-  stemRebase(A);   // (STEM: a move is this track's own; nothing is copied to the group)
+  stemMoved(t, A);   // (STEM: a move is this track's own; nothing is copied to the group)
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
