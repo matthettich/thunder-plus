@@ -37,7 +37,7 @@ static const struct { const char* file; unsigned long long len, hash; } kSongRou
   {"tests/golden/chains-modules.json", 13084ull, 0xfdfead1353241108ull},
   {"tests/golden/chains-processor.json", 37ull, 0xee120d595cb98566ull},
   {"tests/golden/chains-thunder-node.json", 37ull, 0x04f48a32e80bfe27ull},
-  {"tests/golden/engines.json", 521175ull, 0x71af270f0056f6c6ull},
+  {"tests/golden/engines.json", 520975ull, 0xa42cd88d72e46d0bull},
   {"tests/golden/macros-xv1.json", 119060ull, 0x3f59303a24562513ull},
   {"tests/golden/master.json", 439ull, 0xd3b9beae66244515ull},
   {"tests/golden/pump-synth.json", 410ull, 0x2f3cb94eb7f8fb85ull},
