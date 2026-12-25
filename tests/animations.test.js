@@ -79,14 +79,16 @@ test('real page: each animation on and off, fill direction and value, nothing wh
 
     // bus pulse (track 1 feeds track 4)
     await wait(300);
-    const pulse = async () => { await none('.abp'); return A(`S.mix[0].mute = false; anBusAt = []; anNote(0, {sc:[[0, 48]]}); document.querySelectorAll('.abp').length`); };
+    const pulse = async () => { await none('.abp'); return A(`S.mix[0].mute = false; for (const e of document.querySelectorAll('.abp')) e.remove(); anBusAt = []; anNote(0, {sc:[[0, 48]]}); document.querySelectorAll('.abp').length`); };
     assert.equal(await pulse(), 1); await none('.abp');
     await A(`anSet('bus', false); 0`); await wait(200); assert.equal(await A(`anGeo`), null); assert.equal(await pulse(), 0); await A(`anSet('bus', true); 0`); await wait(200); assert.equal(await pulse(), 1);
 
     // loop flick: only when the looped rows wrap
-    const flick = (row, step) => A(`tp.loopV = 'song'; loopArm = {v:'song', y0:0, y1:1}; for (let t = 0; t < NT; t++) if (tp.pos[t]) tp.pos[t] = null; tp.pos[0] = {row:${row}, cr:0, step:${step}, phrase:0}; tp.posAt[0] = tp.st; anRows(ctx.currentTime); document.querySelectorAll('.afk').length`);
-    await A(`anLp = null; 0`); assert.equal(await flick(0, 3), 0); assert.equal(await flick(1, 9), 0); assert.equal(await flick(0, 0), 2, 'wrapped'); await none('.afk');
-    await A(`anSet('loop', false); 0`); await flick(1, 9); assert.equal(await flick(0, 0), 0); await A(`anSet('loop', true); tp.loopV = ''; loopArm = null; 0`);
+    const flickSrc = (row, step) => `tp.loopV = 'song'; loopArm = {v:'song', y0:0, y1:1}; for (let t = 0; t < NT; t++) if (tp.pos[t]) tp.pos[t] = null; tp.pos[0] = {row:${row}, cr:0, step:${step}, phrase:0}; tp.posAt[0] = tp.st; anRows(ctx.currentTime); document.querySelectorAll('.afk').length`;
+    // each run of rows in ONE evaluation (24 Dec): between two evaluations the page's own frames could move anLp or leave a flick up, on a slow machine
+    const flicks = (...L) => A(`(() => { anLp = null; for (const e of document.querySelectorAll('.afk')) e.remove(); const out = []; ${L.map(([r, st]) => `out.push((() => { ${flickSrc(r, st).replace(/; (document\.querySelectorAll\('\.afk'\)\.length)$/, '; return $1')}; })());`).join(' ')} return out.join(); })()`);
+    assert.equal(await flicks([0, 3], [1, 9], [0, 0]), '0,0,2', 'only the wrap flicks'); await none('.afk');
+    await A(`anSet('loop', false); 0`); assert.equal(await flicks([1, 9], [0, 0]), '0,0'); await A(`anSet('loop', true); tp.loopV = ''; loopArm = null; 0`);
 
     // stopped: nothing left, nothing moving
     await A(`anSet('fill', true); anRows(ctx.currentTime); 0`); assert.ok(await moving() > 0);
@@ -106,6 +108,9 @@ test('real page: each animation on and off, fill direction and value, nothing wh
 
     // live dot on the Synth page's waveform
     await A(`setView('synth'); 0`); await wait(2500);
+    // (design step 5, 24 Dec) unfolded, a Tone drum pad shows the Shape panel in the waveform's box: no waveform, so no dot. The dot is checked on a pad that has one
+    assert.equal(await A(`V().engine === 'tone' && !$('vShape').hidden ? (anWaveHit(cur, ctx.currentTime, 0.1), document.querySelectorAll('.awd').length) : -1`), 0, 'Tone drum, unfolded: the Shape, no dot');
+    await A(`select(kit.voices.findIndex(v => v && v.engine !== 'tone' && !isLivePad(kit.voices.indexOf(v)))); 0`); await wait(1500);
     const hit = () => A(`anWaveHit(cur, ctx.currentTime, 0.1); document.querySelectorAll('.awd').length`);
     assert.equal(await hit(), 1, 'a dot on the sounding pad');
     // a note booked ahead leaves the sounding dot until it is heard; STOP takes both
