@@ -8288,6 +8288,8 @@ class KeysUtil {
    A hammer thump, a soundboard of three resonances, dampers on release (or the sustain pedal). */
 class PianoCore {
   static defaults(){ return {oct:2, hard:0.55, bright:0.55, dec:1, strings:3, det:0.35, inharm:0.4, pos:0.12, thump:0.35, body:0.4, rel:180, pedal:0, tune:0, drive:0, level:0}; }
+  static get THUMP(){ return 200; }   // the knock's size against the strings (with g and the strings' RMS in render): about 0.8 of them at the default thump and Soundboard
+  static trap(sr){ const w = 2 * Math.PI * 70 / sr; return 2 * Math.sin(w / 2) / Math.sqrt(1 - 2 * 0.995 * Math.cos(w) + 0.995 * 0.995); }   // what render's DC trap leaves of the thump's 70 Hz
   static render(o, sr, hold){
     const p = Object.assign(PianoCore.defaults(), o || {}), rnd = KeysUtil.rnd(0x91a2);
     const f0 = 65.406 * Math.pow(2, p.oct + (p.tune || 0) / 12), h = Math.max(0.05, hold || 2), reg = Math.pow(261.6 / f0, 0.55);
@@ -8304,9 +8306,27 @@ class PianoCore {
       for (const d of dets) ids.push(KeysUtil.add(bank, fn * Math.pow(2, d / 1200), rnd() * 6.283));
       parts.push({a: a / S, tau, ids});
     }
-    // soundboard: three resonances excited by the string sum; the hammer thump into them too
-    const res = [[95, 0.04], [230, 0.025], [620, 0.012]].map(([f, t]) => { const w = 2 * Math.PI * f / sr, r = Math.exp(-1 / (t * sr)); return {c1:2 * r * Math.cos(w), c2:-r * r, y1:0, y2:0}; });
+    // soundboard: three resonances excited by the string sum; the hammer thump into them too, each through g, which brings the resonance's peak gain to 1
+    const res = [[95, 0.04], [230, 0.025], [620, 0.012]].map(([f, t]) => { const w = 2 * Math.PI * f / sr, r = Math.exp(-1 / (t * sr)); return {c1:2 * r * Math.cos(w), c2:-r * r, g:(1 - r) * Math.sqrt(1 - 2 * r * Math.cos(2 * w) + r * r), y1:0, y2:0}; });
     const CR = 32; let lpn = 0, dc = 0, dcy = 0;
+    // The thump's level into the board follows the strings': the board lifts a low note's strings far more than a high one's. So the strings' own start (20 ms, the
+    // same sums as below on copies, no thump, no random numbers) is run first and its RMS scales the thump.
+    // Two things move with the sample rate and are put back on the thump's way into the board: its noise is smoothed per sample (ns), and the DC trap after the board
+    // takes more of its 70 Hz at a higher rate (PianoCore.trap).
+    let tg = 0; const ns = Math.sqrt(sr / 48000);
+    if (p.thump > 0){
+      const C = bank.c.slice(), Sn = bank.s.slice(), WC = bank.wc, WS = bank.ws, A = bank.a, nb = bank.n, M = Math.round(sr * 0.02), y1 = [0, 0, 0], y2 = [0, 0, 0];
+      let x1 = 0, xy = 0, sum = 0;
+      for (let i = 0; i < M; i++){
+        if (i % CR === 0) for (const q of parts){ const t = i / sr, e = q.a * (0.68 * Math.exp(-t / q.tau) + 0.32 * Math.exp(-t / (q.tau * 4.5))); for (const k of q.ids) A[k] = e; }
+        let y = 0;
+        for (let k = 0; k < nb; k++){ const c = C[k], s = Sn[k]; C[k] = c * WC[k] - s * WS[k]; Sn[k] = s * WC[k] + c * WS[k]; y += s * A[k]; }
+        let bd = 0; for (let j = 0; j < 3; j++){ const v = res[j].c1 * y1[j] + res[j].c2 * y2[j] + y * 0.02; y2[j] = y1[j]; y1[j] = v; bd += v; }
+        const x = y + bd * p.body * 0.5;
+        xy = x - x1 + 0.995 * xy; x1 = x; sum += xy * xy;
+      }
+      tg = PianoCore.THUMP * Math.sqrt(sum / M) * PianoCore.trap(48000) / PianoCore.trap(sr);
+    }
     for (let i0 = 0; i0 < N; i0 += CR){
       const t = i0 / sr, damp = ped || t < h ? 1 : Math.exp(-(t - h) / rel);
       for (const q of parts){ const e = q.a * (0.68 * Math.exp(-t / q.tau) + 0.32 * Math.exp(-t / (q.tau * 4.5))) * damp; for (const k of q.ids) bank.a[k] = e; }
@@ -8315,8 +8335,8 @@ class PianoCore {
         let y = 0;
         for (let k = 0; k < nb; k++){ const c = C[k], s = Sn[k]; C[k] = c * WC[k] - s * WS[k]; Sn[k] = s * WC[k] + c * WS[k]; y += s * A[k]; }
         const tt = i / sr; lpn += ((rnd() * 2 - 1) - lpn) * 0.08;
-        const th = p.thump * (lpn * Math.exp(-tt / 0.006) * 0.6 + Math.sin(2 * Math.PI * 70 * tt) * Math.exp(-tt / 0.03) * 0.4);
-        let bd = 0; for (const r of res){ const v = r.c1 * r.y1 + r.c2 * r.y2 + (y * 0.02 + th * 0.2); r.y2 = r.y1; r.y1 = v; bd += v; }
+        const tn = lpn * Math.exp(-tt / 0.006) * 0.6, ts = Math.sin(2 * Math.PI * 70 * tt) * Math.exp(-tt / 0.03) * 0.4, th = p.thump * (tn + ts);
+        let bd = 0; for (const r of res){ const v = r.c1 * r.y1 + r.c2 * r.y2 + (y * 0.02 + p.thump * (tn * ns + ts) * tg * r.g); r.y2 = r.y1; r.y1 = v; bd += v; }
         let x = y + th * 0.15 + bd * p.body * 0.5;
         dcy = x - dc + 0.995 * dcy; dc = x; out[i] = dcy;
       }
@@ -8828,8 +8848,9 @@ class PartialsCore {
       parts.push({n, f, a1, a2, tau, id, ph:rnd() * 6.283, rt:0.5 + rnd()});
     }
     const CR = 32, mt = Math.max(0.01, p.mtime / 1000), ba = Math.max(0.0005, p.batk / 1000), bd = Math.max(0.005, p.bdec / 1000);
+    const eh = Math.min(1, h / atk) * (p.sus + (1 - p.sus) * Math.exp(-h / T));   // the level at note off: the release starts from it
     for (let i0 = 0; i0 < N; i0 += CR){
-      const t = i0 / sr, env = (t < h ? Math.min(1, t / atk) * (p.sus + (1 - p.sus) * Math.exp(-t / T)) : Math.exp(-(t - h) / rel));
+      const t = i0 / sr, env = (t < h ? Math.min(1, t / atk) * (p.sus + (1 - p.sus) * Math.exp(-t / T)) : eh * Math.exp(-(t - h) / rel));
       const m = p.morph * Math.min(1, t / mt), be = Math.min(1, t / ba) * Math.exp(-t / bd);
       // brightness: the partial above which the spectrum is held down, opened by its envelope
       const top = f0 * (2 + Math.pow(2, (p.bright + be * 0.6) * 8));
@@ -17684,7 +17705,7 @@ function drawWave(){
      hold     the pad render's note length in s: [when the pad has no Max len, the most] (renderX), or a function of the pad; none: no dot. For the live dot
    Build 904 adds, all optional: word (the ink line's legend word, "loudness" without it); src (rows and values not in XUI); live (keys play it); alt(p) (another
    definition for these values, same handles); curve(p) for a drum picture and amp.curve(p) for a held one (the loudness line as a function, see below); amp.noRel(p)
-   (no release just now), amp.tail (rings on after note off for the decay's time), amp.relFull (the release starts from full)
+   (no release just now), amp.tail (rings on after note off for the decay's time)
    Build 905 adds: off(p) (no picture at these values); conv on an up-and-down row too (a percent row is a share) */
 const shapeExp = (t, tau) => Math.exp(-t / tau);
 const SHAPES = {
@@ -17788,10 +17809,10 @@ const SHAPES = {
     curve:p => { const m = shapeModes(p); return {f:t => shapeSum(m, t)}; },
     alt:p => ((p.exc | 0) === 2 || (p.exc | 0) === 4 ? SHAPE_BOWED : null)},
   // PianoCore.render: partial n is a_n·(0.68·e^(-t/tau) + 0.32·e^(-t/(4.5·tau))), tau = T0/(1+(n-1)·(0.12+(1-bright)·0.18)), T0 = max(.15, 7·dec·(261.6/f0)^0.55) s;
-  // after note off e^(-t/rel) on top, none with the pedal down. The line is the STRINGS alone (the legend says so): the hammer thump rings the soundboard far louder for
-  // the first few tens of ms at the default, and that, the soundboard and the strings' beating are not drawn
+  // after note off e^(-t/rel) on top, none with the pedal down. The line is the strings' own fall: the hammer thump (in the first few tens of ms, about as loud as they
+  // are at the default, more when turned up), the soundboard and the strings' beating are not drawn
   piano:{
-    word:'strings', handles:{lk:{x:'dec'}, rl:{x:'rel'}},
+    handles:{lk:{x:'dec'}, rl:{x:'rel'}},
     d:{dec:1, rel:180}, min:{dec:0.2, rel:2}, say:['dec', 'bright', 'rel', 'pedal'], hold:[3, 4],
     conv:{dec:{to:(v, p) => Math.max(0.15, 7 * v * shapeReg(p, 0.55)) * 1000, from:(t, p) => t / 1000 / (7 * shapeReg(p, 0.55))}},
     amp:{noRel:p => (p.pedal | 0) === 1, curve:p => { const m = shapePiano(p), f = t => shapeSum(m, t), rel = Math.max(2, +p.rel || 180);
@@ -17827,11 +17848,10 @@ const SHAPES = {
   wind:{
     word:'envelope', handles:{at:{x:'atk'}, rl:{x:'rel'}},
     amp:{kr:1}, hold:[2, 4], d:{atk:60, rel:120}, min:{atk:0.5, rel:1}, conv:{}, say:['atk', 'rel']},
-  // PartialsCore.render: env = min(1, t/atk)·(sus + (1-sus)·e^(-t/T)), T = Decay s; after note off e^(-(t-h)/rel), FROM FULL whatever Sustain was (a jump up: the engine's
-  // own, drawn as it is). Every partial also fades by Decay, which the envelope does not show
+  // PartialsCore.render: env = min(1, t/atk)·(sus + (1-sus)·e^(-t/T)), T = Decay s; after note off it falls as e^(-(t-h)/rel) from the level it had there. Every partial also fades by Decay, which the envelope does not show
   partials:{
     word:'envelope', handles:{at:{x:'atk'}, lk:{x:'decay', y:'sus'}, rl:{x:'rel'}},
-    amp:{k:1, kr:1, from0:true, relFull:true}, hold:[3, 4], d:{atk:10, decay:3, sus:1, rel:400}, min:{atk:0.5, decay:0.01, rel:1},
+    amp:{k:1, kr:1, from0:true}, hold:[3, 4], d:{atk:10, decay:3, sus:1, rel:400}, min:{atk:0.5, decay:0.01, rel:1},
     conv:{decay:{to:v => v * 1000, from:t => t / 1000}}, say:['atk', 'decay', 'sus', 'rel']},
   /* ---------- build 904: the engines with their own cards (src: where their rows and values are; V().bass, .blip, .vox) ---------- */
   // BlipVoice.render: env = t/atk, then e^(-6.9·(t-atk)/decay) (so it is at 37% near decay/6.9); pitch pitch·2^(kick·5·e^(-t/kickT)), up to 60 semitones (drawn as a share
@@ -18108,7 +18128,7 @@ function shapeEnv(S, p, w, h, o){
   const body = t => s + (1 - s) * (d > 0 ? fall(t / d) : 0);
   const held = C ? C.f : t => (A.from0 ? (a > 0 ? Math.min(1, t / a) : 1) * body(t) : t < a ? t / a : body(t - a));
   // after note off, t ms on
-  const after = C ? t => C.after(t, Th) : t => (A.relFull ? 1 : held(Th)) * (r > 0 ? rest(t / r) : 0);
+  const after = C ? t => C.after(t, Th) : t => held(Th) * (r > 0 ? rest(t / r) : 0);
   // the knots of both sides, in ms
   const uniq = (list, T) => [...new Set(list.filter(t => t >= 0 && t < T).concat(T))].sort((m, n) => m - n);
   const atkK = [0.06, 0.2, 0.4, 0.65, 1];   // (a straight rise in time is a curve on a square-root axis)
@@ -18119,7 +18139,6 @@ function shapeEnv(S, p, w, h, o){
   // (a curve of the definition's own: evenly across the picture, with its handles' times and its corners)
   const tone = C ? [...uniq([...shapeSteps(48, Th), d, ...(C.knots || [])], Th).map(t => [Xh(t), Y(held(t))]), ...uniq([...shapeSteps(32, Tr), r, ...(C.knots || [])], Tr).map(t => [Xr(t), Y(after(t))])]
     : curve(a, d, r, held, after, Y);
-  if (!C && A.relFull) tone.splice(tone.findIndex(q => q[0] >= off - 1e-9) + 1, 0, [off, Y(1)]);   // (straight up at note off)
   if (!C && !(d > 0) && !A.from0){ const i = tone.findIndex(q => q[0] >= Xh(a) - 1e-9); tone.splice(i, 0, [Xh(a), Y(1)]); }   // no decay: straight down to the sustain
   // the second envelope: its height is where it rests (the cutoff) plus its share of the room above, or below when negative
   let line = null, mm = null, ms = null;
@@ -18146,7 +18165,7 @@ function shapeEnv(S, p, w, h, o){
     at:() => ({x:Xh(a), y:Y(C ? held(a) : A.from0 ? body(a) : 1), seg:segH(0)}),
     lk:() => (C ? {x:Xh(d), y:Y(held(d)), seg:segH(0)}
       : {x:Xh(A.from0 ? d : a + d), y:Y(knee(s0)), seg:segH(A.from0 ? 0 : a), yOf:v => -sus(unit('lk')(v)) * susPer, vOf:y => { const q = c01(-y / susPer); return row('lk')(A.inv ? 1 - q : q); }}),
-    rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : (A.relFull ? 1 : held(Th)) * rest(1)), seg:segR},
+    rl:() => !noRel && {x:Xr(r), y:Y(C ? after(r) : held(Th) * rest(1)), seg:segR},
     ms:() => ms && {x:Xh(ma), y:ms.Ym(ms.peak), seg:segH(0), yOf:ms.amtY, vOf:ms.amtV},
     mk:() => ms && {x:Xh(ma + md), y:ms.Ym(ms.knee), seg:segH(ma), yOf:ms.kneeY, vOf:ms.kneeV},
     mr:() => ms && {x:Xr(mr), y:ms.Ym(ms.end), seg:segR}};
@@ -29664,7 +29683,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=905', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=906', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32688,7 +32707,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 905;
+const BUILD = 906;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44361,6 +44380,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [906, '25 Dec', ['Piano: the hammer thump was far too loud against the strings (about 12 times at the default, over 100 times an octave up). It is now a little under the strings’ level, and a clear knock when turned up. Partials: the release now starts from the level the note had, so it no longer jumps up at note off when Sustain is low. Songs that use these two engines sound different.']],
   [905, '25 Dec', ['The Shape panel is now on Layers (the selected layer’s envelope) and on the pump synths Mono, Poly, Orbit, Gloss, Tract, Freeze, Wob, pump Vector, Zip, Coil and pump Modal, live ones too.']],
   [904, '25 Dec', ['The Shape panel is now on Modal, Piano, Tine EP, Strings, Scanned, Resynth, Wind, Partials, Blip, Bass and Voice. Where the sound does more than its envelope, the legend says envelope (on Piano, strings).']],
   [903, '25 Dec', ['The Shape panel is now on Acid, Machine, Table, Breath, Phase, Swarm, Drift, Vector, Bytebeat, Chip and Organ pads: loudness with a note off (an example) and, where the sound has one, its filter or DCW envelope.', 'STEM: a STEM in slot 8 stays unlinked and no longer switches LINK off for its group.']],
