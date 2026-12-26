@@ -4,9 +4,11 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 22:00 Central): beta = build 908 (Grid and Shear presets; its native sync follows), native = build 907 (native with STEM and 906's sound fix), main = 856
+## PICK UP HERE (25 Dec 2026, 22:40 Central): beta = build 908 (Grid and Shear presets, #1040); native = 908 once #1042 is merged (907 until then); main = 856
 
-- **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 907 too: #1032 (905), #1035 (906 and its native twin), #1037 (907); STEM included. `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Next work: N1 and N2** (the plan and his start prompt are in "NEXT, PLANNED" below).
+- **Branches:** `beta` = build 908 (Grid and Shear presets), 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 907 (#1037), and 908 with #1042 (web files only, no engine code). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **Test builds of `native` (25 Dec):** Android beta and stable 1707 = page build 907 with the sound fix. Desktop: run 777 (page build 907) is the one to look for in the rolling `desktop-native-test`; until it is there, that link holds 0.0.0-native.767 (page build 900). Both have build 891's playback report for the Mac silence bug. Run 777 failed on its first try and its failed jobs were started again (25 Dec, 15:53). Two causes, neither seen as a fault of this change (the same tree passed on #1037): (1) the Windows menu sweep takes 13 to 15 min and its limit was 15: #1038 makes it 25, but a rerun of 777 keeps the old limit, so if it is cut off again start a new run on `native` after #1038; (2) the Mac layout sweep: WebKit froze while the page loaded (main thread in `AudioWorkletGlobalScope::registerProcessor` → `DefaultAudioDestinationNode::restartRendering` → `AudioDestinationResampler::stop`, waiting on a lock). The retry in a fresh shell (the skins part only, where it had stopped) passed all 270 checks, "View › Skin… sheet" included, but the gate still counts the row that failed because of the freeze. Other runs that day (774, 775) failed only because no Mac machine was free (the job is cancelled): rerun those. Open: whether the owner's Mac can freeze this way at start-up, and dropping a carried row that passes on the retry.
 - **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, merged 25 Dec); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, #1034).
 - **Standing permission (owner, 25 Dec, 10:31): "you have permission to merge as we go".** Reviewed work with green checks may go into `beta` **and** `native` without asking each time. `main` still needs his word. It was his answer to whether build 906's sound fix may go into `native`: yes (#1035).
@@ -18,6 +20,73 @@ Keep this file up to date at the end of a work session.
   - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, waves live, live chip layers, pump Acid, Prism, Fold and Break. The owner then said yes (25 Dec) to a picker for the engines with an envelope per drum or operator: build 907 draws Strike, Boing (four of its eight drums), X0X, Life, Kit, pump Phase and LXR.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
+
+## NEXT, PLANNED (owner, 25 Dec 2026, 21:48): in the native apps, everything plays through the native engine
+
+His words: "we should make everything in the native app work through the native engine, so they all match". **The direction is decided; nothing is built yet.** The web app keeps its own engine. PARITY-AUDIT (branch `native`) is the source for what falls back: read it again before starting, its last large refresh was 11 Dec.
+
+**Why:** the native apps have two sound paths. A pad can differ between the Synth page and the song, and one path can fail while the other plays (the Mac silence, next section).
+
+**What still plays through web audio in a native app (read from the code at build 907):**
+
+1. **The Synth page:** Play, pad taps, its keys, MIDI keys there, Audition (`play`, `playNote`, `holdNote` into `padOut`).
+2. **Dry previews with no track:** PLAY SLICES, the ACID and generator pickers, timed previews (`preview` without `hand`); keys on an instrument no track plays; live-engine keys with SLICES, SYNC or an OFFSET, or on a track whose engine is not ready; live chip pads.
+3. **Players straight into `master`:** the preset browser, sample browser, sample editor and recorder playback, the recorder's Monitor (natively: missing), the test tone, the metronome when the page plays it.
+4. **Songs that fall back whole:** the owner's own SoundFonts (and a General MIDI preset too big for the pad budget); the blocks left in `host.blocked()` and `songFit`, most of them only on an older shell.
+
+**Suggested order, each step its own PR behind a hello cap, so an older shell keeps today's path:**
+
+- [ ] N1. **A dry preview path in the core:** a note on a pad with no track (no track effects, chains or mixer strip), through the output level and the safety limiter as `padOut` does, for a pad the song does not use, whatever the song's verdict, stopped or playing. Rendered pads first. Audio-thread work: the lead writes or reviews it.
+- [ ] N2. **The page client:** Synth page and dry previews use N1. The pad's newest render must be in the core before the note (an Audition plays right after an edit). Keep glide, Mono + Legato, choke, gate and release; the Synth page meter and scope read the core.
+- [ ] N3. **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), then live chips (the core has none live).
+- [ ] N4. **A plain buffer player in the core** for browsers, editor, recorder playback and the test tone (put, play, stop, position); then the metronome and native input monitoring (already in future work).
+- [ ] N5. **The owner's own SoundFonts** sent to the core, and the rest of the fallback list from a fresh audit.
+- [ ] N6. **No web audio output in a native app:** once nothing needs it, do not start the page's AudioContext there. Until then log each sound that still uses it, so a gap shows in the playback report.
+
+**Check on every step:** the same pad on the Synth page and dry in a song match in level and sound; tap-to-sound delay on the Fold is no worse than now; the web app is unchanged.
+
+**Found on 25 Dec, 22:35, before N1 starts:**
+
+- `note.on` (`docs/port/NOTE-ON-BRIDGE.md` on `native`) already plays pads in the core, but `track` 0 to 31 is required, so a note always gets that track's strip, effects and chains. N1 is the no-track version of it. PARITY-AUDIT, row "Hand-played notes that stay on the page after build 801", says the Synth page and the dry previews stayed on the page for this reason: a choice then, changed by the owner now.
+- **#912 and #913 touch the files N1 needs** (`live_host.cpp`; `live_jni.cpp`, `LiveBridge.kt`, `bridge_session.cpp`). Settle them first.
+- A `beta` change to `tests/golden/engines.json` makes `native/tests/golden/song_golden.inc` stale: run `node native/tools/song-golden.mjs` in the sync.
+- The owner tests N1 and N2 on the Fold and the desktop before N3 starts.
+
+**The owner's start prompt for N1 and N2** (updated 25 Dec; he pastes it into a new chat):
+
+```text
+Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE" and "NEXT, PLANNED: in the native apps, everything plays through the native engine".
+
+Starting point: beta and native are both web build 908 (#1040, #1042). main is build 856. If #1042 is still open, merge it first (every non-Mac Core job + `test` green).
+
+Build N1 and N2 only: a dry, no-track pad path in the native engine, then the page client so the Synth page and dry previews use it.
+
+Before building:
+- Recheck the list of what still uses web audio against the current code and docs/port/PARITY-AUDIT.md (on native; the row "Hand-played notes that stay on the page after build 801" is the closest one).
+- Read docs/port/NOTE-ON-BRIDGE.md and docs/port/N2-PAGE-CLIENT.md (on native). note.on already plays pads in the core but needs a track (0 to 31), so it adds that track's strip and effects. N1 is the missing no-track version: extend that contract, don't build a second one beside it.
+- Check open PRs for overlap. #912 and #913 (code-review fixes, 18 Dec) touch the files N1 needs: live_host.cpp, live_jni.cpp, LiveBridge.kt, bridge_session.cpp. Settle them first: bring over the fixes that are still needed and get them reviewed and merged, and tell me which ones you left out. Don't force-push those branches.
+
+Rules:
+- Put each step behind a hello cap, so older apps keep working and today's path stays as the fallback. The web app's behaviour must not change.
+- Engine work goes into native, page work into beta, then sync beta into native. If tests/golden/engines.json changes on beta, run `node native/tools/song-golden.mjs` in the sync, or CI fails.
+- Every page change bumps BUILD, the changelog and sw.js.
+- Use low-cost agents where you can and verify their work. A separate Opus 5.6 or Fable session reviews all audio-thread code before merge.
+- If a step turns out riskier than planned, stop at the last good step, leave the old path on, and tell me.
+
+Tests: level and sound match against a dry pad in a song, glide, legato, choke, release, playing right after an edit, and tap delay. Include pads with their own effects and long tails (Shear: Sub impact, Debris), short chords (Grid: Glass m9 stab, Dry m7 blip) and a held one (Shear: Reed cluster). Also check stopped and playing, a pad the song doesn't use, and a song that falls back to the web engine.
+
+You have permission to create branches, commit, push, open PRs, comment, run and re-run workflows, and merge into beta and native when the review is done and checks pass (native: every non-Mac Core job + `test`; Mac jobs too if you touch Mac code). Never touch main. Never force-push another session's branch.
+
+Make decisions yourself and tell me what you chose. Keep updates short, about every two hours. Set timers so you don't stall on CI or usage limits.
+
+When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N3. I'll test N1 and N2 on the Fold and the desktop before N3 starts.
+```
+
+## Mac app silence (24 and 25 Dec 2026): most likely System EQ, not this app
+
+- Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
+- **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
+- Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
 ## Build 908 (25 Dec 2026): Grid and Shear, two pad preset groups, and five Field effect presets
 
@@ -267,7 +336,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
 - `sndProbe` (Synth page Play) logs render, pad bus and master levels, the last 150 ms of each, the clock and the limiter's state, with a verdict. Reads analysers that already exist; nothing in the sound changes. `sndInput` logs which input opened and its settings; each take logs its peak. Tests: `tests/hand-sound-report.test.js`.
 - **The Mac app gets this only after `beta` is synced into `native`** (PR #1023) and a new desktop build is made.
-- Suspects: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
+- **25 Dec: most likely System EQ; see "Mac app silence" near the top.** Suspects before that: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
 - Owner's punch list:
   - [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
   - [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
@@ -3398,7 +3467,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **STEM (24 Dec): you said yes.** Left for you: its checks under Build 900 at the top.
 
-**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Desktop build native.767 (25 Dec) has it: copy the playback report before resetting: it says where the sound stops.
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882; 25 Dec: most likely System EQ, quit it first and try):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Desktop build native.767 (25 Dec) has it: copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 
