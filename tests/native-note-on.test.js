@@ -174,6 +174,7 @@ test('a hand-played key on a live-chip pad goes to the native client as note.on 
   assert.equal(vm.runInContext('isClV(kit.voices[3])', h.sb), true);
   assert.ok(h.go(I, 53), 'a handle: the page does not play it');
   assert.deepEqual(notes(r), [{ t: 'note.on', track: 2, pad: 3, note: 53, vel: 0.7, pan: 128, col: -1, flags: 0 }]);
+  h.sb.isSyn = p => p === 3;   // (a live chip is a synth slot; build 910: only those are held)
   assert.ok(h.go(I, 48, { hold: true })); assert.equal(notes(r).length, 2); assert.equal(notes(r)[1].col, 0, 'a held key takes a column');
   h.sb.kit.voices[3] = Object.assign({}, cl, { cl: 0, engine: 'bass' });   // any other live engine the shell has not reported stays on the page
   assert.equal(h.go(I, 53), null); assert.equal(notes(r).length, 2);
@@ -182,4 +183,10 @@ test('build 806 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 806); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[806, '11 Dec', \['Keys played by hand on a SLICES or SYNC instrument/);
   assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=55'") && H.read('sw.js').includes("'./thunder-core-client.js?v=55'"));
+});
+test('build 910: a DRUM key held on a track is no held voice for the engine, so letting it go sends nothing and it rings; a synth slot\'s is held', () => {
+  assert.match(PAGE, /poly:!!poly, rev:!!I\.rev, hold:!!hold && isSyn\(I\.pad\)\}; if \(x\) o\.x = x;/);
+});
+test('build 910: a note that is not held has no column, and its noteOff sends nothing', async () => {
+  const r = await up({ caps: { noteOn: true } }); const h = r.NC.noteOn(Object.assign({}, hit, { hold: false })); assert.equal(h.col, -1); r.NC.noteOff(h); assert.equal(notes(r).length, 1);
 });
