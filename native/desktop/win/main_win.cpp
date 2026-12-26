@@ -340,7 +340,7 @@ void onControllerReady() {
     if (!a || FAILED(a->get_ProcessFailedKind(&kind))) return S_OK;
     const bool gone = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, dead = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
     if (!gone && !dead) return S_OK;
-    if (g_core) g_core->api().onLoadStart();   // the page is gone either way: Link off, page state reset (CodeRabbit on #913)
+    if (g_core) g_core->api().onLoadStart();   // the page is gone either way: Link off, page state reset (review of #913)
     if (gone && g_web) g_web->Reload();
     return S_OK; }).Get(), &tok);
   // the bootstrap goes in first; the page loads when it is in

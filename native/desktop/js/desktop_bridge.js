@@ -95,7 +95,7 @@
   function dinvoke(ch, args) {
     return new Promise(function (res, rej) {
       var id = dnext++;
-      dpending[id] = { res: res, rej: rej, to: setTimeout(function () { delete dpending[id]; rej(new Error('no answer from the shell: ' + ch)); }, DIALOG_CH[ch] ? 1800000 : 60000) };   /* (CodeRabbit on #913) a dialog still gets a deadline, 30 min: a reply the shell's queue dropped must not hang a save forever */
+      dpending[id] = { res: res, rej: rej, to: setTimeout(function () { delete dpending[id]; rej(new Error('no answer from the shell: ' + ch)); }, DIALOG_CH[ch] ? 1800000 : 60000) };   /* (review of #913) a dialog still gets a deadline, 30 min: a reply the shell's queue dropped must not hang a save forever */
       try { post('D:' + JSON.stringify({ ch: ch, id: id, a: args || [] })); } catch (e) { clearTimeout(dpending[id].to); delete dpending[id]; rej(e); }   /* P3-9 */
     });
   }
