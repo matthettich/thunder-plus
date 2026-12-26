@@ -92,7 +92,23 @@ int main() {
     CHECK(count("\"t\":\"err\"") == errs1, "no err event from the dry put, note.on and note.off");
     const int en1 = count("\"t\":\"err\"", "note.on");
     s.post("{\"t\":\"note.on\",\"track\":-1,\"pad\":200}"); s.drain();
-    CHECK(count("\"t\":\"err\"", "note.on") == en1 + 1, "a dry note.on without a voice is refused"); }
+    CHECK(count("\"t\":\"err\"", "note.on") == en1 + 1, "a dry note.on without a voice is refused");
+    // N3: LIVE ENGINES ON THE DRY PATH (hello caps.dryLive): pad 210 has no buffer, so only a live engine can sound there. dry.live, then note.on at once.
+    CHECK(count("\"dryLive\":true") >= 1, "hello caps say dryLive");
+    CHECK(quiet(), "silence before the live dry note");
+    const int errs2 = count("\"t\":\"err\""), lv = count("\"t\":\"dry.lvl\"");
+    peak.store(0.f);
+    s.post("{\"t\":\"dry.live\",\"pad\":210,\"voice\":{\"engine\":\"bass\",\"level\":0,\"tune\":0,\"drive\":0,\"bass\":{\"cut\":600}}}");
+    s.post("{\"t\":\"note.on\",\"track\":-1,\"pad\":210,\"voice\":3,\"note\":36,\"flags\":1}"); s.drain();
+    CHECK(count("\"t\":\"dry.live\",\"pad\":210,\"rc\":0,\"pads\":[210]}") == 1, "the dry.live event: rc 0, pads [210]");
+    for (int i = 0; i < 200 && !(peak.load() > 0.01f && count("\"t\":\"dry.lvl\"") > lv); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(peak.load() > 0.01f && count("\"t\":\"dry.lvl\"") > lv, "the live bass sounds on the dry path (peak %g), dry.lvl shows it", peak.load());
+    s.post("{\"t\":\"dry.live\",\"pad\":211,\"voice\":{\"engine\":\"nothing\"}}"); s.drain();
+    CHECK(count("\"t\":\"dry.live\",\"pad\":211,\"rc\":-1,\"pads\":[210]}") == 1, "an unknown engine: rc -1");
+    s.post("{\"t\":\"dry.live\",\"pad\":-1}"); s.drain();
+    CHECK(count("\"t\":\"dry.live\",\"pad\":-1,\"rc\":0,\"pads\":[]}") == 1, "dry.live pad -1: no pad is live");
+    CHECK(quiet(), "the cleared engine's note ends");
+    CHECK(count("\"t\":\"err\"") == errs2, "dry.live gives no err event"); }
   run = false; dev.join(); s.shutdown(); host.shutdown();
   std::printf("note_on_session: %d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

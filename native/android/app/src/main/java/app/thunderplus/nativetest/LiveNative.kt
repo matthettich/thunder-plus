@@ -61,6 +61,8 @@ object LiveNative {
     external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
     /** N1: thunder_live_note_on_dry (caps2 THUNDER_LIVE_CAP2_DRY): a hand-played note with no track; [x] the shape as [nativeNoteOnX], or null. -2 no engine, -1 (E_ARG) a short array. */
     external fun nativeNoteOnDry(voice: Int, pad: Int, note: Double, vel: Double, pan: Int, flags: Int, from: Double, glide: Double, release: Double, at: Long, x: DoubleArray?): Int
+    /** N3: a live engine for a pad's dry notes (thunder_live_dry_pad_live; [voiceJson] null: clear, [pad] -1: all). Returns the `dry.live` event {t, pad, rc, pads}; rc -2 no engine; "" only when the native side threw. */
+    external fun nativeDryLive(pad: Int, voiceJson: ByteArray?, wavesJson: ByteArray?, bpm: Double): String
     /** N1: thunder_live_note_off_dry: [voices] a mask (bit = voice, the low 32 bits), [cut] in 4 ms. */
     external fun nativeNoteOffDry(voices: Long, cut: Boolean, at: Long): Int
     /** n1/live-pad-note-on: LiveEngine::resendReady (the `live.ready` event at the control thread's next look). No engine: nothing. */

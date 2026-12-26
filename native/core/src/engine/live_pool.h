@@ -21,6 +21,7 @@
 #ifndef THUNDER_ENGINE_LIVE_POOL_H
 #define THUNDER_ENGINE_LIVE_POOL_H
 #include "engine/eng_targets.h"
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -147,6 +148,12 @@ class LivePool {
   // AUDIO, only for a pool that is replaced and has no active() voice left (Players::swapLive, retireTail): may it be dropped now? true at once when every voice ended quiet. A voice that C4's 4 s limit ended while it
   // was still audible first fades out: the first call starts a linear fade of the whole pool's output (20 ms, from the next render on), true once that has been rendered (and the fade is cleared). Never called for a pool in normal play.
   bool tailEnded();
+  void tailFadeStart(double sec) { if (fadeN_ <= 0) fadeN_ = fadeLeft_ = std::max(1, (int)(sec * sr_)); }   // N3 (live/dry_live.h): the whole pool fades to silence from the next render on, whatever sounds; tailEnded() is true after it
+  // N3 (AUDIO, between quanta). asleep: every node is in the idle skip, or never had anything booked: a render adds nothing. heldRate: the rate now of the mono node's note on `col` of track 0 while its gate is high (false: none).
+  bool asleep() const { for (const Node* n : active_) { if (n->lead != n || n->skip) continue; if (n->started) return false; if (n->ntl) return false; for (const Node* l : n->grp) if (l && l->ntl) return false; } return true; }
+  bool heldRate(int col, double t, double* r) const { for (const Node* n : byTrack_[0]) if (n->j == 0 && n->inT && n->curLive && !n->curStop && n->curCol == col) { *r = n->rate.at(t); return true; } return false; }
+  LiveKind kindOf(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].kind : LiveKind::None; }
+  bool tailFading() const { return fadeN_ > 0; }
   void tailFadeClear() { fadeN_ = fadeLeft_ = 0; }            // the pool is live (again): no fade of an earlier tail stays on it
   void releaseHeld(double at);                                // C4: the song is over: every live voice still held lets go at `at`
   // The events that reach a track's live voices (the JS's off / mod / stp handlers of ev(), the live branch of kill / modVoice): `off` (all of the track's voices, or the columns of e.cols), `mod`, `stp` (e.flag: every track),

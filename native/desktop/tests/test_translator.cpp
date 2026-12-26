@@ -117,6 +117,17 @@ int main() {
     t = T("{\"t\":\"note.off\",\"track\":4,\"cols\":129,\"at\":5000}"); CHECK(isCall(t, Op::NoteOff) && t.call.n == 129 && t.call.at == 5000, "note.off: cols mask, at");
     for (const char* bad : {"{\"t\":\"note.off\"}", "{\"t\":\"note.off\",\"track\":32}", "{\"t\":\"note.off\",\"track\":0,\"cols\":256}", "{\"t\":\"note.off\",\"track\":0,\"cols\":-1}"})
       CHECK(translate(bad).kind == Translation::kRefused && translate(bad).where == "note.off", "refused: %s", bad); }
+  // N3: a dry note may be POLY (1); dry.live
+  { auto t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":1,\"voice\":0,\"flags\":1}"); CHECK(isCall(t, Op::NoteOnDry) && t.call.mode == 1, "dry note.on: poly passed through");
+    t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":1,\"voice\":0,\"flags\":15}"); CHECK(isCall(t, Op::NoteOnDry) && t.call.mode == 15, "dry note.on: every flag");
+    t = T("{\"t\":\"dry.live\",\"pad\":255,\"voice\":{\"engine\":\"wavesl\",\"level\":0},\"waves\":{\"modules\":[]},\"bpm\":10}");
+    CHECK(isCall(t, Op::DryLive) && t.call.pad == 255 && t.call.raw == "{\"engine\":\"wavesl\",\"level\":0}" && t.call.raw2 == "{\"modules\":[]}" && t.call.bpm == 10, "dry.live: every field");
+    t = T("{\"t\":\"dry.live\",\"pad\":0,\"voice\":{\"engine\":\"bass\"}}"); CHECK(isCall(t, Op::DryLive) && t.call.raw2.empty() && t.call.bpm == 120, "dry.live defaults: no patch, 120 bpm");
+    t = T("{\"t\":\"dry.live\",\"pad\":3,\"voice\":null,\"waves\":null,\"bpm\":null}"); CHECK(isCall(t, Op::DryLive) && t.call.pad == 3 && t.call.raw.empty() && t.call.bpm == 120, "dry.live: a null voice clears");
+    t = T("{\"t\":\"dry.live\",\"pad\":-1}"); CHECK(isCall(t, Op::DryLive) && t.call.pad == -1 && t.call.raw.empty(), "dry.live: pad -1 clears all");
+    for (const char* bad : {"", ",\"pad\":256", ",\"pad\":-2", ",\"pad\":1.5", ",\"pad\":\"1\"", ",\"pad\":-1,\"voice\":{}", ",\"pad\":1,\"voice\":5", ",\"pad\":1,\"voice\":[]", ",\"pad\":1,\"waves\":5",
+                            ",\"pad\":1,\"bpm\":9", ",\"pad\":1,\"bpm\":1000", ",\"pad\":1,\"bpm\":\"120\""}) {
+      const std::string m = std::string("{\"t\":\"dry.live\"") + bad + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "dry.live", "refused: %s", m.c_str()); } }
   // N1: note.on / note.off with track -1: a note with no track (NOTE-ON-BRIDGE.md "Dry notes")
   { auto t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":17,\"voice\":0}");
     CHECK(isCall(t, Op::NoteOnDry) && t.call.pad == 17 && t.call.voice == 0 && t.call.v == 48 && t.call.vel == 1 && t.call.n == 128 && t.call.mode == 0 && t.call.from == -1 && t.call.glide == 0 && t.call.release == 0 && t.call.at == kNow && t.call.nx.has == 0, "dry note.on defaults");
@@ -126,7 +137,7 @@ int main() {
     t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":2,\"voice\":1,\"flags\":6,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}}");
     CHECK(isCall(t, Op::NoteOnDry) && t.call.nx.has == 15 && t.call.nx.ofs == 64 && t.call.nx.ofsSec == 0.25 && t.call.nx.durSec == 0.125 && t.call.nx.rel == 0.45 && t.call.nx.stMode == 2, "dry note.on with a shape");
     for (const char* bad : {"\"pad\":1", "\"pad\":1,\"voice\":32", "\"pad\":1,\"voice\":-1", "\"pad\":1,\"voice\":1.5", "\"pad\":1,\"voice\":\"1\"", "\"voice\":0", "\"pad\":256,\"voice\":0", "\"pad\":0,\"voice\":0,\"note\":128", "\"pad\":0,\"voice\":0,\"vel\":1.5",
-                            "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":1", "\"pad\":0,\"voice\":0,\"flags\":3", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2", "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128",
+                            "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2", "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128",
                             "\"pad\":0,\"voice\":0,\"from\":\"3\"", "\"pad\":0,\"voice\":0,\"glide\":61", "\"pad\":0,\"voice\":0,\"glide\":-1", "\"pad\":0,\"voice\":0,\"release\":601", "\"pad\":0,\"voice\":0,\"release\":-1", "\"pad\":0,\"voice\":0,\"flags\":8,\"ofs\":1", "\"pad\":0,\"voice\":0,\"ofsSec\":1"}) {
       const std::string m = std::string("{\"t\":\"note.on\",\"track\":-1,") + bad + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "note.on", "refused: %s", m.c_str()); }
     CHECK(T("{\"t\":\"note.on\",\"track\":-2,\"pad\":1,\"voice\":0}").msg == "note.on: track must be 0..31" && T("{\"t\":\"note.on\",\"track\":32,\"pad\":1}").msg == "note.on: track must be 0..31", "track outside -1..31: the old text");

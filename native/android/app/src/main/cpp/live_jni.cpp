@@ -1256,6 +1256,19 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnDr
   d.size = sizeof d; d.voice = voice; d.pad = pad; d.pan = pan; d.flags = (uint32_t)flags; d.note = note; d.vel = vel; d.from = from; d.glide = glide; d.release = release; d.at = at < 0 ? THUNDER_LIVE_NOW : (int64_t)at;
   return eng->call([=](thunder_live* L) { thunder_live_dry_note n = d; n.x = x.has ? &x : nullptr; return thunder_live_note_on_dry(L, &n); });
   TPA_JNI_CATCH("nativeNoteOnDry", THUNDER_LIVE_E_MEMORY) }
+// N3: `dry.live` (live.h LIVE ENGINES ON THE DRY PATH, caps2 THUNDER_LIVE_CAP2_DRY_LIVE). The strings are copied out and parsed before the one control call; the answer is the event's text (the shell only forwards it).
+JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDryLive(JNIEnv* env, jobject, jint pad, jbyteArray voice, jbyteArray waves, jdouble bpm) { TPA_JNI_TRY
+  auto res = std::make_shared<tpa::DryLiveRes>();
+  auto eng = g.eng.get(); if (!eng) return jstr(env, tpa::dryLiveEvent(pad, -2, *res));
+  const bool hadVoice = voice != nullptr;
+  auto text = std::make_shared<std::string>(); int kind = 0;
+  if (hadVoice) {
+    auto v = bytesOf(env, voice); auto w = waves ? bytesOf(env, waves) : std::make_shared<std::vector<uint8_t>>();
+    kind = tpa::dryLiveVoice(std::string((const char*)v->data(), v->size()), std::string((const char*)w->data(), w->size()), text.get());
+  }
+  const int rc = eng->call([=](thunder_live* L) { return tpa::dryLiveApply(L, pad, hadVoice, kind, *text, bpm, res.get()); }, 10000);
+  return jstr(env, tpa::dryLiveEvent(pad, rc, rc > -1000 ? *res : tpa::DryLiveRes()));   // (-1000 dropped, -1001 timed out: the task may still be writing res)
+  TPA_JNI_CATCH("nativeDryLive", env->NewStringUTF("")) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOffDry(JNIEnv*, jobject, jlong voices, jboolean cut, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off_dry(L, (uint32_t)voices, cut != JNI_FALSE ? 1 : 0, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOffDry", THUNDER_LIVE_E_MEMORY) }
 // n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }

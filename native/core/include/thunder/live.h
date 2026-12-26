@@ -187,7 +187,8 @@ uint32_t thunder_live_caps(void);
               bit 5  THUNDER_LIVE_CAP2_STEM: the track effect STEM (type 'stem', 104) is in the effect host (hello `caps.stem`; without it the page keeps a song with any STEM on its own engine).
                      Set in every build.
               bit 6  THUNDER_LIVE_CAP2_DRY (N1): thunder_live_note_on_dry / thunder_live_note_off_dry exist, and the DRYLVL record (hello `caps.noteDry`; section "DRY NOTES"). Set in every build.
-              bits 7 .. 31: free. */
+              bit 7  THUNDER_LIVE_CAP2_DRY_LIVE (N3): thunder_live_dry_pad_live / _clear / thunder_live_dry_pads and THUNDER_LIVE_DRY_POLY exist (hello `caps.dryLive`; "DRY NOTES", LIVE ENGINES). Set in every build.
+              bits 8 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
@@ -196,6 +197,7 @@ uint32_t thunder_live_caps(void);
 #define THUNDER_LIVE_CAP2_LAYERS 16u      /* bit 4: layered pads (set in every build) */
 #define THUNDER_LIVE_CAP2_STEM 32u        /* bit 5: the STEM track effect (set in every build; hello `caps.stem`) */
 #define THUNDER_LIVE_CAP2_DRY 64u         /* bit 6 (N1): hand-played notes with no track (set in every build; hello `caps.noteDry`) */
+#define THUNDER_LIVE_CAP2_DRY_LIVE 128u   /* bit 7 (N3): live engines play dry notes (set in every build; hello `caps.dryLive`) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -581,6 +583,7 @@ int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, dou
             Booked in engine frames: after a re-anchor (a gap in the host's timeline) a booked note comes later by the gap, unlike a command in the waiting list.
    note_off_dry: what the voices whose bit is set (1 << voice) sound at `at` lets go: over its release, notes booked for later stay; or with cut 1 in 4 ms, booked notes dropped. Errors: E_ARG, E_BUSY (ring full, nothing changed). */
 #define THUNDER_LIVE_DRY_VOICES 32
+#define THUNDER_LIVE_DRY_POLY 1u    /* N3: with a pad live here: one of its engine's lanes (a chord); any other pad: no effect */
 #define THUNDER_LIVE_DRY_REV 2u
 #define THUNDER_LIVE_DRY_NOLIM 4u
 #define THUNDER_LIVE_DRY_TIE 8u
@@ -594,6 +597,20 @@ typedef struct thunder_live_dry_note {
 } thunder_live_dry_note;
 int thunder_live_note_on_dry(thunder_live* L, const thunder_live_dry_note* n);
 int thunder_live_note_off_dry(thunder_live* L, uint32_t voices, int cut, int64_t at);
+/* CONTROL. LIVE ENGINES ON THE DRY PATH (N3; THUNDER_LIVE_CAP2_DRY_LIVE, caps2 bit 7; live/dry_live.h; docs/port/NOTE-ON-BRIDGE.md). After dry_pad_live a dry note on `pad` plays the pad's live ENGINE, not its buffer, at the
+   level and with the sound of a song note of it on a flat track (no VOL column); knob changes sent as another dry_pad_live are heard at once in the sounding note. It has nothing to do with pad_live: no song, no kit, no track mask.
+   kind, voice_json   as thunder_live_pad_live (THUNDER_RENDER_LIVE_*; a …waves live voice holds its patch as "waves"). bpm 10 .. 999: the tempo while no song plays (a running song's own otherwise).
+   THUNDER_LIVE_DRY_LIVE_PADS pads are live at once: one more takes the place of the pad asked for longest ago. The same voice and tempo again: nothing happens (it counts as asked for now).
+   Another engine, instrument, File source, lyrics or patch: a new engine; a note sounding on the old one keeps it until it ends. note_on_dry sent after this call returns plays what it was given.
+   Notes on such a pad: POLY takes one of its (four) lanes; without it, and always on bass / acid / machine, the note takes the engine over and the pad's other voices let go. TIE is the song's slide (mono notes). `release`
+   is not used (the engine has its own); note_off_dry lets go over the engine's release, with cut 1 too. A booked note (`at`) is taken back by an off before it. vel is the note's level.
+   Memory: its own 64 MiB (E_LIMIT; pads asked for before make room first), outside max_pad_bytes. E_ARG, E_LIMIT, E_MEMORY: the pad is not live here any more (its buffer plays); E_BUSY: nothing changed (no process call takes the
+   changes): ask again later. thunder_live_waves_edit reaches these pads too: a parameter at once; after any other edit the pad asks for a new dry_pad_live (it is not in thunder_live_dry_pads until then).
+   dry_pad_clear: the pad's engine goes, its notes let go; pad -1: every one. dry_pads: the pads live here now (at most cap of them written); returns how many. */
+#define THUNDER_LIVE_DRY_LIVE_PADS 4
+int thunder_live_dry_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, double bpm);
+int thunder_live_dry_pad_clear(thunder_live* L, int pad);
+int thunder_live_dry_pads(thunder_live* L, int32_t* pads, int cap);
 /* CONTROL. LIVE-ENGINE PADS BY HAND: WHICH ARE READY (n1/live-pad-note-on; THUNDER_LIVE_CAP2_LIVE_PAD, caps2 bit 1). A hand-played note (note_on / note_on_x) of a live-engine pad (pad_live) goes the song note's
    own way (Players::note): it plays the pad's ENGINE on `track` only where the pad has a node in the pool the AUDIO SIDE HOLDS (the pad's track mask: pad_live params / pad_live_masks; an offered pool is adopted at
    the top of a quantum, later while an earlier swap's tail still sounds); on any other track it is silent (counted: stats notes_live - notes_live_played). This call says where, so a host sends note_on for a live pad

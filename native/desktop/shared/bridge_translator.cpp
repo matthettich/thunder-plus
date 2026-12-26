@@ -133,7 +133,7 @@ Translation translate(const std::string& raw) {
   if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
   if (t == "link.follow") { c.op = Op::LinkFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/link-engine: Ableton Link drives the native engine (live.h section 13); only a page that lets the native engine play a song with Link on sends it
   if (t == "note.on") {   // n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): {track 0..31, pad 0..255, note? 0..127 (48), vel? 0..1 (1), pan? -1 | 0..255 (-1 = centre), col? -1 | 0..7 (-1), flags? 0..3 (0: bit0 poly, bit1 reverse), at?}
-    // N1: track -1 = a DRY note ("Dry notes: `track` -1"): voice 0..31 required, flags only 2 / 4 / 8, from? -1 | 0..127, glide? 0..60, release? 0..600; col is ignored
+    // N1: track -1 = a DRY note ("Dry notes: `track` -1"): voice 0..31 required, flags only 1 (N3 poly) / 2 / 4 / 8, from? -1 | 0..127, glide? 0..60, release? 0..600; col is ignored
     c.op = Op::NoteOn;
     if (!j.get("track").isNum() || !j.get("pad").isNum()) return refuse("note.on needs track and pad");
     c.track = ival(j, "track", -2); c.pad = ival(j, "pad", -1);
@@ -153,7 +153,7 @@ Translation translate(const std::string& raw) {
       Json vc = j.get("voice"); const double d = vc.isNum() ? vc.asNum() : -1;
       if (!(d >= 0 && d <= 31) || d != (double)(int)d) return refuse("note.on: voice must be 0..31");
       c.voice = (int)d;
-      c.mode = ival(j, "flags", 0); if (c.mode < 0 || (c.mode & ~14) != 0) return refuse("note.on: flags of a dry note must be a sum of 2 (reverse), 4 (no limiter) and 8 (tie)");
+      c.mode = ival(j, "flags", 0); if (c.mode < 0 || (c.mode & ~15) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter) and 8 (tie)");
       // absent or null: the default; anything else must be a number in the range
       const auto opt = [&](const char* k, double lo, double hi, double* out) { if (!has(j, k)) return true; Json v = j.get(k); if (!v.isNum()) return false; const double x = v.asNum(); if (!(x >= lo && x <= hi)) return false; *out = x; return true; };
       if (!opt("from", -1, 127, &c.from) || (c.from < 0 && c.from != -1)) return refuse("note.on: from must be -1 (none) or 0..127");
@@ -202,6 +202,19 @@ Translation translate(const std::string& raw) {
     }
     c.n = ival(j, "cols", 0); if (c.n < 0 || c.n > 255) return refuse("note.off: cols must be a mask 0..255");
     c.at = atOf(j);
+    return callOf(std::move(c));
+  }
+  if (t == "dry.live") {   // N3: {pad 0..255, voice?: the pad's voice as in a kit, waves?: the kit's waves patch, bpm? 10..999 (120)}; voice absent or null: clear the pad's engine (pad -1: all)
+    c.op = Op::DryLive;
+    Json v = j.get("voice"), w = j.get("waves"), p = j.get("pad");
+    if (!v.isObj() && !v.missing() && !v.isNull()) return refuse("dry.live: voice must be an object");
+    const double pd = p.isNum() ? p.asNum() : -2;
+    if (!(pd >= -1 && pd <= 255) || pd != (double)(int)pd) return refuse("dry.live: pad must be 0..255 (-1 with no voice: all)");
+    c.pad = (int)pd;
+    if (c.pad < 0 && v.isObj()) return refuse("dry.live: pad must be 0..255 (-1 with no voice: all)");
+    if (!w.isObj() && !w.missing() && !w.isNull()) return refuse("dry.live: waves must be an object");
+    if (has(j, "bpm")) { Json b = j.get("bpm"); const double x = b.isNum() ? b.asNum() : -1; if (!(x >= 10 && x <= 999)) return refuse("dry.live: bpm must be 10..999"); c.bpm = x; }
+    if (v.isObj()) { c.raw = text(v); if (w.isObj()) c.raw2 = text(w); }
     return callOf(std::move(c));
   }
   if (t == "live.ready") { c.op = Op::LiveReady; return callOf(std::move(c)); }   // n1/live-pad-note-on (caps.livePad): no fields; answered by the `live.ready` event

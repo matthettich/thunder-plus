@@ -175,6 +175,7 @@ int LiveHost::collect() {
   n += (int)padsHost_->collect();
   reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
+  { DryLiveMsg* m; while (dry_->live().takeBack(m)) { delete m; dryMsgs_--; } LivePool* p; while (dry_->live().takePool(p)) { delete p; dryPools_--; n++; } }   // N3
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { TrackMove* m; while (moveBack_.pop(m)) dropMove(m); }
@@ -608,7 +609,17 @@ int LiveHost::padLive(int pad, int kind, const uint8_t* json, size_t n, const th
 //     the new one (a fresh patch: its voices start again, as the page's own node restarts what it adds). The old set comes back and is freed in collect(). The budget counts it until then (wavesInflight_).
 //   batch (macros M1): only param / params entries: a parameter edit, as those values in one `params`; else ONE structural edit for the whole list (live_waves_edit_read, live_cfg.h).
 // All or nothing: every message is made before any is sent. A pool built and offered but not adopted yet (a rebuild while playing) is built again from the edited patch, as padLive does.
-int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
+// Resolved against the module list (a module not there, a name its type does not have: no edit, as setParam)
+static void wavesOps(const LivePadConfig& c, const std::vector<WavesDocParam>& ps, std::vector<WavesParamOp>* out) {
+  for (const WavesDocParam& q : ps) {
+    int mi = -1; for (size_t i = 0; i < c.wavesIds.size(); i++) if (c.wavesIds[i] == q.id) mi = (int)i;   // (the last: addNode replaces an earlier module of the same id)
+    if (mi < 0) continue;
+    const waves::WInfo* wi = waves::winfo(c.wavesTypes[(size_t)mi]); if (!wi) continue;
+    const int k = waves::wparam(*wi, q.name); if (k < 0) continue;
+    WavesParamOp o; o.mod = mi; o.par = k; o.v = q.v; o.id = q.id; out->push_back(std::move(o));
+  }
+}
+int LiveHost::wavesEditSong(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
   if (!ed || n == 0 || (dn && !doc)) return THUNDER_LIVE_E_ARG;
   if (n > (size_t)THUNDER_LIVE_MAX_VARS_BYTES || dn > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;
   collect();
@@ -633,13 +644,7 @@ int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t 
         if (!live_waves_set_params(w.cfg.wavesDoc, ps, &c.wavesDoc)) return THUNDER_LIVE_E_ARG;
         c.wavesHash = live_waves_hash(c.wavesDoc);
         std::unique_ptr<LiveParamMsg> m(new LiveParamMsg()); m->pad = p; m->wk = 1; m->whash = c.wavesHash;
-        for (const WavesDocParam& q : ps) {   // resolved against the module list (a module not there, a name its type does not have: no edit, as setParam)
-          int mi = -1; for (size_t i = 0; i < c.wavesIds.size(); i++) if (c.wavesIds[i] == q.id) mi = (int)i;   // (the last: addNode replaces an earlier module of the same id)
-          if (mi < 0) continue;
-          const waves::WInfo* wi = waves::winfo(c.wavesTypes[(size_t)mi]); if (!wi) continue;
-          const int k = waves::wparam(*wi, q.name); if (k < 0) continue;
-          WavesParamOp o; o.mod = mi; o.par = k; o.v = q.v; o.id = q.id; m->wops.push_back(std::move(o));
-        }
+        wavesOps(c, ps, &m->wops);
         msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
       }
     } else {
@@ -1128,13 +1133,106 @@ int LiveHost::noteOnDry(const thunder_live_dry_note* n) {
   if (!n || n->size < sizeof(thunder_live_dry_note)) return THUNDER_LIVE_E_ARG;
   const auto in = [](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
   if (n->voice < 0 || n->voice >= kDryVoices || n->pad < 0 || n->pad >= kRenderPads || !in(n->note, 0, 127) || !in(n->vel, 0, 1) || n->pan < -1 || n->pan > 255
-      || (n->flags & ~(THUNDER_LIVE_DRY_REV | THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE)) != 0 || !in(n->glide, 0, 60) || !in(n->release, 0, 600)
+      || (n->flags & ~(THUNDER_LIVE_DRY_POLY | THUNDER_LIVE_DRY_REV | THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE)) != 0 || !in(n->glide, 0, 60) || !in(n->release, 0, 600)
       || !(n->from == -1 || in(n->from, 0, 127))) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::DryOn; c.at = n->at; c.i0 = n->voice; c.i1 = n->pad; c.x = n->note; c.y = n->vel;
   if (n->x && n->x->has) { if (n->flags & THUNDER_LIVE_DRY_TIE) return THUNDER_LIVE_E_ARG; if (const int rc = checkNoteX(n->x, &c.nx)) return rc; }
   c.i2 = (int32_t)n->flags | (lowLat_ ? 0x100 : 0) | ((n->pan + 1) << 16);
   c.nx.dryFrom = (float)n->from; c.nx.dryGlide = (float)n->glide; c.nx.dryRel = (float)n->release;
   return push(c);
+}
+// N3, LIVE ENGINES ON THE DRY PATH (live.h; dry_live.h). CONTROL. Every pool is made and freed here. Nothing the audio side holds changes until the message is sent, and everything that can fail is done before that.
+static_assert(kDryLiveSlots == THUNDER_LIVE_DRY_LIVE_PADS && kDryVoices == DryLive::kVoices, "live.h");
+static constexpr size_t kDryLiveBudget = (size_t)64 << 20;   // the pads live here together (the estimate): a budget of its own, so a preview can never cost the song a pad
+int LiveHost::dryPadLive(int pad, int kind, const uint8_t* json, size_t n, double bpm) {
+  const int r = dryPadLiveSet(pad, kind, json, n, bpm);
+  if (r != THUNDER_LIVE_OK && r != THUNDER_LIVE_E_BUSY && pad >= 0 && pad < kRenderPads) (void)dryPadClear(pad);   // refused: never left playing the values before
+  return r;
+}
+int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, double bpm) {
+  if (pad < 0 || pad >= kRenderPads || !json || n == 0 || !(bpm >= 10 && bpm <= 999)) return THUNDER_LIVE_E_ARG;
+  if (n > (size_t)THUNDER_LIVE_MAX_VARS_BYTES) return THUNDER_LIVE_E_LIMIT;
+  collect();
+  try {
+    DryLive& D = dry_->live();
+    int at = -1; for (int i = 0; i < kDryLiveSlots; i++) if (dryWant_[i] && dryWant_[i]->pad == pad) at = i;
+    DryWant* W = at >= 0 ? dryWant_[at].get() : nullptr;
+    const bool ok = W && !W->stale && !D.failed(at);   // (a latched engine: a fresh pool)
+    if (ok && !W->w.edited && W->w.kind == kind && W->bpm == bpm && W->w.json.size() == n && std::memcmp(W->w.json.data(), json, n) == 0) { W->used = ++dryUse_; return THUNDER_LIVE_OK; }
+    thunder_render_live_params prm; std::memset(&prm, 0, sizeof prm); prm.size = (uint32_t)sizeof prm; prm.track_mask = 1;
+    std::unique_ptr<DryWant> nw(new DryWant()); LivePadConfig& cfg = nw->w.cfg;
+    const LiveCfgErr ce = live_pad_config(kind, json, n, &prm, &cfg);
+    if (ce == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
+    if (ce != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;
+    nw->pad = pad; nw->w.kind = kind; nw->w.mask = 1; nw->w.json.assign(json, json + n); nw->bpm = bpm;
+    if (dryMsgs_ + kDryLiveSlots + 1 > kDryLiveMsgs / 2) return THUNDER_LIVE_E_BUSY;   // (the audio side takes them every quantum: it is not running)
+    std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->pad = pad; m->bpm = bpm;
+    // the same engine with other values: heard at once, by the running node (padLive's rule)
+    if (ok && W->w.kind == kind) {
+      const LivePadConfig& c = W->w.cfg;
+      const bool same = kind == THUNDER_RENDER_LIVE_PSYN ? c.psyn.type == cfg.psyn.type && c.psynFile == cfg.psynFile && c.psynFileSr == cfg.psynFileSr && c.psynFileB == cfg.psynFileB && c.psynFileBSr == cfg.psynFileBSr
+          : kind == THUNDER_RENDER_LIVE_WAVES ? c.wavesDoc == cfg.wavesDoc : kind == THUNDER_RENDER_LIVE_VOX ? c.vox.txt == cfg.vox.txt : true;
+      if (same) {
+        if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_warm_for(cfg.psyn.type, sr_, cfg.psyn.v, psyn_param_count(cfg.psyn.type))) return THUNDER_LIVE_E_MEMORY;   // (PRISM / ZIP / BREAK: the sources are finished here, never on the audio thread)
+        m->op = DryLiveMsg::Params; m->slot = at; m->cfg = cfg; nw->bytes = W->bytes; nw->used = ++dryUse_;
+        dryWant_[at] = std::move(nw); D.send(m.release()); dryMsgs_++;
+        return THUNDER_LIVE_OK;
+      }
+    }
+    if (dryPools_ >= kDryLiveMsgs / 2) return THUNDER_LIVE_E_BUSY;
+    nw->bytes = live_pad_bytes_estimate(kind, 1, cfg.psyn.type, sr_, cfg.wavesBytes) + sizeof(LivePool);
+    if (nw->bytes > kDryLiveBudget) return THUNDER_LIVE_E_LIMIT;
+    m->pool.reset(new LivePool(sr_));
+    if (!m->pool->addPad(pad, cfg)) return THUNDER_LIVE_E_MEMORY;
+    // its slot: the pad's own, a free one, else the one asked for longest ago; then the budget: the others go, oldest first
+    auto oldest = [&](int but) { int o = -1; for (int i = 0; i < kDryLiveSlots; i++) if (i != but && dryWant_[i] && (o < 0 || dryWant_[i]->used < dryWant_[o]->used)) o = i; return o; };
+    if (at < 0) for (int i = 0; i < kDryLiveSlots && at < 0; i++) if (!dryWant_[i]) at = i;
+    if (at < 0) at = oldest(-1);
+    std::unique_ptr<DryLiveMsg> clr[kDryLiveSlots]; size_t sum = nw->bytes; for (int i = 0; i < kDryLiveSlots; i++) if (i != at && dryWant_[i]) sum += dryWant_[i]->bytes;
+    for (int i = 0; i < kDryLiveSlots; i++) clr[i].reset(new DryLiveMsg());   // (made before anything is changed)
+    for (int o; sum > kDryLiveBudget && (o = oldest(at)) >= 0;) { sum -= dryWant_[o]->bytes; dryWant_[o].reset(); clr[o]->op = DryLiveMsg::Clear; clr[o]->slot = o; D.send(clr[o].release()); dryMsgs_++; }
+    m->op = DryLiveMsg::Set; m->slot = at; nw->used = ++dryUse_; dryWant_[at] = std::move(nw);
+    D.send(m.release()); dryMsgs_++; dryPools_++;
+    return THUNDER_LIVE_OK;
+  } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+int LiveHost::dryPadClear(int pad) {
+  if (pad < -1 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
+  collect();
+  for (int i = 0; i < kDryLiveSlots; i++) {
+    if (!dryWant_[i] || (pad >= 0 && dryWant_[i]->pad != pad)) continue;
+    if (dryMsgs_ >= kDryLiveMsgs / 2) return THUNDER_LIVE_E_BUSY;
+    DryLiveMsg* m = new (std::nothrow) DryLiveMsg(); if (!m) return THUNDER_LIVE_E_MEMORY;
+    m->op = DryLiveMsg::Clear; m->slot = i; dryWant_[i].reset(); dry_->live().send(m); dryMsgs_++;
+  }
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::dryPads(int32_t* pads, int cap) const {
+  if (cap < 0 || (!pads && cap > 0)) return THUNDER_LIVE_E_ARG;
+  int k = 0; for (const auto& w : dryWant_) if (w && !w->stale) { if (k < cap) pads[k] = w->pad; k++; }
+  return k;
+}
+// The waves screen's edit on the waves pads live here, after the song's (wavesEditSong). A parameter: in place, a held note goes on. Anything else: the pad is stale, the page's next dry_pad_live brings the new patch and makes a
+// new pool (what sounds rings out on the old one). Never an error: a pad that cannot take the edit is stale.
+void LiveHost::dryWavesEdit(const uint8_t* ed, size_t n) {
+  for (int s = 0; s < kDryLiveSlots; s++) {
+    DryWant* W = dryWant_[s].get(); if (!W || W->stale || W->w.kind != THUNDER_RENDER_LIVE_WAVES) continue;
+    try {
+      JsonDoc ej; std::vector<WavesDocParam> ps; bool structural = false;
+      if (!ej.parse((const char*)ed, n) || !live_waves_edit_read(ej.root(), (size_t)THUNDER_LIVE_WAVES_EDIT_OPS, &ps, &structural)) return;
+      if (!structural && ps.empty()) return;
+      if (structural || dryMsgs_ >= kDryLiveMsgs / 2) { W->stale = true; continue; }
+      const LivePadConfig& c = W->w.cfg; std::string doc; if (!live_waves_set_params(c.wavesDoc, ps, &doc)) { W->stale = true; continue; }
+      std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->op = DryLiveMsg::Waves; m->slot = s; m->pad = W->pad; m->whash = live_waves_hash(doc); wavesOps(c, ps, &m->wops);
+      W->w.cfg.wavesDoc.swap(doc); W->w.cfg.wavesHash = m->whash; W->w.edited = true;
+      dry_->live().send(m.release()); dryMsgs_++;
+    } catch (...) { W->stale = true; }
+  }
+}
+int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn) {
+  const int r = wavesEditSong(ed, n, doc, dn);
+  if (r == THUNDER_LIVE_OK) dryWavesEdit(ed, n);
+  return r;
 }
 int LiveHost::noteOffDry(uint32_t voices, int cut, int64_t at) {
   if (cut != 0 && cut != 1) return THUNDER_LIVE_E_ARG;
@@ -1988,6 +2086,7 @@ void LiveHost::quantum() {
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
+  dry_->live().begin(t0, runner_.seq() ? runner_.seq()->bpm() : 0);   // N3: the live pads offered before the notes just taken
   if (nDryQ_) applyDry(qStart);   // N1
   PF_LAP(PF_CMD);
   // 3. CLOCKS
@@ -2083,7 +2182,7 @@ void LiveHost::applyDry(int64_t qStart) {
     e.rev = (c.i2 & THUNDER_LIVE_DRY_REV) != 0; const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
     if (c.nx.has) shapeNote(c.nx, e);
     if (c.nx.dryFrom >= 0 && c.nx.dryGlide > 0) { e.has |= SH_SLIDE; e.slideFrom = std::pow(2.0, ((double)c.nx.dryFrom - 48) / 12); e.slideDur = c.nx.dryGlide; }
-    DryNote n; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
+    DryNote n; n.poly = (c.i2 & THUNDER_LIVE_DRY_POLY) != 0; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
     const int k = dry_->note(e, n, bpm, players_->pads(), &stAsk_); if (k > 0) dryNotes_++; else if (k == 0) dryNoPad_++;
   }
   nDryQ_ = 0;
@@ -2793,7 +2892,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
   idleApply(qL, qR, kLiveQuantum);   // FADE OUT WHEN IDLE: the gain (1: nothing is touched)
-  if (dry_->busy()) dryLevel(dry_->render(qL, qR, kLiveQuantum, t0), qStart + kLiveQuantum);   // N1: the dry bus, past the song's master and its idle fade; quiet: not called (bit-identical)
+  if (!dry_->busy()) dry_->idle(kLiveQuantum, qStart); else dryLevel(dry_->render(qL, qR, kLiveQuantum, t0, qStart), qStart + kLiveQuantum);   // N1: the dry bus, past the song's master and its idle fade; quiet: not called (bit-identical)
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
   if (tsActive_) trackScopeTaps(qStart);   // n1/track-analysers: the watched tracks' post-pan strips (off: this one branch)
   if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)
