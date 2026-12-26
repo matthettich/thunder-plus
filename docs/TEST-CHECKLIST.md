@@ -32,9 +32,14 @@ If something fails, tell Claude the build number and what happened; tick an item
 
 ## 1. Do these first
 
-### New in build 907: the Shape panel on the drum machines, pump Phase and LXR
+### New in build 908: Grid and Shear pad presets, Field effect presets
 
 *The newest build.*
+
+- [ ] Phone or computer, Synth page → Presets → Pad: load a few from Grid and Shear (the last two groups). Pass: they sound like the file you imported; Debris a little quieter. (908)
+- [ ] A track with a field recording: Granular delay with Field shatter, then Extreme stretch with Field glacier. Pass: both are clearly heard and nothing gets too loud. (908)
+
+### New in build 907: the Shape panel on the drum machines, pump Phase and LXR
 
 - [ ] Computer or unfolded phone, a pad set to Strike, then X0X, Audition on: step the ‹ name › picker through the drums and drag the square. Pass: the Drum slider follows the picker (and the pad plays that drum), the sound gets longer or shorter as you drag, and one Undo puts it back. (907)
 - [ ] Same, a Kit, Boing and Life pad: pick a few drums, then Boing’s Snare. Pass: each square moves that drum’s Decay; Snare says why it has no picture and the picker stays. (907)
