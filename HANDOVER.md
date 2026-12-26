@@ -4,12 +4,12 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 05:20 Central): beta = build 907, native = 905 (with STEM) once #1032 is merged, main = 856
+## PICK UP HERE (25 Dec 2026, 22:00 Central): beta = build 908 (Grid and Shear presets; its native sync follows), native = build 907 (native with STEM and 906's sound fix), main = 856
 
-- **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 900 with STEM (#1023 and #1011). `main` = build 856. Nobody asked for `main`: do not touch it.
-- **Test builds of `native` (25 Dec, page build 900):** Android beta and stable 1698, desktop 0.0.0-native.767 and the rolling `desktop-native-test` (Mac arm64, Windows x64). They hold build 891's playback report for the Mac silence bug. The `Native` checks of that commit (fa4622ae) passed except the macOS core job, which got no runner (cancelled after 15 min); it passed on the PR. Run again on 25 Dec, 05:27.
-- **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, reviewed); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, branch `shape-drums`).
-- **Needs the owner's word:** build 906's native twin (`sound-906-native`, ready) may go into `native` or not. Until it does, songs with Piano or Partials sound different in the apps than on the web.
+- **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 907 too: #1032 (905), #1035 (906 and its native twin), #1037 (907); STEM included. `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Test builds of `native` (25 Dec):** Android beta and stable 1707 = page build 907 with the sound fix. Desktop: run 777 (page build 907) is the one to look for in the rolling `desktop-native-test`; until it is there, that link holds 0.0.0-native.767 (page build 900). Both have build 891's playback report for the Mac silence bug. Run 777 failed on its first try and its failed jobs were started again (25 Dec, 15:53). Two causes, neither seen as a fault of this change (the same tree passed on #1037): (1) the Windows menu sweep takes 13 to 15 min and its limit was 15: #1038 makes it 25, but a rerun of 777 keeps the old limit, so if it is cut off again start a new run on `native` after #1038; (2) the Mac layout sweep: WebKit froze while the page loaded (main thread in `AudioWorkletGlobalScope::registerProcessor` → `DefaultAudioDestinationNode::restartRendering` → `AudioDestinationResampler::stop`, waiting on a lock). The retry in a fresh shell (the skins part only, where it had stopped) passed all 270 checks, "View › Skin… sheet" included, but the gate still counts the row that failed because of the freeze. Other runs that day (774, 775) failed only because no Mac machine was free (the job is cancelled): rerun those. Open: whether the owner's Mac can freeze this way at start-up, and dropping a carried row that passes on the retry.
+- **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, merged 25 Dec); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, #1034).
+- **Standing permission (owner, 25 Dec, 10:31): "you have permission to merge as we go".** Reviewed work with green checks may go into `beta` **and** `native` without asking each time. `main` still needs his word. It was his answer to whether build 906's sound fix may go into `native`: yes (#1035).
 - **Owner's answers (24 Dec, 22:50):** (1) **yes**, copy `beta` into `native`; (2) **every engine gets a Shape panel so they all match**, any order; (3) **yes**, the computer FX screen gets the mockup's ruled rows and + ADD EFFECT; (4) **yes**, the live dot runs along the Shape's curve on the unfolded phone. He tests 888 to 899 as soon as he can: those boxes stay open.
 - **Work these answers started: all done.** Built by Sonnet 5.6, reviewed by a separate Opus 5.6 session, merged when checks passed (903 and 904 together in #1028).
   - [x] Native sync, PR #1023: web builds 887 to 899.
@@ -18,6 +18,17 @@ Keep this file up to date at the end of a work session.
   - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, waves live, live chip layers, pump Acid, Prism, Fold and Break. The owner then said yes (25 Dec) to a picker for the engines with an envelope per drum or operator: build 907 draws Strike, Boing (four of its eight drums), X0X, Life, Kit, pump Phase and LXR.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
+
+## Build 908 (25 Dec 2026): Grid and Shear, two pad preset groups, and five Field effect presets
+
+- Asked for by the owner after he heard them as an imported presets file ("They all sound great"); he said yes to a PR into `beta` and to merging it into `native`.
+- **Grid** (10 pads: dry, short 2-op FM; a chord pad has one layer per note, so one note moves the whole chord) and **Shear** (8 pads: noise, clicks, clusters, hard cuts), the last two groups of `factoryVoicePresets()`, so saved Recent picks keep their places. No new engine or audio code.
+- **Field** presets in `FX_FACTORY` (track, bus and master effects): Field shatter and Field slow debris (Granular delay), Field grain cloud (Clouds), Field smear (Spectral), Field glacier (Extreme stretch). A pad's own effects have no factory list, so they are not offered there.
+- Levels were set by measurement, about -3 dB peak (Needle -14: a 3 kHz tone). Debris is random on each render: its level is 4 dB lower than in the file he heard, so its loudest of 12 renders stays under -1 dB.
+- Tests: `tests/grid-shear-presets.test.js`; 18 voices added to `tests/golden/engines.json`, none changed.
+- Owner's punch list:
+  - [ ] Phone or computer, Synth page → Presets → Pad: load a few from Grid and Shear (the last two groups). Pass: they sound like the file you imported; Debris a little quieter. (908)
+  - [ ] A track with a field recording: add Granular delay, open its presets and pick Field shatter, then Field glacier on Extreme stretch. Pass: both are clearly heard and nothing gets too loud. (908)
 
 ## Build 906 (25 Dec 2026): the Piano's hammer thump and the Partials release (the owner said yes to both)
 
@@ -28,7 +39,7 @@ Keep this file up to date at the end of a work session.
 - Factory presets (before → after): Init 12.3→0.72, Grand 12.2→0.81, Soft felt 18.6→1.07, Bright pop 12.4→0.54, Honky-tonk 12.2→0.72, Upright 17.4→1.82, Pedal wash 12.3→0.72, House piano stab 12.5→0.46, Toy-ish 139→0.80, Low grand 3.4→1.09, Mellow upright 15.8→1.88, Detuned tack 4.7→0.43, Ballad grand 14.0→1.25, Dark felt pad 13.1→1.31, Dry studio grand 10.6→0.54, Muted felt 14.2→1.62, Prepared piano 17.2→0.76, Sub piano 4.4→2.21, Wide pedal pad 12.3→1.10, Stab chord piano 14.2→0.62, Broken upright 17.2→2.08, Long soft decay 10.7→0.79. Music box piano, Bell piano and Glass hammers have no thump.
 - **Partials:** the release starts from the level at note off. Sustain 0, Decay 0.5 s, 2 s note: just after note off it was 49 times as loud as just before, now 0.9. Sustain 1 with a finished attack is bit-identical.
 - **Shape:** Partials falls from where the line is (`amp.relFull` removed); Piano's legend says "loudness" again (the line is the strings' fall; the thump is not drawn).
-- **Native:** the same changes in `xeng_piano.cpp` and `xeng_partials.cpp` (branch `sound-906-native`).
+- **Native:** the same changes in `xeng_piano.cpp` and `xeng_partials.cpp` (#1035, merged 25 Dec).
 - Tests: `tests/engine-knock.test.js`, `tests/synth-shape.test.js`.
 - Owner's punch list:
   - [ ] Computer or phone with headphones, a Piano pad: play low, middle and high notes (Octave 0, 2, 4), then Hammer thump at 0, 0.35 and 1. Pass: at the default you hear a soft knock under the strings in every octave, and at 1 a clear one. (906)
@@ -3441,7 +3452,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
-**Build 906's sound in the native apps (25 Dec), yes or no:** the Piano and Partials fixes are ready for `native` too (`sound-906-native`). May they go in?
+**Piano and Partials (build 906, 25 Dec): you said yes, on the web and in the apps.** Left for you: Piano is much louder without the knock, so check the balance in songs that use it. If old songs should keep their balance, say so: Piano's overall level can come down.
 
 **Shape on drum machines and operator synths (25 Dec): you said yes.** Built in 907; left for you: its checks under Build 907. Still without a Shape, on purpose: SoundFont, waves live, live chip layers, pump Acid, Prism, Fold, Break.
 
