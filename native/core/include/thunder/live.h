@@ -571,14 +571,15 @@ int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, dou
    IT NEEDS NO SONG AND NO PLAY and does not hear them: IDLE or PLAYING, a song the shell's SongFit refused, a pad no track plays. A stop, a play, a track's mute or a reset track leaves it alone (note_off_dry ends it), and
    with no dry note the output is bit for bit what it is without this call. It is not counted in stats.voices / notes*; the DRYLVL record counts it. The idle fade neither fades nor counts it.
    PADS: played after the quantum's pads snapshot is adopted, so a note sent after thunder_live_pads_publish finds the pads of that publish. A pad with no buffer is silent (DRYLVL no_pad).
-   voice   0 .. THUNDER_LIVE_DRY_VOICES - 1: the caller names it, for note_off_dry and the TIE. A note on a voice that still sounds lets the old one go (4 ms; a synth pad's release, at most 50 ms); voices never affect one
-           another: choke groups, retriggers and mono are the caller's (note_off_dry with cut).
+   voice   0 .. THUNDER_LIVE_DRY_VOICES - 1: the caller names it, for note_off_dry and the TIE. A note on a voice that still sounds lets the old one go (4 ms; a synth pad's release, at most 50 ms) as it starts, and drops the
+           notes booked on that voice for its own time or later; voices never affect one another: choke groups, retriggers and mono are the caller's (note_off_dry with cut).
    note, vel, pan, x   as thunder_live_note_on(_x). flags: DRY_REV reverse; DRY_NOLIM the limiter is out of the path (from this note on, until a note without it); DRY_TIE no new note: the voice's sounding note goes to `note`
            over `glide` seconds (0: at once) from the pitch it has then, its level kept (Mono + Legato); nothing sounding: nothing happens; x must have nothing.
    from, glide   from 0 .. 127 with glide > 0: the note starts at `from`'s pitch and slides to `note` in `glide` seconds (0 .. 60). from -1: none.
    release  seconds (0 .. 600): > 0 a synth pad: note_off_dry, NX_REL fade over it (time constant release / 4.6). 0: a drum pad (NX_REL: 50 ms, note_off_dry: 4 ms). The caller gives it: the kit's own value is not looked up.
-   at       a host frame or THUNDER_LIVE_NOW. A future one is booked in the voice at once (sample-exact, not in the waiting list): several may wait on one voice, each ending the one before it as it starts.
-   note_off_dry: the voices whose bit is set (1 << voice) let go at `at`: over their release, or with cut 1 in 4 ms, booked notes included. Errors: E_ARG, E_BUSY (ring full, nothing changed). */
+   at       a host frame or THUNDER_LIVE_NOW. A future one is booked in the voice at once (sample-exact, not in the waiting list): several may wait on one voice, sent in time order, each ending the one before it as it starts.
+            Booked in engine frames: after a re-anchor (a gap in the host's timeline) a booked note comes later by the gap, unlike a command in the waiting list.
+   note_off_dry: what the voices whose bit is set (1 << voice) sound at `at` lets go: over its release, notes booked for later stay; or with cut 1 in 4 ms, booked notes dropped. Errors: E_ARG, E_BUSY (ring full, nothing changed). */
 #define THUNDER_LIVE_DRY_VOICES 32
 #define THUNDER_LIVE_DRY_REV 2u
 #define THUNDER_LIVE_DRY_NOLIM 4u
@@ -1035,7 +1036,7 @@ typedef struct thunder_live_ev_drylvl {
   thunder_live_ev_head h;
   float pk;                                     /* the largest |(L + R) / 2| since the last record, before the limiter */
   int32_t voices;                               /* dry voices sounding or booked */
-  uint32_t notes, no_pad;                       /* cumulative: notes played / notes with no pad buffer (or that the sampler refused) */
+  uint32_t notes, no_pad;                       /* cumulative: notes played and ties that moved one / notes with no pad buffer (or that the sampler refused) */
 } thunder_live_ev_drylvl;
 
 /* ANY thread, once before audio: the host's output latency in frames and its underrun count; the next CLOCK records carry them (core.h thunder_host_stats). */

@@ -2029,9 +2029,8 @@ void LiveHost::applyCommands(int64_t qStart, int64_t qEnd) {
   nPend_ = w;
   // (b) the ring, in ring order: due now: applied; not due: waits; the list is full (64): applied at once instead and counted
   LiveCmd c;
-  while (cmds_.pop(c)) {
+  while (nDryQ_ < (int)kLiveCmdRing && cmds_.pop(c)) {   // (N1: a quantum takes at most a ring's worth of dry commands; the rest waits for the next)
     if (c.type == LiveCmdType::DryOn || c.type == LiveCmdType::DryOff) {   // N1: after step 2, so a note finds the pads published before it was sent; a timed one is booked in its voice, not in pend_ (a stop leaves it)
-      if (nDryQ_ == (int)kLiveCmdRing) applyDry(qStart);   // (more than a ring's worth in one quantum: only while the producer keeps up with this loop)
       dryQ_[nDryQ_++] = c; continue;
     }
     if (c.at < 0 || c.at < qEnd + off_) {   // `at` is a HOST frame, judged against the mapping in force now (a re-anchor in between: a gap's commands are due)
@@ -2081,7 +2080,7 @@ void LiveHost::applyDry(int64_t qStart) {
     if (c.nx.has) shapeNote(c.nx, e);
     if (c.nx.dryFrom >= 0 && c.nx.dryGlide > 0) { e.has |= SH_SLIDE; e.slideFrom = std::pow(2.0, ((double)c.nx.dryFrom - 48) / 12); e.slideDur = c.nx.dryGlide; }
     DryNote n; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
-    if (dry_->note(e, n, bpm, players_->pads(), &stAsk_)) dryNotes_++; else dryNoPad_++;
+    const int k = dry_->note(e, n, bpm, players_->pads(), &stAsk_); if (k > 0) dryNotes_++; else if (k == 0) dryNoPad_++;
   }
   nDryQ_ = 0;
 }

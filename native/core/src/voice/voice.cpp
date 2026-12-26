@@ -254,25 +254,40 @@ void VoicePool::stopTrack(int track, double t) {
   nT_[track] = 0;
 }
 
-void VoicePool::retune(int tr, double t, double rate, double dur) {
-  if (tr < 0 || tr >= kVoiceTracks || !(rate > 0) || !std::isfinite(rate) || !std::isfinite(t)) return;
-  t = std::max(t, now_);
-  for (int k = 0; k < nT_[tr]; k++) {
-    Voice& v = V_[(size_t)T_[tr][k]]; if (!live1(v, t)) continue;
-    v.r.prune(now_); const double cur = v.r.at(t); v.r.cancel(t);
-    if (dur > 0) { v.r.set(cur, t); v.r.lin(rate, t + dur); } else v.r.set(rate, t);
-    v.rate = rate; track(v);
+// DRY NOTES: these walk every voice of the track, not its list T_ (which only has the last note given: earlier ones may still sound, later ones wait).
+bool VoicePool::retune(int tr, double t, double rate, double dur) {
+  if (tr < 0 || tr >= kVoiceTracks || !(rate > 0) || !std::isfinite(rate) || !std::isfinite(t)) return false;
+  t = std::max(t, now_); bool any = false;
+  for (int ai = 0; ai < nAlive_; ai++) {
+    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.t0 > t || !live1(v, t)) continue;
+    v.r.prune(now_); const double cur = v.r.at(t); v.r.cancel(t); v.r.lin(cur, t);   // (lin, not set: a ramp that runs up to `t` keeps its course; without one the value is `cur` all along)
+    if (dur > 0) v.r.lin(rate, t + dur); else v.r.set(rate, t);
+    v.rate = rate; track(v); any = true;
   }
+  return any;
 }
-
+void VoicePool::unbook(Voice& v, double t) { v.hasStop = true; v.stopAt = t; v.t0 = t; v.end = t; }   // booked, never to sound: it ends at the next block that reaches `t`, not at the time it was booked for
+void VoicePool::takeTrack(int tr, double t) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  for (int ai = 0; ai < nAlive_; ai++) {
+    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
+    if (v.t0 >= std::max(t, now_)) unbook(v, now_); else if (live1(v, t)) kill(alive_[ai], t, v.syn ? std::min(relTc(v), 0.05) : 0.004);
+  }
+  nT_[tr] = 0;
+}
+void VoicePool::offTrack(int tr, double t) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int ai = 0; ai < nAlive_; ai++) { const Voice& v = V_[(size_t)alive_[ai]]; if (v.track == tr && v.t0 <= t && live1(v, t)) kill(alive_[ai], t, relTc(v)); }
+}
 void VoicePool::cutTrack(int tr, double t, double tc) {
   if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
   t = std::max(t, now_);
   for (int ai = 0; ai < nAlive_; ai++) {
     Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
-    if (v.t0 >= t - 1e-6) { v.hasStop = true; v.stopAt = t; v.end = std::min(v.end, v.t0); continue; }
-    v.f.prune(now_); const double cur = v.f.at(t); v.f.cancel(t); v.f.set(cur, t); v.f.target(0, t, tc);
-    v.hasStop = true; v.stopAt = std::min(v.stopAt > 0 ? v.stopAt : t, t); v.end = std::min(v.end, t + tc * 12); track(v);
+    if (v.t0 >= t - 1e-6) { unbook(v, now_); continue; }
+    v.f.prune(now_); const double cur = v.f.at(t); v.f.cancel(t); v.f.lin(cur, t); v.f.target(0, t, tc);
+    v.stopAt = v.hasStop ? std::min(v.stopAt, t) : t; v.hasStop = true; v.end = std::min(v.end, t + tc * 12); track(v);
   }
   nT_[tr] = 0;
 }

@@ -76,11 +76,13 @@ class VoicePool {
   // RESET TRACK (web #251, the core's message {op:'stp', track}, seq-core.js:1229): ONE track's voices let go as STOP lets them go: at = max(currentTime, t); for 0 <= track < NT every voice of the track gets
   // kill(v, at, 0.004, stop = TRUE) (a voice booked to start at or after `at` never sounds) and the list is cleared. Unlike stp() (the sequencer's STP command: stop = false, the master column too).
   void stopTrack(int track, double t);
-  // DRY NOTES (N1, live/dry_bus.h), the page's holdNote for a Mono + Legato pad: the track's sounding voices go to `rate` at `t`, over `dur` seconds from the rate they have there (0: at once); nothing starts,
-  // the gain stays. Every rate event booked at or after `t` gives way (cancelScheduledValues). Audio thread, no allocation.
-  void retune(int track, double t, double rate, double dur);
-  // DRY NOTES, the page's stopVoice / hushPad: EVERY voice of the track, those that gave way to a later note or are already in their release too, fades over `tc` from the level it has at `t`; one booked to start at or
-  // after `t` never sounds. (stopTrack leaves a voice that has let go to its release, as the JS does.) Audio thread, no allocation.
+  // DRY NOTES (N1, live/dry_bus.h; nothing else calls these four): one track of the pool is one dry voice. Each looks at EVERY voice of the track, the ones that gave way or were let go too. Audio thread, no allocation.
+  // retune: the sounding ones go to `rate` over `dur` seconds from the rate they have at `t` (0: at once), the gain stays, rate events at or after `t` give way; true when there was one. A voice booked for later is left.
+  bool retune(int track, double t, double rate, double dur);
+  // takeTrack: a new note starts at `t`: what sounds then gives way as for a mono note, what was booked at or after `t` is dropped. offTrack: what sounds at `t` goes over its release; what is booked for later stays.
+  void takeTrack(int track, double t);
+  void offTrack(int track, double t);
+  // cutTrack (the page's stopVoice / hushPad): everything fades over `tc` from the level it has at `t`, a voice already in its release too (stopTrack leaves that one to its release, as the JS does); booked notes are dropped.
   void cutTrack(int track, double t, double tc = 0.004);
   // TRACKS MOVED (web 884): the voices of the track now numbered t are those that were on from[t] (a permutation of 0..kVoiceTracks-1); they sound on through that number's strip. Audio thread, no allocation.
   void moveTracks(const int* from);
@@ -152,6 +154,7 @@ class VoicePool {
   double relTc(const Voice& v) const { return v.syn ? v.rel / 4.6 : 0.004; }
   bool live1(const Voice& v, double at) const { return !v.ended && !(v.hasStop && v.stopAt <= at); }
   void kill(int vi, double at, double tc = 0.004, bool stop = false);
+  void unbook(Voice& v, double t);
   void pitchMods(Voice& v, double t, double base, const SeqEvent& e, const double* arp);
   void modVoice(int vi, const SeqEvent& e, const double* arp);
   void tErase(int track, int k);

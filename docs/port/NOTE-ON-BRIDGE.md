@@ -61,7 +61,7 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 
 | field | type / range | default | meaning |
 |---|---|---|---|
-| `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go; voices never touch each other: choke, retrigger, Mono are the page's rules |
+| `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
 | `pad`, `note`, `vel`, `pan`, `at` | as a track's note | | `at` in the future: booked in the voice at once, sample-exact; several may wait on one voice (PLAY SLICES), each ending the one before |
 | `flags` | 0, or 2 + 4 + 8 | 0 | 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). Bit 1 (POLY) is refused |
 | `from` | -1, or 0..127 | -1 | with `glide` above 0: start at this note's pitch and slide to `note` |
@@ -69,7 +69,7 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 | `release` | seconds 0..600 | 0 | above 0: a synth pad with this release (its `note.off`, and its gate `rel`, fade over it); 0: a drum pad. The page sends its own `relOf`: the kit in the shell may be older |
 | `ofs`, `ofsSec` + `durSec`, `st`, `rel` | the shape, as above | | not with TIE |
 
-`col` is ignored. `{t:'note.off', track:-1, voices, cut?, at?}`: `voices` a mask 0..4294967295 (bit = voice), required; `cut` true: in 4 ms, booked notes and notes already in their release too; else over the release.
+`col` is ignored. `{t:'note.off', track:-1, voices, cut?, at?}`: `voices` a mask 0..4294967295 (bit = voice), required; `cut` true: in 4 ms, notes already in their release too, booked notes dropped; else what sounds at `at` goes over its release and booked notes stay.
 
 **After an edit:** the core plays a dry note after it adopted the pads published before it, and both shells run messages in order: `put`, `buf.use`, `pads.commit`, `note.on` sent one after another plays the new render.
 

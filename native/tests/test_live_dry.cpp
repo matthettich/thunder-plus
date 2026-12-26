@@ -153,6 +153,30 @@ int main() {
     q(2, 0.25); H.run(l, r, 4800, 480, f); CHECK(std::fabs(l[z + 9000] - 0.675) < 1e-5, "a retrigger replaces its own voice only (%g)", l[z + 9000]);
     H.h->noteOffDry(1u << 3, 1, f); q(4, 0.1); H.run(l, r, 4800, 480, f); CHECK(std::fabs(l[z + 14000] - 0.315) < 1e-5, "choke: voice 3 cut, 2 and 4 sound (%g)", l[z + 14000]);
   }
+  // 6b: what sounds and what is booked on one voice ------------------------------------------------------------------------------------------------------------------------------------------
+  {
+    auto lv = [](Host& H, double vel, int voice, int64_t at, double rel = 0) { auto m = dn(voice, 42); m.vel = vel; m.at = at; m.release = rel; on(H, m); };
+    std::vector<float> l, r; int64_t f = 128;
+    { Host H(opts()); load(H); lv(H, 1, 0, 128, 0.1); lv(H, 0.5, 0, 48000, 0.1); H.run(l, r, 4800, 480, f); H.h->noteOffDry(1, 0, f + 480); H.run(l, r, 34000, 480, f); CHECK(l[4000] > 0.89 && peakOf(l, 30000, 38000) == 0, "an off lets the SOUNDING note go though another is booked (%g)", peakOf(l, 30000, 38000)); H.run(l, r, 12000, 480, f); CHECK(std::fabs(l[49000] - 0.45) < 1e-5, "the booked note still comes (%g)", l[49000]); }
+    l.clear(); r.clear(); f = 128;
+    { Host H(opts()); load(H); lv(H, 1, 0, 128, 0.1); H.h->noteOffDry(1, 0, 40000); H.run(l, r, 4800, 480, f); lv(H, 0.5, 0, -1); H.run(l, r, 9600, 480, f); CHECK(std::fabs(l[14000] - 0.45) < 1e-3, "an off booked for later, then a retrigger: the old note gives way (%g)", l[14000]); }
+    l.clear(); r.clear(); f = 128;
+    { Host H(opts()); load(H); for (int k = 0; k < 60; k++) lv(H, 1, 0, 1000 + k * 12000); H.run(l, r, 24000, 480, f); lv(H, 0.5, 0, -1); H.run(l, r, 4800, 480, f); CHECK(H.h->dryForTest().voices() == 1, "a note now drops what was booked on its voice (%d)", H.h->dryForTest().voices()); H.run(l, r, 48000, 480, f); CHECK(std::fabs(peakOf(l, 30000, 70000) - 0.45) < 1e-5, "and plays alone (%g)", peakOf(l, 30000, 70000));
+      for (int q = 0; q < 6; q++) { for (int k = 0; k < 64; k++) lv(H, 1, 3, f + 1000 + (int64_t)k * 12000); H.run(l, r, 960, 480, f); H.h->noteOffDry(1u << 3, 1, -1); H.run(l, r, 960, 480, f); }
+      CHECK(H.h->dryForTest().pool().dropped() == 0 && H.h->dryForTest().voices() <= 2, "booked and cut six times: no voice kept, none dropped (%u, %d)", H.h->dryForTest().pool().dropped(), H.h->dryForTest().voices()); }
+    // a tie booked for later keeps the glide that runs until then
+    l.clear(); r.clear(); f = 128;
+    { std::vector<float> a, ar; int64_t fa = 128; Host G(opts()), H(opts()); load(G); load(H); for (Host* q : {&G, &H}) { auto n = dn(0, 41, 60); n.from = 48; n.glide = 0.4; n.at = 128; on(*q, n); } auto t = dn(0, 41, 50, THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE); t.glide = 0.1; t.at = 128 + 9600; on(H, t); G.run(a, ar, 24000, 480, fa); H.run(l, r, 24000, 480, f);
+      CHECK(maxDiff(a, l, 0, 9590) < 1e-6 && maxDiff(a, l, 0, 14000) > 0.05, "the running glide goes on until the tie (diff %g, after it %g)", maxDiff(a, l, 0, 9590), maxDiff(a, l, 0, 14000)); }
+    // the limiter comes back with nothing old in it
+    l.clear(); r.clear(); f = 128;
+    { Host H(opts()); load(H); auto n = dn(0, 42, 48, 0); n.vel = 0.5; on(H, n); H.run(l, r, 4800, 480, f); on(H, dn(1, 41)); H.run(l, r, 4800, 480, f); H.h->noteOffDry(3, 1, -1); H.run(l, r, 48000 * 3, 480, f); const size_t z = l.size(); n = dn(2, 42, 48, 0); n.vel = 1e-6; on(H, n); H.run(l, r, 4800, 480, f); CHECK(peakOf(l, z, l.size()) < 1e-5, "no old sound (%g)", peakOf(l, z, l.size())); }
+  }
+  // other rates: the flat track's note there too
+  for (double sr : {44100.0, 96000.0, 192000.0}) {
+    auto o = opts(); o.sample_rate = sr; std::vector<float> a, ar, b, br; int64_t f = 128; { Host H(o); load(H); H.h->noteOn(5, 40, 50, 0.8, 128, -1, 0, 1000); H.run(a, ar, 20000, 480, f); } f = 128; { Host H(o); load(H); auto n = dn(3, 40, 50); n.vel = 0.8; n.at = 1000; on(H, n); H.run(b, br, 20000, 480, f); }
+    CHECK(peakOf(a, 0, a.size()) > 0.1 && maxDiff(a, b, 0, a.size()) < 1e-7, "%g Hz (diff %g)", sr, maxDiff(a, b, 0, a.size()));
+  }
   // 7 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   {
     Host H(opts()); load(H); std::vector<float> l, r; int64_t f = 128; on(H, dn(0, 42)); H.run(l, r, 4800, 480, f);

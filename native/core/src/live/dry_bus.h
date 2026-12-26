@@ -2,10 +2,11 @@
 // output AFTER the song's mixer, master and idle fade. No strip, no effects, no chains, no master: it needs no song and no play, a stop does not touch it, and the song is bit for bit what it is without it.
 //
 // VOICES. The caller names each note's voice, 0 .. kDryVoices - 1 (the page keeps the handles, as it keeps its AudioBufferSourceNodes): a note on a voice lets what that voice still sounds go (as a mono note takes its track:
-// 4 ms, a synth pad's release up to 50 ms); voices never touch each other, so choke, retrigger, Mono and the order of keys stay the page's own rules. The player is the song's own sampler (VoicePool, one of its "tracks" per
+// 4 ms, a synth pad's release up to 50 ms) and drops what was booked on it from its own start on; voices never touch each other, so choke, retrigger, Mono and the order of keys stay the page's own rules. The player is the song's own sampler (VoicePool, one of its "tracks" per
 // voice), so a pad sounds here sample for sample as on a track with a flat strip.
 //
-// THE LIMITER is the song's safety limiter (MasterChain with nothing but SAFE_LIM: 3 ms of look-ahead, 1 ms with LOW LATENCY), in the path unless the note says THUNDER_LIVE_DRY_NOLIM (the song's LIMITER off).
+// THE LIMITER is the song's safety limiter (MasterChain with nothing but SAFE_LIM: 3 ms of look-ahead, 1 ms with LOW LATENCY), in the path unless the note says THUNDER_LIVE_DRY_NOLIM (the song's LIMITER off; a switch
+// while other dry voices sound moves them by the look-ahead at once, as the page's padRoute does).
 //
 // REAL TIME. The constructor allocates; on / off / render allocate nothing, take no lock, do no I/O. Quiet (no voice, and kDryTail seconds of silence run through the limiter, whose release is 120 ms): render() is not called.
 #ifndef THUNDER_LIVE_DRY_BUS_H
@@ -38,11 +39,11 @@ class DryBus {
   int voices() const { return pool_.active(); }
   void setTime(double t) { pool_.setTime(t); }
 
-  // AUDIO, after the quantum's pads were adopted. false: nothing sounds (no such pad in the core, or a note the sampler refuses).
-  bool note(const SeqEvent& e, const DryNote& n, double bpm, const RenderPads* pads, StretchAskRing* ask) {
-    if (n.tie) { pool_.retune(e.track, e.t, e.rate, n.glide); return true; }
-    if (!pads || n.pad < 0 || n.pad >= kRenderPads) return false;
-    VoiceBuf b = pads->buf[n.pad]; if (!b.data && !b.lay) return false;
+  // AUDIO, after the quantum's pads were adopted. 1: it plays; 0: nothing sounds (no such pad in the core, or a note the sampler refuses); -1: a tie that found nothing to move.
+  int note(const SeqEvent& e, const DryNote& n, double bpm, const RenderPads* pads, StretchAskRing* ask) {
+    if (n.tie) return pool_.retune(e.track, e.t, e.rate, n.glide) ? 1 : -1;
+    if (!pads || n.pad < 0 || n.pad >= kRenderPads) return 0;
+    VoiceBuf b = pads->buf[n.pad]; if (!b.data && !b.lay) return 0;
     if (e.has & SH_ST) {   // STRETCH: as Players::note
       const StKey k = st_key_of(e);
       if (const RenderStretch* s = pads->findStretch(n.pad, k)) b = s->buf;
@@ -52,11 +53,12 @@ class DryBus {
     if (!busy() && lowLat_ != n.lowLat) { lowLat_ = n.lowLat; lim_.setLowLatency(n.lowLat); }   // (clears the delay line: only while nothing is in it)
     limOn_ = n.limiter;
     VoiceKit kit; kit.syn = n.release > 0; kit.rel = n.release;   // no choke here: voices never touch each other
-    return pool_.note(e, nullptr, b, kit, bpm);
+    if (VoicePool::playable(e, b)) pool_.takeTrack(e.track, e.t);   // (a note the sampler refuses touches nothing)
+    return pool_.note(e, nullptr, b, kit, bpm) ? 1 : 0;
   }
-  // The voices whose bit is set let go at `t`: over their release (cut false), or in 4 ms, one booked for later never sounding (cut true).
+  // The voices whose bit is set let go at `t`: over their release, notes booked for later stay (cut false), or in 4 ms, booked notes dropped (cut true).
   void off(uint32_t voices, bool cut, double t) {
-    for (int v = 0; v < kDryVoices; v++) if (voices >> v & 1u) { if (cut) pool_.cutTrack(v, t); else { SeqEvent e; e.type = SEV_OFF; e.t = t; e.track = v; pool_.off(e); } } }
+    for (int v = 0; v < kDryVoices; v++) if (voices >> v & 1u) { if (cut) pool_.cutTrack(v, t); else pool_.offTrack(v, t); } }
 
   // AUDIO, once a quantum while busy(): ADDS the bus into outL / outR. Returns the loudest |(L + R) / 2| before the limiter: what the page's analyser on padOut() reads.
   float render(float* outL, float* outR, int frames, double t0) {
@@ -65,8 +67,9 @@ class DryBus {
     tail_ = pool_.active() > 0 ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
     pool_.render(L, R, frames, t0);
     float pk = 0; for (int i = 0; i < frames; i++) pk = std::max(pk, std::fabs(0.5f * (L[i] + R[i])));
-    if (limOn_) lim_.process(L, R, frames);
-    for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
+    if (!limOn_) for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
+    lim_.process(L, R, frames);   // out of the path it still hears the bus: back in, it has no old sound in its delay line
+    if (limOn_) for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
     return pk;
   }
   int latency() const { return limOn_ ? lim_.latency() : 0; }
