@@ -296,6 +296,12 @@ class LiveHost {
   // takeover and choke, the cap of four, the track's mixer strip, effects, chains and meters). No Seq is needed (idle or playing). Nothing allocates: a LiveCmd on the ring; it waits in pend_ if `at` is in the future.
   int noteOnDry(const thunder_live_dry_note* n);                        // N1 (live.h DRY NOTES)
   int noteOffDry(uint32_t voices, int cut, int64_t at);
+  // N3 (live.h DRY NOTES, "live engines"; dry_live.h). CONTROL.
+  int dryPadLive(int pad, int kind, const uint8_t* json, size_t n, double bpm);
+  int dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, double bpm);
+  int dryPadClear(int pad);
+  int dryPads(int32_t* pads, int cap) const;
+  DryBus& dryForTestMut() { return *dry_; }
   const DryBus& dryForTest() const { return *dry_; }                     // TEST ONLY (no audio thread running)
   int noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
   // noteOnX() (n1/note-on-chop, THUNDER_LIVE_CAP2_NOTE_CHOP): noteOn with a shape (live.h thunder_live_note_on_x): checked here, copied into LiveCmd::nx; the audio side sets the SeqEvent's ofs / SH_CHOP + SH_CUT /
@@ -372,6 +378,7 @@ class LiveHost {
   int chainEdit(const uint8_t* ops, size_t n, int64_t at);
   // n1/waves-live-edits (parity row 88; NEEDS FABLE REVIEW): thunder_live_waves_edit: one edit of the waves screen ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect' | 'rename' | 'batch', ...}, the page's
   // wvLiveMod / WavesLiveProc {ed}) on every waves live pad, heard while playing. `doc`: the patch after the edit (the page's WV.live), needed for a structural op. live.h has the contract.
+  int wavesEditSong(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn);
   int wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t dn);
 
   // ======================================================================================================================================================================================================
@@ -647,6 +654,11 @@ class LiveHost {
   void applyDry(int64_t qStart);                      // AUDIO: the quantum's dry commands, in order, after the pads were adopted
   void dryLevel(float pk, int64_t qEnd);              // AUDIO: the DRYLVL records
   std::unique_ptr<DryBus> dry_;                       // N1: made by create(), before the pads host (its voices are on the epoch board)
+  // N3, control: what each live slot of the dry bus was last asked to be; how many messages and pools are out (made, not freed yet); the order the pads were asked for in
+  struct DryWant { int pad = -1; LiveWant w; double bpm = 120; size_t bytes = 0; uint64_t used = 0; bool stale = false, renewed = false; };
+  std::unique_ptr<DryWant> dryWant_[kDryLiveSlots]; int dryMsgs_ = 0, dryPools_ = 0; uint64_t dryUse_ = 0;
+  void dryRenew();   // from collect(): a fresh pool for a slot whose pool is spent
+  void dryWavesEdit(const uint8_t* ed, size_t n);
   std::unique_ptr<LiveCmd[]> dryQ_; int nDryQ_ = 0;   // AUDIO: the dry commands popped this quantum (kLiveCmdRing)
   uint64_t dryNotes_ = 0, dryNoPad_ = 0;               // AUDIO: notes the bus took / found no pad (or a note the sampler refuses)
   float dryPk_ = 0; bool dryLit_ = false; int64_t nextDryAt_ = 0;   // AUDIO: the level's window

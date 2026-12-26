@@ -133,6 +133,37 @@ int liveKindOf(std::string_view e) {
   return 0;
 }
 
+int liveVoiceText(thunder::Json voice, thunder::Json waves, std::string* out) {
+  out->clear();
+  const int lk = liveKindOf(voice.str("engine"));
+  if (!lk || (lk == THUNDER_RENDER_LIVE_WAVES && !waves.isObj())) return 0;
+  thunder::json_write(voice, *out);
+  if (lk == THUNDER_RENDER_LIVE_WAVES && !out->empty() && out->back() == '}') { out->pop_back(); if (out->size() > 1) *out += ','; *out += "\"waves\":"; thunder::json_write(waves, *out); *out += '}'; }   // (a "waves" the voice had itself comes first: the last of equal keys wins)
+  return lk;
+}
+
+int dryLiveVoice(const std::string& voiceJson, const std::string& wavesJson, std::string* out) {
+  out->clear();
+  thunder::JsonDoc vd, wd; thunder::Json waves;
+  if (!vd.parse(voiceJson) || !vd.root().isObj()) return 0;
+  if (!wavesJson.empty() && wd.parse(wavesJson)) waves = wd.root();
+  return liveVoiceText(vd.root(), waves, out);
+}
+
+int dryLiveApply(thunder_live* L, int pad, bool hadVoice, int kind, const std::string& voice, double bpm, DryLiveRes* res) {
+  int rc = kind ? thunder_live_dry_pad_live(L, pad, kind, (const uint8_t*)voice.data(), voice.size(), bpm) : thunder_live_dry_pad_clear(L, pad);
+  if (!kind && hadVoice && rc != THUNDER_LIVE_E_BUSY) rc = -1;   // (busy: the caller asks again, the old engine is still there)
+  const int n = thunder_live_dry_pads(L, res->pads, THUNDER_LIVE_DRY_LIVE_PADS);
+  res->n = n < 0 ? 0 : n > THUNDER_LIVE_DRY_LIVE_PADS ? THUNDER_LIVE_DRY_LIVE_PADS : n;
+  return rc;
+}
+
+std::string dryLiveEvent(int pad, int rc, const DryLiveRes& res) {
+  std::string s = "{\"t\":\"dry.live\",\"pad\":" + std::to_string(pad) + ",\"rc\":" + std::to_string(rc) + ",\"pads\":[";
+  for (int i = 0; i < res.n; i++) { if (i) s += ','; s += std::to_string(res.pads[i]); }
+  return s + "]}";
+}
+
 // ---- n1/live-pad-masks (see pad_filler.h; NEEDS FABLE REVIEW) ---------------------------------------------------------------------------------------------------------------------------------------------------
 bool livePadTracks(std::string_view songJson, const LivePlayCtx& play, bool vtrk, uint64_t out[THUNDER_LIVE_PADS]) {
   using namespace thunder;
@@ -336,8 +367,7 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
   const int lk = liveKindOf(v.str("engine"));
   if (lk == THUNDER_RENDER_LIVE_WAVES) {   // n1/waves-live: the voice with the kit's patch as its member "waves" (render.h THUNDER_RENDER_LIVE_WAVES), and its twin: the page's wavesLiveRender (one note held for `len`, or half a second)
     if (!c.waves.isObj()) { out->skipped++; out->notes.push_back(std::string(tag) + ": waves live with no waves patch in the kit, left empty"); return; }
-    LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json);
-    if (!lp.json.empty() && lp.json.back() == '}') { lp.json.pop_back(); if (lp.json.size() > 1) lp.json += ','; lp.json += "\"waves\":"; json_write(c.waves, lp.json); lp.json += '}'; }   // (a "waves" the voice had itself comes first: the last of equal keys wins)
+    LivePad lp; lp.slot = (int)i; lp.kind = lk; liveVoiceText(v, c.waves, &lp.json);
     out->live.push_back(std::move(lp));
     const Json P = v.obj("wavesl"); auto num = [](Json o, const char* k, double d) { const double x = o.num(k, d); return std::isfinite(x) ? x : d; };
     waves::WavesLiveRenderArgs a; a.bus = (int)num(P, "bus", 1); a.vel = num(P, "vel", 100); a.tune = num(v, "tune", 0); a.level = num(v, "level", 0); a.drive = num(v, "drive", 0);
@@ -350,7 +380,7 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
     out->pads.push_back(p);
     return;
   }
-  if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; json_write(v, lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
+  if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; liveVoiceText(v, c.waves, &lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
   size_t n = 0; int st = kEngUnsupported; bool stereo = false;
   std::vector<float>& buf = c.buf;

@@ -271,6 +271,19 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.Lxp(0), call("{\"t\":\"lxp\"}"))
     }
 
+    @Test fun dryLive() {   // N3: the same rules as the desktop's test_translator.cpp
+        fun dl(f: String) = call("{\"t\":\"dry.live\"$f}") as LiveCall.DryLive
+        val a = dl(",\"pad\":255,\"voice\":{\"engine\":\"wavesl\"},\"waves\":{\"modules\":[]},\"bpm\":10")
+        assertEquals(255, a.pad); assertEquals(10.0, a.bpm, 0.0)
+        assertEquals("{\"engine\":\"wavesl\"}", String(a.voiceJson!!, Charsets.UTF_8)); assertEquals("{\"modules\":[]}", String(a.wavesJson!!, Charsets.UTF_8))
+        val b = dl(",\"pad\":0,\"voice\":{\"engine\":\"bass\"}"); assertNull(b.wavesJson); assertEquals(120.0, b.bpm, 0.0)
+        val c = dl(",\"pad\":3,\"voice\":null,\"waves\":null,\"bpm\":null"); assertEquals(3, c.pad); assertNull(c.voiceJson); assertEquals(120.0, c.bpm, 0.0)
+        val d = dl(",\"pad\":-1"); assertEquals(-1, d.pad); assertNull(d.voiceJson)
+        for (bad in listOf("", ",\"pad\":256", ",\"pad\":-2", ",\"pad\":1.5", ",\"pad\":\"1\"", ",\"pad\":-1,\"voice\":{}", ",\"pad\":1,\"voice\":5", ",\"pad\":1,\"voice\":[]", ",\"pad\":1,\"waves\":5",
+                           ",\"pad\":1,\"bpm\":9", ",\"pad\":1,\"bpm\":1000", ",\"pad\":1,\"bpm\":\"120\""))
+            assertEquals(bad, "dry.live", refused("{\"t\":\"dry.live\"$bad}").where)
+    }
+
     @Test fun noteOnAndOff() {   // n1/note-on-bridge: the same rules as the desktop's test_translator.cpp
         assertEquals(LiveCall.NoteOn(3, 17, 48.0, 1.0, 128, -1, 0, -1L), call("{\"t\":\"note.on\",\"track\":3,\"pad\":17}"))
         assertEquals(LiveCall.NoteOn(31, 255, 60.5, 0.25, 0, 7, 3, 96000L), call("{\"t\":\"note.on\",\"track\":31,\"pad\":255,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"col\":7,\"flags\":3,\"at\":96000}"))
@@ -305,10 +318,13 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.NoteOnDry(1, 2, 48.0, 1.0, 128, 6, -1.0, 0.0, 0.0, -1L, listOf(15.0, 64.0, 0.25, 0.125, 0.45, 2.0, 100.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
             call(on("\"pad\":2,\"voice\":1,\"flags\":6,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}")))
         for (bad in listOf("\"pad\":1", "\"pad\":1,\"voice\":32", "\"pad\":1,\"voice\":-1", "\"pad\":1,\"voice\":1.5", "\"pad\":1,\"voice\":\"1\"", "\"voice\":0", "\"pad\":256,\"voice\":0", "\"pad\":0,\"voice\":0,\"note\":128",
-                           "\"pad\":0,\"voice\":0,\"vel\":1.5", "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":1", "\"pad\":0,\"voice\":0,\"flags\":3", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2",
+                           "\"pad\":0,\"voice\":0,\"vel\":1.5", "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2",
                            "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128", "\"pad\":0,\"voice\":0,\"from\":\"3\"", "\"pad\":0,\"voice\":0,\"glide\":61", "\"pad\":0,\"voice\":0,\"glide\":-1",
                            "\"pad\":0,\"voice\":0,\"release\":601", "\"pad\":0,\"voice\":0,\"release\":-1", "\"pad\":0,\"voice\":0,\"flags\":8,\"ofs\":1", "\"pad\":0,\"voice\":0,\"ofsSec\":1"))
             assertEquals(bad, "note.on", refused(on(bad)).where)
+        // N3: a dry note may be POLY (1)
+        assertEquals(1, (call(on("\"pad\":1,\"voice\":0,\"flags\":1")) as LiveCall.NoteOnDry).flags)
+        assertEquals(15, (call(on("\"pad\":1,\"voice\":0,\"flags\":15")) as LiveCall.NoteOnDry).flags)
         assertEquals("note.on: track must be 0..31", refused("{\"t\":\"note.on\",\"track\":-2,\"pad\":1,\"voice\":0}").msg)
         assertEquals("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)", refused("{\"t\":\"note.on\",\"track\":0,\"pad\":1,\"flags\":4}").msg)
         assertEquals(LiveCall.NoteOffDry(0L, false, -1L), call("{\"t\":\"note.off\",\"track\":-1,\"voices\":0}"))

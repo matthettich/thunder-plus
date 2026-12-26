@@ -4,12 +4,13 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (26 Dec 2026, 05:15 Central): N1 and N2 are done; beta = build 909 (#1045); native = 909 (#1047); main = 856
+## PICK UP HERE (26 Dec 2026, N3 session): N1, N2 and N3 are done; beta = build 912; native = 912; main = 856
 
-- **Next: the owner tests N1 and N2 on the Fold and the desktop** (the list under "Build 909"), then **N3** (his start prompt is in "NEXT, PLANNED" below). Do not start N3 before he says so.
-- **Branches:** `beta` = build 909. `native` = page build 909 + dry notes in the engine (hello `caps.noteDry`) + the 18 Dec review fixes. `main` = build 856. Nobody asked for `main`: do not touch it.
-- **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`. From #1047 (native b71c3c58, page build 909): Android beta 1716 is in the link (26 Dec, 04:24); desktop is run 787, `0.0.0-native.787`: if the link still holds an older one, look at that run (its Mac job waits for a machine; rerun it if it was cancelled).
-- **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are still open with a note that they can be closed: the owner's click.
+- **Next: the owner tests N3 on the Fold and the desktop** (the list under "Build 911"; the lists of 909 and 910 are still open: his N3 prompt left the place for their results empty), then **N4** (his start prompt is in "NEXT, PLANNED" below). Do not start N4 before he says so.
+- **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
+- **Branches:** `beta` = build 912. `native` = page build 912 + live engines on the dry path (hello `caps.dryLive`). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
+- **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
 - **#890** (notes: queue the Quite Noise Android port) is still open into `native`.
 - **CI:** the runners take about one native PR at a time (1 to 2 hours each). Stack native work in one PR when it ships together. Build and run the full ctest locally first (2 cores: 35 min): it caught a size pin CI would have found an hour later.
@@ -32,7 +33,7 @@ His words: "we should make everything in the native app work through the native 
 **What still plays through web audio in a native app (read from the code at build 907):**
 
 1. ~~The Synth page~~ and ~~dry previews of rendered pads~~: on the engine since build 909, when the shell says `caps.noteDry`.
-2. **Previews with no track** of live engines (bass, voice, acid, machine, pump, waves live) and of SoundFont pads; a stretched SYNC preview when the engine does not hold the song. On a track: live-engine keys with SLICES, SYNC or an OFFSET, or where the engine is not ready. Live chips play as their render on the engine.
+2. **Previews with no track** of SoundFont pads, and of a live engine with SLICES or SYNC (the live engines themselves: on the engine since build 911, when the shell says `caps.dryLive`); a stretched SYNC preview when the engine does not hold the song. On a track: live-engine keys with SLICES, SYNC or an OFFSET, or where the engine is not ready. Live chips play as their render on the engine.
 3. **Players straight into `master`:** the preset browser, sample browser, sample editor and recorder playback, the recorder's Monitor (natively: missing), the test tone, the metronome when the page plays it.
 4. **Songs that fall back whole:** the owner's own SoundFonts (and a General MIDI preset too big for the pad budget); the blocks left in `host.blocked()` and `songFit`, most of them only on an older shell.
 
@@ -40,42 +41,42 @@ His words: "we should make everything in the native app work through the native 
 
 - [x] N1. (#1046, merged with #1047) **A dry preview path in the core:** a note on a pad with no track (no track effects, chains or mixer strip), through the output level and the safety limiter as `padOut` does, for a pad the song does not use, whatever the song's verdict, stopped or playing. Rendered pads first. Audio-thread work: the lead writes or reviews it.
 - [x] N2. (#1045, build 909) **The page client:** Synth page and dry previews use N1. The pad's newest render must be in the core before the note (an Audition plays right after an edit). Keep glide, Mono + Legato, choke, gate and release; the Synth page meter and scope read the core.
-- [ ] N3. **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), then live chips (the core has none live).
+- [x] N3. (build 911) **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), the Synth page too. Live chips: planned only, `docs/LIVE-CHIPS-NATIVE-PLAN.md` (N3b, waits for the owner's word).
 - [ ] N4. **A plain buffer player in the core** for browsers, editor, recorder playback and the test tone (put, play, stop, position); then the metronome and native input monitoring (already in future work).
 - [ ] N5. **The owner's own SoundFonts** sent to the core, and the rest of the fallback list from a fresh audit.
 - [ ] N6. **No web audio output in a native app:** once nothing needs it, do not start the page's AudioContext there. Until then log each sound that still uses it, so a gap shows in the playback report.
 
 **Check on every step:** the same pad on the Synth page and dry in a song match in level and sound; tap-to-sound delay on the Fold is no worse than now; the web app is unchanged.
 
-**The owner's start prompt for N3** (written 26 Dec; he pastes it into a new chat after testing N1 and N2):
+**The owner's start prompt for N4** (written 26 Dec; he pastes it into a new chat after testing N3):
 
 ```text
-Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine" and "Build 909".
+Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine", "Build 911", "Build 910" and "Build 909".
 
-My results from testing N1 and N2 (Fold, desktop): [write them here, or "all passed"]. Fix what failed before starting N3.
+My results from testing N1 to N3 (Fold, desktop): [write them here, or "all passed"]. Fix what failed before starting N4.
 
-Build N3 only: live engines on the dry path (no track) in the native engine, so previews of Bass, Voice, Acid, Machine, the pump twins and waves live, and the Synth page if it helps, sound live there. Then live chips (the core has none live): plan them first, and build them only if the plan is low risk; otherwise tell me what it takes.
+Build N4 only: a plain buffer player in the native engine (put, play, stop, loop, position), and use it in the native apps for the preset browser, the sample browser, the sample editor, recorder playback and the test tone. Then the metronome where the page still plays it. Native input monitoring only if it is small and low risk; otherwise write down what it takes.
 
 Before building:
-- Read docs/port/NOTE-ON-BRIDGE.md ("Dry notes: track -1" and "Live-engine pads") and native/core/src/live/dry_bus.h on `native`. Extend that contract (track -1), don't build a second one.
-- The hard part: a live engine runs in a node per pad and track (LivePool), made on the control side, with a memory budget; the dry bus has voices but no nodes. Decide where a dry node lives, who makes it, when it is freed, and what it costs in memory and CPU, and write that down before coding.
-- Recheck what still plays through web audio (the list in NEXT, PLANNED, item 2) against the code, and open PRs for overlap.
+- Read docs/port/NOTE-ON-BRIDGE.md (the dry notes and "Live engines on the dry path") and native/core/src/live/dry_bus.h on `native`. The player goes into the dry bus (its limiter, its level event), not beside it, and never touches the song.
+- List every place where the page still starts a sound of its own in a native app (NEXT, PLANNED, items 2 and 3, against the code), and say for each: moved now, later, or never.
+- Decide and write down before coding: how a long file (5 minutes, stereo) gets into the engine without a copy too many and what it may cost in memory; who frees it and when; how the editor's play line follows the engine's clock; what happens when a new sound starts while one plays. Check open PRs for overlap.
 
 Rules:
 - Each step behind a hello cap; older apps keep working; today's path stays as the fallback. The web app must not change.
 - Engine work into native, page work into beta, then sync beta into native. Stack native work that ships together in one PR (the CI runners take one at a time). Run the full ctest locally first.
 - If tests/golden/engines.json changes on beta, run `node native/tools/song-golden.mjs` in the sync.
-- Every page change bumps BUILD, the changelog and sw.js.
+- Every page change bumps BUILD, the changelog, sw.js and, when thunder-core-client.js changes, its ?v= (tests pin it).
 - Low-cost agents where possible, verified. A separate Opus 5.6 or Fable session reviews all audio-thread code before merge.
 - If a step turns out riskier than planned, stop at the last good step, leave the old path on, and tell me.
 
-Tests: the same live pad dry and on a flat track in a song match in level and sound; knob changes heard at once while it sounds; glide, legato, release; memory with many live pads; stopped and playing; a pad the song doesn't use; a song that falls back to the web engine.
+Tests: the same file through the page and through the engine match in level, pitch and length (44.1, 48 and 96 kHz files); start, stop, loop and seek with no clicks; the play line; a new sound while one plays; a five-minute file on the phone; stopped and while a song plays; a song that falls back to the web engine; the engine reset or the output device changed in the middle.
 
 You have permission to create branches, commit, push, open PRs, comment, run, re-run and cancel workflows, and merge into beta and native when the review is done and checks pass (native: every non-Mac Core job + `test`; Mac jobs too if you touch Mac code). Never touch main. Never force-push another session's branch.
 
 Make decisions yourself and tell me what you chose. Keep updates short, about every two hours. Set timers so you don't stall on CI or usage limits.
 
-When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N4.
+When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N5.
 ```
 
 ## Mac app silence (24 and 25 Dec 2026): most likely System EQ, not this app
@@ -83,6 +84,34 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 912 (26 Dec 2026): the live engines of build 911 start
+
+- 911 never reached a user's native app with the engine half in it. Its `dry.live` message had `t` as its LAST key; the desktop shell reads a message's type from the front of the text, so it was dropped without an answer and the page played every live pad
+  itself after 600 ms. Every unit test passed on both sides. Found by the Windows menu sweep in CI, then with the real page on the real desktop session.
+- **For next time:** `native/desktop/tests/e2e/` (on `native`) runs the real page in Chrome against the real desktop session on Linux, no window and no sound card: use it for every new bridge message (N4 too).
+
+## Build 911 (26 Dec 2026): N3, live engines on the dry path (native half: `dry.live`, in `native`)
+
+- **What moved:** in a native app whose shell says hello `caps.dryLive`, Bass, Voice, Acid, Machine, the pump synths and waves live play their live ENGINE on the Synth page (Play, pads, keys, MIDI, Audition) and in the previews with no track, instead of
+  their render (Synth page) or the page's own node (previews). It is the song's own note, sample for sample. A knob, a preset of the same engine or a waves parameter is heard at once in the note that sounds.
+- **How:** the page tells the engine the pad's voice (`dry.live`), waits for the first answer, then plays; four pads at a time, each with a small engine of its own outside the song. Contract, costs and the reasons: `docs/port/NOTE-ON-BRIDGE.md`,
+  "Live engines on the dry path", on `native`. Core `live/dry_live.h`; page `dryLive*` in `index.html`, `NC.dryLive*` in `thunder-core-client.js` (?v=56).
+- **Choices made without the owner:**
+  1. The Synth page plays live too (it played the render): it is what the song plays, and edits are heard without a new render.
+  2. So on the Synth page Bass, Acid and Machine are one voice, as on a track: a second key takes over from the first. Voice, pump and waves play four notes at once. (The render let any number overlap.)
+  3. A key let go ends over the engine's own release. STOP, an engine change and a retrigger fade what is left in 20 ms.
+  4. The live engines' memory here is separate from the song's (64 MB at most, a few MB in practice), so a preview can never take a pad from the song.
+- **What stayed:** a pump synth with a **File sound of its own** (Freeze, Zip, Prism, Break): the voice text the engine gets has no sample data, so the Synth page plays its render and previews stay on the page; live pads with SLICES or SYNC, SoundFont previews (page); live chips (their render); ACID / BREAK live's own step sequencer does not run in a preview. An older shell: all as in build 910.
+- **Found on the way, not changed:** a hand-played key on a TRACK gives a pump synth its level also as velocity, so with the instrument's volume down it sounds softer than the song's note; and accents Acid from 0.75. The song does neither. And `kitJSON` leaves the samples out of `kit.load` too, so a SONG with such a File sound probably plays without it natively: not tried, look at it in N5.
+- Reviewed by a separate session (8 findings, all repaired or written down). The web app: unchanged. Tests: `tests/native-dry-live.test.js`; core ctest `live_dry_live`.
+- Owner's punch list:
+  - [ ] Fold and computer, Synth page, a Bass, Acid, Machine, Voice, a pump and a waves live pad: play each, then the same pad in a song on a track with no effects, fader 0 dB. Pass: same sound, same loudness. (911)
+  - [ ] Synth page: hold a key on a Bass or pump pad and turn Cutoff. Pass: heard at once, no clicks, no restart of the note. (911)
+  - [ ] A Bass or pump MONO pad with Mono, Legato and Glide: play overlapping keys. Pass: it slides, no new attack; let go: its own release. (911)
+  - [ ] waves live pad: hold a key and turn a knob in the waves editor, song stopped. Pass: heard at once. Add a module: heard from the next key. (911)
+  - [ ] INST or a generator's preview, song stopped and playing, with a live instrument that no track plays. Pass: it sounds, and the song does not change. (911)
+  - [ ] Go through ten live pads quickly on the Fold, playing each. Pass: no dropouts, no stuck notes, each sounds at the first tap (a big pump synth may be a moment late the first time). (911)
 
 ## Build 910 (26 Dec 2026): a held drum key on a track rings out on the native engine
 

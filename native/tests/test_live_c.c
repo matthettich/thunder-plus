@@ -112,7 +112,7 @@ static void test_static(void) {
 #error "live.h must define THUNDER_LIVE_CAPS2 (n1/caps2)"
 #endif
   CHECK(THUNDER_LIVE_CAP2_NOTE_CHOP == 1u && THUNDER_LIVE_CAP2_LIVE_PAD == 2u && THUNDER_LIVE_CAP2_RENDER == 4u && THUNDER_LIVE_CAP2_RENDER_SEED == 8u && THUNDER_LIVE_CAP2_LAYERS == 16u, "caps2 bit 0 is NOTE_CHOP, bit 1 LIVE_PAD, bit 2 RENDER, bit 3 RENDER_SEED, bit 4 LAYERS");
-  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED | THUNDER_LIVE_CAP2_LAYERS | THUNDER_LIVE_CAP2_STEM | THUNDER_LIVE_CAP2_DRY), "caps2 is NOTE_CHOP | LIVE_PAD | RENDER | RENDER_SEED | LAYERS | STEM | DRY in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
+  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED | THUNDER_LIVE_CAP2_LAYERS | THUNDER_LIVE_CAP2_STEM | THUNDER_LIVE_CAP2_DRY | THUNDER_LIVE_CAP2_DRY_LIVE), "caps2 is NOTE_CHOP | LIVE_PAD | RENDER | RENDER_SEED | LAYERS | STEM | DRY in every build today (got 0x%x)", (unsigned)thunder_live_caps2());
   { uint64_t m[4]; uint32_t g = 7;   /* n1/live-pad-note-on: declared for C; a NULL handle is refused */
     CHECK(thunder_live_live_ready(NULL, m, 4, &g) != THUNDER_LIVE_OK && g == 7, "live_ready is declared for C and refuses a NULL handle"); }
   { thunder_live_note_x x; memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP; x.ofs_sec = 0; x.dur_sec = 0.1;

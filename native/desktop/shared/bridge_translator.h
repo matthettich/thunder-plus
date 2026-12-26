@@ -20,6 +20,7 @@ enum class Op {
   BufUse, BufFree, Hello, MidiCfg, ClockFollow, LinkFollow, Lxp, MetersSet, FxValues, RecoveryPut, RecoveryGet, RecoveryDrop, FxHold, FxTelOn, FxTelOff, WavesEdit, ChainsTel,   // LinkFollow: n1/link-engine; WavesEdit: n1/waves-live-edits; ChainsTel: n1/chains-readouts. ML: FxHold / FxTelOn / FxTelOff (docs/port/MASTER-LEARN-NATIVE.md)
   DevList, DevOpen, RecArm, RecStart, RecStop, Take, TakeFree, RtReset, RtSnapshot,   // H7
   NoteOn, NoteOff,   // n1/note-on-bridge
+  DryLive,   // N3: `dry.live {pad, voice?, waves?, bpm?}`: a live engine for a pad's dry notes (hello caps.dryLive)
   NoteOnDry, NoteOffDry,   // N1: note.on / note.off with track -1 (no track; hello caps.noteDry; NOTE-ON-BRIDGE.md "Dry notes")
   LiveReady,   // n1/live-pad-note-on: `live.ready {}`: the shell sends the `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed (LiveEngine::resendReady)
   RenderStart, RenderCancel,   // n1/native-render
@@ -30,7 +31,7 @@ enum class Op {
 struct Call {
   Op op = Op::Hello;
   std::string raw;               // SongLoad / KitLoad: the whole message text; FxPlan: the slots JSON; MasterConfig: the mst JSON; ChainEdit: the ops JSON; WavesEdit: the ed JSON
-  std::string raw2;              // WavesEdit: the doc JSON (the patch after the edit; empty: none)
+  std::string raw2;              // WavesEdit: the doc JSON (the patch after the edit; empty: none); DryLive: see below
   int64_t at = kNow;             // every timed command (Play: t0)
   int64_t rid = -1;              // n1/native-render: RenderStart / RenderCancel (-1: any)
   int id = -1;                   // Hello: the ask's id
@@ -52,6 +53,7 @@ struct Call {
   double vel = 1;
   // NoteOnDry (N1, live.h "DRY NOTES"): voice, pad, v = note, vel, n = pan (as NoteOn), mode = flags (2 reverse, 4 no limiter, 8 tie), from (-1 none), glide, release, nx; NoteOffDry: voices (bit = voice), cut
   int voice = 0; double from = -1, glide = 0, release = 0; uint32_t voices = 0; bool cut = false;
+  // DryLive (N3): pad (-1: every pad, only with no voice), raw = the voice's JSON ("" = clear), raw2 = the waves patch's JSON ("" = none), bpm
   // NoteOn's shape (n1/note-on-chop, live.h thunder_live_note_on_x): nx.has 0 = none (thunder_live_note_on, as before); the bits and members are live.h's THUNDER_LIVE_NX_* / thunder_live_note_x
   struct NoteX { uint32_t has = 0; double ofs = 0, ofsSec = 0, durSec = 0, rel = 0, stBpm = 0, stBeats = 0, stGs = 0; int stMode = 0, stGrain = 0, stSx = 0, stRp = 0, stX = 0, stPt = 0; } nx;
   // H7: DevOpen (out "" = the system default, in "" with hasIn = close the input, sr / buf 0 = leave as is), RecArm (0-based input channels), Take / TakeFree use bufId as the take id

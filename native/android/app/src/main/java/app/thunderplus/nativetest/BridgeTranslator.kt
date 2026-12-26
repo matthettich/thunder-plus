@@ -33,6 +33,7 @@ import org.json.JSONObject
 //   * REC (c) (REC-NATIVE.md 2 (c)): dev.list, dev.open (the input `in` and, n1/android-devices, the output `out`: "" / missing = the system default / unchanged), rec.arm {ins}, rec.start, rec.stop, take {take, ch?, off?, n?}, take.free {take}
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
 //   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
+//   * N3: dry.live {pad, voice?, waves?, bpm?} -> thunder_live_dry_pad_live / _clear (voice absent: clear; pad -1: all); always answered by one `dry.live` {pad, rc, pads} event.
 //   * n1/native-render: render.start (ask) {rid, what, stems?, names?, bits, norm, tail, pdc, sr, name} and render.cancel {rid?} -> LiveBridge.renderStart / nativeRenderStart (the export on the core; CORE-BRIDGE 7.4).
 //   * not on the live host (live.h NOT IN THIS API / later stages): link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
@@ -113,10 +114,12 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
-        /** N1 (hello caps.noteDry, caps2 bit 6): note.on with track -1, a hand-played note with no track (thunder_live_note_on_dry). pan as [NoteOn]; flags 2 reverse, 4 no limiter, 8 tie; from -1 = none; x as [NoteOn.x]. */
+        /** N1 (hello caps.noteDry, caps2 bit 6): note.on with track -1, a hand-played note with no track (thunder_live_note_on_dry). pan as [NoteOn]; flags 1 poly (N3), 2 reverse, 4 no limiter, 8 tie; from -1 = none; x as [NoteOn.x]. */
         data class NoteOnDry(val voice: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val flags: Int, val from: Double, val glide: Double, val release: Double, val at: Long, val x: List<Double>? = null) : LiveCall()
         /** N1: note.off with track -1 (thunder_live_note_off_dry): [voices] a mask (bit = voice, 0..4294967295), [cut] in 4 ms. */
         data class NoteOffDry(val voices: Long, val cut: Boolean, val at: Long) : LiveCall()
+        /** N3 (hello caps.dryLive, caps2 bit 7): dry.live: a live engine for a pad's dry notes. voiceJson null = clear (pad -1: every pad); wavesJson the kit's waves patch or null. */
+        class DryLive(val pad: Int, val voiceJson: ByteArray?, val wavesJson: ByteArray?, val bpm: Double) : LiveCall()
         /** n1/live-pad-note-on (hello caps.livePad, caps2 bit 1): `live.ready {}`: the engine sends its `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed. */
         object LiveReady : LiveCall()
         /** n1/native-render (CORE-BRIDGE 7.4): render.start, an ask. [raw] the whole message (the native side reads and checks every field: render_job.cpp renderSpecFromJson); [name] the file's name for the save
@@ -269,7 +272,7 @@ object BridgeTranslator {
                     if (!(vc >= 0.0 && vc <= 31.0) || vc != vc.toInt().toDouble()) return refuse("note.on: voice must be 0..31")
                     voice = vc.toInt()
                     fl = intOf(j, "flags") ?: 0
-                    if (fl < 0 || (fl and 14.inv()) != 0) return refuse("note.on: flags of a dry note must be a sum of 2 (reverse), 4 (no limiter) and 8 (tie)")
+                    if (fl < 0 || (fl and 15.inv()) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter) and 8 (tie)")
                     // absent or null: the default; anything else must be a number in the range
                     fun opt(k: String, lo: Double, hi: Double, def: Double): Double? { if (!j.has(k) || j.isNull(k)) return def; val v = (j.opt(k) as? Number)?.toDouble() ?: return null; return if (v >= lo && v <= hi) v else null }
                     val fm = opt("from", -1.0, 127.0, -1.0)
@@ -311,6 +314,15 @@ object BridgeTranslator {
                     if ((fl and 8) != 0 && has != 0) return refuse("note.on: a tie (flags 8) takes no shape")
                     call(LiveCall.NoteOnDry(voice, pd, nt, vl, pan, fl, from, glide, release, at(j), if (has != 0) x.toList() else null))
                 } else call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j), if (has != 0) x.toList() else null))
+            }
+            "dry.live" -> {   // N3: the desktop's checks (bridge_translator.cpp dry.live), the same messages
+                val v = if (j.isNull("voice")) null else (j.optJSONObject("voice") ?: return refuse("dry.live: voice must be an object"))
+                val pd = (j.opt("pad") as? Number)?.toDouble() ?: -2.0
+                if (!(pd >= -1.0 && pd <= 255.0) || pd != Math.floor(pd) || (pd < 0.0 && v != null)) return refuse("dry.live: pad must be 0..255 (-1 with no voice: all)")
+                val w = if (j.isNull("waves")) null else (j.optJSONObject("waves") ?: return refuse("dry.live: waves must be an object"))
+                var bpm = 120.0
+                if (j.has("bpm") && !j.isNull("bpm")) { bpm = (j.opt("bpm") as? Number)?.toDouble() ?: -1.0; if (!(bpm >= 10.0 && bpm <= 999.0)) return refuse("dry.live: bpm must be 10..999") }
+                call(LiveCall.DryLive(pd.toInt(), v?.toString()?.toByteArray(Charsets.UTF_8), if (v == null) null else w?.toString()?.toByteArray(Charsets.UTF_8), bpm))
             }
             "live.ready" -> call(LiveCall.LiveReady)   // n1/live-pad-note-on: no fields
             "note.off" -> {

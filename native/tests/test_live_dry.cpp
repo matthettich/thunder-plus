@@ -65,7 +65,7 @@ int main() {
     CHECK(bad([](thunder_live_dry_note& n) { n.voice = -1; }) && bad([](thunder_live_dry_note& n) { n.voice = 32; }), "voice bounds");
     CHECK(bad([](thunder_live_dry_note& n) { n.pad = -1; }) && bad([](thunder_live_dry_note& n) { n.pad = 256; }), "pad bounds");
     CHECK(bad([](thunder_live_dry_note& n) { n.note = NAN; }) && bad([](thunder_live_dry_note& n) { n.note = 127.5; }) && bad([](thunder_live_dry_note& n) { n.vel = 1.1; }) && bad([](thunder_live_dry_note& n) { n.pan = 256; }), "note, vel, pan");
-    CHECK(bad([](thunder_live_dry_note& n) { n.flags = 1; }) && bad([](thunder_live_dry_note& n) { n.flags = 16; }) && bad([](thunder_live_dry_note& n) { n.from = -2; }) && bad([](thunder_live_dry_note& n) { n.glide = -1; }) && bad([](thunder_live_dry_note& n) { n.release = NAN; }) && bad([](thunder_live_dry_note& n) { n.size = 8; }), "flags, glide, release, size");
+    CHECK(bad([](thunder_live_dry_note& n) { n.flags = 16; }) && bad([](thunder_live_dry_note& n) { n.from = -2; }) && bad([](thunder_live_dry_note& n) { n.glide = -1; }) && bad([](thunder_live_dry_note& n) { n.release = NAN; }) && bad([](thunder_live_dry_note& n) { n.size = 8; }), "flags, glide, release, size");
     CHECK(H.h->noteOnDry(nullptr) == THUNDER_LIVE_E_ARG && H.h->noteOffDry(1, 2, -1) == THUNDER_LIVE_E_ARG && thunder_live_note_on_dry(nullptr, nullptr) != 0 && thunder_live_note_off_dry(nullptr, 1, 0, -1) != 0, "null");
     thunder_live_note_x x; std::memset(&x, 0, sizeof x); x.has = THUNDER_LIVE_NX_CHOP; x.dur_sec = 0; thunder_live_dry_note n = dn(0, 0); n.x = &x; CHECK(on(H, n) == THUNDER_LIVE_E_ARG, "a bad shape");
     x.dur_sec = 0.1; n.flags |= THUNDER_LIVE_DRY_TIE; CHECK(on(H, n) == THUNDER_LIVE_E_ARG, "a tie has no shape");

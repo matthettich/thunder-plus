@@ -63,7 +63,7 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 |---|---|---|---|
 | `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go (one already in its release keeps that: `cut` it first to end it) and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
 | `pad`, `note`, `vel`, `pan`, `at` | as a track's note | | `at` in the future: booked in the voice at once, sample-exact; several may wait on one voice (PLAY SLICES), each ending the one before |
-| `flags` | 0, or 2 + 4 + 8 | 0 | 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). Bit 1 (POLY) is refused |
+| `flags` | 0, or 1 + 2 + 4 + 8 | 0 | 1 POLY (N3, only with `caps.dryLive`: see "Live engines on the dry path"; no effect on a pad that plays its buffer); 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). A shell without `caps.dryLive` refuses POLY |
 | `from` | -1, or 0..127 | -1 | with `glide` above 0: start at this note's pitch and slide to `note` |
 | `glide` | seconds 0..60 | 0 | |
 | `release` | seconds 0..600 | 0 | above 0: a synth pad with this release (its `note.off`, and its gate `rel`, fade over it); 0: a drum pad. The page sends its own `relOf`: the kit in the shell may be older |
@@ -79,6 +79,36 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 the sequencer's player pans it (equal power at the centre), `padOut()` does not.
 
 **The event** `{t:'dry.lvl', f, pk, voices, notes, noPad}`: about 30 a second while the bus sounds and once with `pk` 0 after. `pk`: the largest |(L+R)/2| before the limiter (what the page's analyser on `padOut()` read). `notes` / `noPad`: cumulative.
+
+## Live engines on the dry path (N3, 26 Dec 2026; hello `caps.dryLive`, caps2 bit 7 `THUNDER_LIVE_CAP2_DRY_LIVE`)
+
+With this the bass, voice, acid, machine, the pump synths' twins and …waves live play a dry note (track -1) with their live ENGINE, not their render: the same node code as in a song, so level and sound are the song's own note
+on a flat track, sample for sample (ctest `live_dry_live`). It extends the contract above; nothing in it changes for other pads. Without the cap nothing here is sent and a live pad's dry note plays its buffer, as before.
+
+`{t:'dry.live', pad, voice?, waves?, bpm?}`: `voice` the pad's voice as in a kit (the engine is read from its `engine`), `waves` the kit's patch (for …waves live), `bpm` 10..999 (120): the tempo while no song plays; a running
+song's own is used otherwise. Answered by ONE event `{t:'dry.live', pad, rc, pads:[...]}`: `rc` 0, or the core's code (-1 no live engine, -4 / -5 its memory, -8 busy: ask again, -2 no engine), `pads` the pads live here now. A pad
+that is refused is not live any more. No `voice`: the pad's engine goes (`pad` -1: every one).
+Messages run in order, so a `note.on` sent right after plays what the `dry.live` before it said. The page waits for the FIRST answer of a pad (a refused one has to be played by the page), never for a later one.
+
+* **Knobs:** send `dry.live` again with the new voice: the same engine takes the values at once, in the note that sounds. Another engine, instrument, File sound, lyrics or patch: a new engine; what sounds stays on the old one until it ends.
+  `waves.edit` reaches these pads too: a parameter at once; after any other edit the pad leaves the list and the next `dry.live` brings the patch.
+* **Notes:** POLY takes one of the engine's four lanes (voice, pump, waves). Without it, and always on bass, acid and machine, a note takes the pad's engine over and the pad's other voices let go, as a mono note does on a track. Pads never
+  touch each other. TIE is the song's slide (mono notes). `vel` is the level; the engine's velocity is that of a song note without a VOL column (a hand note on a TRACK also gives it to a pump synth as velocity, and accents acid from 0.75).
+  `release` is not used: the engine has its own, and `note.off` lets go over it. With `cut` the pad's sound also fades in 20 ms, when no other voice holds it. A note booked for later is taken back by an earlier `note.off`; an off booked for later cannot be brought forward. REVERSE, slices and offset are nothing to a live engine.
+* **Not here:** live chips (the core has none; their render plays), the built-in sequencers of ACID / BREAK live (they follow a song's PLAY, not a preview).
+
+**Where a dry node lives, who makes it, when it goes (decided before building):** four slots in the dry bus (`live/dry_live.h`), each one small LivePool holding one pad on one track. The alternatives were a 34th track in the song's
+pool (every pad tried would rebuild every node of the song, wait behind a sounding tail, and count against the song's memory: a preview could cost the song a pad) and nodes per dry VOICE (32 nodes a pad, and a chord on the bass that no song can play).
+The control side makes a whole pool and passes a pointer; the audio side never allocates or frees; a replaced pool rings out as a tail (at most 8; from the fifth held one on the oldest fades in 20 ms) and is freed on the control side. A pad that failed, that goes on sounding after a cut (a patch with no gate), or that sounds 20 s after its last note ended is given a fresh pool by itself. The fifth
+pad takes the slot of the one asked for longest ago. The budget is its own: 64 MiB, outside the song's.
+
+| engine | memory (48 kHz) | CPU of one note, this 2-core Linux box | made in |
+|---|---|---|---|
+| bass / acid / machine | 0.2 MB | 2.4 / 0.5 / 0.7 % | 0.1 ms |
+| voice | 0.45 MB | 1.4 % | 0.3 ms |
+| pump MONO / POLY | 0.35 MB (COIL 6.5, ZIP and BREAK 3 to 4) | 1.2 / 0.9 % | 0.1 ms (a File sound or a warm source: tens to hundreds) |
+| …waves | the patch: 1.1 MB for a five-module one | 0.7 % | 0.4 ms |
+| asleep | | not measurable | |
 
 ## Live-engine pads (n1/live-pad-note-on, 11 Dec 2026; hello `caps.livePad`, caps2 bit 1 `THUNDER_LIVE_CAP2_LIVE_PAD`)
 
@@ -134,3 +164,4 @@ song voices too: this is the page's "release all on this track"); `at` as above.
 Desktop: `native/desktop/tests/test_translator.cpp` (every field, defaults, refusals; the shape's fields and refusals), `test_note_on_session.cpp` (ctest `desktop_note_on_session`: hello `caps.noteOn` and `caps.noteChop`, an idle engine plays a note.on and a shaped note.on, err event + error
 reply for a refusal, a half shape refused, engine down). Core: ctest `live_noteon` section 9 (the shape: the checks, the window, the cut, reversed, the same as the song's own sliced note, the offset, the release, a timed shaped note, the stretched buffer, the allocation audit) and section 10 (live-engine pads: the report follows the held pool, widen / all / none / replaced offer / parameter update / clear, E_ARG; a hand-played live bass note equals the song's own; a track outside the report is silent; a NOW note within the run-ahead; no allocation). `desktop_note_on_session`: hello `caps.livePad`, the `live.ready` event after kit.load and on `live.ready {}`, a note.on for a ready live pad plays its engine. Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI; the shape's 14-double layout and refusals). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).
 Dry notes (N1): `test_translator.cpp` and `BridgeTranslatorTest.dryNoteOnAndOff` (every field, default and refusal of `track` -1); `desktop_note_on_session` (hello `caps.noteDry`; on an idle engine a put pad, `buf.use`, `pads.commit` and a dry `note.on` sent back to back sound, `dry.lvl` arrives, `note.off` with `cut` silences). The sound is ctest `live_dry`; the Android JNI `nativeNoteOnDry` / `nativeNoteOffDry` are built by CI only.
+Live engines on the dry path (N3): core ctest `live_dry_live`; `test_translator.cpp`, `BridgeTranslatorTest.dryLive`; `desktop_note_on_session` (hello `caps.dryLive`, `dry.live` and a note sent back to back on a pad with no buffer); page `tests/native-dry-live.test.js`. End to end, by hand: `native/desktop/tests/e2e/dry-live.mjs` (the real page on the real desktop session). A message's `t` must be its first key: `typeOf` reads the first 256 characters.

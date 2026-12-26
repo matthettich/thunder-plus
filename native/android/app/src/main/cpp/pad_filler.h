@@ -160,6 +160,18 @@ int applyKindChange(thunder_live* L, thunder::Json kit, KindChange& kc, const Ki
 int applyLivePads(thunder_live* L, const PadSet& ps, std::vector<int>* refused, LiveMaskState* masks = nullptr);
 // The live-engine kind (THUNDER_RENDER_LIVE_x) of an `engine` string, 0 when it is not one the live host builds.
 int liveKindOf(std::string_view engine);
+// The text a live engine is built from, for a kit voice: returns its kind and sets *out to the voice's JSON (THUNDER_RENDER_LIVE_WAVES: with the patch `waves` appended as its member "waves"). 0 and an empty *out: no live
+// engine for this voice (also a …waves live voice with no patch object). Used by the kit's live pads and by N3 `dry.live`.
+int liveVoiceText(thunder::Json voice, thunder::Json waves, std::string* out);
+
+// N3 `dry.live` (live.h "LIVE ENGINES ON THE DRY PATH"), shared by both shells.
+struct DryLiveRes { int32_t pads[THUNDER_LIVE_DRY_LIVE_PADS] = {0}; int n = 0; };   // the pads live on the dry path after the call
+// Parses the voice (and the patch, "" = none) and builds the engine's text as liveVoiceText. Outside every engine lock. 0: no live engine.
+int dryLiveVoice(const std::string& voiceJson, const std::string& wavesJson, std::string* out);
+// Inside an engine call (control thread). kind != 0: dry_pad_live. kind 0: dry_pad_clear; `hadVoice` (a voice with no live engine) then answers -1, so the page keeps its own preview. Fills *res. An E_BUSY may be retried.
+int dryLiveApply(thunder_live* L, int pad, bool hadVoice, int kind, const std::string& voice, double bpm, DryLiveRes* res);
+// The one answer of `dry.live`: {"t":"dry.live","pad":P,"rc":RC,"pads":[...]}
+std::string dryLiveEvent(int pad, int rc, const DryLiveRes& res);
 
 // The kit entry of slot i as the page's coreKitV makes it (index.html:23537): choke, syn (isSyn, index.html:4924: kit.held[i] when the project has no voice-per-track, else i >= 8), rel (relOf, seconds, 0 unless syn).
 // false for a slot with no voice. `kit` is the kit object (voices array, optional held).

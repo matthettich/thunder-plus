@@ -129,6 +129,9 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
     endif()
     add_test(NAME desktop_${t} COMMAND test_desktop_${t})
   endforeach()
+  add_executable(page_host EXCLUDE_FROM_ALL tests/e2e/page_host.cpp)   # N3: the desktop session behind stdin / stdout, for the real page in a headless browser (tests/e2e/page.mjs); by hand, not in ctest
+  target_link_libraries(page_host PRIVATE thunder_desktop_shared)
+  target_include_directories(page_host PRIVATE tests)
   # The Windows / macOS CI jobs build their test targets BY NAME (native-desktop.yml): building desktop_api's test also builds the render-write test (P1-1), so ctest finds it there too
   add_dependencies(test_desktop_desktop_api test_desktop_out_write)
   add_dependencies(test_desktop_desktop_api test_desktop_song_corpus)   # the song-file gate (every bundled song plays natively, no fallback): built with desktop_api, so the Mac / Windows jobs run it too

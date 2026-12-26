@@ -1,0 +1,19 @@
+import { spawn } from 'child_process'; import readline from 'readline'; import fs from 'fs'; import path from 'path'; import { fileURLToPath, pathToFileURL } from 'url';
+// THE REAL PAGE ON THE REAL DESKTOP SESSION, on Linux, no window and no sound card (N3, 26 Dec 2026). Every bridge message goes through desktop_bridge.js and BridgeSession as in the Windows and Mac apps; the engine runs in real time into a
+// null output whose peak comes back. Not in CI: run it by hand for every new bridge message (build 911's dry.live passed every unit test on both sides and was never read by the shell).
+//   cmake --build <build> --target page_host; PAGE_HOST=<build>/desktop/page_host node native/desktop/tests/e2e/dry-live.mjs      (PLAYWRIGHT=<playwright's index.mjs> when it is not in one of the usual places)
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..'); const { serveDir, listenLoopback, dismissTour } = await import(ROOT + '/tests/sweep/ui-lib.mjs');
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs', path.join(ROOT, 'node_modules/playwright/index.mjs')].find(f => fs.existsSync(f))).href);
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.webmanifest': 'application/json' };
+const srv = serveDir(ROOT, types); await listenLoopback(srv); const url = `http://127.0.0.1:${srv.address().port}/index.html?seqtest=1`;
+const h = spawn(process.env.PAGE_HOST || 'page_host'); h.stderr.on('data', d => process.stderr.write(d));
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }), ctx = await b.newContext({ viewport: { width: 1500, height: 950 } }), page = await ctx.newPage();
+const log = [], t0 = Date.now(); let peak = 0; const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (/warn|error/.test(m.type())) errs.push(m.text().slice(0, 200)); });
+await page.exposeFunction('__post', s => { if (s[0] !== 'B') { try { const m = JSON.parse(s); if (/^(note|dry|kit|pad\.|waves)/.test(m.t)) log.push([Date.now() - t0, '>', s.slice(0, 160)]); } catch (e) {} } h.stdin.write(s + '\n'); });
+let q = [], busy = false; const pump = async () => { if (busy) return; busy = true; while (q.length) { const s = q.splice(0).join('\n'); try { await page.evaluate(x => window.__thunderRecv && window.__thunderRecv(x), s); } catch (e) {} } busy = false; };
+readline.createInterface({ input: h.stdout }).on('line', l => { if (l.includes('zz.peak')) { peak = Math.max(peak, JSON.parse(l).pk); return; } if (/"t":"(dry\.live|err|kit)"/.test(l)) log.push([Date.now() - t0, '<', l.slice(0, 200)]); q.push(l); pump(); });
+await page.addInitScript(`window.chrome = window.chrome || {}; window.chrome.webview = { postMessage: s => window.__post(s), addEventListener() {}, postMessageWithAdditionalObjects() {} };\n` + fs.readFileSync(ROOT + '/native/desktop/js/desktop_bridge.js', 'utf8').replace('var INIT = __TPD_INIT__', 'var INIT = {version:"0",sweep:true,link:{available:false,why:""},io:{available:false},drive:{auth:false}}'));
+await page.goto(url); await page.waitForFunction(() => window.__seqTest, null, {timeout: 40000}).catch(async e => { console.log('no seqTest', errs, await page.evaluate(() => document.readyState)); }); await page.waitForTimeout(3000); await dismissTour(page);
+const ev = s => page.evaluate(x => window.__seqTest.ev(x), s), wait = ms => page.waitForTimeout(ms), pk = async ms => { peak = 0; await wait(ms); return +peak.toFixed(4); };
+export { ev, wait, pk, log, errs, page };
+export const done = async (code = 0) => { await b.close(); srv.close(); h.kill(); process.exit(code ? 1 : 0); };

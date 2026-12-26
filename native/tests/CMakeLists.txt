@@ -1714,6 +1714,8 @@ add_test(NAME live_noteon COMMAND test_live_noteon)
 # N1: hand-played notes with no track (thunder_live_note_on_dry): the flat track's sound, time, the song untouched, glide / tie / release, after an edit, the limiter, stress, allocation audit
 thunder_live_test(test_live_dry test_live_dry.cpp)
 add_test(NAME live_dry COMMAND test_live_dry)
+thunder_live_test(test_live_dry_live test_live_dry_live.cpp)   # N3
+add_test(NAME live_dry_live COMMAND test_live_dry_live)
 # layered pads (thunder_live_pad_layers_set / pad_layer): bit equality with float pads, ramps, filters, replacement, allocation audit
 thunder_live_test(test_live_layers test_live_layers.cpp)
 add_test(NAME live_layers COMMAND test_live_layers)
