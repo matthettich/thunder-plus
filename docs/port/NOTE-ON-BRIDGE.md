@@ -94,12 +94,12 @@ Messages run in order, so a `note.on` sent right after plays what the `dry.live`
   `waves.edit` reaches these pads too: a parameter at once; after any other edit the pad leaves the list and the next `dry.live` brings the patch.
 * **Notes:** POLY takes one of the engine's four lanes (voice, pump, waves). Without it, and always on bass, acid and machine, a note takes the pad's engine over and the pad's other voices let go, as a mono note does on a track. Pads never
   touch each other. TIE is the song's slide (mono notes). `vel` is the level; the engine's velocity is that of a song note without a VOL column (a hand note on a TRACK also gives it to a pump synth as velocity, and accents acid from 0.75).
-  `release` is not used: the engine has its own. `note.off` with or without `cut` lets go over it, as STOP does. A note booked for later is taken back by an earlier `note.off`. REVERSE, slices and offset are nothing to a live engine.
+  `release` is not used: the engine has its own, and `note.off` lets go over it. With `cut` the pad's sound also fades in 20 ms, when no other voice holds it. A note booked for later is taken back by an earlier `note.off`; an off booked for later cannot be brought forward. REVERSE, slices and offset are nothing to a live engine.
 * **Not here:** live chips (the core has none; their render plays), the built-in sequencers of ACID / BREAK live (they follow a song's PLAY, not a preview).
 
 **Where a dry node lives, who makes it, when it goes (decided before building):** four slots in the dry bus (`live/dry_live.h`), each one small LivePool holding one pad on one track. The alternatives were a 34th track in the song's
 pool (every pad tried would rebuild every node of the song, wait behind a sounding tail, and count against the song's memory: a preview could cost the song a pad) and nodes per dry VOICE (32 nodes a pad, and a chord on the bass that no song can play).
-The control side makes a whole pool and passes a pointer; the audio side never allocates or frees; a replaced pool rings out as a tail (at most 8; from the fifth held one on the oldest fades in 20 ms) and is freed on the control side. The fifth
+The control side makes a whole pool and passes a pointer; the audio side never allocates or frees; a replaced pool rings out as a tail (at most 8; from the fifth held one on the oldest fades in 20 ms) and is freed on the control side. A pad that failed, that goes on sounding after a cut (a patch with no gate), or that sounds 20 s after its last note ended is given a fresh pool by itself. The fifth
 pad takes the slot of the one asked for longest ago. The budget is its own: 64 MiB, outside the song's.
 
 | engine | memory (48 kHz) | CPU of one note, this 2-core Linux box | made in |

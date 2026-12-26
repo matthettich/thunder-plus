@@ -68,7 +68,7 @@ class DryBus {
   }
   // The voices whose bit is set let go at `t`: over their release, notes booked for later stay (cut false), or in 4 ms, booked notes dropped (cut true).
   void off(uint32_t voices, bool cut, double t) {
-    for (int v = 0; v < kDryVoices; v++) if (voices >> v & 1u) { if (cut) pool_.cutTrack(v, t); else pool_.offTrack(v, t); live_.let(v, t); } }
+    for (int v = 0; v < kDryVoices; v++) if (voices >> v & 1u) { if (cut) pool_.cutTrack(v, t); else pool_.offTrack(v, t); live_.let(v, t, cut); } }
 
   // AUDIO, once a quantum while busy(): ADDS the bus into outL / outR. Returns the loudest |(L + R) / 2| before the limiter: what the page's analyser on padOut() reads.
   float render(float* outL, float* outR, int frames, double t0, int64_t frame0) {

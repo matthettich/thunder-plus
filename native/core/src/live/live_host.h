@@ -655,8 +655,9 @@ class LiveHost {
   void dryLevel(float pk, int64_t qEnd);              // AUDIO: the DRYLVL records
   std::unique_ptr<DryBus> dry_;                       // N1: made by create(), before the pads host (its voices are on the epoch board)
   // N3, control: what each live slot of the dry bus was last asked to be; how many messages and pools are out (made, not freed yet); the order the pads were asked for in
-  struct DryWant { int pad = -1; LiveWant w; double bpm = 120; size_t bytes = 0; uint64_t used = 0; bool stale = false; };
+  struct DryWant { int pad = -1; LiveWant w; double bpm = 120; size_t bytes = 0; uint64_t used = 0; bool stale = false, renewed = false; };
   std::unique_ptr<DryWant> dryWant_[kDryLiveSlots]; int dryMsgs_ = 0, dryPools_ = 0; uint64_t dryUse_ = 0;
+  void dryRenew();   // from collect(): a fresh pool for a slot whose pool is spent
   void dryWavesEdit(const uint8_t* ed, size_t n);
   std::unique_ptr<LiveCmd[]> dryQ_; int nDryQ_ = 0;   // AUDIO: the dry commands popped this quantum (kLiveCmdRing)
   uint64_t dryNotes_ = 0, dryNoPad_ = 0;               // AUDIO: notes the bus took / found no pad (or a note the sampler refuses)

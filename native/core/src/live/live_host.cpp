@@ -176,6 +176,7 @@ int LiveHost::collect() {
   reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   { DryLiveMsg* m; while (dry_->live().takeBack(m)) { delete m; dryMsgs_--; } LivePool* p; while (dry_->live().takePool(p)) { delete p; dryPools_--; n++; } }   // N3
+  dryRenew();
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
   { TrackMove* m; while (moveBack_.pop(m)) dropMove(m); }
@@ -1157,13 +1158,14 @@ int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, do
     DryLive& D = dry_->live();
     int at = -1; for (int i = 0; i < kDryLiveSlots; i++) if (dryWant_[i] && dryWant_[i]->pad == pad) at = i;
     DryWant* W = at >= 0 ? dryWant_[at].get() : nullptr;
-    const bool ok = W && !W->stale && !D.failed(at);   // (a latched engine: a fresh pool)
+    const bool ok = W && !W->stale;
     if (ok && !W->w.edited && W->w.kind == kind && W->bpm == bpm && W->w.json.size() == n && std::memcmp(W->w.json.data(), json, n) == 0) { W->used = ++dryUse_; return THUNDER_LIVE_OK; }
     thunder_render_live_params prm; std::memset(&prm, 0, sizeof prm); prm.size = (uint32_t)sizeof prm; prm.track_mask = 1;
     std::unique_ptr<DryWant> nw(new DryWant()); LivePadConfig& cfg = nw->w.cfg;
     const LiveCfgErr ce = live_pad_config(kind, json, n, &prm, &cfg);
     if (ce == LiveCfgErr::Memory) return THUNDER_LIVE_E_MEMORY;
     if (ce != LiveCfgErr::Ok) return THUNDER_LIVE_E_ARG;
+    cfg.psyn.seqon = 0;   // (ACID / BREAK live's own sequencer follows a song's PLAY: none here, and an armed one never sleeps)
     nw->pad = pad; nw->w.kind = kind; nw->w.mask = 1; nw->w.json.assign(json, json + n); nw->bpm = bpm;
     if (dryMsgs_ + kDryLiveSlots + 1 > kDryLiveMsgs / 2) return THUNDER_LIVE_E_BUSY;   // (the audio side takes them every quantum: it is not running)
     std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->pad = pad; m->bpm = bpm;
@@ -1195,6 +1197,19 @@ int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, do
     D.send(m.release()); dryMsgs_++; dryPools_++;
     return THUNDER_LIVE_OK;
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }
+}
+// A slot whose pool failed, was cut while it goes on sounding, or sounds long after its last note: the same pad on a fresh pool. Once for each time the audio side says so; no memory or no room: it stays as it is, asked again later.
+void LiveHost::dryRenew() {
+  for (int i = 0; i < kDryLiveSlots; i++) {
+    DryWant* W = dryWant_[i].get(); if (!W) continue;
+    if (!dry_->live().spent(i)) { W->renewed = false; continue; }
+    if (W->renewed || W->stale || dryMsgs_ >= kDryLiveMsgs / 2 || dryPools_ >= kDryLiveMsgs / 2) continue;
+    try {
+      std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->op = DryLiveMsg::Set; m->slot = i; m->pad = W->pad; m->bpm = W->bpm; m->pool.reset(new LivePool(sr_));
+      W->renewed = true; if (!m->pool->addPad(W->pad, W->w.cfg)) continue;
+      dry_->live().send(m.release()); dryMsgs_++; dryPools_++;
+    } catch (...) { W->renewed = true; }
+  }
 }
 int LiveHost::dryPadClear(int pad) {
   if (pad < -1 || pad >= kRenderPads) return THUNDER_LIVE_E_ARG;
