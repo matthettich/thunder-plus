@@ -40,7 +40,7 @@ android {
         externalNativeBuild {
             // The optional LXR drum module (GPL-3.0-only) is ON; a closed build passes -PthunderWithLxr=false (docs/port/IF-SOLD.md).
             val withLxr = (project.findProperty("thunderWithLxr") as String?) != "false"
-            cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DTHUNDER_WITH_LXR=" + if (withLxr) "ON" else "OFF") }
+            cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DTHUNDER_WITH_LXR=" + if (withLxr) "ON" else "OFF") }
         }
     }
 

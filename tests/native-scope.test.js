@@ -102,8 +102,8 @@ test('windows of the wrong length or garbage are dropped; the sample rate follow
 });
 
 // ---- the page hooks, by source -----------------------------------------------------------------------------------------------------
-test('index.html: the three screens take the native analyser first, only on a native run (tp.nc) and not with METERS off; the page analyser is the fallback', () => {
-  assert.match(PAGE, /function ncScopeAn\(kind, fft, tau\)\{ try \{ if \(!tp\.nc \|\| meterHold\(\)\) return null; const C = NCON\(\) && NC\(\); return C && C\.scopeAn \? C\.scopeAn\(kind, fft, tau\) : null; \}/);
+test('index.html: the three screens take the native analyser first, only on a native run (tp.nc; build 909: or stopped, just after a dry note) and not with METERS off; the page analyser is the fallback', () => {
+  assert.match(PAGE, /function ncScopeAn\(kind, fft, tau\)\{ try \{ if \(\(!tp\.nc && !\(dryLast && !tp\.on && \(performance\.now\(\) - dryLast < 1500 \|\| dryLvl\(\) > 0\) && dryC\(\)\)\) \|\| meterHold\(\)\) return null;[^\n]*\n\s*const C = NCON\(\) && NC\(\); return C && C\.scopeAn \? C\.scopeAn\(kind, fft, tau\) : null; \}/);
   assert.match(PAGE, /function sndAnalyser\(\)\{\n  const nn = ncScopeAn\('snd', 2048, 0\);/);
   assert.match(PAGE, /function specAnalyser\(\)\{\n  const nn = ncScopeAn\('spec', 4096, 0\.8\);/);
   assert.match(PAGE, /const dan = live \? specAnalyser\(\) : null;/); assert.match(PAGE, /dan\.getFloatFrequencyData\(dkSpec\); const sr = dan\.sr \|\| ctx\.sampleRate/);

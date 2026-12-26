@@ -333,7 +333,16 @@ void onControllerReady() {
     if (g_selftest && !g_selfTestStarted) { g_selfTestStarted = true; SetTimer(g_hwnd, TIMER_SELFTEST, 3000, nullptr); }   // after the page has had a moment to run its own start-up
     return S_OK;
   }).Get(), &tok);
-  g_web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs*) -> HRESULT { if (g_core) g_core->api().onLoadStart(); if (g_web) g_web->Reload(); return S_OK; }).Get(), &tok);
+  // D-04: reload only when the page's own process is gone. UNRESPONSIVE is a busy page (a long import) and a reload would lose its work; GPU / utility / sub-frame exits WebView2 recovers by itself;
+  // a browser-process exit cannot be fixed by Reload() (the whole controller is dead).
+  g_web->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* a) -> HRESULT {
+    COREWEBVIEW2_PROCESS_FAILED_KIND kind = COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE;
+    if (!a || FAILED(a->get_ProcessFailedKind(&kind))) return S_OK;
+    const bool gone = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, dead = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+    if (!gone && !dead) return S_OK;
+    if (g_core) g_core->api().onLoadStart();   // the page is gone either way: Link off, page state reset (review of #913)
+    if (gone && g_web) g_web->Reload();
+    return S_OK; }).Get(), &tok);
   // the bootstrap goes in first; the page loads when it is in
   const std::string boot = g_core->bootstrapScript((const char*)kBootstrapJs, (size_t)kBootstrapJs_len);
   g_web->AddScriptToExecuteOnDocumentCreated(W(boot).c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([](HRESULT, LPCWSTR) -> HRESULT { navigate(); return S_OK; }).Get());
@@ -479,6 +488,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     else if (a == L"--allow-multiple") anyInstance = true;
     else positional.push_back(U(a));
   }
+  LocalFree(argv);   // D-11: CommandLineToArgvW's block (positional holds copies)
   if (regType || unregType) {   // H8: the association (no window)
     const int rc = registerFileType(regType);
     if (AttachConsole(ATTACH_PARENT_PROCESS)) { FILE* o; freopen_s(&o, "CONOUT$", "w", stdout); std::fputs(rc == 0 ? (regType ? "file type registered\n" : "file type removed\n") : "file type change failed\n", stdout); std::fflush(stdout); }

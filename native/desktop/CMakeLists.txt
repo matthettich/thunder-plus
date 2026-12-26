@@ -137,6 +137,19 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_window_state)   # built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   add_dependencies(test_desktop_desktop_api test_desktop_note_on_session)   # n1/note-on-bridge: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   add_dependencies(test_desktop_desktop_api test_desktop_render_session)   # n1/native-render: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
+  # N1 dry_presets: a dry note against the same factory pad in a song (fixtures made from index.html by tools/dry-presets-dump.mjs). Linux only: it needs node and compares the core with itself.
+  find_program(NODE_EXE node)
+  if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(test_desktop_dry_presets tests/test_dry_presets.cpp)
+    target_link_libraries(test_desktop_dry_presets PRIVATE thunder_desktop_shared)
+    if(THUNDER_SANITIZE)
+      target_compile_options(test_desktop_dry_presets PRIVATE -fno-sanitize=vptr)
+    endif()
+    add_test(NAME dry_presets_ref COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dry-presets-dump.mjs ${CMAKE_CURRENT_BINARY_DIR}/dry-presets-ref)
+    set_tests_properties(dry_presets_ref PROPERTIES FIXTURES_SETUP dry_presets_ref)
+    add_test(NAME desktop_dry_presets COMMAND test_desktop_dry_presets ${CMAKE_CURRENT_BINARY_DIR}/dry-presets-ref)
+    set_tests_properties(desktop_dry_presets PROPERTIES FIXTURES_REQUIRED dry_presets_ref)
+  endif()
   if(THUNDER_WITH_LINK)   # n1/desktop-link: the real-Link tests must run (not skip) in a build that has the SDK
     set_tests_properties(desktop_link_session PROPERTIES ENVIRONMENT THUNDER_EXPECT_LINK=1)
   endif()

@@ -108,6 +108,7 @@ uint32_t thunder_live_caps(void) {
 // n1/caps2: the second caps word (live.h CAPS2).
 uint32_t thunder_live_caps2(void) {
   uint32_t c = 0;
+  c |= THUNDER_LIVE_CAP2_DRY;         /* bit 6, N1: thunder_live_note_on_dry */
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
@@ -221,6 +222,8 @@ int thunder_live_lead(thunder_live* L, double seconds, int64_t at) { return ctl(
 int thunder_live_perf(thunder_live* L, int what, int index, double v, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.perf(what, index, v, at); }); }
 int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHost& h) { return h.lxp(semitones); }); }
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOn(track, pad, note, vel, pan, col, flags, at); }); }
+int thunder_live_note_on_dry(thunder_live* L, const thunder_live_dry_note* n) { return ctl(L, [&](LiveHost& h) { return h.noteOnDry(n); }); }
+int thunder_live_note_off_dry(thunder_live* L, uint32_t voices, int cut, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOffDry(voices, cut, at); }); }
 int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) { return ctl(L, [&](LiveHost& h) { return h.noteOnX(track, pad, note, vel, pan, col, flags, at, x); }); }
 int thunder_live_live_ready(thunder_live* L, uint64_t* masks, int n, uint32_t* gen) { return ctl(L, [&](LiveHost& h) { return h.liveReady(masks, n, gen); }); }
 int thunder_live_note_off(thunder_live* L, int track, int col_mask, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOff(track, col_mask, at); }); }

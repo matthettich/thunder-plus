@@ -145,7 +145,8 @@ int main() {
   // n1/caps2 (live.h CAPS2): the second caps word reaches the hello as `liveCaps2` (no bit built yet: 0), beside `liveCaps`
   { const std::string c2 = "\"liveCaps2\":" + std::to_string(thunder_live_caps2()) + "}";
     CHECK(sink.find({"\"id\":2", "\"liveCaps\":", c2.c_str()}) != "", "hello caps: liveCaps2 is thunder_live_caps2() (%u)", thunder_live_caps2()); }
-  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED | THUNDER_LIVE_CAP2_LAYERS | THUNDER_LIVE_CAP2_STEM), "caps2: bit 0 NOTE_CHOP (n1/note-on-chop), bit 1 LIVE_PAD (n1/live-pad-note-on), bit 2 RENDER (n1/native-render), bit 3 RENDER_SEED (n1/render-seed), bit 4 LAYERS");
+  CHECK(thunder_live_caps2() == (THUNDER_LIVE_CAP2_NOTE_CHOP | THUNDER_LIVE_CAP2_LIVE_PAD | THUNDER_LIVE_CAP2_RENDER | THUNDER_LIVE_CAP2_RENDER_SEED | THUNDER_LIVE_CAP2_LAYERS | THUNDER_LIVE_CAP2_STEM | THUNDER_LIVE_CAP2_DRY), "caps2: bit 0 NOTE_CHOP (n1/note-on-chop), bit 1 LIVE_PAD (n1/live-pad-note-on), bit 2 RENDER (n1/native-render), bit 3 RENDER_SEED (n1/render-seed), bit 4 LAYERS, bit 5 STEM, bit 6 DRY (N1)");
+  CHECK(THUNDER_LIVE_CAP2_DRY == 64u && sink.find({"\"id\":2", "\"noteDry\":true"}) != "", "caps2 bit 6 DRY (N1): hello caps.noteDry true");
   CHECK(THUNDER_LIVE_CAP2_RENDER_SEED == 8u && sink.find({"\"id\":2", "\"renderSeed\":true"}) != "", "caps2 bit 3 RENDER_SEED (n1/render-seed): hello caps.renderSeed true");
   CHECK(sink.find({"\"id\":2", "\"stem\":true"}) != "", "caps2 bit 5 STEM: hello caps.stem");
   CHECK((thunder_live_caps2() & THUNDER_LIVE_CAP2_RENDER) != 0 && sink.find({"\"id\":2", "\"nativeRender\":true"}) != "", "caps2 bit 2 RENDER (n1/native-render): hello caps.nativeRender true");
@@ -182,6 +183,9 @@ int main() {
     CHECK(rs.has() && fs::exists(rd / "recovery.put.thunder") && !fs::exists(rd / "recovery.put.thunder.tmp"), "recovery.put stored atomically; an empty or non-string project is ignored (the copy stays)");
     b2.post("{\"t\":\"hello\",\"v\":1,\"id\":2}"); b2.drain(); CHECK(s2.find({"\"t\":\"recovery\"", "\"time\":"}) != "", "the copy is announced after hello");
     b2.post("{\"t\":\"recovery.get\",\"id\":3}"); b2.drain(); CHECK(s2.find({"\"id\":3", "\"ok\":true", "\"source\":\"put\"", "thunder-project"}) != "", "recovery.get returns the put: %s", s2.find({"\"id\":3"}).c_str());
+    // D-02: a lone surrogate in the page text (WTF-8 ED A0 BD) is stored as U+FFFD, so the reply is valid UTF-8
+    b2.post("{\"t\":\"recovery.put\",\"project\":\"x\\ud83dy\"}"); b2.post("{\"t\":\"recovery.get\",\"id\":6}"); b2.drain();
+    { const std::string r6 = s2.find({"\"id\":6", "\"ok\":true"}); CHECK(r6 != "" && r6.find("\xED\xA0\xBD") == std::string::npos && r6.find("\xEF\xBF\xBD") != std::string::npos, "recovery.put: a lone surrogate comes back as U+FFFD: %s", r6.c_str()); }
     b2.post("{\"t\":\"recovery.drop\",\"id\":4}"); b2.post("{\"t\":\"recovery.get\",\"id\":5}"); b2.drain(); CHECK(!rs.has() && s2.find({"\"id\":4", "\"ok\":true"}) != "" && s2.find({"\"id\":5", "\"ok\":false"}) != "", "recovery.drop deletes it");
     b2.shutdown(); fs::remove_all(rd); }
   // C-2: a restart that fails says so definitely: engine up:false with the error, and a fatal err

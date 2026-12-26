@@ -260,12 +260,11 @@ JNIEXPORT jboolean JNICALL Java_app_thunderplus_nativetest_NativeEngine_nativePu
   // GetStringUTFChars is refused instead of dereferenced. UNVERIFIED at run time: no Android here.
   if (!g.core || !bytes || !meta || off < 0 || len < 0 || (len & 3) || (off & 3)) return JNI_FALSE;
   if ((jlong)off + (jlong)len > (jlong)env->GetArrayLength(bytes)) return JNI_FALSE;
-  const char* m = env->GetStringUTFChars(meta, nullptr);
-  if (!m) return JNI_FALSE;
-  void* p = env->GetPrimitiveArrayCritical(bytes, nullptr);
-  int ok = p ? thunder_put(g.core, id, m, reinterpret_cast<const float*>(static_cast<char*>(p) + off), len / 4) : 0;
-  if (p) env->ReleasePrimitiveArrayCritical(bytes, p, JNI_ABORT);
-  env->ReleaseStringUTFChars(meta, m);
+  // A-09: RAII, so a C++ throw out of thunder_put (bad_alloc on a big pad) still releases the string and the critical array (a leaked critical region blocks the GC for the process)
+  struct Utf { JNIEnv* e; jstring s; const char* c; ~Utf() { if (c) e->ReleaseStringUTFChars(s, c); } } m{env, meta, env->GetStringUTFChars(meta, nullptr)};
+  if (!m.c) return JNI_FALSE;
+  struct Crit { JNIEnv* e; jbyteArray a; void* p; ~Crit() { if (p) e->ReleasePrimitiveArrayCritical(a, p, JNI_ABORT); } } cr{env, bytes, env->GetPrimitiveArrayCritical(bytes, nullptr)};
+  const int ok = cr.p ? thunder_put(g.core, id, m.c, reinterpret_cast<const float*>(static_cast<char*>(cr.p) + off), len / 4) : 0;
   return ok ? JNI_TRUE : JNI_FALSE;
 TPA_JNI_CATCH("nativePutBytes", JNI_FALSE)
 }

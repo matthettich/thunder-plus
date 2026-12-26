@@ -501,6 +501,29 @@ static int doUnit() {
     CHECK(st == kParseTooBig && dt < 1.0, "30000 x 30000 zones: status %d in %.3f s (%zu bytes)", (int)st, dt, big.size());
     auto ok = bigSf2(400, 400); Font f2; CHECK(parse(ok.data(), ok.size(), f2) == kParseOk && f2.work == 160000, "400 x 400 zones parses (work %llu)", (unsigned long long)f2.work);
     std::printf("unit: 30000 x 30000 zones refused in %.0f ms (%zu-byte file); 400 x 400 (160000 pairs, 16x the GM font) parses\n", dt * 1000, big.size()); }
+  { // H5b: overlapping instrument bag ranges (B1) and preset-zone setup work (B2) are bounded: a few hundred KB of font must not build gigabytes / run for seconds
+    Riff smpl0; for (int i = 0; i < 100; i++) smpl0.u16(0);
+    Riff shdr; shdr.name("S"); shdr.u32(0); shdr.u32(100); shdr.u32(10); shdr.u32(20); shdr.u32(44100); shdr.b.push_back(60); shdr.b.push_back(0); shdr.u16(0); shdr.u16(1);
+    shdr.name("EOS"); for (int i = 0; i < 5; i++) shdr.u32(0); shdr.u16(0); shdr.u16(0); shdr.u16(0);
+    Riff imod; for (int i = 0; i < 5; i++) imod.u16(0);
+    { const uint32_t NB = 40000, NI = 2000;   // every other instrument covers all NB bags (20 x 40000 zone lists would be 1000 x NB = 40M)
+      Riff inst, ibag, igen; for (uint32_t i = 0; i < NI; i++) { inst.name("I"); inst.u16((i & 1) ? (uint16_t)NB : 0); }   // (inst record: 20-byte name + bag; padded to 22)
+      for (uint32_t i = 0; i < NB; i++) { ibag.u16((uint16_t)i); ibag.u16(0); igen.u16(53); igen.u16(0); } igen.u16(0); igen.u16(0);
+      Riff phdr, pbag, pgen, pmod; phdr.name("P"); phdr.u16(0); phdr.u16(0); phdr.u16(0); phdr.u32(0); phdr.u32(0); phdr.u32(0); phdr.name("EOP"); phdr.u16(0); phdr.u16(0); phdr.u16(1); phdr.u32(0); phdr.u32(0); phdr.u32(0);
+      pbag.u16(0); pbag.u16(0); pbag.u16(1); pbag.u16(0); pgen.u16(41); pgen.u16(0); pgen.u16(0); pgen.u16(0); for (int i = 0; i < 5; i++) pmod.u16(0);
+      auto f1 = riffFont(smpl0.b, phdr, pbag, pgen, pmod, inst, ibag, igen, imod, shdr); Font f; const double t0 = nowSec(); const ParseStatus st = parse(f1.data(), f1.size(), f); const double dt = nowSec() - t0;
+      CHECK(st == kParseTooBig && dt < 1.0, "overlapping instrument bags: status %d in %.3f s (%zu bytes)", (int)st, dt, f1.size());
+      std::printf("unit: overlapping instrument bag ranges (%zu-byte font) refused in %.0f ms\n", f1.size(), dt * 1000); }
+    { const uint32_t NP = 30000, NM = 1000;   // a global preset zone with NM modulators, NP preset zones to an instrument with one zone: NP x NM copies
+      Riff inst, ibag, igen; inst.name("I"); inst.u16(0); inst.name("EOI"); inst.u16(1);
+      ibag.u16(0); ibag.u16(0); ibag.u16(1); ibag.u16(0); igen.u16(53); igen.u16(0); igen.u16(0); igen.u16(0);
+      Riff phdr, pbag, pgen, pmod; phdr.name("P"); phdr.u16(0); phdr.u16(0); phdr.u16(0); phdr.u32(0); phdr.u32(0); phdr.u32(0); phdr.name("EOP"); phdr.u16(0); phdr.u16(0); phdr.u16((uint16_t)(NP + 1)); phdr.u32(0); phdr.u32(0); phdr.u32(0);
+      pbag.u16(0); pbag.u16(0); for (uint32_t i = 0; i < NP; i++) { pbag.u16((uint16_t)(i + 1)); pbag.u16((uint16_t)NM); } pbag.u16((uint16_t)(NP + 1)); pbag.u16((uint16_t)NM);
+      pgen.u16(0); pgen.u16(0); for (uint32_t i = 0; i < NP; i++) { pgen.u16(41); pgen.u16(0); } pgen.u16(0); pgen.u16(0);
+      for (uint32_t i = 0; i < NM * 5 + 5; i++) pmod.u16((uint16_t)(i % 5 == 0 ? i / 5 + 1 : 0));
+      auto f1 = riffFont(smpl0.b, phdr, pbag, pgen, pmod, inst, ibag, igen, imod, shdr); Font f; const double t0 = nowSec(); const ParseStatus st = parse(f1.data(), f1.size(), f); const double dt = nowSec() - t0;
+      CHECK(st == kParseTooBig && dt < 2.0, "preset-zone modulator copies: status %d in %.3f s (%zu bytes)", (int)st, dt, f1.size());
+      std::printf("unit: %u preset zones x %u global modulators (%zu-byte font) refused in %.0f ms\n", NP, NM, f1.size(), dt * 1000); } }
   { // H6: absurd header rates and context rates are refused (a silent frame), sane ones decode
     int ok = 0, n = 0; const double CR[] = {0, 4000, 44100, 192000};
     for (uint32_t hr : {0u, 1u, 399u, 400u, 44100u, 192000u, 192001u, 0xffffffffu}) { auto b = miniSf2({{0, 0}}, 0, 50, 55, 1); Font f; parse(b.data(), b.size(), f); if (f.samples.empty()) continue; f.samples[0].sr = hr; Pcm p; decode_sample(f, 0, DecodeOpts(), p);

@@ -50,6 +50,36 @@ Absent and `null` are the same. Anything else is refused (`err {where:'note.on'}
 
 Audio side: the shape travels IN the note's command (`LiveCmd::nx`, live_host.h `LiveNoteX`): a timed note waiting for its frame keeps it; a STOP that clears the waiting list drops it with the note. Nothing is allocated.
 
+## Dry notes: `track` -1 (N1, 26 Dec 2026; hello `caps.noteDry`, caps2 bit 6 `THUNDER_LIVE_CAP2_DRY`)
+
+A hand-played pad that belongs to NO track (the Synth page, the previews): the same two messages with `track: -1`. No strip, no effects, no chains, no song master: the core's own safety limiter, then the output
+(`live/dry_bus.h`; live.h "DRY NOTES"). It needs no song, no play and no verdict, so it also works for a song that fell back to the page's engine, for a pad no track plays, stopped or playing; a `stop` does not end it.
+
+**Detecting it:** hello `caps.noteDry` is `true` (caps2 bit 6). Absent or false (an older shell): do not send it (that shell refuses `track: -1` with an `err` event and the note does not sound); the page plays it itself, as before.
+
+`{t:'note.on', track:-1, pad, voice, note?, vel?, pan?, flags?, from?, glide?, release?, at?, + the shape's fields}`
+
+| field | type / range | default | meaning |
+|---|---|---|---|
+| `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go (one already in its release keeps that: `cut` it first to end it) and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
+| `pad`, `note`, `vel`, `pan`, `at` | as a track's note | | `at` in the future: booked in the voice at once, sample-exact; several may wait on one voice (PLAY SLICES), each ending the one before |
+| `flags` | 0, or 2 + 4 + 8 | 0 | 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). Bit 1 (POLY) is refused |
+| `from` | -1, or 0..127 | -1 | with `glide` above 0: start at this note's pitch and slide to `note` |
+| `glide` | seconds 0..60 | 0 | |
+| `release` | seconds 0..600 | 0 | above 0: a synth pad with this release (its `note.off`, and its gate `rel`, fade over it); 0: a drum pad. The page sends its own `relOf`: the kit in the shell may be older |
+| `ofs`, `ofsSec` + `durSec`, `st`, `rel` | the shape, as above | | not with TIE |
+
+`col` is ignored. `{t:'note.off', track:-1, voices, cut?, at?}`: `voices` a mask 0..4294967295 (bit = voice), required; `cut` true: in 4 ms, notes already in their release too, booked notes dropped; else what sounds at `at` goes over its release and booked notes stay.
+
+**After an edit:** the core plays a dry note after it adopted the pads published before it, and both shells run messages in order: `put`, `buf.use`, `pads.commit`, `note.on` sent one after another plays the new render.
+
+**What sounds:** the pad's buffer in the core (what `buf.use` / the shell's render put there), whatever the pad's route; a pad with none is silent, counted in the event below.
+
+**Level:** that of the same pad in a song on a flat track (VOL E0, TRIM 80, PAN 80) with MASTER and OUT at FF, sample for sample below the limiter's ceiling (ctest `live_dry`). A MONO render is 3 dB per side lower than on the page's `padOut()`:
+the sequencer's player pans it (equal power at the centre), `padOut()` does not.
+
+**The event** `{t:'dry.lvl', f, pk, voices, notes, noPad}`: about 30 a second while the bus sounds and once with `pk` 0 after. `pk`: the largest |(L+R)/2| before the limiter (what the page's analyser on `padOut()` read). `notes` / `noPad`: cumulative.
+
 ## Live-engine pads (n1/live-pad-note-on, 11 Dec 2026; hello `caps.livePad`, caps2 bit 1 `THUNDER_LIVE_CAP2_LIVE_PAD`)
 
 A `note.on` for a live-engine pad (bass, vox, acid, mach, a pump synth's live twin, …waves live: the page's `isLivePad`) needs no new field: the core already plays it on the song note's own path
@@ -103,3 +133,4 @@ song voices too: this is the page's "release all on this track"); `at` as above.
 
 Desktop: `native/desktop/tests/test_translator.cpp` (every field, defaults, refusals; the shape's fields and refusals), `test_note_on_session.cpp` (ctest `desktop_note_on_session`: hello `caps.noteOn` and `caps.noteChop`, an idle engine plays a note.on and a shaped note.on, err event + error
 reply for a refusal, a half shape refused, engine down). Core: ctest `live_noteon` section 9 (the shape: the checks, the window, the cut, reversed, the same as the song's own sliced note, the offset, the release, a timed shaped note, the stretched buffer, the allocation audit) and section 10 (live-engine pads: the report follows the held pool, widen / all / none / replaced offer / parameter update / clear, E_ARG; a hand-played live bass note equals the song's own; a track outside the report is silent; a NOW note within the run-ahead; no allocation). `desktop_note_on_session`: hello `caps.livePad`, the `live.ready` event after kit.load and on `live.ready {}`, a note.on for a ready live pad plays its engine. Android: `BridgeTranslatorTest.noteOnAndOff` (JVM; CI; the shape's 14-double layout and refusals). The JNI functions `nativeNoteOn` / `nativeNoteOff` are one-line calls (built and exercised by CI only; the core is covered by `live_noteon`).
+Dry notes (N1): `test_translator.cpp` and `BridgeTranslatorTest.dryNoteOnAndOff` (every field, default and refusal of `track` -1); `desktop_note_on_session` (hello `caps.noteDry`; on an idle engine a put pad, `buf.use`, `pads.commit` and a dry `note.on` sent back to back sound, `dry.lvl` arrives, `note.off` with `cut` silences). The sound is ctest `live_dry`; the Android JNI `nativeNoteOnDry` / `nativeNoteOffDry` are built by CI only.

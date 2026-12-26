@@ -235,6 +235,8 @@ bool eventToJson(const unsigned char* r, int bytes, std::string* out) {
     case THUNDER_LIVE_EV_PADS: { thunder_live_ev_pads s; if (!take(r, bytes, &s)) return false; ap(out, "{\"t\":\"pads\",\"id\":%lld,\"f\":%lld}", (long long)s.id, (long long)s.h.f); return true; }
     case THUNDER_LIVE_EV_ERROR: { thunder_live_ev_error e; if (!take(r, bytes, &e)) return false;
       ap(out, "{\"t\":\"err\",\"where\":\"%s\",\"msg\":\"%s code %d value %d\",\"code\":%d,\"fatal\":%s,\"value\":%d,\"f\":%lld}", whereName(e.where), whereName(e.where), e.code, e.value, e.code, e.fatal ? "true" : "false", e.value, (long long)e.h.f); return true; }
+    case THUNDER_LIVE_EV_DRYLVL: { thunder_live_ev_drylvl d; if (!take(r, bytes, &d)) return false;   // N1: {t:"dry.lvl", f, pk, voices, notes, noPad}
+      ap(out, "{\"t\":\"dry.lvl\",\"f\":%lld,\"pk\":%.6g,\"voices\":%d,\"notes\":%u,\"noPad\":%u}", (long long)d.h.f, (double)(std::isfinite(d.pk) ? d.pk : 0.f), d.voices, d.notes, d.no_pad); return true; }
     case THUNDER_LIVE_EV_LATE: { thunder_live_ev_late l; if (!take(r, bytes, &l)) return false;
       ap(out, "{\"t\":\"late\",\"notesLate\":%u,\"midiLateNotes\":%u,\"midiLateTicks\":%u,\"runnerSkips\":%u,\"fxRemakes\":%u,\"f\":%lld}", l.notes_late, l.midi_late_notes, l.midi_late_ticks, l.runner_skips, l.fx_remakes, (long long)l.h.f); return true; }
     default: return false;

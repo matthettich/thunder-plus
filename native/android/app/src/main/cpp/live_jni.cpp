@@ -853,9 +853,13 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
     } }
   std::string notes;
   for (size_t i = 0; i < ps.notes.size() && i < 8; i++) { if (i) notes += ","; notes += "\"" + jsonEscape(ps.notes[i]) + "\""; }
-  char head[360];
-  std::snprintf(head, sizeof head, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, jsonEscape(serrP->data()).c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
-  return env->NewStringUTF((std::string(head) + notes + "]}").c_str());
+  // A-05: no fixed-size buffer (a long escaped `err` cut the tail and the JSON); every byte goes through toJniUtf8 (a pad name cut mid-character, an emoji: invalid modified UTF-8 aborts under CheckJNI)
+  const std::string errJ = jsonEscape(serrP->data());
+  const int hn = std::snprintf(nullptr, 0, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, errJ.c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
+  std::string head((size_t)(hn > 0 ? hn : 0) + 1, '\0');
+  if (hn > 0) std::snprintf(&head[0], head.size(), "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, errJ.c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
+  head.resize((size_t)(hn > 0 ? hn : 0));
+  return env->NewStringUTF(tpa::toJniUtf8(head + notes + "]}").c_str());
 TPA_JNI_CATCH("nativeLoadProject", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 
@@ -1226,18 +1230,33 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeClockFol
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLxp(JNIEnv*, jobject, jint st) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_lxp(L, st); });  TPA_JNI_CATCH("nativeLxp", THUNDER_LIVE_E_MEMORY) }
 // n1/note-on-bridge: a hand-played note (live.h thunder_live_note_on / note_off, THUNDER_LIVE_CAP_NOTE_ON). IDLE or PLAYING; the arguments were range-checked by BridgeTranslator, the core checks them again (E_ARG).
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOn(JNIEnv*, jobject, jint track, jint pad, jdouble note, jdouble vel, jint pan, jint col, jint flags, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_on(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOn", THUNDER_LIVE_E_MEMORY) }
+// BridgeTranslator.NX_LEN (14) doubles (nativeNoteOnX's order) as the core's shape.
+static thunder_live_note_x noteXOf(const jdouble* v) {
+  const auto toI = [](double d) { return (d == d && d >= -1e9 && d <= 1e9) ? (int)d : -1000000; };   // NaN / huge: a value the core refuses
+  thunder_live_note_x x; std::memset(&x, 0, sizeof x);
+  x.has = (v[0] == v[0] && v[0] >= 0 && v[0] <= 255) ? (uint32_t)v[0] : 0xFFFFu; x.ofs = v[1]; x.ofs_sec = v[2]; x.dur_sec = v[3]; x.rel = v[4];
+  x.st_mode = toI(v[5]); x.st_bpm = v[6]; x.st_beats = v[7]; x.st_grain = toI(v[8]); x.st_sx = toI(v[9]); x.st_gs = v[10]; x.st_rp = toI(v[11]); x.st_x = toI(v[12]); x.st_pt = toI(v[13]);
+  return x;
+}
 // n1/note-on-chop: thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP). `x`: BridgeTranslator.NX_LEN (14) doubles [has, ofs, ofsSec, durSec, rel, stMode, stBpm, stBeats, stGrain, stSx, stGs, stRp, stX, stPt],
 // range-checked by BridgeTranslator; the core checks them again (E_ARG). The doubles are copied out before the call (no JNI array held across it).
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnX(JNIEnv* env, jobject, jint track, jint pad, jdouble note, jdouble vel, jint pan, jint col, jint flags, jlong at, jdoubleArray xa) { TPA_JNI_TRY
   auto eng = g.eng.get(); if (!eng) return -2;
   if (!xa || env->GetArrayLength(xa) < 14) return THUNDER_LIVE_E_ARG;
   jdouble v[14]; env->GetDoubleArrayRegion(xa, 0, 14, v);
-  const auto toI = [](double d) { return (d == d && d >= -1e9 && d <= 1e9) ? (int)d : -1000000; };   // NaN / huge: a value the core refuses
-  thunder_live_note_x x; std::memset(&x, 0, sizeof x);
-  x.has = (v[0] == v[0] && v[0] >= 0 && v[0] <= 255) ? (uint32_t)v[0] : 0xFFFFu; x.ofs = v[1]; x.ofs_sec = v[2]; x.dur_sec = v[3]; x.rel = v[4];
-  x.st_mode = toI(v[5]); x.st_bpm = v[6]; x.st_beats = v[7]; x.st_grain = toI(v[8]); x.st_sx = toI(v[9]); x.st_gs = v[10]; x.st_rp = toI(v[11]); x.st_x = toI(v[12]); x.st_pt = toI(v[13]);
+  const thunder_live_note_x x = noteXOf(v);
   return eng->call([=](thunder_live* L) { return thunder_live_note_on_x(L, track, pad, note, vel, pan, col, flags, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at, &x); });
   TPA_JNI_CATCH("nativeNoteOnX", THUNDER_LIVE_E_MEMORY) }
+// N1: a hand-played note with no track (live.h DRY NOTES, caps2 THUNDER_LIVE_CAP2_DRY). `xa`: the shape as nativeNoteOnX's, or null. Copied out before the call; `n.x` points at the lambda's own copy.
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOnDry(JNIEnv* env, jobject, jint voice, jint pad, jdouble note, jdouble vel, jint pan, jint flags, jdouble from, jdouble glide, jdouble release, jlong at, jdoubleArray xa) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  thunder_live_note_x x; std::memset(&x, 0, sizeof x);
+  if (xa) { if (env->GetArrayLength(xa) < 14) return THUNDER_LIVE_E_ARG; jdouble v[14]; env->GetDoubleArrayRegion(xa, 0, 14, v); x = noteXOf(v); }
+  thunder_live_dry_note d; std::memset(&d, 0, sizeof d);
+  d.size = sizeof d; d.voice = voice; d.pad = pad; d.pan = pan; d.flags = (uint32_t)flags; d.note = note; d.vel = vel; d.from = from; d.glide = glide; d.release = release; d.at = at < 0 ? THUNDER_LIVE_NOW : (int64_t)at;
+  return eng->call([=](thunder_live* L) { thunder_live_dry_note n = d; n.x = x.has ? &x : nullptr; return thunder_live_note_on_dry(L, &n); });
+  TPA_JNI_CATCH("nativeNoteOnDry", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOffDry(JNIEnv*, jobject, jlong voices, jboolean cut, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off_dry(L, (uint32_t)voices, cut != JNI_FALSE ? 1 : 0, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOffDry", THUNDER_LIVE_E_MEMORY) }
 // n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }

@@ -133,18 +133,33 @@ Translation translate(const std::string& raw) {
   if (t == "clock.follow") { c.op = Op::ClockFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/clock-follow: only the page that lets the native engine play the song sends it
   if (t == "link.follow") { c.op = Op::LinkFollow; Json on = j.get("on"); c.st = (on.isBool() && on.asBool()) ? 1 : 0; return callOf(std::move(c)); }   // n1/link-engine: Ableton Link drives the native engine (live.h section 13); only a page that lets the native engine play a song with Link on sends it
   if (t == "note.on") {   // n1/note-on-bridge (docs/port/NOTE-ON-BRIDGE.md): {track 0..31, pad 0..255, note? 0..127 (48), vel? 0..1 (1), pan? -1 | 0..255 (-1 = centre), col? -1 | 0..7 (-1), flags? 0..3 (0: bit0 poly, bit1 reverse), at?}
+    // N1: track -1 = a DRY note ("Dry notes: `track` -1"): voice 0..31 required, flags only 2 / 4 / 8, from? -1 | 0..127, glide? 0..60, release? 0..600; col is ignored
     c.op = Op::NoteOn;
     if (!j.get("track").isNum() || !j.get("pad").isNum()) return refuse("note.on needs track and pad");
-    c.track = ival(j, "track", -1); c.pad = ival(j, "pad", -1);
-    if (c.track < 0 || c.track > 31) return refuse("note.on: track must be 0..31");
+    c.track = ival(j, "track", -2); c.pad = ival(j, "pad", -1);
+    if (c.track < -1 || c.track > 31) return refuse("note.on: track must be 0..31");
+    const bool dry = c.track == -1;
+    if (dry) c.op = Op::NoteOnDry;
     if (c.pad < 0 || c.pad > 255) return refuse("note.on: pad must be 0..255");
     double nt = 48, vl = 1; numOf(j, &nt, "note"); numOf(j, &vl, "vel");
     if (!(nt >= 0 && nt <= 127)) return refuse("note.on: note must be 0..127");
     if (!(vl >= 0 && vl <= 1)) return refuse("note.on: vel must be 0..1");
     c.v = nt; c.vel = vl;
     c.n = ival(j, "pan", -1); if (c.n < -1 || c.n > 255) return refuse("note.on: pan must be -1 (centre) or 0..255"); if (c.n < 0) c.n = 128;
-    c.index = ival(j, "col", -1); if (c.index < -1 || c.index > 7) return refuse("note.on: col must be -1 (none) or 0..7");
-    c.mode = ival(j, "flags", 0); if (c.mode < 0 || c.mode > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)");
+    if (!dry) {
+      c.index = ival(j, "col", -1); if (c.index < -1 || c.index > 7) return refuse("note.on: col must be -1 (none) or 0..7");
+      c.mode = ival(j, "flags", 0); if (c.mode < 0 || c.mode > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)");
+    } else {
+      Json vc = j.get("voice"); const double d = vc.isNum() ? vc.asNum() : -1;
+      if (!(d >= 0 && d <= 31) || d != (double)(int)d) return refuse("note.on: voice must be 0..31");
+      c.voice = (int)d;
+      c.mode = ival(j, "flags", 0); if (c.mode < 0 || (c.mode & ~14) != 0) return refuse("note.on: flags of a dry note must be a sum of 2 (reverse), 4 (no limiter) and 8 (tie)");
+      // absent or null: the default; anything else must be a number in the range
+      const auto opt = [&](const char* k, double lo, double hi, double* out) { if (!has(j, k)) return true; Json v = j.get(k); if (!v.isNum()) return false; const double x = v.asNum(); if (!(x >= lo && x <= hi)) return false; *out = x; return true; };
+      if (!opt("from", -1, 127, &c.from) || (c.from < 0 && c.from != -1)) return refuse("note.on: from must be -1 (none) or 0..127");
+      if (!opt("glide", 0, 60, &c.glide)) return refuse("note.on: glide must be 0..60 seconds");
+      if (!opt("release", 0, 600, &c.release)) return refuse("note.on: release must be 0..600 seconds");
+    }
     // n1/note-on-chop (NOTE-ON-BRIDGE.md "The shape"): ofs?, ofsSec? + durSec?, rel?, st? -> thunder_live_note_on_x. Absent (or null): none of it, the note is the plain note.on above.
     {
       Call::NoteX& x = c.nx;
@@ -168,13 +183,23 @@ Translation translate(const std::string& raw) {
         x.has |= 4u;
       }
     }
+    if (dry && (c.mode & 8) && c.nx.has) return refuse("note.on: a tie (flags 8) takes no shape");
     c.at = atOf(j);
     return callOf(std::move(c));
   }
-  if (t == "note.off") {   // {track 0..31, cols? 0..255 (a mask, bit n = column n; 0 or absent = every voice of the track), at?}
+  if (t == "note.off") {   // N1: track -1 = dry voices (below); else {track 0..31, cols? 0..255 (a mask, bit n = column n; 0 or absent = every voice of the track), at?}
     c.op = Op::NoteOff;
     if (!j.get("track").isNum()) return refuse("note.off needs track");
-    c.track = ival(j, "track", -1); if (c.track < 0 || c.track > 31) return refuse("note.off: track must be 0..31");
+    c.track = ival(j, "track", -2); if (c.track < -1 || c.track > 31) return refuse("note.off: track must be 0..31");
+    if (c.track == -1) {   // N1: {track -1, voices: mask 0..4294967295, cut?, at?}
+      c.op = Op::NoteOffDry;
+      Json vs = j.get("voices"); const double d = vs.isNum() ? vs.asNum() : -1;
+      if (!(d >= 0 && d <= 4294967295.0) || d != (double)(uint64_t)d) return refuse("note.off: voices must be a mask 0..4294967295");
+      c.voices = (uint32_t)d;
+      if (has(j, "cut")) { Json cu = j.get("cut"); if (!cu.isBool()) return refuse("note.off: cut must be a boolean"); c.cut = cu.asBool(); }
+      c.at = atOf(j);
+      return callOf(std::move(c));
+    }
     c.n = ival(j, "cols", 0); if (c.n < 0 || c.n > 255) return refuse("note.off: cols must be a mask 0..255");
     c.at = atOf(j);
     return callOf(std::move(c));

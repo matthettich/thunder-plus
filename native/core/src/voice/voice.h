@@ -53,7 +53,8 @@ struct VoiceKit { int choke = 0; bool syn = false; double rel = 0; };
 
 class VoicePool {
  public:
-  explicit VoicePool(double sampleRate, int maxVoices = 64);   // allocates (control thread)
+  // shaping false: no CUT / RES / DEC rings (64 KB a voice) for a pool that never plays a shaped note (live/dry_bus.h); such a note is refused there.
+  explicit VoicePool(double sampleRate, int maxVoices = 64, bool shaping = true);   // allocates (control thread)
   ~VoicePool();
   VoicePool(const VoicePool&) = delete;
   VoicePool& operator=(const VoicePool&) = delete;
@@ -75,6 +76,14 @@ class VoicePool {
   // RESET TRACK (web #251, the core's message {op:'stp', track}, seq-core.js:1229): ONE track's voices let go as STOP lets them go: at = max(currentTime, t); for 0 <= track < NT every voice of the track gets
   // kill(v, at, 0.004, stop = TRUE) (a voice booked to start at or after `at` never sounds) and the list is cleared. Unlike stp() (the sequencer's STP command: stop = false, the master column too).
   void stopTrack(int track, double t);
+  // DRY NOTES (N1, live/dry_bus.h; nothing else calls these four): one track of the pool is one dry voice. Each looks at EVERY voice of the track, the ones that gave way or were let go too. Audio thread, no allocation.
+  // retune: the sounding ones go to `rate` over `dur` seconds from the rate they have at `t` (0: at once), the gain stays, rate events at or after `t` give way; true when there was one. A voice booked for later is left.
+  bool retune(int track, double t, double rate, double dur);
+  // takeTrack: a new note starts at `t`: what sounds then gives way as for a mono note, what was booked at or after `t` is dropped. offTrack: what sounds at `t` goes over its release; what is booked for later stays.
+  void takeTrack(int track, double t);
+  void offTrack(int track, double t);
+  // cutTrack (the page's stopVoice / hushPad): everything fades over `tc` from the level it has at `t`, a voice already in its release too (stopTrack leaves that one to its release, as the JS does); booked notes are dropped.
+  void cutTrack(int track, double t, double tc = 0.004);
   // TRACKS MOVED (web 884): the voices of the track now numbered t are those that were on from[t] (a permutation of 0..kVoiceTracks-1); they sound on through that number's strip. Audio thread, no allocation.
   void moveTracks(const int* from);
 

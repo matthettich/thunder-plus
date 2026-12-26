@@ -296,6 +296,28 @@ class BridgeTranslatorTest {
             assertEquals("note.off", refused("{\"t\":\"note.off\"" + (if (bad.isEmpty()) "" else ",$bad") + "}").where)
     }
 
+    @Test fun dryNoteOnAndOff() {   // N1: track -1, a note with no track (NOTE-ON-BRIDGE.md "Dry notes"); the same rules as the desktop's test_translator.cpp
+        fun on(f: String) = "{\"t\":\"note.on\",\"track\":-1,$f}"
+        assertEquals(LiveCall.NoteOnDry(0, 17, 48.0, 1.0, 128, 0, -1.0, 0.0, 0.0, -1L), call(on("\"pad\":17,\"voice\":0")))
+        assertEquals(LiveCall.NoteOnDry(31, 255, 60.5, 0.25, 0, 14, 36.5, 60.0, 600.0, 96000L),
+            call(on("\"pad\":255,\"voice\":31,\"note\":60.5,\"vel\":0.25,\"pan\":0,\"flags\":14,\"from\":36.5,\"glide\":60,\"release\":600,\"at\":96000,\"col\":99")))
+        assertEquals(LiveCall.NoteOnDry(3, 2, 48.0, 1.0, 128, 0, -1.0, 0.0, 0.0, -1L), call(on("\"pad\":2,\"voice\":3,\"from\":-1,\"glide\":null,\"release\":null,\"flags\":null")))
+        assertEquals(LiveCall.NoteOnDry(1, 2, 48.0, 1.0, 128, 6, -1.0, 0.0, 0.0, -1L, listOf(15.0, 64.0, 0.25, 0.125, 0.45, 2.0, 100.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
+            call(on("\"pad\":2,\"voice\":1,\"flags\":6,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}")))
+        for (bad in listOf("\"pad\":1", "\"pad\":1,\"voice\":32", "\"pad\":1,\"voice\":-1", "\"pad\":1,\"voice\":1.5", "\"pad\":1,\"voice\":\"1\"", "\"voice\":0", "\"pad\":256,\"voice\":0", "\"pad\":0,\"voice\":0,\"note\":128",
+                           "\"pad\":0,\"voice\":0,\"vel\":1.5", "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":1", "\"pad\":0,\"voice\":0,\"flags\":3", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2",
+                           "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128", "\"pad\":0,\"voice\":0,\"from\":\"3\"", "\"pad\":0,\"voice\":0,\"glide\":61", "\"pad\":0,\"voice\":0,\"glide\":-1",
+                           "\"pad\":0,\"voice\":0,\"release\":601", "\"pad\":0,\"voice\":0,\"release\":-1", "\"pad\":0,\"voice\":0,\"flags\":8,\"ofs\":1", "\"pad\":0,\"voice\":0,\"ofsSec\":1"))
+            assertEquals(bad, "note.on", refused(on(bad)).where)
+        assertEquals("note.on: track must be 0..31", refused("{\"t\":\"note.on\",\"track\":-2,\"pad\":1,\"voice\":0}").msg)
+        assertEquals("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)", refused("{\"t\":\"note.on\",\"track\":0,\"pad\":1,\"flags\":4}").msg)
+        assertEquals(LiveCall.NoteOffDry(0L, false, -1L), call("{\"t\":\"note.off\",\"track\":-1,\"voices\":0}"))
+        assertEquals(LiveCall.NoteOffDry(4294967295L, true, 5000L), call("{\"t\":\"note.off\",\"track\":-1,\"voices\":4294967295,\"cut\":true,\"at\":5000,\"cols\":999}"))
+        for (bad in listOf("", ",\"voices\":-1", ",\"voices\":4294967296", ",\"voices\":1.5", ",\"voices\":\"1\"", ",\"voices\":1,\"cut\":1"))
+            assertEquals(bad, "note.off", refused("{\"t\":\"note.off\",\"track\":-1$bad}").where)
+        assertEquals("note.off: track must be 0..31", refused("{\"t\":\"note.off\",\"track\":-2}").msg)
+    }
+
     @Test fun helloAndNotOnTheLiveHost() {
         assertEquals(LiveCall.Hello(3, true), call("{\"t\":\"hello\",\"id\":3,\"v\":1,\"app\":\"thunder\",\"live\":true}"))
         for (t in listOf("song.patch", "kit.patch", "link.set")) {
