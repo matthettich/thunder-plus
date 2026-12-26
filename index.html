@@ -14382,6 +14382,10 @@ function factoryVoicePresets(){
   const bass = o => { const p = Object.assign({}, o), dr = p.vDrive || 0; delete p.vDrive; return [normBass(Object.assign(BassCore.defaults(), p)), dr]; };
   const BE = (name, o, x) => { const [b, dr] = bass(o); return PE(name, 'bass', b, Object.assign({drive:dr, len:6, gate:400}, x || {})); };
   const BL = (name, o, x) => PE(name, 'blip', normBlip(Object.assign(BlipVoice.defaults(), o)), x);
+  // GRID's chord pads: one layer per note of the chord, a touch detuned; GS is a one-shot at the synth pads' pitch (Tune +24).
+  const crd = (iv, l, lv) => iv.map((s, i) => Object.assign({}, l, {tune:(l.tune || 0) + s, level:lv * (i === 0 ? 1 : 0.92), fine:[0, 3, -3, 2, -2][i % 5]}));
+  const m9 = [0, 3, 7, 10, 14], m7 = [0, 3, 7, 10], M7 = [0, 4, 7, 11], GS = (name, ls, o) => PD(name, ls, Object.assign({tune:24}, o));
+  const gateSeq = a => Array.from({length:32}, (_, i) => a[i % a.length] ? 0 : -1);   // a level pattern: 1 = open, 0 = shut
   return organizeDrums([
   ['Kicks', [
     ['Boom kick (808-ish)', () => PD('Boom kick', [
@@ -14754,6 +14758,36 @@ function factoryVoicePresets(){
   // FM chip presets (20 Dec 2026): lush, dirty leads, bass, keys and bells, percussion on the ymfm chips (FM_NEW), after OPZ so saved Recent picks keep their places
   ...FM_NEW_GROUPS.map(g => [g, FM_NEW.filter(q => q[0] === g).map(([, n, chip, p, x, drum]) => [n, () => drum ? PD(n, [Object.assign({mode:'AHD'}, fmNewPatch(chip, p), x)], {len:2})
     : PS(n, [Object.assign({mode:'ADSR', atk:0.5, dec:600, sus:1, rel:300}, fmNewPatch(chip, p), x)], {len:6})])]),
+  // GRID and SHEAR (owner, 25 Dec 2026): dry, short FM with the whole chord in one pad, and noise / click / cluster textures with hard cuts. The last
+  // groups, so saved Recent picks keep their places.
+  ['Grid', [
+    ['Glass m9 stab', () => GS('Grid glass m9 stab', [...crd(m9, {type:'fm2', a:rA(2), b:0.42, atk:0.3, dec:190}, 0.5), {type:'fm2', a:rA(7), b:0.3, tune:12, atk:0.1, dec:35, level:0.35}], {level:-2.8})],
+    ['Dry m7 blip', () => GS('Grid dry m7 blip', crd(m7, {type:'fm2', a:rA(3), b:0.5, atk:0.2, dec:75}, 0.55), {level:-1.7})],
+    ['Rubber maj7', () => GS('Grid rubber maj7', crd(M7, {type:'fm2', a:rA(1), b:0.62, tune:-12, atk:0.5, dec:320, lpCut:900, lpEnv:0.3, lpRes:0.2, fDec:110}, 0.55), {level:-0.8})],
+    ['Preset organ m7', () => PS('Grid preset organ m7', crd(m7, {type:'fm2', a:rA(0.5), b:0.3, atk:1, dec:120, sus:0.75, rel:35}, 0.5), {level:0.3})],
+    ['Metal fifth', () => GS('Grid metal fifth', crd([0, 7, 14], {type:'fm2', a:rA(3.5), b:0.45, atk:0.2, dec:260}, 0.55), {level:0.2})],
+    ['FM sub', () => PS('Grid FM sub', [{type:'fm2', a:rA(1), b:0.4, tune:-24, atk:0.5, dec:90, sus:0.25, rel:40, level:0.75}, {type:'sine', tune:-24, atk:0.5, dec:200, sus:0.8, rel:40, level:0.7}], {level:-1.2})],
+    ['Tight kick', () => PD('Grid tight kick', [{type:'sine', tune:-7, pAmt:30, pDec:28, atk:0.1, dec:170, level:0.95}, {type:'click', a:0.12, atk:0.05, dec:4, level:0.4}], {level:-1.8})],
+    ['FM snap', () => PD('Grid FM snap', [{type:'fmmetal', a:0.35, b:0.75, tune:24, atk:0.1, dec:45, hpCut:500, level:0.6}, {type:'white', burst:2, spacing:7, atk:0.05, dec:60, hpCut:1500, lpCut:9000, level:0.65}], {level:2.1})],
+    ['Tick hat', () => PD('Grid tick hat', [{type:'fmmetal', a:0.8, b:0.9, tune:48, atk:0.05, dec:22, hpCut:6500, level:0.8}], {level:2.5})],
+    ['Drifting cymbal', () => PD('Grid drifting cymbal', [{type:'fmmetal', a:0.62, b:0.85, tune:43, atk:0.1, dec:2600, hpCut:3200, lpCut:9000, level:0.7}, {type:'fmcross', a:rA(3.5), b:0.9, tune:50, atk:0.1, dec:1500, hpCut:4500, level:0.5}],
+      {level:5.6, lfo1Shape:5, lfo1Rate:9, lfo1Depth:1, r1dst:3, r1amt:0.8, lfo2Shape:5, lfo2Rate:3, lfo2Depth:1, r2dst:1, r2amt:0.7})],
+  ]],
+  ['Shear', [
+    ['Swell to cut', () => PD('Shear swell to cut', [{type:'white', atk:1700, dec:2, lpCut:500, lpEnv:0.62, fAtk:1700, fDec:30, lpRes:0.25, level:0.7}, {type:'brown', atk:1700, dec:2, level:0.6}, {type:'sine', tune:48, pAmt:0, delay:1690, atk:0.05, dec:12, level:0.5}], {level:0.1})],
+    ['Data gate', () => PD('Shear data gate', [{type:'lfsr', a:0.55, b:0.2, atk:0.05, hold:620, dec:3, hpCut:900, level:0.6}, {type:'sine', tune:55, atk:0.05, hold:620, dec:3, level:0.35}],
+      {level:0.9, seqRate:42, seqDepth:1, r7dst:2, r7amt:1, seq:gateSeq([1,0,1,1,0,0,0,1,0,1,0,0,1,1,1,0,0,0,0,1,0,1,1,0,1,0,0,0,0,0,1,0])})],
+    ['Impulse cluster', () => PD('Shear impulse cluster', [{type:'dust', a:0.18, b:0.9, atk:0.1, dec:520, hpCut:700, level:0.95}, {type:'white', burst:7, spacing:19, atk:0.05, dec:5, hpCut:2500, level:0.7}, {type:'click', a:0.05, atk:0.05, dec:3, level:0.7}], {level:0.2})],
+    ['Needle', () => PD('Shear needle', [{type:'sine', tune:67, atk:0.05, hold:26, dec:4, level:0.6}, {type:'click', a:0.03, atk:0.05, dec:2, level:0.8}], {level:-5.1})],
+    ['Sub impact', () => PD('Shear sub impact', [{type:'sine', tune:-14, pAmt:22, pDec:90, atk:0.2, dec:1300, level:0.95}, {type:'brown', atk:0.1, dec:380, lpCut:1800, level:0.8}, {type:'white', atk:0.05, dec:14, level:0.6}],
+      {level:-2.2, drive:0.2, tail:3, fx:[PFX('plate', {size:1, decay:0.72, damp:0.55, pre:0.02, mix:0.28})]})],
+    ['Reed cluster', () => PS('Shear reed cluster', [0, 5, 7, 9, 12, 14].map((s, i) => ({type:'addodd', a:0.42, b:0.38, tune:s + 9, fine:[0, 4, -3, 5, -5, 2][i], atk:900 + i * 130, dec:800, sus:0.85, rel:700, level:0.42})),
+      {lfo1Shape:5, lfo1Rate:4, lfo1Depth:1, r1dst:2, r1amt:0.12, len:8, tail:4, fx:[PFX('plate', {size:1, decay:0.8, damp:0.35, mix:0.3})], level:3.4})],
+    ['Debris', () => PD('Shear debris', [{type:'dust', a:0.45, b:0.6, atk:4, dec:520, level:0.9}, {type:'bar', a:0.7, b:0.4, tune:43, atk:2, dec:320, level:0.6}],
+      {level:0.3, tail:4, fx:[PFX('gdelay', {time:0.11, size:0.03, density:45, pitch:7, jitter:0.75, spray:0.7, reverse:0.4, spread:1, fb:0.65, mix:0.88})]})],
+    ['Frozen air', () => PD('Shear frozen air', [{type:'pink', atk:12, dec:420, hpCut:300, lpCut:7000, level:0.8}, {type:'formant', a:0.4, b:0.4, tune:19, atk:5, dec:380, level:0.45}],
+      {level:19.8, tail:5, fx:[PFX('stretch', {amt:0.6, win:3, tone:0.15, mix:0.85})]})],
+  ]],
   ]);
 }
 // Layer presets: tagged with the pad pitch they were written for (vt: 0 = a drum pad, 24 = a synth slot), so a
@@ -29855,7 +29889,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=907', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=908', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32879,7 +32913,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 907;
+const BUILD = 908;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33823,7 +33857,7 @@ const FX_FACTORY = {
   delay:[['Short echo', {steps:2, regen:60}], ['Long tape', {steps:6, regen:150, flutter:120}], ['Resonant', {steps:3, regen:120, reso:180, freq:160}]],
   pdelay:[['Climbing', {mode:0, fb:150}], ['Reverse echoes', {mode:4, fb:120}], ['Octave arp', {mode:2, pitch:36, fb:140}]],
   bbd:[['Analog slap', {time:90, fb:60}], ['1/8 dub', {sync:1, div:2, fb:150, tone:90, wow:100}], ['Runaway', {fb:230, age:150, wow:150}]],
-  gdelay:[['Grain echo', {fb:110, density:160}], ['Octave grains', {pitch:12, fb:120, mix:130}], ['Reverse spray', {reverse:200, spray:150, jitter:120, mix:140}], ['Freeze cloud', {freeze:1, density:220, spray:180, mix:180}], ['1/16 grain stutter', {sync:1, div:0, size:80, density:230, jitter:60, fb:80, mix:150}]],
+  gdelay:[['Grain echo', {fb:110, density:160}], ['Octave grains', {pitch:12, fb:120, mix:130}], ['Reverse spray', {reverse:200, spray:150, jitter:120, mix:140}], ['Freeze cloud', {freeze:1, density:220, spray:180, mix:180}], ['1/16 grain stutter', {sync:1, div:0, size:80, density:230, jitter:60, fb:80, mix:150}], ['Field shatter', {time:83, size:45, density:250, jitter:153, spray:204, reverse:128, spread:255, fb:128, mix:191}], ['Field slow debris', {time:169, size:181, density:164, pitch:-12, jitter:64, spray:128, reverse:64, spread:255, fb:115, mix:128}]],
   reverse:[['Reverse 1/4', {sync:1, div:4, fb:80}], ['Swell', {mode:1, size:160}], ['Reverse 1/8 wash', {sync:1, div:2, fb:150, size:180, mix:150}]],
   room:[['Small room', {size:60, sustain:80, wet:70}], ['Drum room', {size:120, sustain:110, wet:100}], ['Big hall', {size:220, sustain:190, wet:110}]],
   plate:[['Snare plate', {size:140, decay:120, pre:30, mix:90}], ['Long plate', {size:200, decay:220, mix:100}], ['Bright short', {size:100, decay:90, damp:40, mix:80}]],
@@ -33836,9 +33870,9 @@ const FX_FACTORY = {
   reson:[['Minor chord', {chord:4, mix:150}], ['Metal tube', {mode:1, chord:10, decay:200}], ['Fifths drone', {chord:2, decay:220, mix:180}]],
   rings:[['Sympathetic', {model:1, mix:180}], ['String drum', {model:2, structure:150, mix:200}], ['FM bell drums', {model:3, bright:180, mix:200}]],
   comb:[['Metallic', {fb:245, damp:40}], ['Tuned hats', {note:72, fb:230, mix:180}], ['Flangy', {fb:200, damp:120, mix:120}]],
-  clouds:[['Grain cloud', {density:200, texture:160, blend:180}], ['Freeze', {freeze:1, density:220, blend:220}], ['Pitched up', {pitch:12, density:180, blend:160}], ['Loop stutter', {mode:2, size:60, density:200, fb:120, blend:200}], ['Spectral smear', {mode:3, texture:200, blend:200}]],
+  clouds:[['Grain cloud', {density:200, texture:160, blend:180}], ['Freeze', {freeze:1, density:220, blend:220}], ['Pitched up', {pitch:12, density:180, blend:160}], ['Loop stutter', {mode:2, size:60, density:200, fb:120, blend:200}], ['Spectral smear', {mode:3, texture:200, blend:200}], ['Field grain cloud', {pos:64, size:64, density:204, texture:89, blend:204, fb:77, verb:64}]],
   beads:[['Rhythmic beads', {time:30, size:60, density:240, blend:200}], ['Reverse beads', {shape:30, density:200, blend:180}], ['Pitch scatter', {pitch:200, density:220, blend:200}], ['Frozen', {freeze:1, density:240, blend:240}]],
-  spectral:[['Blur', {mode:0, amt:180}], ['Robot', {mode:3, amt:200, mix:200}], ['Whisper', {mode:4, amt:200, mix:200}], ['Gate', {mode:2, amt:150, mix:255}]],
+  spectral:[['Blur', {mode:0, amt:180}], ['Robot', {mode:3, amt:200, mix:200}], ['Whisper', {mode:4, amt:200, mix:200}], ['Gate', {mode:2, amt:150, mix:255}], ['Field smear', {mode:0, amt:204, tone:140, mix:204}]],
   stretch:[['Ambient smear', {amt:200, win:3, mix:180}], ['Grainy freeze', {freeze:1, win:0, mix:200}]],
   pump:[['1/4 duck', {div:1, depth:220}], ['1/8 pump', {div:0, depth:200, release:140}], ['Bar swell', {div:3, depth:180, curve:200}]],
   tgate:[['Trance 1/16', {div:2, pat:4}], ['Stutter 1/32', {div:0, pat:6, len:120}], ['Clave', {div:2, pat:8}], ['Sparse 1/8', {div:4, pat:7}]],
@@ -33880,7 +33914,7 @@ const FX_FACTORY_MORE = {
   spring:[['Surf', {decay:170, chirp:220, drip:220, mix:110}], ['Dark spring', {decay:180, tone:70, drip:120, mix:100}], ['Long tank', {decay:240, length:200, mix:120}]],
   ensemble:[['String machine', {mode:0, rate:120, depth:160, mix:150}], ['Classic I', {mode:1, depth:140, mix:128}], ['Classic I+II', {mode:3, depth:170, tone:150, mix:150}]],
   dimension:[['Subtle', {mode:0, width:150}], ['Wide', {mode:2, width:200}], ['Widest', {mode:3, width:240, tone:170}]],
-  stretch:[['Smooth drone', {amt:230, win:4, mix:200}], ['Granular haze', {amt:160, win:1, tone:150, mix:150}], ['Dark freeze', {freeze:1, win:3, tone:70, mix:220}]],
+  stretch:[['Smooth drone', {amt:230, win:4, mix:200}], ['Granular haze', {amt:160, win:1, tone:150, mix:150}], ['Dark freeze', {freeze:1, win:3, tone:70, mix:220}], ['Field glacier', {amt:191, win:3, tone:115, mix:230}]],
   autotune:[['Hard tune C minor', {key:0, scale:2, speed:0, mix:255}], ['Natural major', {key:0, scale:1, speed:60, humanize:80}], ['Octave down', {trans:-12, speed:20}], ['Pentatonic snap', {scale:5, speed:8}]],
   rotary:[['Slow organ', {speed:1, drive:60, spread:200}], ['Fast horn', {speed:2, accel:160, spread:230}], ['Driven Leslie', {speed:2, drive:170, balance:150}], ['Stopped', {speed:0, drive:80}]],
   utility:[['Mono', {mono:1}], ['−6 dB', {gain:150}], ['Hard left', {pan:0}], ['Hard right', {pan:255}], ['Flip polarity', {flip:3}]],
@@ -44552,6 +44586,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [908, '25 Dec', ['Two new groups in the pad Presets list. Grid: dry, short FM (chord stabs, organ, sub, kick, snap, hat, cymbal), the whole chord in one pad so one note moves it. Shear: noise, clicks and clusters with hard cuts (Swell to cut, Data gate, Sub impact, Reed cluster and more). Five new track effect presets whose names start with Field, for your own recordings: on Granular delay, Clouds, Spectral and Extreme stretch.']],
   [907, '25 Dec', ['The Shape panel is now on the drum machines Strike, Boing, X0X, Life and Kit, on pump Phase and on the LXR engines. A ‹ › picker chooses which drum or operator is drawn.']],
   [906, '25 Dec', ['Piano: the hammer thump was far too loud against the strings (about 12 times at the default, over 100 times an octave up). It is now a little under the strings’ level, and a clear knock when turned up. Partials: the release now starts from the level the note had, so it no longer jumps up at note off when Sustain is low. Songs that use these two engines sound different: Piano strings now play much louder after the knock, so you may need to turn Piano pads down.']],
   [905, '25 Dec', ['The Shape panel is now on Layers (the selected layer’s envelope) and on the pump synths Mono, Poly, Orbit, Gloss, Tract, Freeze, Wob, pump Vector, Zip, Coil and pump Modal, live ones too.']],

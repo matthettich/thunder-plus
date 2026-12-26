@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (25 Dec 2026, 16:00 Central): beta = native = build 907 (native with STEM and 906's sound fix), main = 856
+## PICK UP HERE (25 Dec 2026, 22:00 Central): beta = build 908 (Grid and Shear presets; its native sync follows), native = build 907 (native with STEM and 906's sound fix), main = 856
 
 - **Branches:** `beta` = build 907 (Shape with a part picker), 906 (Piano and Partials sound). Before it: the ten design steps (888 to 899), 900 STEM, 901 FX rows, 902 to 905 the Shape panels. `native` = page build 907 too: #1032 (905), #1035 (906 and its native twin), #1037 (907); STEM included. `main` = build 856. Nobody asked for `main`: do not touch it.
 - **Test builds of `native` (25 Dec):** Android beta and stable 1707 = page build 907 with the sound fix. Desktop: run 777 (page build 907) is the one to look for in the rolling `desktop-native-test`; until it is there, that link holds 0.0.0-native.767 (page build 900). Both have build 891's playback report for the Mac silence bug. Run 777 failed on its first try and its failed jobs were started again (25 Dec, 15:53). Two causes, neither seen as a fault of this change (the same tree passed on #1037): (1) the Windows menu sweep takes 13 to 15 min and its limit was 15: #1038 makes it 25, but a rerun of 777 keeps the old limit, so if it is cut off again start a new run on `native` after #1038; (2) the Mac layout sweep: WebKit froze while the page loaded (main thread in `AudioWorkletGlobalScope::registerProcessor` → `DefaultAudioDestinationNode::restartRendering` → `AudioDestinationResampler::stop`, waiting on a lock). The retry in a fresh shell (the skins part only, where it had stopped) passed all 270 checks, "View › Skin… sheet" included, but the gate still counts the row that failed because of the freeze. Other runs that day (774, 775) failed only because no Mac machine was free (the job is cancelled): rerun those. Open: whether the owner's Mac can freeze this way at start-up, and dropping a carried row that passes on the retry.
@@ -48,6 +48,17 @@ His words: "we should make everything in the native app work through the native 
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 908 (25 Dec 2026): Grid and Shear, two pad preset groups, and five Field effect presets
+
+- Asked for by the owner after he heard them as an imported presets file ("They all sound great"); he said yes to a PR into `beta` and to merging it into `native`.
+- **Grid** (10 pads: dry, short 2-op FM; a chord pad has one layer per note, so one note moves the whole chord) and **Shear** (8 pads: noise, clicks, clusters, hard cuts), the last two groups of `factoryVoicePresets()`, so saved Recent picks keep their places. No new engine or audio code.
+- **Field** presets in `FX_FACTORY` (track, bus and master effects): Field shatter and Field slow debris (Granular delay), Field grain cloud (Clouds), Field smear (Spectral), Field glacier (Extreme stretch). A pad's own effects have no factory list, so they are not offered there.
+- Levels were set by measurement, about -3 dB peak (Needle -14: a 3 kHz tone). Debris is random on each render: its level is 4 dB lower than in the file he heard, so its loudest of 12 renders stays under -1 dB.
+- Tests: `tests/grid-shear-presets.test.js`; 18 voices added to `tests/golden/engines.json`, none changed.
+- Owner's punch list:
+  - [ ] Phone or computer, Synth page → Presets → Pad: load a few from Grid and Shear (the last two groups). Pass: they sound like the file you imported; Debris a little quieter. (908)
+  - [ ] A track with a field recording: add Granular delay, open its presets and pick Field shatter, then Field glacier on Extreme stretch. Pass: both are clearly heard and nothing gets too loud. (908)
 
 ## Build 906 (25 Dec 2026): the Piano's hammer thump and the Partials release (the owner said yes to both)
 
