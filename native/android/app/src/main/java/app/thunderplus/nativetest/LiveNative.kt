@@ -59,6 +59,10 @@ object LiveNative {
     /** n1/note-on-chop: thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP): [x] is [BridgeTranslator.NX_LEN] doubles in that order. -2 no engine, -1 (E_ARG) a short array. */
     external fun nativeNoteOnX(track: Int, pad: Int, note: Double, vel: Double, pan: Int, col: Int, flags: Int, at: Long, x: DoubleArray): Int
     external fun nativeNoteOff(track: Int, cols: Int, at: Long): Int
+    /** N1: thunder_live_note_on_dry (caps2 THUNDER_LIVE_CAP2_DRY): a hand-played note with no track; [x] the shape as [nativeNoteOnX], or null. -2 no engine, -1 (E_ARG) a short array. */
+    external fun nativeNoteOnDry(voice: Int, pad: Int, note: Double, vel: Double, pan: Int, flags: Int, from: Double, glide: Double, release: Double, at: Long, x: DoubleArray?): Int
+    /** N1: thunder_live_note_off_dry: [voices] a mask (bit = voice, the low 32 bits), [cut] in 4 ms. */
+    external fun nativeNoteOffDry(voices: Long, cut: Boolean, at: Long): Int
     /** n1/live-pad-note-on: LiveEngine::resendReady (the `live.ready` event at the control thread's next look). No engine: nothing. */
     external fun nativeLiveReadyResend()
     /** n1/native-render (CORE-BRIDGE 7.4; render_job.h): the export on the core. [msg] the page's render.start (UTF-8), [outPath] the file the job writes, [tmpDir] its temp folder (the app's cache).

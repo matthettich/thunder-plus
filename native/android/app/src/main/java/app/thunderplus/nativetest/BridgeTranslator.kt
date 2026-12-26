@@ -113,6 +113,10 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
+        /** N1 (hello caps.noteDry, caps2 bit 6): note.on with track -1, a hand-played note with no track (thunder_live_note_on_dry). pan as [NoteOn]; flags 2 reverse, 4 no limiter, 8 tie; from -1 = none; x as [NoteOn.x]. */
+        data class NoteOnDry(val voice: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val flags: Int, val from: Double, val glide: Double, val release: Double, val at: Long, val x: List<Double>? = null) : LiveCall()
+        /** N1: note.off with track -1 (thunder_live_note_off_dry): [voices] a mask (bit = voice, 0..4294967295), [cut] in 4 ms. */
+        data class NoteOffDry(val voices: Long, val cut: Boolean, val at: Long) : LiveCall()
         /** n1/live-pad-note-on (hello caps.livePad, caps2 bit 1): `live.ready {}`: the engine sends its `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed. */
         object LiveReady : LiveCall()
         /** n1/native-render (CORE-BRIDGE 7.4): render.start, an ask. [raw] the whole message (the native side reads and checks every field: render_job.cpp renderSpecFromJson); [name] the file's name for the save
@@ -245,7 +249,8 @@ object BridgeTranslator {
             "note.on" -> {   // n1/note-on-bridge: the checks are the desktop's (bridge_translator.cpp note.on)
                 if (intOf(j, "track") == null || intOf(j, "pad") == null) return refuse("note.on needs track and pad")
                 val tr = intOf(j, "track")!!; val pd = intOf(j, "pad")!!
-                if (tr !in 0..31) return refuse("note.on: track must be 0..31")
+                if (tr !in -1..31) return refuse("note.on: track must be 0..31")
+                val dry = tr == -1   // N1: NOTE-ON-BRIDGE.md "Dry notes: `track` -1"
                 if (pd !in 0..255) return refuse("note.on: pad must be 0..255")
                 val nt = num(j, "note") ?: 48.0; val vl = num(j, "vel") ?: 1.0
                 if (!(nt >= 0.0 && nt <= 127.0)) return refuse("note.on: note must be 0..127")
@@ -253,10 +258,26 @@ object BridgeTranslator {
                 var pan = intOf(j, "pan") ?: -1
                 if (pan < -1 || pan > 255) return refuse("note.on: pan must be -1 (centre) or 0..255")
                 if (pan < 0) pan = 128
-                val col = intOf(j, "col") ?: -1
-                if (col < -1 || col > 7) return refuse("note.on: col must be -1 (none) or 0..7")
-                val fl = intOf(j, "flags") ?: 0
-                if (fl < 0 || fl > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)")
+                var col = -1; var fl = 0; var voice = 0; var from = -1.0; var glide = 0.0; var release = 0.0
+                if (!dry) {
+                    col = intOf(j, "col") ?: -1
+                    if (col < -1 || col > 7) return refuse("note.on: col must be -1 (none) or 0..7")
+                    fl = intOf(j, "flags") ?: 0
+                    if (fl < 0 || fl > 3) return refuse("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)")
+                } else {
+                    val vc = (j.opt("voice") as? Number)?.toDouble() ?: -1.0
+                    if (!(vc >= 0.0 && vc <= 31.0) || vc != vc.toInt().toDouble()) return refuse("note.on: voice must be 0..31")
+                    voice = vc.toInt()
+                    fl = intOf(j, "flags") ?: 0
+                    if (fl < 0 || (fl and 14.inv()) != 0) return refuse("note.on: flags of a dry note must be a sum of 2 (reverse), 4 (no limiter) and 8 (tie)")
+                    // absent or null: the default; anything else must be a number in the range
+                    fun opt(k: String, lo: Double, hi: Double, def: Double): Double? { if (!j.has(k) || j.isNull(k)) return def; val v = (j.opt(k) as? Number)?.toDouble() ?: return null; return if (v >= lo && v <= hi) v else null }
+                    val fm = opt("from", -1.0, 127.0, -1.0)
+                    if (fm == null || (fm < 0.0 && fm != -1.0)) return refuse("note.on: from must be -1 (none) or 0..127")
+                    from = fm
+                    glide = opt("glide", 0.0, 60.0, 0.0) ?: return refuse("note.on: glide must be 0..60 seconds")
+                    release = opt("release", 0.0, 600.0, 0.0) ?: return refuse("note.on: release must be 0..600 seconds")
+                }
                 // n1/note-on-chop (NOTE-ON-BRIDGE.md "The shape"): ofs?, ofsSec? + durSec?, rel?, st?: the desktop's checks (bridge_translator.cpp note.on), the same messages
                 val x = DoubleArray(NX_LEN); var has = 0
                 fun fin(o: JSONObject, k: String, lo: Double, hi: Double, openLo: Boolean): Double? { if (!o.has(k) || o.isNull(k)) return null; val v = (o.opt(k) as? Number)?.toDouble() ?: return null; return if (v.isFinite() && v >= lo && v <= hi && (!openLo || v > lo)) v else null }
@@ -286,12 +307,22 @@ object BridgeTranslator {
                     has = has or 4
                 }
                 x[0] = has.toDouble()
-                call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j), if (has != 0) x.toList() else null))
+                if (dry) {
+                    if ((fl and 8) != 0 && has != 0) return refuse("note.on: a tie (flags 8) takes no shape")
+                    call(LiveCall.NoteOnDry(voice, pd, nt, vl, pan, fl, from, glide, release, at(j), if (has != 0) x.toList() else null))
+                } else call(LiveCall.NoteOn(tr, pd, nt, vl, pan, col, fl, at(j), if (has != 0) x.toList() else null))
             }
             "live.ready" -> call(LiveCall.LiveReady)   // n1/live-pad-note-on: no fields
             "note.off" -> {
                 val tr = intOf(j, "track") ?: return refuse("note.off needs track")
-                if (tr !in 0..31) return refuse("note.off: track must be 0..31")
+                if (tr !in -1..31) return refuse("note.off: track must be 0..31")
+                if (tr == -1) {   // N1: {track -1, voices: mask, cut?, at?}
+                    val vs = (j.opt("voices") as? Number)?.toDouble() ?: -1.0
+                    if (!(vs >= 0.0 && vs <= 4294967295.0) || vs != Math.floor(vs)) return refuse("note.off: voices must be a mask 0..4294967295")
+                    var cut = false
+                    if (j.has("cut") && !j.isNull("cut")) cut = j.opt("cut") as? Boolean ?: return refuse("note.off: cut must be a boolean")
+                    return call(LiveCall.NoteOffDry(vs.toLong(), cut, at(j)))
+                }
                 val cols = intOf(j, "cols") ?: 0
                 if (cols < 0 || cols > 255) return refuse("note.off: cols must be a mask 0..255")
                 call(LiveCall.NoteOff(tr, cols, at(j)))

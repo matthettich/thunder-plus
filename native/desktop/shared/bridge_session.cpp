@@ -118,6 +118,14 @@ void BridgeSession::run(const std::string& raw) {
   } catch (const std::exception& e) { err(typeOf(raw), std::string("shell error: ") + e.what()); }
 }
 
+// The translator's shape as the core takes it (note_on_x and the dry note's `x`).
+static thunder_live_note_x noteXOf(const Call::NoteX& n) {
+  thunder_live_note_x x; std::memset(&x, 0, sizeof x);
+  x.has = n.has; x.ofs = n.ofs; x.ofs_sec = n.ofsSec; x.dur_sec = n.durSec; x.rel = n.rel;
+  x.st_mode = n.stMode; x.st_bpm = n.stBpm; x.st_beats = n.stBeats; x.st_grain = n.stGrain; x.st_sx = n.stSx; x.st_gs = n.stGs; x.st_rp = n.stRp; x.st_x = n.stX; x.st_pt = n.stPt;
+  return x;
+}
+
 void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
   if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::LinkFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
@@ -179,10 +187,14 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       const int tr = c.track, pd = c.pad, pn = c.n, cl = c.index, fl = c.mode; const double nt = c.v, vl = c.vel;
       if (c.nx.has == 0) { check(type, host_.call([=](thunder_live* L) { return thunder_live_note_on(L, tr, pd, nt, vl, pn, cl, fl, at); })); break; }
       // n1/note-on-chop: the shape (a slice, a sync'd stretch, a start offset, a gate): thunder_live_note_on_x (caps2 THUNDER_LIVE_CAP2_NOTE_CHOP, hello caps.noteChop)
-      thunder_live_note_x x; std::memset(&x, 0, sizeof x);
-      x.has = c.nx.has; x.ofs = c.nx.ofs; x.ofs_sec = c.nx.ofsSec; x.dur_sec = c.nx.durSec; x.rel = c.nx.rel;
-      x.st_mode = c.nx.stMode; x.st_bpm = c.nx.stBpm; x.st_beats = c.nx.stBeats; x.st_grain = c.nx.stGrain; x.st_sx = c.nx.stSx; x.st_gs = c.nx.stGs; x.st_rp = c.nx.stRp; x.st_x = c.nx.stX; x.st_pt = c.nx.stPt;
+      const thunder_live_note_x x = noteXOf(c.nx);
       check(type, host_.call([=](thunder_live* L) { return thunder_live_note_on_x(L, tr, pd, nt, vl, pn, cl, fl, at, &x); })); break; }
+    case Op::NoteOnDry: {   // N1: a hand-played note with no track (thunder_live_note_on_dry, caps2 THUNDER_LIVE_CAP2_DRY, hello caps.noteDry); no reply; a refusal is an err event
+      thunder_live_dry_note d; std::memset(&d, 0, sizeof d);
+      d.size = sizeof d; d.voice = c.voice; d.pad = c.pad; d.pan = c.n; d.flags = (uint32_t)c.mode; d.note = c.v; d.vel = c.vel; d.from = c.from; d.glide = c.glide; d.release = c.release; d.at = at;
+      thunder_live_note_x x; std::memset(&x, 0, sizeof x); if (c.nx.has) x = noteXOf(c.nx);
+      check(type, host_.call([=](thunder_live* L) { thunder_live_dry_note n = d; n.x = x.has ? &x : nullptr; return thunder_live_note_on_dry(L, &n); })); break; }
+    case Op::NoteOffDry: { const uint32_t vs = c.voices; const int cut = c.cut ? 1 : 0; check(type, host_.call([=](thunder_live* L) { return thunder_live_note_off_dry(L, vs, cut, at); })); break; }
     case Op::LiveReady: { if (auto eng = host_.engine()) eng->resendReady(); break; }   // n1/live-pad-note-on: the control thread sends the report within a few ms (the `live.ready` event)
     case Op::NoteOff: { const int tr = c.track, mk = c.n; check(type, host_.call([=](thunder_live* L) { return thunder_live_note_off(L, tr, mk, at); })); break; }
     case Op::Lxp: {   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (thunder_live_lxp, live.h CAP_LXP); the flag still goes to SongFit (with the cap it gives no `lxp` reason).
@@ -309,7 +321,7 @@ void BridgeSession::hello(const Call& h) {
   startPump();
   if (io_.input && !io_.input->isOpen() && !wantedIn_.empty()) { AudioInConfig ic; ic.inId = wantedIn_; ic.sampleRate = (int)host_.sampleRate(); std::string ie; if (io_.input->open(ic, &ie)) setInCfg(ic); }
   const uint32_t caps = host_.liveCaps();
-  const uint32_t caps2 = host_.liveCaps2();   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` below (bit 0 NOTE_CHOP: noteChop, bit 1 LIVE_PAD: livePad); the raw word is `liveCaps2`
+  const uint32_t caps2 = host_.liveCaps2();   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` below (bit 0 NOTE_CHOP: noteChop, bit 1 LIVE_PAD: livePad, bit 6 DRY: noteDry); the raw word is `liveCaps2`
   applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (`clock.follow`, kept in followOn_) is given to it again
   applyLinkFollow();    // n1/link-engine: the same for `link.follow`
   int outLat = 0; long long padBudget = (long long)128 << 20;
@@ -319,7 +331,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"noteDry\":" + ((caps2 & 64u) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"stem\":" + ((caps2 & 32) ? "true" : "false") + ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + ",\"liveCaps2\":" + std::to_string(caps2) + "}";
   body += "," + audioBody();

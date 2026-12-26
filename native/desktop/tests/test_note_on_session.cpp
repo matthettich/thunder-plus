@@ -1,6 +1,8 @@
 // n1/note-on-bridge: the session's `note.on` / `note.off` messages reach thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md): hello caps.noteOn, a hand-played note on an IDLE engine counts in
-// the core's stats, a refusal (a bad field, no engine) is an `err` event and never a reply to the page, and note.off is accepted. No audio is checked here (tests/test_live_noteon.cpp does that in the core).
+// the core's stats, a refusal (a bad field, no engine) is an `err` event and never a reply to the page, and note.off is accepted. No audio is checked here (tests/test_live_noteon.cpp does that in the core),
+// except for the dry note (N1, track -1): a put pad, committed and played back to back on an idle engine, is heard at once, note.off cut silences it, the dry.lvl event arrives.
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <thread>
 #include "bridge_session.h"
@@ -17,7 +19,8 @@ int main() {
   std::atomic<ManualOut*> mo{nullptr};
   tpd::LiveHost host([&] { auto o = std::unique_ptr<ManualOut>(new ManualOut(48000)); mo = o.get(); return std::unique_ptr<tpd::AudioOut>(std::move(o)); });
   std::atomic<bool> run{true};
-  std::thread dev([&] { while (run) { ManualOut* m = mo; if (m && host.active()) m->tick(480); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
+  std::atomic<float> peak{0.f};   // the loudest output sample since the last exchange
+  std::thread dev([&] { while (run) { ManualOut* m = mo; if (m && host.active()) { for (float v : m->tick(480)) { const float a = v < 0 ? -v : v; if (a > peak.load()) peak.store(a); } } std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
   std::mutex m; std::vector<std::string> lines;
   tpd::SessionIo io; io.devWatchMs = 0;
   tpd::BridgeSession s(host, [&](const std::string& l) { std::lock_guard<std::mutex> g(m); lines.push_back(l); }, nullptr, io);
@@ -67,6 +70,29 @@ int main() {
   CHECK(count("\"t\":\"err\"", "note.on") == en + 2 && count("ofsSec must be") == 1, "a shape with ofsSec and no durSec is refused by the shell");
   s.post("{\"t\":\"note.off\",\"track\":99}"); s.drain();
   CHECK(count("\"t\":\"err\"", "note.off") == 1, "a bad note.off: an err event");
+  // N1: DRY NOTES (track -1, hello caps.noteDry)
+  CHECK(count("\"noteDry\":true") >= 1, "hello caps say noteDry");
+  { auto quiet = [&] { for (int i = 0; i < 100; i++) { peak.store(0.f); std::this_thread::sleep_for(std::chrono::milliseconds(100)); if (peak.load() < 1e-4f) return true; } return false; };
+    CHECK(quiet(), "silence before the dry note");
+    const int errs1 = count("\"t\":\"err\"");
+    std::vector<float> x(48000 * 4); for (size_t i = 0; i < x.size(); i++) x[i] = 0.5f * std::sin((float)i * 0.05f);   // four seconds, so only the cut can end it in the test's time
+    const std::string nf = std::to_string(x.size());
+    // as the page sends them after an edit: put, buf.use, pads.commit, note.on with nothing in between
+    s.post("{\"t\":\"put.header\",\"pid\":1,\"id\":0,\"c\":0,\"o\":0,\"n\":" + nf + ",\"last\":true,\"sr\":48000,\"ch\":1,\"frames\":" + nf + "}");
+    s.post("B:" + tpd::base64Encode((const uint8_t*)x.data(), x.size() * 4));
+    s.post("{\"t\":\"buf.use\",\"id\":0,\"pad\":200,\"layer\":0,\"kind\":\"pad\"}");
+    s.post("{\"t\":\"pads.commit\",\"n\":1}");
+    s.post("{\"t\":\"note.on\",\"track\":-1,\"pad\":200,\"voice\":5}"); s.drain();
+    for (int i = 0; i < 200 && !(peak.load() > 0.1f); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(peak.load() > 0.1f, "an idle engine plays a put pad as a dry note at once (peak %g)", peak.load());
+    for (int i = 0; i < 200 && count("\"t\":\"dry.lvl\"", "\"notes\":1,\"noPad\":0") < 1; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(count("\"t\":\"dry.lvl\"", "\"notes\":1,\"noPad\":0") >= 1, "the dry.lvl event arrives (1 note, none without a pad)");
+    s.post("{\"t\":\"note.off\",\"track\":-1,\"voices\":32,\"cut\":true}"); s.drain();
+    CHECK(quiet(), "note.off cut silences the dry note");
+    CHECK(count("\"t\":\"err\"") == errs1, "no err event from the dry put, note.on and note.off");
+    const int en1 = count("\"t\":\"err\"", "note.on");
+    s.post("{\"t\":\"note.on\",\"track\":-1,\"pad\":200}"); s.drain();
+    CHECK(count("\"t\":\"err\"", "note.on") == en1 + 1, "a dry note.on without a voice is refused"); }
   run = false; dev.join(); s.shutdown(); host.shutdown();
   std::printf("note_on_session: %d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;
