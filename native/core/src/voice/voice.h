@@ -154,7 +154,6 @@ class VoicePool {
   double relTc(const Voice& v) const { return v.syn ? v.rel / 4.6 : 0.004; }
   bool live1(const Voice& v, double at) const { return !v.ended && !(v.hasStop && v.stopAt <= at); }
   void kill(int vi, double at, double tc = 0.004, bool stop = false);
-  void unbook(Voice& v, double t);
   void pitchMods(Voice& v, double t, double base, const SeqEvent& e, const double* arp);
   void modVoice(int vi, const SeqEvent& e, const double* arp);
   void tErase(int track, int k);

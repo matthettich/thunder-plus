@@ -571,7 +571,7 @@ int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, dou
    IT NEEDS NO SONG AND NO PLAY and does not hear them: IDLE or PLAYING, a song the shell's SongFit refused, a pad no track plays. A stop, a play, a track's mute or a reset track leaves it alone (note_off_dry ends it), and
    with no dry note the output is bit for bit what it is without this call. It is not counted in stats.voices / notes*; the DRYLVL record counts it. The idle fade neither fades nor counts it.
    PADS: played after the quantum's pads snapshot is adopted, so a note sent after thunder_live_pads_publish finds the pads of that publish. A pad with no buffer is silent (DRYLVL no_pad).
-   voice   0 .. THUNDER_LIVE_DRY_VOICES - 1: the caller names it, for note_off_dry and the TIE. A note on a voice that still sounds lets the old one go (4 ms; a synth pad's release, at most 50 ms) as it starts, and drops the
+   voice   0 .. THUNDER_LIVE_DRY_VOICES - 1: the caller names it, for note_off_dry and the TIE. A note on a voice that still sounds lets the old one go (4 ms; a synth pad's release, at most 50 ms; one already in its release keeps that: cut it first to end it) as it starts, and drops the
            notes booked on that voice for its own time or later; voices never affect one another: choke groups, retriggers and mono are the caller's (note_off_dry with cut).
    note, vel, pan, x   as thunder_live_note_on(_x). flags: DRY_REV reverse; DRY_NOLIM the limiter is out of the path (from this note on, until a note without it); DRY_TIE no new note: the voice's sounding note goes to `note`
            over `glide` seconds (0: at once) from the pitch it has then, its level kept (Mono + Legato); nothing sounding: nothing happens; x must have nothing.

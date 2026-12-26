@@ -61,7 +61,7 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 
 | field | type / range | default | meaning |
 |---|---|---|---|
-| `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
+| `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go (one already in its release keeps that: `cut` it first to end it) and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
 | `pad`, `note`, `vel`, `pan`, `at` | as a track's note | | `at` in the future: booked in the voice at once, sample-exact; several may wait on one voice (PLAY SLICES), each ending the one before |
 | `flags` | 0, or 2 + 4 + 8 | 0 | 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). Bit 1 (POLY) is refused |
 | `from` | -1, or 0..127 | -1 | with `glide` above 0: start at this note's pitch and slide to `note` |

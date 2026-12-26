@@ -266,12 +266,14 @@ bool VoicePool::retune(int tr, double t, double rate, double dur) {
   }
   return any;
 }
-void VoicePool::unbook(Voice& v, double t) { v.hasStop = true; v.stopAt = t; v.t0 = t; v.end = t; }   // booked, never to sound: it ends at the next block that reaches `t`, not at the time it was booked for
+// (A booked voice has not been read yet: it leaves the pool here and now, so what is given next in the same quantum has its slot.)
 void VoicePool::takeTrack(int tr, double t) {
   if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
-  for (int ai = 0; ai < nAlive_; ai++) {
-    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
-    if (v.t0 >= std::max(t, now_)) unbook(v, now_); else if (live1(v, t)) kill(alive_[ai], t, v.syn ? std::min(relTc(v), 0.05) : 0.004);
+  for (int ai = 0; ai < nAlive_;) {
+    const int vi = alive_[ai]; Voice& v = V_[(size_t)vi]; if (v.track != tr || v.ended) { ai++; continue; }
+    if (v.t0 >= std::max(t, now_)) { tRemove(vi); aliveErase(ai); continue; }
+    if (live1(v, t)) kill(vi, t, v.syn ? std::min(relTc(v), 0.05) : 0.004);
+    ai++;
   }
   nT_[tr] = 0;
 }
@@ -283,11 +285,11 @@ void VoicePool::offTrack(int tr, double t) {
 void VoicePool::cutTrack(int tr, double t, double tc) {
   if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
   t = std::max(t, now_);
-  for (int ai = 0; ai < nAlive_; ai++) {
-    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
-    if (v.t0 >= t - 1e-6) { unbook(v, now_); continue; }
+  for (int ai = 0; ai < nAlive_;) {
+    const int vi = alive_[ai]; Voice& v = V_[(size_t)vi]; if (v.track != tr || v.ended) { ai++; continue; }
+    if (v.t0 >= t - 1e-6) { tRemove(vi); aliveErase(ai); continue; }
     v.f.prune(now_); const double cur = v.f.at(t); v.f.cancel(t); v.f.lin(cur, t); v.f.target(0, t, tc);
-    v.stopAt = v.hasStop ? std::min(v.stopAt, t) : t; v.hasStop = true; v.end = std::min(v.end, t + tc * 12); track(v);
+    v.stopAt = v.hasStop ? std::min(v.stopAt, t) : t; v.hasStop = true; v.end = std::min(v.end, t + tc * 12); track(v); ai++;
   }
   nT_[tr] = 0;
 }

@@ -163,6 +163,8 @@ int main() {
     l.clear(); r.clear(); f = 128;
     { Host H(opts()); load(H); for (int k = 0; k < 60; k++) lv(H, 1, 0, 1000 + k * 12000); H.run(l, r, 24000, 480, f); lv(H, 0.5, 0, -1); H.run(l, r, 4800, 480, f); CHECK(H.h->dryForTest().voices() == 1, "a note now drops what was booked on its voice (%d)", H.h->dryForTest().voices()); H.run(l, r, 48000, 480, f); CHECK(std::fabs(peakOf(l, 30000, 70000) - 0.45) < 1e-5, "and plays alone (%g)", peakOf(l, 30000, 70000));
       for (int q = 0; q < 6; q++) { for (int k = 0; k < 64; k++) lv(H, 1, 3, f + 1000 + (int64_t)k * 12000); H.run(l, r, 960, 480, f); H.h->noteOffDry(1u << 3, 1, -1); H.run(l, r, 960, 480, f); }
+      for (int q = 0; q < 4; q++) { if (q & 1) H.h->noteOffDry(1u << 3, 1, -1); for (int k = 0; k < 64; k++) lv(H, 1, 3, f + 2000 + (int64_t)k * 12000); if (q >= 2) H.run(l, r, 480, 480, f); }   // again at once, with a cut and without, in one quantum
+      CHECK(H.h->dryForTest().pool().dropped() == 0 && H.h->dryForTest().voices() <= 66, "64 slices again with nothing rendered between (%u dropped, %d voices)", H.h->dryForTest().pool().dropped(), H.h->dryForTest().voices()); H.h->noteOffDry(1u << 3, 1, -1); H.run(l, r, 960, 480, f);
       CHECK(H.h->dryForTest().pool().dropped() == 0 && H.h->dryForTest().voices() <= 2, "booked and cut six times: no voice kept, none dropped (%u, %d)", H.h->dryForTest().pool().dropped(), H.h->dryForTest().voices()); }
     // a tie booked for later keeps the glide that runs until then
     l.clear(); r.clear(); f = 128;
