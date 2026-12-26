@@ -10,7 +10,7 @@ Keep this file up to date at the end of a work session.
 - **Branches:** `beta` = build 909. `native` = page build 909 + dry notes in the engine (hello `caps.noteDry`) + the 18 Dec review fixes. `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`. From #1047 (native b71c3c58, page build 909): Android beta 1716 is in the link (26 Dec, 04:24); desktop is run 787, `0.0.0-native.787`: if the link still holds an older one, look at that run (its Mac job waits for a machine; rerun it if it was cancelled).
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are still open with a note that they can be closed: the owner's click.
-- **Seen in the code, not changed or tried by ear:** on the native engine a DRUM key held on a track is cut when the key goes up (`note.off` goes for every held key); on the web it rings. `ncHandNote`'s `hold` should be true for synth slots only. One line, asks for an ear check.
+- **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
 - **#890** (notes: queue the Quite Noise Android port) is still open into `native`.
 - **CI:** the runners take about one native PR at a time (1 to 2 hours each). Stack native work in one PR when it ships together. Build and run the full ctest locally first (2 cores: 35 min): it caught a size pin CI would have found an hour later.
 - **Owner's answers (25 Dec, 08:52), all yes:** sync builds 901 to 905 into `native` (#1032, merged 25 Dec); fix the Piano knock and the Partials release (build 906); Shape panels with a picker on the drum machines and pump Phase (build 907, #1034).
@@ -60,7 +60,6 @@ Before building:
 - Read docs/port/NOTE-ON-BRIDGE.md ("Dry notes: track -1" and "Live-engine pads") and native/core/src/live/dry_bus.h on `native`. Extend that contract (track -1), don't build a second one.
 - The hard part: a live engine runs in a node per pad and track (LivePool), made on the control side, with a memory budget; the dry bus has voices but no nodes. Decide where a dry node lives, who makes it, when it is freed, and what it costs in memory and CPU, and write that down before coding.
 - Recheck what still plays through web audio (the list in NEXT, PLANNED, item 2) against the code, and open PRs for overlap.
-- Small fix to take along if I say yes: held drum keys on a track are cut at key up on the native engine (they ring on the web).
 
 Rules:
 - Each step behind a hello cap; older apps keep working; today's path stays as the fallback. The web app must not change.
@@ -84,6 +83,12 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 910 (26 Dec 2026): a held drum key on a track rings out on the native engine
+
+- Owner: "Ring out". `ncHandNote` asks for a held voice for synth slots only; a drum pad's key sends no `note.off`, as the page's own `previewOff` never let a drum go. Page only, no audio-thread code. Test: `tests/native-note-on.test.js`.
+- Owner's punch list:
+  - [ ] Native app, Phrase or INST: a long drum (Shear: Sub impact) on a track, tap a key and let go at once. Pass: it rings to its end; a synth pad still stops with its release. (910)
 
 ## Build 909 (26 Dec 2026): N2, the page client for dry notes (the native half, N1, is in `native`)
 
