@@ -18,6 +18,9 @@ namespace thunder {
 int midi_begin(thunder_midi* h, double now, double blockSec, double fxLatSec, uint64_t audible);
 // The scheduler for onStep / onEvent. The caller owns the call order. AUDIO THREAD.
 MidiSched& midi_sched(thunder_midi* h);
+// AUDIO THREAD. MidiSched::stop / panic, and the wrapper's live-key handles forgotten with them (both free every handle: a kept one would end whichever key gets it next).
+void midi_stop_now(thunder_midi* h, double now);
+void midi_panic_now(thunder_midi* h, double now);
 // AUDIO THREAD. book(now, seqTime, bpm, alive) and publishes the counters and the block's start (the clock map's floor reads it). false on a bad argument (nothing booked).
 bool midi_end(thunder_midi* h, double now, double seqTime, double bpm, bool alive);
 // ANY thread (relaxed atomic): the `now` of the last midi_end, seconds; negative before the first.

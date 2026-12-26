@@ -7,7 +7,6 @@
 //   HOT-PLUG  MIDIClientCreate's notify proc (kMIDIMsgSetupChanged / ObjectAdded / ObjectRemoved) sets the manager's flag. CoreMIDI delivers notifications on the run loop of the thread that made the client: the
 //             shell makes the backend on the main thread; the manager also scans every 3 s whatever happens.
 #if defined(__APPLE__)
-#include <algorithm>
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMIDI/CoreMIDI.h>
 #include <mach/mach_time.h>
@@ -120,8 +119,6 @@ class CoreMidi : public MidiBackend {
     Conn c;
     { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; parked_.push_back(c.ctx); conn_.erase(it); }   // NAT-031: park first (can throw), then erase (noexcept)
     MIDIPortDisconnectSource(inPort_, c.src);
-    // D-10: no read callback follows the disconnect, so the parked context (and its 64 KiB ring) can go now instead of living for the whole process
-    { std::lock_guard<std::mutex> g(m_); parked_.erase(std::remove(parked_.begin(), parked_.end(), c.ctx), parked_.end()); }
   }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(m_); onChange_ = std::move(f); }
   int64_t ticksToNs(int64_t ticks) const override { const auto t = timebase(); return (int64_t)((unsigned __int128)(uint64_t)ticks * t.numer / t.denom); }

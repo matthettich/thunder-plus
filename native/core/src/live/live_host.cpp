@@ -2683,7 +2683,7 @@ void LiveHost::midiBegin(double t0, int64_t qStart) {
   if (rc < 0) {   // cannot happen with finite arguments (midi_host.h): counted; the first one panics the gear (the scheduler's own PANIC, not the control-ring call: this is the audio thread) and says so once
     nMidiOps_ = 0; midiBeginFailed_++;
     if (!midiBeginFailedOnce_) {
-      midiBeginFailedOnce_ = true; midi_sched(midi_).panic(t0);
+      midiBeginFailedOnce_ = true; midi_panic_now(midi_, t0);
       thunder_live_ev_error e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_ERROR; e.h.f = qStart; e.where = THUNDER_LIVE_WHERE_MIDI; e.code = rc; e.fatal = 0;
       post(&e, sizeof e);
     }
@@ -2692,7 +2692,7 @@ void LiveHost::midiBegin(double t0, int64_t qStart) {
   }
   midiOk_ = true;
   MidiSched& ms = midi_sched(midi_);
-  for (int i = 0; i < nMidiOps_; i++) { if (midiOps_[i].start) { ms.start(midiOps_[i].spp, t0); } else { ms.stop(t0); } }
+  for (int i = 0; i < nMidiOps_; i++) { if (midiOps_[i].start) { ms.start(midiOps_[i].spp, t0); } else { midi_stop_now(midi_, t0); } }
   nMidiOps_ = 0;
 }
 void LiveHost::midiEnd(double t0) {

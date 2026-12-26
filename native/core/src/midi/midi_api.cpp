@@ -169,6 +169,8 @@ int midi_begin(thunder_midi* h, double now, double blockSec, double fxLatSec, ui
   return blockBegin(h, now, blockSec, true, fxLatSec, audible);
 }
 MidiSched& midi_sched(thunder_midi* h) { return h->sched; }
+void midi_stop_now(thunder_midi* h, double now) { for (int& k : h->keySlot) k = -1; h->sched.stop(now); }
+void midi_panic_now(thunder_midi* h, double now) { for (int& k : h->keySlot) k = -1; h->sched.panic(now); }
 bool midi_end(thunder_midi* h, double now, double seqTime, double bpm, bool alive) {
   if (!h || !fin(now) || now < 0 || !fin(seqTime) || !(bpm > 0) || !fin(bpm)) return false;
   blockEnd(h, now, seqTime, bpm, alive);

@@ -198,10 +198,14 @@ class FxHost {
 
   // ---- audio thread (between blocks) ----
   void commit(FxPlan* p);                       // set(chain): slots in the plan's order, objects of equal key kept, idle = 0
-  void psetAt(double at, int slot, const double* p12);
-  void psetMod(double at, int slot, const double* mp, int n);   // FXV for a MODFX slot: its new module values (the table's order)   // the core's tcAt(proc, at, {pset:{slot, p}}): applied by the first block starting within 64 samples of `at`
+  void psetAt(double at, int slot, const double* p12, bool fxv = false);   // fxv: from an FXV command (dropFxv removes these)
+  void psetMod(double at, int slot, const double* mp, int n, bool fxv = false);   // FXV for a MODFX slot: its new module values (the table's order)   // the core's tcAt(proc, at, {pset:{slot, p}}): applied by the first block starting within 64 samples of `at`
   void lane(int k, double v, double at);        // k 0..7 sw0..sw7, 8 flx, 9 gat, 10 rtg: setValueAtTime (read once a block, at its start)
   void reset(double at);                        // fxreset: every lane cancelled from `at` and -1 there
+  // The sequencer's STOP (FxBank::reset). dropFxv: every queued FXV change goes, due or booked ahead; the knobs' changes stay. restore: a non-pump slot takes these values NOW (not through the queue, which a
+  // commit does not clear: queued values would land on the next chain's slot). Both: no allocation, no lock.
+  void dropFxv();
+  void restore(int slot, const double* p, int n);
   void setRest(bool on, double now);            // {rest}: from now + 0.1 s the node hears silence
   void setLevels(bool on) { lvl_ = on; lvlN_ = 0; std::memset(lvlP_, 0, sizeof lvlP_); }   // {lvl}
   void setTelemetry(bool on) { tel_ = on; }     // {tel}
@@ -312,7 +316,7 @@ class FxHost {
   void runSlot(Slot& s, int n, bool pqOn, bool meter);   // one slot's part of p1 (the worklet's loop body), on Lb_ / Rb_ in place
   void mixRun(Slot* s, Ghost** g, int ng, int n, bool pqOn);   // SWAP FADE: s (fading in, may be null) and ghosts on the same input, weighted
   void ghostDone(Ghost& g);
-  struct Q { double at; int slot; int n; double p[kModMaxParams]; bool rt; };   // rt (PP): from psetModRt
+  struct Q { double at; int slot; int n; double p[kModMaxParams]; bool rt, fxv; };   // rt (PP): from psetModRt; fxv: booked by an FXV command
   void seedPlan(FxPlan* pl);                      // P3b (control thread)
   void applyEntry(Slot& s, const FxEntry& c, bool fresh = false);   // fresh: a slot made by this commit (the JS's new slot: not `dirty`)
   void applyPset(int slot, const double* p, int n);

@@ -33,6 +33,42 @@ using namespace lt;
 
 constexpr int Q = THUNDER_LIVE_QUANTUM;
 
+// FXV ACROSS STOP (review of #1044). The sequencer's FXV values wait in the host's pset queue until their time; a commit does not clear that queue.
+static std::string odSong(int drive) {
+  std::string rows, sng = "[", tfx = "[", mix = "[";
+  for (int r = 0; r < 32; r++) rows += std::string(r ? "," : "") + "[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]";
+  for (int y = 0; y < 4; y++) { sng += y ? ",[" : "["; for (int t = 0; t <= 32; t++) sng += std::string(t ? "," : "") + (t == 0 ? "0" : "-1"); sng += "]"; }
+  for (int t = 0; t < 32; t++) {
+    tfx += std::string(t ? "," : "") + (t == 0 ? "[{\"type\":\"odrive\",\"on\":true,\"drive\":" + std::to_string(drive) + ",\"tone\":100,\"out\":40,\"mix\":255}]" : std::string("[]"));
+    mix += std::string(t ? "," : "") + "{\"vol\":224,\"trim\":128,\"pan\":128}";
+  }
+  return "{\"v\":9,\"bpm\":120,\"swing\":50,\"ntr\":16,\"lpb\":8,\"ticks\":6,\"dlen\":32,\"limiter\":false,\"phrases\":[[" + rows + "]],\"chains\":[[[0,0]]],\"song\":" + sng + "],\"tfx\":" + tfx + "],\"mix\":" + mix + "],\"plen\":[32]}";
+}
+using Params = std::array<double, 12>;
+static Params slotP(Host& H) { Params p; for (int k = 0; k < 12; k++) p[(size_t)k] = H.h->fxBank_->host(0).chain_[0].p[k]; return p; }
+static void fxvEvent(Host& H, double ahead) {   // FXV 00 on track 0, slot 0, the first parameter (drive)
+  SeqEvent e; e.type = SEV_FXP; e.track = 0; e.slot = 0; e.pi = 0; e.v = 0; e.t = H.h->mix_->now() + ahead;
+  CHECK(H.h->fxBank_->event(e, H.h->mix_->now(), *H.h->mix_), "the FXV event is taken");
+}
+static void fxvAcrossStop() {
+  PadSet ps;
+  auto start = [&](Host& H, int64_t& f, int drive) { CHECK(!H.song(odSong(drive)) && !H.loadPads(ps) && !H->play(playOpts(THUNDER_LIVE_NOW)), "FXV: play"); H.run(48000 / 5, Q, f); };
+  Params as120, as200;
+  { Host R(opts(THUNDER_LIVE_F_EFFECTS)); int64_t f = 0; start(R, f, 120); as120 = slotP(R); }
+  { Host R(opts(THUNDER_LIVE_F_EFFECTS)); int64_t f = 0; start(R, f, 200); as200 = slotP(R); }
+  CHECK(as120 != as200, "FXV: the two songs' slots differ");
+  { Host H(opts(THUNDER_LIVE_F_EFFECTS)); int64_t f = 0; start(H, f, 120);   // STOP, another song and PLAY in one quantum
+    fxvEvent(H, 0); H.run(Q * 8, Q, f); CHECK(slotP(H) != as120, "FXV: the value is in force while playing");
+    CHECK(!H->stop(THUNDER_LIVE_NOW) && !H.song(odSong(200), 2) && !H->play(playOpts(THUNDER_LIVE_NOW)), "FXV: stop, song, play");
+    H.run(48000 / 5, Q, f); CHECK(slotP(H) == as200, "FXV: the next play has its own song's values, not what STOP restored (p0 %g, want %g)", slotP(H)[0], as200[0]); }
+  { Host H(opts(THUNDER_LIVE_F_EFFECTS)); int64_t f = 0; start(H, f, 120);   // booked ahead of the STOP
+    fxvEvent(H, 0.05); H.run(Q, Q, f); CHECK(!H->stop(THUNDER_LIVE_NOW), "FXV: stop"); H.run(48000 / 5, Q, f);
+    CHECK(slotP(H) == as120, "FXV: a value booked ahead does not land after STOP (p0 %g, want %g)", slotP(H)[0], as120[0]); }
+  { Host H(opts(THUNDER_LIVE_F_EFFECTS)); int64_t f = 0; start(H, f, 120);   // a knob's change waiting in the same queue stays
+    H.h->fxBank_->host(0).psetAt(H.h->mix_->now() + 0.05, 0, as200.data()); CHECK(!H->stop(THUNDER_LIVE_NOW), "FXV: stop"); H.run(48000 / 5, Q, f);
+    CHECK(slotP(H) == as200, "FXV: a knob change booked ahead survives STOP"); }
+}
+
 int main() {
   const std::string song = electro(); PadSet ps;
   Host H(opts(THUNDER_LIVE_F_EFFECTS)); if (!H.h) return 1;
@@ -64,5 +100,6 @@ int main() {
   H->play(po); H.run(Q * 4, Q, fr);
   const double fresh = F.h->fxBank_->host(32).lanes_[8]->at(F.h->mix_->now() + 0.5);
   CHECK(lanesNow(32, 8) == fresh, "PLAY from the top after STOP: master FLX lane equals a fresh load's (%g vs %g)", lanesNow(32, 8), fresh);
+  fxvAcrossStop();
   std::printf("%d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }

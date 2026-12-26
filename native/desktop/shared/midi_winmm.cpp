@@ -181,18 +181,19 @@ class WinMm : public MidiBackend {
   void closeInput(int64_t key) override {
     std::shared_ptr<InCtx> c;
     { std::lock_guard<std::mutex> g(m_); auto it = conn_.find(key); if (it == conn_.end()) return; c = it->second; parked_.push_back(c); conn_.erase(it); }   // NAT-031: park first (the only call that can throw), then erase (noexcept): a throw leaves the entry connected and owned
-    stopClose(*c);   // outside the lock: midiInReset / midiInClose wait for a callback in flight
-    // D-10: midiInClose has returned, so no callback can still hold the context: free it (and its ring) instead of parking it for the whole process
-    { std::lock_guard<std::mutex> g(m_); parked_.erase(std::remove(parked_.begin(), parked_.end(), c), parked_.end()); }
+    const bool closed = stopClose(*c);   // outside the lock: midiInReset / midiInClose wait for a callback in flight
+    // D-10: midiInClose succeeded, so no callback can still hold the context: free it (and its ring) instead of parking it for the whole process. A failed close leaves it parked
+    if (closed) { std::lock_guard<std::mutex> g(m_); parked_.erase(std::remove(parked_.begin(), parked_.end(), c), parked_.end()); }
   }
   void setChangeHandler(std::function<void()> f) override { std::lock_guard<std::mutex> g(handlerMutex()); handlerFn() = std::move(f); }
   bool outputStamped() const override { return false; }   // WinMM sends at once: the core tells the sender to hold each message until it is due
   // ticksToNs: the default (identity): the callback already pushes host_clock ns
  private:
-  static void stopClose(InCtx& c) {
-    if (!c.h) return;
-    midiInStop(c.h); midiInReset(c.h); midiInClose(c.h);   // no callback after midiInClose returns; the parked context makes a straggler harmless anyway
+  static bool stopClose(InCtx& c) {
+    if (!c.h) return true;
+    midiInStop(c.h); midiInReset(c.h); const bool closed = midiInClose(c.h) == MMSYSERR_NOERROR;   // no callback after midiInClose returns; the parked context makes a straggler harmless anyway
     c.h = nullptr;
+    return closed;
   }
   std::vector<MidiSlotTable::Row> outRows() {   // m_ held
     std::vector<std::string> names; std::vector<int> idx;
