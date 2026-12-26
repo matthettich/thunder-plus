@@ -19,6 +19,36 @@ Keep this file up to date at the end of a work session.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 - **Other open PRs, all into `native`, untouched since 18 Dec or before:** #912, #913 (code-review fixes), #914 (a flaky test), #890 (notes). #913 still merges cleanly, the others conflict with `native`. Check whether they are still needed.
 
+## NEXT, PLANNED (owner, 25 Dec 2026, 21:48): in the native apps, everything plays through the native engine
+
+His words: "we should make everything in the native app work through the native engine, so they all match". **The direction is decided; nothing is built yet.** The web app keeps its own engine. PARITY-AUDIT (branch `native`) is the source for what falls back: read it again before starting, its last large refresh was 11 Dec.
+
+**Why:** the native apps have two sound paths. A pad can differ between the Synth page and the song, and one path can fail while the other plays (the Mac silence, next section).
+
+**What still plays through web audio in a native app (read from the code at build 907):**
+
+1. **The Synth page:** Play, pad taps, its keys, MIDI keys there, Audition (`play`, `playNote`, `holdNote` into `padOut`).
+2. **Dry previews with no track:** PLAY SLICES, the ACID and generator pickers, timed previews (`preview` without `hand`); keys on an instrument no track plays; live-engine keys with SLICES, SYNC or an OFFSET, or on a track whose engine is not ready; live chip pads.
+3. **Players straight into `master`:** the preset browser, sample browser, sample editor and recorder playback, the recorder's Monitor (natively: missing), the test tone, the metronome when the page plays it.
+4. **Songs that fall back whole:** the owner's own SoundFonts (and a General MIDI preset too big for the pad budget); the blocks left in `host.blocked()` and `songFit`, most of them only on an older shell.
+
+**Suggested order, each step its own PR behind a hello cap, so an older shell keeps today's path:**
+
+- [ ] N1. **A dry preview path in the core:** a note on a pad with no track (no track effects, chains or mixer strip), through the output level and the safety limiter as `padOut` does, for a pad the song does not use, whatever the song's verdict, stopped or playing. Rendered pads first. Audio-thread work: the lead writes or reviews it.
+- [ ] N2. **The page client:** Synth page and dry previews use N1. The pad's newest render must be in the core before the note (an Audition plays right after an edit). Keep glide, Mono + Legato, choke, gate and release; the Synth page meter and scope read the core.
+- [ ] N3. **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), then live chips (the core has none live).
+- [ ] N4. **A plain buffer player in the core** for browsers, editor, recorder playback and the test tone (put, play, stop, position); then the metronome and native input monitoring (already in future work).
+- [ ] N5. **The owner's own SoundFonts** sent to the core, and the rest of the fallback list from a fresh audit.
+- [ ] N6. **No web audio output in a native app:** once nothing needs it, do not start the page's AudioContext there. Until then log each sound that still uses it, so a gap shows in the playback report.
+
+**Check on every step:** the same pad on the Synth page and dry in a song match in level and sound; tap-to-sound delay on the Fold is no worse than now; the web app is unchanged.
+
+## Mac app silence (24 and 25 Dec 2026): most likely System EQ, not this app
+
+- Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
+- **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
+- Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
 ## Build 906 (25 Dec 2026): the Piano's hammer thump and the Partials release (the owner said yes to both)
 
 **Old songs that use Piano or Partials pads sound different, and Piano pads sit louder in the mix.** A render is brought to the same peak as before, and the knock used to be that peak: with it down, the strings come up. Default Piano, RMS from 100 to 500 ms, before → after: C2 −22 → −15 dB, C4 −29 → −11.5 dB, C5 −41 → −14 dB. The owner may want Piano pads in old songs turned down. Other engines are unchanged (engine goldens: only Piano and Partials entries moved).
@@ -256,7 +286,7 @@ Plan and mockups approved by the owner on 24 Dec: https://claude.ai/artifact/Qa6
 - Owner, 24 Dec, native Mac app (web 882): "pressing play on the synth page on mac causes a small burst of sound and then no more sound until resetting the audio engine"; phrases still play (native engine). Also a USB take that came in about -38 dB and looked empty until normalized. **Not reproduced and not fixed:** full level in WebKitGTK through repeated Play, reset, idle fade, and recording with Monitor on. 882 and 888 have the same sound path.
 - `sndProbe` (Synth page Play) logs render, pad bus and master levels, the last 150 ms of each, the clock and the limiter's state, with a verdict. Reads analysers that already exist; nothing in the sound changes. `sndInput` logs which input opened and its settings; each take logs its peak. Tests: `tests/hand-sound-report.test.js`.
 - **The Mac app gets this only after `beta` is synced into `native`** (PR #1023) and a new desktop build is made.
-- Suspects: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
+- **25 Dec: most likely System EQ; see "Mac app silence" near the top.** Suspects before that: a stopped limiter worklet, or the page's output being lost after the master while the native engine holds the device. The quiet take looks upstream of the recorder (a 0.5 input records as 0.5 in Chrome).
 - Owner's punch list:
   - [ ] Mac app, once it carries build 891: on the Synth page press Play until it goes silent, press it once more, then copy the playback report BEFORE Reset audio engine and send it. (891)
   - [ ] Mac app: check the USB input's level in macOS Sound settings, record once, and send the report. (891)
@@ -3387,7 +3417,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 **STEM (24 Dec): you said yes.** Left for you: its checks under Build 900 at the top.
 
-**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882, cause not found):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Desktop build native.767 (25 Dec) has it: copy the playback report before resetting: it says where the sound stops.
+**Mac app: Play on the Synth page gives a burst, then silence until Reset audio engine (24 Dec, seen on web build 882; 25 Dec: most likely System EQ, quit it first and try):** try after a reset with LIMITER off, then a normal pad before opening the recorder. Desktop build native.767 (25 Dec) has it: copy the playback report before resetting: it says where the sound stops.
 
 **Blast Beats files (20 Dec, FM importers):** copy a few Blast Beats song / kit files from its SD card (and tell me which sounds you like) and drop them in the chat or the repo; the format is undocumented so the importer waits for them. MEGAfm: export a bank or preset as `.syx` from the MEGAfm and try File > Import.
 
