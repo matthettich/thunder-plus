@@ -2,6 +2,7 @@
 #include "fx/fxbank.h"
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 
 #include "modfx/modfx.h"
@@ -46,6 +47,14 @@ void FxBank::moveAudio(const int* from, Mixer& m) {
   int to[kSongNT + 1]; for (int t = 0; t <= kSongNT; t++) to[t] = t;
   for (int t = 0; t < kSongNT; t++) { h_[t] = was[from[t]]; keys_[t] = keys[from[t]]; to[from[t]] = t; }
   for (int i = 0; i < nPend_; i++) if (pend_[i].track >= 0 && pend_[i].track < kSongNT) pend_[i].track = to[pend_[i].track];
+  // the FXV override masks go with their hosts too (reset() reads them to give each moved slot its own settings back): one row of temporary, cycle by cycle, no allocation
+  uint32_t done = 0;
+  for (int s = 0; s < kSongNT; s++) {
+    if (done >> s & 1u) continue;
+    Ov first[kFxSlots]; std::memcpy(first, ov_[s], sizeof first);
+    int t = s; for (; from[t] != s; t = from[t]) { std::memcpy(ov_[t], ov_[from[t]], sizeof first); done |= 1u << t; }
+    std::memcpy(ov_[t], first, sizeof first); done |= 1u << t;
+  }
   for (int t = 0; t < kSongNT; t++) m.setFx(t, h_[t]->running() ? &FxBank::hook : nullptr, this);
   m.setFxTaps(keyMask());
 }
@@ -73,6 +82,16 @@ void FxBank::flush(int track, double now) {   // fxcFlush: booked at max(t, now)
 void FxBank::reset(int track, double t, double now) {
   if (track < 0 || track > kSongNT) return;
   const double at = std::max(t, now); h_[track]->reset(at);
+  // resetSeq: fxOv.clear() and each moved slot gets its own settings again (FXV values must not come back with the next FXV of the slot, nor into the next song)
+  // applied NOW, not queued (`at` is inside this quantum: the live host's command time): a PLAY or an fx commit that follows in the same quantum must find nothing of the old song waiting
+  FxHost& H = *h_[track]; H.dropFxv();
+  for (int k = 0; k < kFxSlots; k++) {
+    Ov& o = ov_[track][k]; if (!o.mask) continue; o.mask = 0;
+    const FxEntry* c = nullptr; for (int i = 0; i < H.chainSize(); i++) if (H.chainEntry(i)->slot == k) { c = H.chainEntry(i); break; }
+    if (!c || fx_is_pump(c->t)) continue;
+    if (fx_is_mod(c->t)) { double bytes[kModMaxParams], mp[kModMaxParams]; for (int i = 0; i < c->nmp; i++) bytes[i] = c->mb[i]; fx_mod_map(c->t, bytes, mp); H.restore(k, mp, c->nmp); }
+    else { double p[12]; fx_map(c->t, c->vals, sr_, bpm_, restartN_, p); H.restore(k, p, 12); }
+  }
   int w = 0; for (int i = 0; i < nPend_; i++) if (pend_[i].track != track) pend_[w++] = pend_[i]; nPend_ = w;
 }
 bool FxBank::event(const SeqEvent& e, double now, const Mixer& m) {
@@ -91,13 +110,13 @@ bool FxBank::event(const SeqEvent& e, double now, const Mixer& m) {
       int bmin, bmax; if (e.slot < 0 || e.slot >= kFxSlots || !fx_mod_bounds(c->t, e.pi, &bmin, &bmax)) return false;
       Ov& o = ov_[tr][e.slot]; o.v[e.pi] = bmin + js_round((double)(bmax - bmin) * e.v / 255); o.mask |= 1u << e.pi;
       double bytes[kModMaxParams], mp[kModMaxParams]; for (int i = 0; i < c->nmp; i++) bytes[i] = o.mask >> i & 1u ? o.v[i] : c->mb[i];
-      fx_mod_map(c->t, bytes, mp); H.psetMod(std::max(e.t, now), e.slot, mp, c->nmp); return true;
+      fx_mod_map(c->t, bytes, mp); H.psetMod(std::max(e.t, now), e.slot, mp, c->nmp, true); return true;
     }
     if (!c || e.slot < 0 || e.slot >= kFxSlots || e.pi < 0 || e.pi >= c->nvals) return false;
     Ov& o = ov_[tr][e.slot]; const int mn = fx_param_min(c->t, e.pi), mx = fx_param_max(c->t, e.pi);
     o.v[e.pi] = mn + js_round((double)(mx - mn) * e.v / 255); o.mask |= 1u << e.pi;
     double vals[12]; for (int i = 0; i < 12; i++) vals[i] = c->vals[i]; for (int i = 0; i < c->nvals; i++) if (o.mask >> i & 1u) vals[i] = o.v[i];
-    double p[12]; fx_map(c->t, vals, sr_, bpm_, restartN_, p); H.psetAt(std::max(e.t, now), e.slot, p); return true;
+    double p[12]; fx_map(c->t, vals, sr_, bpm_, restartN_, p); H.psetAt(std::max(e.t, now), e.slot, p, true); return true;
   }
   return false;
 }

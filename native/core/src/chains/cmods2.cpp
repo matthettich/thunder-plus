@@ -155,7 +155,7 @@ class Resample : public WModule {
         int free = -1; for (int k = 0; k < 2; k++) if (!lent_[k]) { free = k; break; }
         if (free >= 0) {
           arm_ = false; len_ = (int)jmin(c.sr * 32, barLen * kRsBars[(int)clamp((double)i32(io.p[1]), 0, 3)]); if (len_ > cap_) len_ = cap_;
-          cur_ = free; std::memset(L_[cur_].get(), 0, sizeof(float) * (size_t)len_); std::memset(R_[cur_].get(), 0, sizeof(float) * (size_t)len_); n_ = 0; from = (int)off;
+          cur_ = free; n_ = 0; from = (int)off;   // (no memset of len_ floats here: the take is handed out only after all len_ frames were written below)
         }
       }
     }

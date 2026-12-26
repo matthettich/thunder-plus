@@ -286,16 +286,16 @@ void FxHost::commit(FxPlan* pl) {
 }
 void FxHost::kill() { dead_flag_ = true; }
 
-void FxHost::psetAt(double at, int slot, const double* p12) {
+void FxHost::psetAt(double at, int slot, const double* p12, bool fxv) {
   if (nq_ >= kFxQueue) { qDropped_++; return; }
   int i = nq_; while (i > 0 && q_[i - 1].at > at) { q_[i] = q_[i - 1]; i--; }
-  q_[i].at = at; q_[i].slot = slot; q_[i].n = 12; for (int k = 0; k < 12; k++) q_[i].p[k] = p12[k]; q_[i].rt = false; nq_++;
+  q_[i].at = at; q_[i].slot = slot; q_[i].n = 12; for (int k = 0; k < 12; k++) q_[i].p[k] = p12[k]; q_[i].rt = false; q_[i].fxv = fxv; nq_++;
 }
-void FxHost::psetMod(double at, int slot, const double* mp, int n) {
+void FxHost::psetMod(double at, int slot, const double* mp, int n, bool fxv) {
   if (nq_ >= kFxQueue) { qDropped_++; return; }
   if (n > kModMaxParams) n = kModMaxParams;
   int i = nq_; while (i > 0 && q_[i - 1].at > at) { q_[i] = q_[i - 1]; i--; }
-  q_[i].at = at; q_[i].slot = slot; q_[i].n = n; for (int k = 0; k < n; k++) q_[i].p[k] = mp[k]; q_[i].rt = false; nq_++;
+  q_[i].at = at; q_[i].slot = slot; q_[i].n = n; for (int k = 0; k < n; k++) q_[i].p[k] = mp[k]; q_[i].rt = false; q_[i].fxv = fxv; nq_++;
 }
 void FxHost::applyPset(int slot, const double* p12, int n) {   // onmessage {pset}: the chain's entry for the slot gets p (or mp: a MODFX slot), then set(chain) again
   for (int i = 0; i < nChain_; i++) if (chain_[i].slot == slot) { if (fx_is_mod(chain_[i].t)) { for (int k = 0; k < n && k < chain_[i].nmp; k++) chain_[i].mp[k] = p12[k]; } else for (int k = 0; k < 12 && k < n; k++) chain_[i].p[k] = p12[k]; }
@@ -308,7 +308,7 @@ void FxHost::psetModRt(double at, int slot, const double* mp, int n) {
   if (nq_ >= kFxQueue) { qDropped_++; return; }
   if (n > kModMaxParams) n = kModMaxParams;
   int i = nq_; while (i > 0 && q_[i - 1].at > at) { q_[i] = q_[i - 1]; i--; }
-  q_[i].at = at; q_[i].slot = slot; q_[i].n = n; for (int k = 0; k < n; k++) q_[i].p[k] = mp[k]; q_[i].rt = true; nq_++;
+  q_[i].at = at; q_[i].slot = slot; q_[i].n = n; for (int k = 0; k < n; k++) q_[i].p[k] = mp[k]; q_[i].rt = true; q_[i].fxv = false; nq_++;
 }
 void FxHost::applyModRt(int slot, const double* mp, int n) {
   for (int i = 0; i < nChain_ && i < nSlots_; i++) if (chain_[i].slot == slot) {
@@ -319,6 +319,14 @@ void FxHost::applyModRt(int slot, const double* mp, int n) {
 }
 void FxHost::lane(int k, double v, double at) { if (k >= 0 && k < 11) lanes_[k]->set(v, at); }
 void FxHost::reset(double at) { for (int k = 0; k < 11; k++) { lanes_[k]->cancel(at); lanes_[k]->set(-1, at); } }
+void FxHost::dropFxv() { int w = 0; for (int i = 0; i < nq_; i++) if (!q_[i].fxv) q_[w++] = q_[i]; nq_ = w; }
+void FxHost::restore(int slot, const double* p, int n) {
+  for (int i = 0; i < nChain_ && i < nSlots_; i++) if (chain_[i].slot == slot) {
+    if (fx_is_pump(chain_[i].t)) return;
+    if (fx_is_mod(chain_[i].t)) { for (int k = 0; k < n && k < chain_[i].nmp; k++) chain_[i].mp[k] = p[k]; } else for (int k = 0; k < 12 && k < n; k++) chain_[i].p[k] = p[k];
+    applyEntry(slots_[i], chain_[i]); idle_ = 0; return;
+  }
+}
 void FxHost::setRest(bool on, double now) { restAt_ = on ? now + 0.1 : -1; }
 
 bool FxHost::popLevels(float out[8]) { if (!lvlReady_) return false; for (int i = 0; i < 8; i++) out[i] = lvlOut_[i]; lvlReady_ = false; return true; }

@@ -61,6 +61,8 @@ void publish(thunder_midi* h) {
 
 void apply(thunder_midi* h, const Cmd& c, double now, bool hostFigures = false) {
   MidiSched& s = h->sched;
+  // releaseAll() (STOP / RELEASE / PANIC / CABLE) frees every live-key handle: a kept keySlot would end whichever key later gets that handle
+  if (c.op == OP_STOP || c.op == OP_RELEASE || c.op == OP_PANIC || c.op == OP_CABLE) for (int& k : h->keySlot) k = -1;
   switch (c.op) {
     case OP_SONG: { Song* old = h->cur; h->cur = static_cast<Song*>(c.p); s.setSong(h->cur); if (old) h->retire.push(old); break; }   // (control keeps <= 6 posted: the ring never fills)
     case OP_PORT: s.setPort(c.a, c.b != 0, c.c != 0, c.x, c.d); break;
@@ -167,6 +169,8 @@ int midi_begin(thunder_midi* h, double now, double blockSec, double fxLatSec, ui
   return blockBegin(h, now, blockSec, true, fxLatSec, audible);
 }
 MidiSched& midi_sched(thunder_midi* h) { return h->sched; }
+void midi_stop_now(thunder_midi* h, double now) { for (int& k : h->keySlot) k = -1; h->sched.stop(now); }
+void midi_panic_now(thunder_midi* h, double now) { for (int& k : h->keySlot) k = -1; h->sched.panic(now); }
 bool midi_end(thunder_midi* h, double now, double seqTime, double bpm, bool alive) {
   if (!h || !fin(now) || now < 0 || !fin(seqTime) || !(bpm > 0) || !fin(bpm)) return false;
   blockEnd(h, now, seqTime, bpm, alive);

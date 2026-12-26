@@ -267,7 +267,8 @@ object LiveBridge {
         }
         // 1 Dec: a NEW page knows nothing of a run the engine still plays (the screen was closed and opened again while a song played): its PLAY would layer over it. The run ends and a remembered resume is dropped.
         LiveSession.disarm(); stopIfSounding()
-        RecInput.watch(ctx) { exec.execute { try { RecInput.devChanged(ctx, ::emit); OutDevices.devChanged(ctx, ::emit) } catch (e: Throwable) { Log.i(TAG, "devChanged: $e") } } }   // REC (c): hot-plug `dev` events (idempotent)
+        val appCtx = ctx.applicationContext   // A-03: the callback outlives the Activity (it is registered once for the service's life): never capture the Activity
+        RecInput.watch(appCtx) { exec.execute { try { RecInput.devChanged(appCtx, ::emit); OutDevices.devChanged(appCtx, ::emit) } catch (e: Throwable) { Log.i(TAG, "devChanged: $e") } } }   // REC (c): hot-plug `dev` events (idempotent)
         RecInput.closeAll()   // REC (c): a new page session: an input the old page left open is closed (the page sends dev.open again)
         OutDevices.resetSession(); OutDevices.afterStart(ctx, ::emit)   // n1/android-devices: a saved output that was not there (the default plays) is said once, as the desktop's devEvents
         val caps = LiveNative.nativeCaps()

@@ -534,8 +534,10 @@ void BridgeSession::takeFetch(const Call& c) {
   if (c0 >= t->channels) { fail("take: the take has " + std::to_string(t->channels) + " channels"); return; }
   const int64_t off = c.takeOff < 0 ? 0 : c.takeOff, total = t->frames;
   if (off > total) { fail("take: off is past the end"); return; }
-  const int64_t n = (c.takeN < 0 || off + c.takeN > total) ? total - off : c.takeN;
-  if ((int64_t)(c1 - c0) * n * 4 > ((int64_t)64 << 20)) { fail("take: at most 64 MiB per call: ask one channel (ch) or a range (off, n)"); return; }
+  // D-01: compare against what is left, never add first (takeN can be INT64_MAX: off + takeN would overflow and defeat the guard).
+  const int64_t avail = total - off;
+  const int64_t n = (c.takeN < 0 || c.takeN > avail) ? avail : c.takeN;
+  if (n > ((int64_t)64 << 20) / 4 / (c1 - c0)) { fail("take: at most 64 MiB per call: ask one channel (ch) or a range (off, n)"); return; }
   const int64_t piece = 262144;
   for (int ch = c0; ch < c1; ch++) {
     const std::vector<float>& d = t->data[(size_t)ch];

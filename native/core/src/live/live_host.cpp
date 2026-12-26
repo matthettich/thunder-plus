@@ -1001,7 +1001,9 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
   plan->ord = snap->ord;
-  if (mchain_) { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); plan->hasMaster = true; plan->lowLat = lowLat_; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
+  if (mchain_) {   // (can throw bad_alloc: plan / bm are raw, the session is made: give them back, as the try above does)
+    try { plan->master = master_chain_from_song(songCur_->mst, songCur_->limiter); } catch (...) { sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
+    plan->hasMaster = true; plan->lowLat = lowLat_; }   // the song's own master chain (SongRenderer's caller: master_chain_from_song(song.mst, song.limiter))
   plan->cfgOrd = ++cfgOrd_;
   auto unwindFx = [&]() { for (int t = 0; t <= kSongNT; t++) if (plan->fx[t]) { LiveCmd fc; fc.type = LiveCmdType::FxCommit; fc.i0 = t; fc.p = plan->fx[t]; if (cmds_.push(fc)) { plan->fx[t] = nullptr; fxOut_++; } } };   // plans already made must reach their hosts (FxHost::plan's rule): sent as plain commits
   // C2 R3 / R6 / L2: THE CHAINS DECISION comes BEFORE the effects plans: a refusal here (E_BUSY: a plan in flight or no room in the edit ring; E_MEMORY) returns with nothing sent and nothing changed, while the effects plans, once made, MUST reach
@@ -1375,6 +1377,7 @@ int LiveHost::serviceLearn() {
   bool any = false; for (const LearnEnt& e : learn_) if (e.track >= 0) any = true;
   if (!any) return 0;
   const int st = state_.load(std::memory_order_acquire); const int64_t now = monoNs(); int got = 0;
+  bool noAudio = false;   // one entry got no answer in this pass (no audio callback running): the others are not asked now, or collect() would wait 100 ms for each of up to 8 on the caller's thread
   for (LearnEnt& e : learn_) {
     if (e.track < 0) continue;
     if (st != THUNDER_LIVE_STATE_IDLE) { e.sawPlay = true; continue; }
@@ -1382,7 +1385,8 @@ int LiveHost::serviceLearn() {
     if (!e.armed || now < e.nextNs) continue;
     // One read. First ask the audio side WITHOUT the pump gate (it is stopped and silent, and the instance exists?); the gate (which parks the audio thread) is taken only when that answer is yes, and the ask is repeated inside it: the handle is read, and readiness re-checked, with the gate held. Then the plugin's own LEARN flag (pump_tel t[5]) and its analysis text (pump_state_get).
     struct X { LiveHost* H; const LearnEnt* e; int r; std::string text; } x{this, &e, 0, std::string()};
-    int h0 = -1; x.r = stAsk(e, h0);
+    if (noAudio) continue;   // asked again at the next collect()
+    int h0 = -1; x.r = stAsk(e, h0); if (x.r == -1) noAudio = true;
     if (x.r == 0) pump_ctl_gated([](void* u) {
       X& x = *static_cast<X*>(u); LiveHost& H = *x.H;
       int h = -1; const int r = H.stAsk(*x.e, h); if (r) { x.r = r; return; }
@@ -2737,7 +2741,7 @@ void LiveHost::midiBegin(double t0, int64_t qStart) {
   if (rc < 0) {   // cannot happen with finite arguments (midi_host.h): counted; the first one panics the gear (the scheduler's own PANIC, not the control-ring call: this is the audio thread) and says so once
     nMidiOps_ = 0; midiBeginFailed_++;
     if (!midiBeginFailedOnce_) {
-      midiBeginFailedOnce_ = true; midi_sched(midi_).panic(t0);
+      midiBeginFailedOnce_ = true; midi_panic_now(midi_, t0);
       thunder_live_ev_error e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_ERROR; e.h.f = qStart; e.where = THUNDER_LIVE_WHERE_MIDI; e.code = rc; e.fatal = 0;
       post(&e, sizeof e);
     }
@@ -2746,7 +2750,7 @@ void LiveHost::midiBegin(double t0, int64_t qStart) {
   }
   midiOk_ = true;
   MidiSched& ms = midi_sched(midi_);
-  for (int i = 0; i < nMidiOps_; i++) { if (midiOps_[i].start) { ms.start(midiOps_[i].spp, t0); } else { ms.stop(t0); } }
+  for (int i = 0; i < nMidiOps_; i++) { if (midiOps_[i].start) { ms.start(midiOps_[i].spp, t0); } else { midi_stop_now(midi_, t0); } }
   nMidiOps_ = 0;
 }
 void LiveHost::midiEnd(double t0) {

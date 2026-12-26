@@ -62,6 +62,14 @@ object SongFiles {
 
     fun attach(a: Activity) { act = WeakReference(a); app = a.applicationContext }
 
+    /** MainActivity.onDestroy: a picker the destroyed Activity owned never answers; clear `pending` (A-02) so later picks are not refused with "another picker is open". Only for the attached Activity. */
+    fun onActivityDestroyed(a: Activity) {
+        if (act?.get() !== a) return
+        val p = pending ?: return
+        pending = null
+        try { reply(p.id, JSONObject().put("ok", false).put("cancelled", true)) } catch (e: Throwable) { }
+    }
+
     /** The page was (re)loaded: it has to say `file.ready` again before it gets `file.opened`. */
     fun pageAttached() { pageReady = false }
 

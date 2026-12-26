@@ -183,6 +183,9 @@ int main() {
     CHECK(rs.has() && fs::exists(rd / "recovery.put.thunder") && !fs::exists(rd / "recovery.put.thunder.tmp"), "recovery.put stored atomically; an empty or non-string project is ignored (the copy stays)");
     b2.post("{\"t\":\"hello\",\"v\":1,\"id\":2}"); b2.drain(); CHECK(s2.find({"\"t\":\"recovery\"", "\"time\":"}) != "", "the copy is announced after hello");
     b2.post("{\"t\":\"recovery.get\",\"id\":3}"); b2.drain(); CHECK(s2.find({"\"id\":3", "\"ok\":true", "\"source\":\"put\"", "thunder-project"}) != "", "recovery.get returns the put: %s", s2.find({"\"id\":3"}).c_str());
+    // D-02: a lone surrogate in the page text (WTF-8 ED A0 BD) is stored as U+FFFD, so the reply is valid UTF-8
+    b2.post("{\"t\":\"recovery.put\",\"project\":\"x\\ud83dy\"}"); b2.post("{\"t\":\"recovery.get\",\"id\":6}"); b2.drain();
+    { const std::string r6 = s2.find({"\"id\":6", "\"ok\":true"}); CHECK(r6 != "" && r6.find("\xED\xA0\xBD") == std::string::npos && r6.find("\xEF\xBF\xBD") != std::string::npos, "recovery.put: a lone surrogate comes back as U+FFFD: %s", r6.c_str()); }
     b2.post("{\"t\":\"recovery.drop\",\"id\":4}"); b2.post("{\"t\":\"recovery.get\",\"id\":5}"); b2.drain(); CHECK(!rs.has() && s2.find({"\"id\":4", "\"ok\":true"}) != "" && s2.find({"\"id\":5", "\"ok\":false"}) != "", "recovery.drop deletes it");
     b2.shutdown(); fs::remove_all(rd); }
   // C-2: a restart that fails says so definitely: engine up:false with the error, and a fatal err

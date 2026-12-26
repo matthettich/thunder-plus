@@ -853,9 +853,13 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLoadP
     } }
   std::string notes;
   for (size_t i = 0; i < ps.notes.size() && i < 8; i++) { if (i) notes += ","; notes += "\"" + jsonEscape(ps.notes[i]) + "\""; }
-  char head[360];
-  std::snprintf(head, sizeof head, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, jsonEscape(serrP->data()).c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
-  return env->NewStringUTF((std::string(head) + notes + "]}").c_str());
+  // A-05: no fixed-size buffer (a long escaped `err` cut the tail and the JSON); every byte goes through toJniUtf8 (a pad name cut mid-character, an emoji: invalid modified UTF-8 aborts under CheckJNI)
+  const std::string errJ = jsonEscape(serrP->data());
+  const int hn = std::snprintf(nullptr, 0, "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, errJ.c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
+  std::string head((size_t)(hn > 0 ? hn : 0) + 1, '\0');
+  if (hn > 0) std::snprintf(&head[0], head.size(), "{\"ok\":%s,\"rc\":%d,\"err\":\"%s\",\"pads\":%zu,\"skipped\":%d,\"dry\":%d,\"renderMs\":%.0f,\"bpm\":%.1f,\"notes\":[", rc == 0 ? "true" : "false", rc, errJ.c_str(), ps.pads.size(), ps.skipped, ps.dry, ps.ms, bpm);
+  head.resize((size_t)(hn > 0 ? hn : 0));
+  return env->NewStringUTF(tpa::toJniUtf8(head + notes + "]}").c_str());
 TPA_JNI_CATCH("nativeLoadProject", env->NewStringUTF("{\"ok\":false,\"rc\":-5,\"err\":\"out of memory\"}"))
 }
 

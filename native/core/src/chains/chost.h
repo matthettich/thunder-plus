@@ -243,6 +243,7 @@ class ChainsHost {
   ChainsPlan* planImpl(Json chainPatch, const bool* chainOn, uint32_t heard, const ChainsSongTransport& song, bool keepPatch);
   bool put(const Ev& e);
   void applyTransport(chains::ChainsNode& n);
+  void resetSwitches();                            // resetSeq: every BYP b1..b15 and KN1..KN8 back to -1 (the patch's own / the Knob's Value), audio side
   void applyAll();                                 // applyTransport to every node (audio side)
   double sr_, q_;                                  // q_ = 128.0 / sr in double, as the page's `q`
   size_t budget_;

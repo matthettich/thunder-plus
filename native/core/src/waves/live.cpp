@@ -22,16 +22,21 @@ WavesLive::WavesLive(double sr, int maxVoices, Host* host) : eng_(sr, liveOpts(m
 }
 WavesLive::~WavesLive() { for (auto& p : slot_) waves_free_patch(p.exchange(nullptr)); for (auto& p : retired_) waves_free_patch(p.exchange(nullptr)); }
 
+static inline void bump(std::atomic<uint64_t>& c) { c.fetch_add(1, std::memory_order_relaxed); }   // (droppedEvents is counted by both the control thread (post) and the audio thread: every counter is a relaxed atomic, as ChainsLive's)
+LiveStats WavesLive::stats() const {
+  LiveStats s; auto g = [](const std::atomic<uint64_t>& c) { return c.load(std::memory_order_relaxed); };
+  s.blocks = g(ctr_.blocks); s.cutBlocks = g(ctr_.cutBlocks); s.lateEvents = g(ctr_.lateEvents); s.droppedEvents = g(ctr_.droppedEvents); s.refusedPatches = g(ctr_.refusedPatches); s.failedBlocks = g(ctr_.failedBlocks); s.nanScrubs = g(ctr_.nanScrubs); return s;
+}
 bool WavesLive::post(const LiveEvent& e) {
   const uint32_t t = qt_.load(std::memory_order_relaxed), h = qh_.load(std::memory_order_acquire);
-  if (t - h >= (uint32_t)kLiveQueue) { st_.droppedEvents++; return false; }
+  if (t - h >= (uint32_t)kLiveQueue) { bump(ctr_.droppedEvents); return false; }
   q_[t % (uint32_t)kLiveQueue] = e; qt_.store(t + 1, std::memory_order_release); return true;
 }
 bool WavesLive::preparePatch(Json doc, int64_t at) {
   int k = -1; for (int i = 0; i < kLiveSlots; i++) if (!slot_[i].load()) { k = i; break; }
-  if (k < 0) { st_.refusedPatches++; return false; }
+  if (k < 0) { bump(ctr_.refusedPatches); return false; }
   PatchImpl* p = eng_.preparePatch(doc);
-  if (!p) { st_.refusedPatches++; return false; }
+  if (!p) { bump(ctr_.refusedPatches); return false; }
   slot_[k].store(p);
   LiveEvent e; e.kind = LiveEvent::Patch; e.at = at; e.a = k;
   if (!post(e)) { waves_free_patch(slot_[k].exchange(nullptr)); return false; }
@@ -44,8 +49,8 @@ void WavesLive::drain() {
     const uint32_t h = qh_.load(std::memory_order_relaxed), t = qt_.load(std::memory_order_acquire);
     if (h == t) break;
     LiveEvent e = q_[h % (uint32_t)kLiveQueue]; qh_.store(h + 1, std::memory_order_release);
-    if (e.at < pos_) { e.at = pos_; st_.lateEvents++; }
-    if (npend_ >= kLivePending) { st_.droppedEvents++; continue; }
+    if (e.at < pos_) { e.at = pos_; bump(ctr_.lateEvents); }
+    if (npend_ >= kLivePending) { bump(ctr_.droppedEvents); continue; }
     int i = npend_; while (i > 0 && pend_[i - 1].at > e.at) { pend_[i] = pend_[i - 1]; i--; }   // stable: after every event at or before its time
     pend_[i] = e; npend_++;
   }
@@ -78,7 +83,7 @@ void WavesLive::apply(const LiveEvent& e) {
     case LiveEvent::Patch: {
       const int k = (int)e.a; if (k < 0 || k >= kLiveSlots) break;
       int r = -1; for (int i = 0; i < kLiveSlots; i++) if (!retired_[i].load()) { r = i; break; }
-      if (r < 0) { st_.droppedEvents++; break; }   // nowhere to hand the old patch to (the control thread has not collected): not swapped, never freed here
+      if (r < 0) { bump(ctr_.droppedEvents); break; }   // nowhere to hand the old patch to (the control thread has not collected): not swapped, never freed here
       PatchImpl* p = slot_[k].exchange(nullptr); if (!p) break;
       retired_[r].store(eng_.swapPatch(p));
       for (int l = 0; l < kLiveLanes; l++) lane_[l] = -1;
@@ -89,15 +94,15 @@ void WavesLive::apply(const LiveEvent& e) {
 // renders the engine samples [pos_, end) (end - pos_ in 1..128) into the ring
 void WavesLive::segment(int64_t end) {
   const int n = (int)(end - pos_);
-  if (!eng_.process(n)) st_.failedBlocks++;
-  st_.blocks++; if (n < 128) st_.cutBlocks++;
+  if (!eng_.process(n)) bump(ctr_.failedBlocks);
+  bump(ctr_.blocks); if (n < 128) bump(ctr_.cutBlocks);
   const float* bl = eng_.bus(bus_); const float* br = eng_.busR(bus_);
   const double g = js_pow(10, (level_ == level_ ? level_ : 0) / 20), dv = drive_ == drive_ ? drive_ : 0, dr = dv > 0.001 ? 1 + dv * dv * 10 : 0, dn = dr ? 1 / js_tanh(dr) : 1;
   for (int i = 0; i < n; i++) {
     double a = (double)bl[i] * g, b = (double)br[i] * g;
     if (dr != 0) { a = js_tanh(a * dr) * dn; b = js_tanh(b * dr) * dn; }
     a = modfx::soft(a); b = modfx::soft(b);
-    if (a - a != 0) { a = 0; st_.nanScrubs++; } if (b - b != 0) { b = 0; st_.nanScrubs++; }   // W-3: a non-finite sample never reaches the ring
+    if (a - a != 0) { a = 0; bump(ctr_.nanScrubs); } if (b - b != 0) { b = 0; bump(ctr_.nanScrubs); }   // W-3: a non-finite sample never reaches the ring
     const size_t at = (size_t)((pos_ + i) & 511); ringL_[at] = (float)a; ringR_[at] = (float)b;
   }
   pos_ = end;
