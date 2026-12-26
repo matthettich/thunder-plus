@@ -88,6 +88,28 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
+## Build 909 (26 Dec 2026): N2, the page client for dry notes (the native half, N1, is in `native`)
+
+- Owner, 25 Dec: in the native apps everything plays through the native engine, "so they all match"; steps N1 and N2 of "NEXT, PLANNED".
+- **What moved:** in a native app whose shell says hello `caps.noteDry`, these go to the engine as `note.on` with `track: -1` (contract: `docs/port/NOTE-ON-BRIDGE.md` on `native`, "Dry notes"): the Synth page's Play, pad taps, keys, MIDI and Audition; previews with no track (PLAY SLICES, the ACID and generator pickers, sync to lines, PLAY ROW), and keys on an instrument no track plays. Stopped or playing, whatever the song's verdict: a song that fell back to the web engine keeps playing on the page, its dry notes go to the engine.
+- **What stayed on the page:** previews of live engines (bass, voice, pump, waves live: N3) and SoundFont pads; a SYNC preview with a stretch when the engine does not hold the song; the preset / sample browsers, sample editor, recorder playback, test tone (N4). A SoundFont or live pad on the **Synth page** plays its render, as before, now in the engine.
+- **The rules stay in the page** (`play`, `holdNote`, `releaseNote`, `stopVoice`, `hushPad` in `index.html`): choke, retrigger, Mono + Legato, glide, gate, release. A native handle `nc` stands where the page's `{src, g}` do. `NC.dryNote` in `thunder-core-client.js` names the voice (32).
+- **After an edit:** the note waits until the new render is in the engine; that pad jumps the queue and its commit goes at once. Not there after 600 ms: the page plays it (a line in the log).
+- **Choices made without the owner (he was asleep):**
+  1. The level is the pad's in a song on a flat track. So in the native apps a MONO pad is 3 dB lower on the Synth page than before (the song pans it, the old path did not), and the app's own Output level (90 by default, -0.9 dB) no longer applies there, as it never did to the native song.
+  2. Previews follow MASTER and OUT but no longer go through the master's effects or mastering.
+  3. One path for both: no second "preview through the master" path.
+- The Synth page's meter reads the engine (`dry.lvl`); its scope and the bottom spectrum too when stopped. Play writes one line in the playback report ("Synth page Play, pad …: native engine").
+- The web app: unchanged. A test runs build 908's functions and today's side by side and compares every Web Audio call.
+- Tests: `tests/native-dry-note.test.js`.
+- Owner's punch list:
+  - [ ] Fold and computer, native engine, Synth page: play a pad, then the same pad from a song on a track with no effects, its fader at 0 dB and nothing on the master. Pass: same loudness, same sound. Try Shear: Sub impact and Debris, Grid: Glass m9 stab and Dry m7 blip, and hold Shear: Reed cluster. (909)
+  - [ ] Fold: tap pads and keys on the Synth page, stopped and while a song plays. Pass: the delay is no longer than in build 908, no clicks, tails ring out. (909)
+  - [ ] Synth page, Audition on: turn knobs. Pass: every play is the new sound, never the one before. (909)
+  - [ ] A synth pad with Mono, Legato and Glide: play overlapping keys. Pass: it slides, and lets go with its release. Two pads in one Choke group: one stops the other. (909)
+  - [ ] A song that falls back to the web engine (your own SoundFont): the Synth page still plays, song running or not. (909)
+  - [ ] INST › PLAY SLICES on a sliced loop. Pass: even timing, STOP ends it. (909)
+
 ## Build 908 (25 Dec 2026): Grid and Shear, two pad preset groups, and five Field effect presets
 
 - Asked for by the owner after he heard them as an imported presets file ("They all sound great"); he said yes to a PR into `beta` and to merging it into `native`.

@@ -10794,7 +10794,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=54';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=55';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -11112,8 +11112,8 @@ function padRoute(){
   try { b.in.disconnect(); } catch(e){} b.in.connect(b.an); b.in.connect(to); b.to = to;
 }
 function padLevel(){
-  if (!padBus || padBus.ctx !== ctx) return 0;
-  const b = padBus.buf; padBus.an.getFloatTimeDomainData(b); let p = 0; for (let i = 0; i < b.length; i++){ const a = b[i] < 0 ? -b[i] : b[i]; if (a > p) p = a; } return p;
+  const nd = dryLvl(); if (!padBus || padBus.ctx !== ctx) return nd;   // N2: the native engine's dry notes, or the page's own bus
+  const b = padBus.buf; padBus.an.getFloatTimeDomainData(b); let p = 0; for (let i = 0; i < b.length; i++){ const a = b[i] < 0 ? -b[i] : b[i]; if (a > p) p = a; } return Math.max(p, nd);
 }
 /* HAND-PLAYED SOUND IN THE PLAYBACK REPORT (24 Dec, owner on the Mac app: "pressing play on the synth page causes a small burst of sound and then no more sound until resetting the audio
    engine"; a USB take that came in about -38 dB). The report said nothing about the page's own sound path or the input, so it could not tell a dead limiter from a stopped clock, a master left
@@ -11141,6 +11141,7 @@ function sndVerdict(o){
 const sndPath = () => 'limiter ' + (S.limiter === false ? 'off' : padBus && padBus.lim._st || 'not made yet') + ' \u00b7 master gain ' + (master ? master.gain.value.toFixed(3) : '-') + (idleFaded ? ' (faded: idle)' : '');
 let sndPT = 0;
 function sndProbe(i){
+  if (dryLast && performance.now() - dryLast < 60) return drySay(i);   // N2: the native engine played it: nothing went through this path
   if (sndPT || !ctx || !padBus) return;   // one at a time
   const c = slotAt(cache, i), o = {ren:0, all:0, pad:0, out:0, gain:0, clock:0, wall:0, cut:-1}, L = [], t0 = ctx.currentTime, w0 = performance.now(), ac = ctx, bus = padBus, mst = master;
   const mx2 = (a, b) => a !== a || b !== b ? NaN : Math.max(a, b);
@@ -11192,16 +11193,39 @@ const padSrcs = [];
 function padTrack(i, src, g){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {src, g}; s.add(o); src.addEventListener('ended', () => s.delete(o)); }
 function hushPad(i){
   const s = padSrcs[i]; if (!s || !ctx) return; const t = ctx.currentTime;
-  for (const o of s){ try { o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.setTargetAtTime(0, t, 0.008); o.src.stop(t + 0.06); } catch(e){} }
+  for (const o of s){ if (o.nc){ o.nc.cut(); continue; } try { o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.setTargetAtTime(0, t, 0.008); o.src.stop(t + 0.06); } catch(e){} }
   s.clear(); if (synHeld[i]){ synHeld[i].done = true; synHeld[i] = null; } if (playing[i]) playing[i] = null; if (heldLive[i]) heldLive[i].clear();
 }
 function stopVoice(i){
-  const p = playing[i]; if (!p) return; playing[i] = null;
+  const p = playing[i]; if (!p) return; playing[i] = null; if (p.nc) return p.nc.cut();   // N2
   const t = ctx.currentTime; try { p.g.gain.cancelScheduledValues(t); p.g.gain.setTargetAtTime(0, t, 0.004); p.src.stop(t + 0.04); } catch(e){}
 }
+/* DRY NOTES THROUGH THE NATIVE ENGINE (N2, build 909; owner, 25 Dec: "we should make everything in the native app work through the native engine, so they all match"). In a native app whose shell says caps.noteDry, the Synth
+   page (Play, pads, keys, MIDI, Audition) and the previews with no track send the pad to the engine (NC.dryNote: note.on with track -1) instead of this page's own bus. The rules stay here: which note stops which (choke,
+   retrigger), Mono + Legato, glide, gate and release, exactly as for the sources below. A handle `nc` stands where {src, g} do. null: played below, as always (the web app, an older shell, Classic engine picked, engine down,
+   a pattern take that needs the page). When a render does not reach the engine in time, `fail` plays it below.
+   The level is the pad's in a song on a flat track, which is what "match" asks: a MONO render is 3 dB lower than on padOut() (the song's player pans it), and the app's OUTPUT level does not apply, as for the native song. */
+let dryLast = 0;
+function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk() && !((RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) ? C : null; } catch(e){ return null; } }
+function dryLvl(){ try { const C = NCON() && NC(); return C && C.dryLevel ? C.dryLevel() : 0; } catch(e){ return 0; } }
+function dryPlay(i, o){   // o: {rate, vel, from (a rate), gl, gate (s), hold, pan, rev, x, at, like, fail}
+  const C = dryC(); if (!C) return null;
+  try {
+    const c = ensureLive(i), v = kit.voices[i]; if (!c || !c.data || !v) return null;
+    const n = r => ROOT + 12 * Math.log2(r), x = o.x ? Object.assign({}, o.x) : {}; if (o.gate > 0) x.rel = o.gate;
+    const h = C.dryNote({pad:i, note:n(o.rate), vel:o.vel, pan:o.pan, rev:o.rev, nolim:S.limiter === false, from:o.from > 0 ? n(o.from) : -1, glide:o.gl || 0, release:isSyn(i) ? relOf(v) : 0, hold:!!o.hold, ended:o.ended,
+      x:Object.keys(x).length ? x : null, at:o.at, like:o.like, dur:c.data.length / c.sr, fail:o.fail}, ncPadApi());
+    if (h) dryLast = performance.now(); return h;
+  } catch(e){ tpLog('dry note', e); return null; }
+}
+// What a source's 'ended' event does for the page's own: out of the pad's set when it can no longer sound (the client says when), or when the page plays it after all (its source has an entry of its own)
+function dryTrack(i, nc, end){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {nc}, f = nc.o.fail; s.add(o); nc.o.ended = () => { s.delete(o); if (end) end(); }; nc.o.fail = () => { s.delete(o); if (f) f(); }; }
+function drySay(i){ const C = NC(), a = C.dryStats(); let pk = 0; const t = setInterval(() => { pk = Math.max(pk, C.dryLevel()); }, 30);
+  setTimeout(() => { clearInterval(t); const b = C.dryStats(), r = slotAt(cache, i); sndNote(`Synth page Play, pad ${hx(i)}: native engine \u00b7 render ${sndDb(r && r.data ? sndPk(r.data, r.data.length) : 0)} \u00b7 engine level ${sndDb(pk)} \u00b7 notes +${b.notes - a.notes}, without a pad +${b.noPad - a.noPad}, played by the page instead +${b.failed - a.failed}`); }, 700); }
 // One note of pad i at a pitch, from the computer keyboard: notes ring out on their own (polyphonic).
-function playNote(i, semis, vel = 1){
+function playNote(i, semis, vel = 1, web = false){
   audio();
+  if (!web){ const nc = dryPlay(i, {rate:noteRate(semis), vel, fail:() => playNote(i, semis, vel, true)}); if (nc){ dryTrack(i, nc); flash(i); vuHit(i, noteRate(semis), vel); synMeterOn(); return; } }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffer(i); src.playbackRate.value = noteRate(semis); g.gain.value = vel;
   src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); flash(i); vuHit(i, noteRate(semis), vel); synMeterOn();
@@ -11216,18 +11240,24 @@ function noteRate(semis){
 // Synth slots: a held note sounds until releaseNote, which fades it over the voice's release time.
 // Glide ramps the pitch from the previous note; Mono + Legato retunes the sounding note instead of
 // retriggering, so a melody played legato slides between notes.
-function holdNote(i, semis, vel = 1){
+function holdNote(i, semis, vel = 1, gate = 0){   // gate (s): the caller lets it go then (play): the native engine times it itself
   audio();
   const kv = kit.voices[i], gl = Math.max(0, kv.glide || 0) / 1000, leg = !!kv.legato, mono = !!kv.mono, r = noteRate(semis), t = ctx.currentTime;
   const prev = synHeld[i];
-  if (mono && leg && prev && !prev.done){
-    try { prev.src.playbackRate.cancelScheduledValues(t); prev.src.playbackRate.setValueAtTime(prev.src.playbackRate.value, t);
+  if (mono && leg && prev && !prev.done && !(prev.nc && !prev.nc.tie(ROOT + 12 * Math.log2(r), gl))){
+    if (!prev.nc) try { prev.src.playbackRate.cancelScheduledValues(t); prev.src.playbackRate.setValueAtTime(prev.src.playbackRate.value, t);
       if (gl > 0) prev.src.playbackRate.linearRampToValueAtTime(r, t + gl); else prev.src.playbackRate.value = r; } catch(e){}
     prev.rate = r; prev.vel = Math.max(prev.vel || 1, vel); return prev;
   }
+  const from = (mono && gl > 0 && prev && !prev.done) ? (prev.rate || r) : null;
+  { const h = {src:null, g:null, i, rate:r, vel, done:false, gate, nc:null};   // N2: the native engine, when it can
+    h.nc = dryPlay(i, {rate:r, vel, from:from != null && from !== r ? from : 0, gl, gate, hold:!gate, fail:() => { const live = !h.done || h.gate; h.nc = null; if (!live) return;   // (a key let go while it waited: nothing)
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffer(i); if (from != null){ src.playbackRate.setValueAtTime(from, ctx.currentTime); src.playbackRate.linearRampToValueAtTime(h.rate, ctx.currentTime + gl); } else src.playbackRate.value = h.rate;
+      g.gain.value = vel; src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); src.addEventListener('ended', () => { if (heldLive[i]) heldLive[i].delete(h); }); h.src = src; h.g = g;
+      if (h.gate){ h.done = false; releaseNote(h, ctx.currentTime + h.gate); } }});
+    if (h.nc){ synHeld[i] = h; const L = heldLive[i] || (heldLive[i] = new Set()); L.add(h); dryTrack(i, h.nc, () => L.delete(h)); flash(i); vuHit(i, r, vel); synMeterOn(); return h; } }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffer(i);
-  const from = (mono && gl > 0 && prev && !prev.done) ? (prev.rate || r) : null;
   if (from != null){ src.playbackRate.setValueAtTime(from, t); src.playbackRate.linearRampToValueAtTime(r, t + gl); } else src.playbackRate.value = r;
   g.gain.value = vel;
   src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); flash(i); vuHit(i, r, vel); synMeterOn();
@@ -11237,15 +11267,18 @@ function releaseNote(h, at){
   if (!h || h.done) return; h.done = true;
   if (synHeld[h.i] === h) synHeld[h.i] = null;
   if (heldLive[h.i]) heldLive[h.i].delete(h);
+  if (h.nc){ if (!h.gate) h.nc.off(at ? (at - ctx.currentTime) * 1000 : 0); return; }   // N2 (a gate went with the note)
   const t = Math.max(at || 0, ctx.currentTime), rel = relOf(kit.voices[h.i]);
   try { h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(h.g.gain.value, t); h.g.gain.setTargetAtTime(0, t, rel / 4.6); h.src.stop(t + rel * 1.6 + 0.05); } catch(e){}
 }
 function play(i, vel = 1){
   audio();
-  if (isSyn(i)){ stopVoice(i); const h = holdNote(i, 0, vel); playing[i] = h; releaseNote(h, ctx.currentTime + kit.voices[i].gate / 1000); return; }
+  if (isSyn(i)){ stopVoice(i); const h = holdNote(i, 0, vel, Math.max(0.001, kit.voices[i].gate / 1000)); playing[i] = h; releaseNote(h, ctx.currentTime + kit.voices[i].gate / 1000); return; }
   const v = kit.voices[i];
   stopVoice(i);
   if (v.choke) for (let j = 0; j < nslots(); j++) if (j !== i && kit.voices[j].choke === v.choke) stopVoice(j);
+  { const rec = {src:null, g:null, nc:null}, web = () => { rec.nc = null; if (playing[i] !== rec) return; const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vel; src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); rec.src = src; rec.g = g; src.onended = () => { if (playing[i] === rec) playing[i] = null; }; };   // N2
+    rec.nc = dryPlay(i, {rate:1, vel, fail:web}); if (rec.nc){ playing[i] = rec; dryTrack(i, rec.nc, () => { if (playing[i] === rec) playing[i] = null; }); flash(i); vuHit(i, 1, vel, true); synMeterOn(); return; } }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   g.gain.value = vel;
   src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); synMeterOn();
@@ -29889,7 +29922,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=908', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=909', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31215,6 +31248,7 @@ function tStop(quiet){
   if (tp.core){ tp.core = false; core.gen++; if (!handing) G('core', () => { coreWire(false); try { core.node.port.postMessage({op:'stop', at:ctx.currentTime}); } catch(e){ tpLog('audio-thread sequencer stop message', e); } }); }
   else if (coreWanted() && !core.ready && ctx) setTimeout(() => { try { if (!tp.on) coreLoad(); } catch(e){} }, 400);
   if (rt && !handing) G('stop voices', () => rt.pl.stopAll(ctx.currentTime));
+  if (!handing) pvDryStop();   // N2: the previews the engine plays, as the page's own
   fxcTL.m.clear(); fxcTL.beats.length = 0;   // FX BAR: STOP puts the switches back (resetSeq)
   if (!handing || mx.clk.on) G('MIDI stop', moStop);   // 10 Nov: a hand-over keeps the MIDI notes sounding (moStop's All Notes Off cut them; moStart resets what the restart needs; with clock out on, the old Stop + Start)
   try { metStop(); recEndTake(); clearTimeout(rec.cntT); rec.cnt = 0; recBtn(); } catch(e){}   // REC: clicks booked ahead stop, the take is one undo step
@@ -31571,6 +31605,33 @@ function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
     return C.noteOn(o);
   } catch(e){ return null; }
 }
+/* A preview with NO TRACK through the native engine (N2; see dryPlay). What the page's preview bus does is kept: a mono preview takes the bus over (it takes the last one's voice, the others end), a poly one joins up to four,
+   STOP ends them, MASTER and OUT scale them; the master's effects and mastering are not in the way here. Stays on the page: live engines (bass, voice, pump, waves live: N3), a SoundFont pad (its zones are not one render), and
+   a stretched SYNC note when the engine does not hold this song (it needs the song's stretched buffer). */
+let pvDry = [], pvBase = null;
+function dryPreview(ii, I, ev, note, poly, when, hold){
+  try {
+    const C = dryC(), v = kit.voices[I.pad]; if (!C || !v || v.engine === 'sf' || (isLivePad(I.pad) && !isClV(v))) return null;
+    let rate = ev.rate, x = null, at;
+    if ((I.slc | 0) > 1 || I.sync){
+      const c = ensure(I.pad); if (!c || !c.data) return null;
+      const e = Object.assign({}, ev, {t:0, cut:null}); applyChop(e, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr);
+      if (!(e.rate > 0) || !isFinite(e.ofsSec) || !(e.durSec > 0) || (e.st && !(C.noteOnOk && C.noteOnOk(I.pad)))) return null;
+      rate = e.rate; x = {ofsSec:e.ofsSec, durSec:e.durSec}; if (e.st) x.st = Object.assign({}, e.st);
+    } else if (+I.ofs > 0) x = {ofs:clamp(+I.ofs, 0, 255)};
+    const run = when ? pvBase : null;   // PLAY SLICES: every slice counted from one engine frame; a run whose pad came late starts late as a whole (at: asked as each is sent)
+    if (when){ if (!run || run.f == null) return null; at = () => { if (!run.go){ run.go = true; const n = C.frameIn(20); if (run.f < n) run.f = n; } return run.f + (when - run.t) * run.sr; }; }
+    pvDry = pvDry.filter(h => h.mine() || h.state === 0);
+    const like = poly ? null : pvDry[pvDry.length - 1];
+    const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:() => { if (h && h.offT != null && isSyn(I.pad)) return;   // (a key let go while it waited: nothing)
+      if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } rt.pl.play(n); }});
+    if (!h) return null;
+    h.run = run;
+    if (!poly){ pvDry = pvDry.filter(o => { if (run && o.run === run) return true; if (o.state === 0 || o !== like || h.voice !== o.voice) o.cut(); return false; }); } else while (pvDry.length >= 4) pvDry.shift().cut();   // (the slices of this run stay in the list: STOP ends those that still wait too)
+    pvDry.push(h); return h;
+  } catch(e){ tpLog('dry preview', e); return null; }
+}
+function pvDryStop(){ for (const h of pvDry) h.cut(); pvDry = []; }
 function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track to sound through (its mixer, chains and FX); none: the dry preview. hand: a key played by hand (see ncHandNote)
   audioWake = performance.now();
   const r = rtInit(), I = S.insts[ii] || S.insts[0], t = (when || ctx.currentTime) + 0.005, col = hold ? 'h' + (++pvHoldN) : undefined, tr = trk >= 0 && trk < NT ? trk : NT;
@@ -31585,6 +31646,8 @@ function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track 
     if (h) h.nid = nid; if (I.mo === 1) return h; }
   const nh = I.mo === 1 ? null : ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when);   // NATIVE CORE (build 801): the core plays it; the page's graph does not
   if (nh){ if (h) h.nc = nh; return h; }
+  const dh = I.mo === 1 || tr !== NT ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold);   // N2: no track: the engine's dry note
+  if (dh){ if (h) h.nc = dh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
   r.pl.play(ev); return h;
 }
@@ -31593,13 +31656,14 @@ function previewOff(h, at){
   if (!h || h.done) return; h.done = true;
   const t = Math.max(at || 0, ctx ? ctx.currentTime : 0);
   if (h.nid != null) offNote(NT, h.nid, at ? t : p2a(performance.now() + mLatOf(h.p) + 1));   // the key let go: off now
-  if (h.nc){ try { NC().noteOff(h.nc); } catch(e){} return; }   // NATIVE CORE (build 801): the core's voice lets go (not the page's)
+  if (h.nc && h.nc.dry){ if (h.nc.state !== 2){ if (h.syn) h.nc.off(); return; } }   // N2 (a drum pad rings; state 2: the page's bus played it after all)
+  else if (h.nc){ try { NC().noteOff(h.nc); } catch(e){} return; }   // NATIVE CORE (build 801): the core's voice lets go (not the page's)
   if (h.syn && rt) try { rt.pl.play({type:'off', t, track:h.tr == null ? NT : h.tr, cols:[h.col]}); } catch(e){}
 }
 // PLAY SLICES on INST: every slice once, in order, a sixteenth apart at the song tempo (or each at its own length).
 function playSlices(ii){
   const I = S.insts[ii]; if (!I || (I.slc | 0) < 2) return toast('Set SLICES first (2 or more).');
-  rtInit(); const t0 = ctx.currentTime + 0.05, step = 60 / S.bpm / 4;
+  rtInit(); const t0 = ctx.currentTime + 0.05, step = 60 / S.bpm / 4, dc = dryC(); pvBase = dc ? {t:t0, f:dc.frameIn(50), sr:dc.sr} : null;
   for (let k = 0; k < (I.slc | 0); k++) preview(ii, ROOT + k, -1, false, t0 + k * step * Math.max(1, Math.round(16 / I.slc)));
 }
 // GUESS BEATS: the loop's length at the song tempo, rounded to the nearest power of two (1, 2, 4 … 64 beats).
@@ -32913,7 +32977,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 908;
+const BUILD = 909;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -39756,7 +39820,8 @@ $('hMeter').addEventListener('click', () => { HM.clip = false; HM.pk = [0, 0]; H
 requestAnimationFrame(hmFrame);
 /* NATIVE CORE, SCOPE / SPECTRUM (build 802; hello caps.scope): while the native engine plays the song the page has no master to tap, so the screens that read an analyser get the client's AnalyserNode-like object, fed by the engine's `scope` events
    (null: no cap, engine down, METERS off, not a native run: the page's own analyser as before). Each call asks for the samples for one kind of screen and lapses after a moment unless asked again: nothing is sent while no scope / spectrum is drawn. */
-function ncScopeAn(kind, fft, tau){ try { if (!tp.nc || meterHold()) return null; const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn(kind, fft, tau) : null; } catch(e){ return null; } }
+function ncScopeAn(kind, fft, tau){ try { if ((!tp.nc && !(dryLast && !tp.on && (performance.now() - dryLast < 1500 || dryLvl() > 0) && dryC())) || meterHold()) return null;   // (N2: stopped, after a dry note: the engine plays it)
+  const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn(kind, fft, tau) : null; } catch(e){ return null; } }
 function ncTrackAn(t){ try { if (!tp.nc || meterHold() || !(t >= 0 && t < NT)) return null; const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn('trk', 512, 0.8, t) : null; } catch(e){ return null; } }   // build 805 (hello caps.scopeTracks): a track's own spectrum from the engine (the page's buses[t].an); null: the page's own analyser
 function specAnalyser(){
   const nn = ncScopeAn('spec', 4096, 0.8); if (nn){ if (!dkSpec || dkSpec.length !== nn.frequencyBinCount) dkSpec = new Float32Array(nn.frequencyBinCount); return nn; }   // build 802: the engine's master (a native run)
@@ -44586,6 +44651,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [909, '26 Dec', ['Native apps: the Synth page (Play, pads, keys, MIDI, Audition) and the previews that belong to no track now sound through the native engine, like the song. A pad has the same level there as in a song on a plain track. The page still plays live engines and SoundFonts in previews, and everything in the web app, as before.']],
   [908, '25 Dec', ['Two new groups in the pad Presets list. Grid: dry, short FM (chord stabs, organ, sub, kick, snap, hat, cymbal), the whole chord in one pad so one note moves it. Shear: noise, clicks and clusters with hard cuts (Swell to cut, Data gate, Sub impact, Reed cluster and more). Five new track effect presets whose names start with Field, for your own recordings: on Granular delay, Clouds, Spectral and Extreme stretch.']],
   [907, '25 Dec', ['The Shape panel is now on the drum machines Strike, Boing, X0X, Life and Kit, on pump Phase and on the LXR engines. A ‹ › picker chooses which drum or operator is drawn.']],
   [906, '25 Dec', ['Piano: the hammer thump was far too loud against the strings (about 12 times at the default, over 100 times an octave up). It is now a little under the strings’ level, and a clear knock when turned up. Partials: the release now starts from the level the note had, so it no longer jumps up at note off when Sustain is low. Songs that use these two engines sound different: Piano strings now play much louder after the knock, so you may need to turn Piano pads down.']],
