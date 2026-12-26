@@ -94,11 +94,11 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - **Choices made without the owner:**
   1. The Synth page plays live too (it played the render): it is what the song plays, and edits are heard without a new render.
   2. So on the Synth page Bass, Acid and Machine are one voice, as on a track: a second key takes over from the first. Voice, pump and waves play four notes at once. (The render let any number overlap.)
-  3. A pad let go, retriggered or stopped ends over the engine's own release, as STOP does in a song.
+  3. A key let go ends over the engine's own release. STOP, an engine change and a retrigger fade what is left in 20 ms.
   4. The live engines' memory here is separate from the song's (64 MB at most, a few MB in practice), so a preview can never take a pad from the song.
-- **What stayed:** live pads with SLICES or SYNC, SoundFont previews (page); live chips (their render); ACID / BREAK live's own step sequencer does not run in a preview. An older shell: all as in build 910.
-- **Found on the way, not changed:** a hand-played key on a TRACK gives a pump synth its level also as velocity, so with the instrument's volume down it sounds softer than the song's note; and accents Acid from 0.75. The song does neither.
-- The web app: unchanged. Tests: `tests/native-dry-live.test.js`; core ctest `live_dry_live`.
+- **What stayed:** a pump synth with a **File sound of its own** (Freeze, Zip, Prism, Break): the voice text the engine gets has no sample data, so the Synth page plays its render and previews stay on the page; live pads with SLICES or SYNC, SoundFont previews (page); live chips (their render); ACID / BREAK live's own step sequencer does not run in a preview. An older shell: all as in build 910.
+- **Found on the way, not changed:** a hand-played key on a TRACK gives a pump synth its level also as velocity, so with the instrument's volume down it sounds softer than the song's note; and accents Acid from 0.75. The song does neither. And `kitJSON` leaves the samples out of `kit.load` too, so a SONG with such a File sound probably plays without it natively: not tried, look at it in N5.
+- Reviewed by a separate session (8 findings, all repaired or written down). The web app: unchanged. Tests: `tests/native-dry-live.test.js`; core ctest `live_dry_live`.
 - Owner's punch list:
   - [ ] Fold and computer, Synth page, a Bass, Acid, Machine, Voice, a pump and a waves live pad: play each, then the same pad in a song on a track with no effects, fader 0 dB. Pass: same sound, same loudness. (911)
   - [ ] Synth page: hold a key on a Bass or pump pad and turn Cutoff. Pass: heard at once, no clicks, no restart of the note. (911)

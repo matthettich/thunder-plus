@@ -37,12 +37,16 @@ test('a knob drag: at most one every 30 ms, the last value always; not for a pad
   r.NC.dryLiveEdit(3, () => null); await r.go(60); assert.deepEqual(lives(r).pop(), { t: 'dry.live', pad: 3 }); assert.deepEqual(r.NC.dryLivePads(), []);
   r.NC.dryLiveArm(3, L); answer(r, 3, [3]); r.emit('engine', { up: false }); r.emit('engine', { up: true, sr: 48000 }); assert.deepEqual(r.NC.dryLivePads(), []);
 });
+test('review: a pad the engine let go for its memory is asked for again; a pad that plays its render: its engine goes first', async () => {
+  const r = await up({ caps: CAPS }); r.NC.dryLiveArm(0, L); answer(r, 0, [0]); r.NC.dryLiveArm(1, L); answer(r, 1, [1]); assert.deepEqual(r.NC.dryLivePads(), [1]); r.sent.length = 0; r.NC.dryNote(N({ pad: 0 }), r.api); assert.deepEqual(seq(r), ['dry.live 0']);
+  r.sent.length = 0; r.NC.dryNote({ pad: 1, note: 48, vel: 1, release: 0, dur: 1 }, r.api); assert.deepEqual(r.sent.filter(m => /^(note|dry)/.test(m.t)).map(m => [m.t, m.pad]), [['dry.live', 1], ['note.on', 1]]);
+});
 test('waves.edit goes while a waves pad is live, with no PLAY', async () => {
   const r = await up({ caps: CAPS }), ed = { op: 'param', id: 'a', name: 'f', v: 1 }; assert.equal(r.NC.wavesEdit(ed), false); r.NC.dryLiveArm(3, () => ({ voice: { engine: 'wavesl' }, waves: { modules: [] }, bpm: 120 })); assert.deepEqual(lives(r)[0].waves, { modules: [] }); assert.equal(r.NC.wavesEdit(ed), true);
 });
 // the page ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 async function synth(v, caps = CAPS) {
-  const r = await up({ caps }), p = page(r, [V(), V(), V(), V(Object.assign({ live: true, engine: 'bass' }, v))], new Set([3])); Object.assign(p.env, { isWlV: x => x.engine === 'wavesl', voiceToJSON: x => Object.assign({}, x), WV: {}, clearTimeout: r.sb.clearTimeout, cur: 3 }); return { r, p, P: p.P }; }
+  const r = await up({ caps }), p = page(r, [V(), V(), V(), V(Object.assign({ live: true, engine: 'bass' }, v))], new Set([3])); Object.assign(p.env, { isWlV: x => x.engine === 'wavesl', voiceToJSON: x => Object.assign({}, x), fileSamples: v => v.file ? [v.file] : [], WV: {}, clearTimeout: r.sb.clearTimeout, cur: 3 }); return { r, p, P: p.P }; }
 test('Synth page: keys and Play of a live pad play its engine, chords as POLY, Mono without; no render is needed; gate and release', async () => {
   let { r, P } = await synth(); r.cache[3] = null; const a = P.holdNote(3, 0), b = P.holdNote(3, 7); answer(r, 3, [3]); let m = notes(r); assert.deepEqual(m.map(x => [x.pad, x.flags, x.note]), [[3, 1, 48], [3, 1, 55]]); P.releaseNote(a); assert.equal(notes(r).pop().voices, 1); P.releaseNote(b);
   P.play(3); m = notes(r).pop(); assert.equal(m.rel, 0.3); P.play(3); assert.deepEqual(notes(r).slice(-2).map(x => [x.t, !!x.cut]), [['note.off', true], ['note.on', false]]);
@@ -51,6 +55,10 @@ test('Synth page: keys and Play of a live pad play its engine, chords as POLY, M
 test('Synth page: an older shell, or an engine that is refused: the pad\'s render on the engine, as in build 910', async () => {
   let { r, P } = await synth({}, { noteDry: true, noteOn: true, noteChop: true }); P.holdNote(3, 0); assert.equal(lives(r).length, 0); assert.equal(notes(r)[0].flags, 0);
   ({ r, P } = await synth()); P.holdNote(3, 0); answer(r, 3, [], -4); P.holdNote(3, 2); assert.equal(notes(r).length, 1); assert.equal(notes(r)[0].note, 50);
+});
+test('review: a pump pad with a File sound of its own keeps its render (Synth page) and the page (previews)', async () => {
+  const { r, P } = await synth({ engine: 'pfreezel', file: { data: 1 } }); P.holdNote(3, 0); assert.equal(lives(r).length, 0); assert.equal(notes(r).length, 1);
+  assert.equal(P.dryPreview(0, { pad: 3, vol: 255, pan: 128, ofs: 0, tsp: 0, slc: 0, sync: 0, rev: 0, mo: 0 }, { type: 'note', rate: 1, gain: 1, rel: null }, 48, true, 0, false), null);
 });
 test('previews: a live pad with no track plays its engine; SLICES and SYNC, and an older shell, stay on the page; OFFSET is nothing to a live engine', async () => {
   const I = o => Object.assign({ pad: 3, vol: 255, pan: 128, ofs: 0, tsp: 0, slc: 0, sync: 0, rev: 0, mo: 0 }, o), E = { type: 'note', rate: 1, gain: 0.8, rel: null };

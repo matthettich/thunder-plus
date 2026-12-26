@@ -1323,6 +1323,7 @@
     if (DL.q[p] > 0) DL.q[p]--;
     if (m.rc) log('native core client: dry.live, pad ' + p + ': rc ' + m.rc);
     if (e && !DL.q[p]) { if (m.rc === -8) delete DL.pads[p]; else e.ok = !!on[p]; }   // (-8: busy, nothing changed: the next note sends it again)
+    for (var k in DL.pads) if (DL.pads[k].ok === true && !on[k] && !DL.q[k]) delete DL.pads[k];   // (the engine let another one go, for its memory)
     for (i = 0; i < DW.length; i++) { var h = DW[i]; if (!h.o.live) continue; e = DL.pads[h.m.pad]; if (e && e.ok === null) continue; DW.splice(i--, 1); if (e && e.ok) { clearTimeout(h.w); drySend(h); } else dryGive(h, 'its engine is not live there'); }
   }
   NC.dryLiveEdit = function (pad, get) {
@@ -1387,6 +1388,7 @@
       lh.w = setTimeout(function () { var i = DW.indexOf(lh); if (i >= 0) { DW.splice(i, 1); dryGive(lh, 'its engine was not ready in ' + DRY_WAIT_MS + ' ms'); } }, DRY_WAIT_MS);
       return lh;
     }
+    if (DL.pads[pad] && DL.pads[pad].ok !== false) dlDrop(pad);   // N3: this pad's render from now on: its engine goes first
     var h = new DryH(o, m), e = dryHave(pad);
     if (e && (e.cm || !P.running)) { if (!e.cm) dryCommit(); drySend(h); return h; }   // (a commit while another pad's transfer is open would drop that transfer: then it waits for it)
     if (!e) {

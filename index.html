@@ -11209,10 +11209,10 @@ let dryLast = 0;
 function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk() && !((RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) ? C : null; } catch(e){ return null; } }
 function dryLvl(){ try { const C = NCON() && NC(); return C && C.dryLevel ? C.dryLevel() : 0; } catch(e){ return 0; } }
 /* N3 (build 911, hello caps.dryLive): a live-engine pad (bass, voice, acid, machine, pump, waves live) plays its ENGINE here too, on the Synth page and in the previews, as it does in the song; an edit is heard in the note that
-   sounds (livePush). dryLive(i): what the engine is told about the pad, or null (no such pad, an older shell: its render plays, and the previews stay on the page). Live chips have no engine there yet: their render plays. */
-function dryLiveV(i){ const v = kit.voices[i], d = v && isWlV(v) ? (WV.live && WV.liveOf === WV.doc && WV.live) || kit.waves : null; if (!v || (isWlV(v) && !d)) return null; return {voice:voiceToJSON(v, true), waves:d || null, bpm:clamp(+S.bpm || 120, 10, 999)}; }
-const dryLiveC = i => { const C = dryC(); return C && C.dryLiveOk && C.dryLiveOk() && isLivePad(i) && !isClV(kit.voices[i]) ? C : null; };
-function dryLiveEdit(i){ try { const C = NCON() && NC(); if (C && C.dryLiveEdit) C.dryLiveEdit(i, () => isLivePad(i) && !isClV(kit.voices[i]) ? dryLiveV(i) : null); } catch(e){ tpLog('live pad edit to the engine', e); } }
+   sounds (livePush). dryLive(i): what the engine is told about the pad, or null (no such pad, an older shell: its render plays, and the previews stay on the page; so does a pump synth with a File sound of its own, which is not in the voice text the engine gets). Live chips have no engine there yet: their render plays. */
+function dryLiveV(i){ if (!isLivePad(i) || isClV(kit.voices[i]) || fileSamples(kit.voices[i]).some(Boolean)) return null; const v = kit.voices[i], d = v && isWlV(v) ? (WV.live && WV.liveOf === WV.doc && WV.live) || kit.waves : null; if (!v || (isWlV(v) && !d)) return null; return {voice:voiceToJSON(v, true), waves:d || null, bpm:clamp(+S.bpm || 120, 10, 999)}; }
+const dryLiveC = i => { const C = dryC(); return C && C.dryLiveOk && C.dryLiveOk() && dryLiveV(i) ? C : null; };
+function dryLiveEdit(i){ try { const C = NCON() && NC(); if (C && C.dryLiveEdit) C.dryLiveEdit(i, () => dryLiveV(i)); } catch(e){ tpLog('live pad edit to the engine', e); } }
 let dryArmT = 0;
 function dryLiveArm(i){ clearTimeout(dryArmT); if (!dryLiveC(i)) return; dryArmT = setTimeout(() => { try { const C = dryLiveC(i); if (C && cur === i) C.dryLiveArm(i, () => dryLiveV(i)); } catch(e){ tpLog('live pad to the engine', e); } }, 150); }
 function dryPlay(i, o){   // o: {rate, vel, from (a rate), gl, gate (s), hold, pan, rev, x, at, like, fail, poly, live (true: only as a live engine; else a live pad plays its engine when it can, its render when not)}
