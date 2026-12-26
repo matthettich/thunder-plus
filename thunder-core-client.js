@@ -1305,7 +1305,7 @@
   var DL = { pads: {}, q: {}, n: 0, tm: {} }, DL_MAX = 4, DL_BIG = 100000;
   function dlCap() { return dryCap() && NC.caps.dryLive === true; }
   NC.dryLiveOk = function () { return dlCap() && NC.dryOk(); };
-  function dlSend(pad, m) { DL.q[pad] = (DL.q[pad] || 0) + 1; m.t = 'dry.live'; m.pad = pad; send(m); }   // q: answers a pad still waits for (only the last one says what it is now)
+  function dlSend(pad, m) { DL.q[pad] = (DL.q[pad] || 0) + 1; send(Object.assign({ t: 'dry.live', pad: pad }, m)); }   // q: answers a pad still waits for (only the last one says what it is now). `t` goes FIRST: a shell reads the type from the front of the text, and a voice holds keys of its own
   function dlDrop(pad) { delete DL.pads[pad]; dlSend(pad, {}); }
   function dlPut(pad, L) {
     var w = L.waves ? JSON.stringify(L.waves) : '', sig = L.bpm + '|' + JSON.stringify(L.voice) + '|' + w, e = DL.pads[pad], ks = Object.keys(DL.pads), k;

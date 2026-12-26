@@ -25,6 +25,9 @@ test('refused, or no answer: the page plays it, once; the same voice is not aske
   assert.ok(r.NC.dryNote(N({ live: L({ cut: 1 }) }), r.api)); answer(r, 3, [3]); assert.equal(notes(r).length, 1); await r.go(5100); r.sent.length = 0;
   r.NC.dryNote(N({ pad: 2, fail: () => f++ }), r.api); await r.go(700); assert.equal(f, 2); assert.equal(notes(r).length, 0); answer(r, 2, [2, 3]); assert.ok(r.NC.dryNote(N({ pad: 2 }), r.api)); assert.equal(notes(r).length, 1, 'late, but live now');
 });
+test('build 912: `t` is the first key of every dry.live: the desktop shell reads a message\'s type from the front of its text, and 911\'s came last (no answer, no live engine)', async () => {
+  const r = await up({ caps: CAPS }); r.NC.dryNote(N(), r.api); answer(r, 3, [3]); r.NC.dryLiveEdit(3, () => null); await r.go(100); const l = lives(r); assert.equal(l.length, 2); for (const m of l) assert.match(JSON.stringify(m), /^\{"t":"dry\.live","pad":3/);
+});
 test('busy: the next note asks again', async () => { const r = await up({ caps: CAPS }); let f = 0; r.NC.dryNote(N({ fail: () => f++ }), r.api); answer(r, 3, [], -8); assert.equal(f, 1); r.NC.dryNote(N(), r.api); assert.equal(lives(r).length, 2); });
 test('four pads: a fifth sends the one used longest ago away; asked for again, only its last answer counts', async () => {
   const r = await up({ caps: CAPS }), on = []; for (const p of [0, 1, 2, 3]) { r.NC.dryNote(N({ pad: p }), r.api); on.push(p); answer(r, p, on); } r.NC.dryNote(N({ pad: 0 }), r.api); r.sent.length = 0;

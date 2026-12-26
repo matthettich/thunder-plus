@@ -4,11 +4,11 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (26 Dec 2026, N3 session): N1, N2 and N3 are done; beta = build 911; native = 911; main = 856
+## PICK UP HERE (26 Dec 2026, N3 session): N1, N2 and N3 are done; beta = build 912; native = 912; main = 856
 
 - **Next: the owner tests N3 on the Fold and the desktop** (the list under "Build 911"; the lists of 909 and 910 are still open: his N3 prompt left the place for their results empty), then **N4** (his start prompt is in "NEXT, PLANNED" below). Do not start N4 before he says so.
 - **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
-- **Branches:** `beta` = build 911. `native` = page build 911 + live engines on the dry path (hello `caps.dryLive`). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 912. `native` = page build 912 + live engines on the dry path (hello `caps.dryLive`). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
@@ -84,6 +84,12 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 912 (26 Dec 2026): the live engines of build 911 start
+
+- 911 never reached a user's native app with the engine half in it. Its `dry.live` message had `t` as its LAST key; the desktop shell reads a message's type from the front of the text, so it was dropped without an answer and the page played every live pad
+  itself after 600 ms. Every unit test passed on both sides. Found by the Windows menu sweep in CI, then with the real page on the real desktop session.
+- **For next time:** `native/desktop/tests/e2e/` (on `native`) runs the real page in Chrome against the real desktop session on Linux, no window and no sound card: use it for every new bridge message (N4 too).
 
 ## Build 911 (26 Dec 2026): N3, live engines on the dry path (native half: `dry.live`, in `native`)
 
