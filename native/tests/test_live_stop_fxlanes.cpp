@@ -100,6 +100,10 @@ int main() {
   H->play(po); H.run(Q * 4, Q, fr);
   const double fresh = F.h->fxBank_->host(32).lanes_[8]->at(F.h->mix_->now() + 0.5);
   CHECK(lanesNow(32, 8) == fresh, "PLAY from the top after STOP: master FLX lane equals a fresh load's (%g vs %g)", lanesNow(32, 8), fresh);
+#ifdef THUNDER_HAVE_TFX
   fxvAcrossStop();
+#else
+  (void)fxvAcrossStop; std::printf("live_stop_fxlanes: FXV across STOP SKIPPED: this build has no effects library, so the song's effect slot is empty\n");
+#endif
   std::printf("%d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }
