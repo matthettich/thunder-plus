@@ -477,6 +477,7 @@
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
     on('scope', onScope);
+    if (dryCap()) on('dry.live', onDryLive);   // N3: which pads play their live engine on dry notes
     on('live.ready', onLiveReady);   // build 807: which live-engine pads a note.on plays, per track (caps.livePad)
     on('chains.tel', onChTel);   // build 803: the chains screen's read-outs from the native engine   // build 802: the master's samples for the scope / spectrum screens
     on('engine', function (m) {
@@ -1292,13 +1293,51 @@
   function drySend(h) {
     var o = h.o, m = h.m, t = nowMs();
     if (typeof o.at === 'function') { var a = o.at(); if (isFinite(a)) m.at = Math.max(0, Math.round(a)); }
-    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + h.span(Math.min(m.note, m.from >= 0 ? m.from : 127)) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + (o.live ? (m.rel > 0 ? (m.rel + 2.6 * m.release) * 1000 + 200 : 36e5) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
     if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
     DR.sent++; DR.at = t; send(m); h.watch();
   }
+  /* LIVE ENGINES ON DRY NOTES (N3, build 911; hello caps.dryLive; docs/port/NOTE-ON-BRIDGE.md "Live engines on the dry path" on `native`): with o.live a dry note plays the pad's ENGINE (bass, voice, acid, machine, pump, waves live), not
+     its render. The engine is told the pad's voice first: `dry.live {pad, voice, waves?, bpm}`, again whenever that text changed (the same engine takes new values at once, in a note that sounds), answered by the event
+     `dry.live {pad, rc, pads}`. A pad's first note waits for that answer (DRY_WAIT_MS, then o.fail: the page plays it); later ones follow their `dry.live` at once: messages run in order. Four pads at a time: a fifth sends the one
+     used longest ago away. Refused: o.fail, and null for the same voice for the next 5 s. No cap: NC.dryLiveOk() is false and nothing is sent.
+     NC.dryLiveEdit(pad, get): an edit of the pad: when it is live here, its voice (get()) goes at most every 30 ms (250 ms for a big one: a File sound), the last one always. NC.dryLiveArm(pad, get): made ready ahead of the first note. */
+  var DL = { pads: {}, q: {}, n: 0, tm: {} }, DL_MAX = 4, DL_BIG = 100000;
+  function dlCap() { return dryCap() && NC.caps.dryLive === true; }
+  NC.dryLiveOk = function () { return dlCap() && NC.dryOk(); };
+  function dlSend(pad, m) { DL.q[pad] = (DL.q[pad] || 0) + 1; m.t = 'dry.live'; m.pad = pad; send(m); }   // q: answers a pad still waits for (only the last one says what it is now)
+  function dlDrop(pad) { delete DL.pads[pad]; dlSend(pad, {}); }
+  function dlPut(pad, L) {
+    var w = L.waves ? JSON.stringify(L.waves) : '', sig = L.bpm + '|' + JSON.stringify(L.voice) + '|' + w, e = DL.pads[pad], ks = Object.keys(DL.pads), k;
+    if (e && e.sig === sig) { if (e.ok === false && nowMs() - e.at < 5000) return null; if (e.ok !== false) { e.used = ++DL.n; return e; } }
+    if (!(e && e.ok !== false)) {
+      ks = ks.filter(function (p) { return +p !== pad && DL.pads[p].ok !== false; });
+      if (ks.length >= DL_MAX) { k = ks.reduce(function (a, b) { return DL.pads[a].used <= DL.pads[b].used ? a : b; }); dlDrop(+k); }
+    }
+    e = DL.pads[pad] = { sig: sig, ok: e && e.ok === true ? true : null, at: nowMs(), used: ++DL.n, wl: !!w };
+    var m = { voice: L.voice, bpm: L.bpm }; if (w) m.waves = L.waves;
+    dlSend(pad, m); return e;
+  }
+  function onDryLive(m) {
+    var on = {}, i, p = m.pad | 0, e = DL.pads[p]; if (Array.isArray(m.pads)) for (i = 0; i < m.pads.length; i++) on[m.pads[i]] = 1;
+    if (DL.q[p] > 0) DL.q[p]--;
+    if (m.rc) log('native core client: dry.live, pad ' + p + ': rc ' + m.rc);
+    if (e && !DL.q[p]) { if (m.rc === -8) delete DL.pads[p]; else e.ok = !!on[p]; }   // (-8: busy, nothing changed: the next note sends it again)
+    for (var k in DL.pads) if (DL.pads[k].ok === true && !on[k] && !DL.q[k]) delete DL.pads[k];   // (the engine let another one go, for its memory)
+    for (i = 0; i < DW.length; i++) { var h = DW[i]; if (!h.o.live) continue; e = DL.pads[h.m.pad]; if (e && e.ok === null) continue; DW.splice(i--, 1); if (e && e.ok) { clearTimeout(h.w); drySend(h); } else dryGive(h, 'its engine is not live there'); }
+  }
+  NC.dryLiveEdit = function (pad, get) {
+    pad = pad | 0; var e = DL.pads[pad]; if (!e || e.ok === false || DL.tm[pad] || !NC.dryLiveOk()) return;
+    var gap = (e.sig.length > DL_BIG ? 250 : 30) - (nowMs() - e.at), go = function () { DL.tm[pad] = 0; var c = DL.pads[pad]; if (!c || c.ok === false || !NC.dryLiveOk()) return; var L = get(); if (L) dlPut(pad, L); else dlDrop(pad); };   // (no live engine any more: it goes)
+    DL.tm[pad] = setTimeout(go, Math.max(0, gap));   // (never inside the edit itself: a preset sets many values in one go)
+  };
+  NC.dryLiveArm = function (pad, get) { if (!NC.dryLiveOk()) return; var L = get(); if (L) dlPut(pad | 0, L); };
+  function dlWaves() { for (var k in DL.pads) if (DL.pads[k].wl && DL.pads[k].ok !== false) return true; return false; }
+  NC.dryLiveWaves = function () { return dlCap() && dlWaves(); };
+  NC.dryLivePads = function () { return Object.keys(DL.pads).filter(function (k) { return DL.pads[k].ok === true; }).map(Number); };
   function dryPump() {
     for (var i = 0; i < DW.length; i++) {
-      var h = DW[i], e = dryHave(h.m.pad); if (!e) continue;
+      var h = DW[i]; if (h.o.live) continue; var e = dryHave(h.m.pad); if (!e) continue;
       if (!e.cm) dryCommit();
       DW.splice(i--, 1); clearTimeout(h.w); drySend(h);
     }
@@ -1308,7 +1347,7 @@
     try { if (h.o.fail) h.o.fail(); } catch (e) { log('native core client: dry note', e); }
   }
   function dryFail() { var w = DW; DW = []; for (var i = 0; i < w.length; i++) dryGive(w[i], 'the engine lost its pads'); }
-  function dryReset() { var v = DR.v; DR.v = []; DR.pk = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); dryFail(); }
+  function dryReset() { var v = DR.v; DR.v = []; DL.pads = {}; DL.q = {}; DR.pk = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); dryFail(); }
   function DryH(o, m) { this.dry = true; this.o = o; this.m = m; this.state = 0; this.voice = -1; this.held = !!o.hold; this.asked = nowMs(); this.t0 = 0; this.until = 0; this.offT = null; this.w = 0; this.over = false; }
   DryH.prototype.span = function (note) { return (this.o.dur > 0 ? this.o.dur / Math.pow(2, (note - 48) / 12) * 1000 : 60000) + 200; };   // ms its buffer can last, read no slower than at `note`
   DryH.prototype.done = function () { if (this.over) return; this.over = true; clearTimeout(this.w); try { if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: dry note', e); } };
@@ -1337,11 +1376,19 @@
     if (!o || !NC.dryOk()) return null;
     wire(api);
     var pad = o.pad | 0, c = P.api && P.api.cache ? P.api.cache(pad) : null;
-    if (!(o.pad >= 0 && pad <= 255) || !c || !c.data || !c.data.length || !(o.note >= 0 && o.note <= 127)) return null;
-    var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.rev ? 2 : 0) | (o.nolim ? 4 : 0), release: numIn(o.release, 0, 600, 0) };
+    if (!(o.pad >= 0 && pad <= 255) || !(o.note >= 0 && o.note <= 127) || (o.live ? !dlCap() : !c || !c.data || !c.data.length)) return null;
+    var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.live && o.poly ? 1 : 0) | (o.rev ? 2 : 0) | (o.nolim ? 4 : 0), release: numIn(o.release, 0, 600, 0) };
     if (o.glide > 0 && o.from >= 0 && o.from <= 127) { m.from = +o.from; m.glide = numIn(o.glide, 0, 60, 0); }
     if (o.at != null && typeof o.at !== 'function') { if (!isFinite(o.at)) return null; m.at = Math.max(0, Math.round(o.at)); }
     if (o.x) { var x = noteShape(o.x); if (!x) return null; for (var k in x) m[k] = x[k]; }
+    if (o.live) {   // N3
+      var le = dlPut(pad, o.live), lh = new DryH(o, m); if (!le) return null;
+      if (le.ok === true) { drySend(lh); return lh; }
+      DR.waited++; DW.push(lh);
+      lh.w = setTimeout(function () { var i = DW.indexOf(lh); if (i >= 0) { DW.splice(i, 1); dryGive(lh, 'its engine was not ready in ' + DRY_WAIT_MS + ' ms'); } }, DRY_WAIT_MS);
+      return lh;
+    }
+    if (DL.pads[pad] && DL.pads[pad].ok !== false) dlDrop(pad);   // N3: this pad's render from now on: its engine goes first
     var h = new DryH(o, m), e = dryHave(pad);
     if (e && (e.cm || !P.running)) { if (!e.cm) dryCommit(); drySend(h); return h; }   // (a commit while another pad's transfer is open would drop that transfer: then it waits for it)
     if (!e) {
@@ -1534,11 +1581,11 @@
   };
   /* WAVES LIVE EDITS ON THE NATIVE ENGINE (build 803; hello caps.wavesEdit; native #768, docs/port/WAVES-LIVE-NOTES.md "Live edits" on n1/waves-live-edits): while a native PLAY runs, every edit the waves screen sends to the live nodes
      (the page's `{ed}` op, see wvLiveMod) also goes as `waves.edit {ed, doc?}`. `doc` is the patch AFTER the edit, sent for a structural op (text / add / remove / connect / disconnect, or a param naming `lab`); a parameter op goes alone.
-     No cap, no native PLAY, engine down: nothing is sent (the page's own nodes are the only ones). An `err` where:'waves.edit' is that edit only. */
+     N3 (build 911): also while a waves pad is live on dry notes. No cap, neither of the two, engine down: nothing is sent (the page's own nodes are the only ones). An `err` where:'waves.edit' is that edit only. */
   var WE = { refused: false, errN: 0 };
   function wavesEditCap() { return !!(NC.on && NC.caps && NC.caps.wavesEdit === true && !WE.refused); }
   NC.wavesEdit = function (ed, doc) {
-    if (!wavesEditCap() || !tc || down() || !playSent || !ed || typeof ed !== 'object' || typeof ed.op !== 'string') return false;
+    if (!wavesEditCap() || !tc || down() || !(playSent || NC.dryLiveWaves()) || !ed || typeof ed !== 'object' || typeof ed.op !== 'string') return false;
     var m = { t: 'waves.edit', ed: ed };
     if (doc && typeof doc === 'object') m.doc = doc;
     send(m); return true;
