@@ -67,8 +67,12 @@ class Players {
   int voices() const { return pool_.active() + sfpool_.active() + live_->active() + (tail_ ? tail_->active() : 0); }   // voices still sounding (the sampler's, the SoundFont pool's, the live engines': C4)
   // U37 P1: the epoch each voice slot's live or booked voice started on, both pools (the live engines hold no pad data: a node owns its parameters). out: epochSlots() entries, zeroed by the caller; the sampler pool's
   // slots first, then the SoundFont pool's. 0 = no voice or an untracked one. Audio thread, allocation-free.
-  int epochSlots() const { return pool_.capacity() + sfpool_.capacity(); }
-  void epochVoices(uint64_t* out) const { pool_.epochVoices(out); sfpool_.epochVoices(out + pool_.capacity()); }
+  int epochSlots() const { return pool_.capacity() + sfpool_.capacity() + (extra_ ? extra_->capacity() : 0); }
+  void epochVoices(uint64_t* out) const { pool_.epochVoices(out); sfpool_.epochVoices(out + pool_.capacity()); if (extra_) extra_->epochVoices(out + pool_.capacity() + sfpool_.capacity()); }
+  // N1 (dry notes): another pool whose voices read these pads (the live host's DryBus). Only its EPOCHS are reported here, so a pad's buffer is not freed under one of its voices; its notes, its voices and its sound
+  // are none of the Players' business. Control thread, before PadsHost::create (the board is sized there); the pool must outlive the Players' use.
+  void setExtraPool(const VoicePool* p) { extra_ = p; }
+  const RenderPads* pads() const { return pads_; }       // the pads adopted now (audio thread)
   void songOver(double at) { live_->releaseHeld(at); if (tail_) tail_->releaseHeld(at); }    // C4: the sequencer has ended: live voices still held let go at `at`
   void samplePeak() { const int v = voices(); if (v > st_.peakAll) st_.peakAll = v; }
   const PlayerStats& stats() const { return st_; }
@@ -125,6 +129,7 @@ class Players {
   std::atomic<bool> dropLate_{false}; double t0_ = 0;                // setDropLate; the quantum's start (setTime)
   uint64_t serial_ = 0;                                  // voice serials (age across the pools)
   StretchAskRing* stAsk_ = nullptr;                      // setStretchAsk
+  const VoicePool* extra_ = nullptr;                     // setExtraPool
 };
 
 }  // namespace thunder

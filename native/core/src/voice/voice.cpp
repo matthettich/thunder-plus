@@ -64,11 +64,11 @@ double VoicePool::Rd::at(int c, int i) {
 }
 
 // ---- pool -----------------------------------------------------------------------------------------------------------------
-VoicePool::VoicePool(double sampleRate, int maxVoices) : sr_(sampleRate), cap_(maxVoices < 1 ? 1 : maxVoices) {
+VoicePool::VoicePool(double sampleRate, int maxVoices, bool shaping) : sr_(sampleRate), cap_(maxVoices < 1 ? 1 : maxVoices) {
   lv_.reset(new LayerVoiceState[kLayerVoices]());
-  V_.reset(new Voice[(size_t)cap_]); rings_.reset(new float[(size_t)cap_ * kRdRing]());
+  V_.reset(new Voice[(size_t)cap_]); if (shaping) rings_.reset(new float[(size_t)cap_ * kRdRing]());
   alive_.reset(new int[(size_t)cap_]); free_.reset(new int[(size_t)cap_]);
-  for (int i = 0; i < cap_; i++) { V_[(size_t)i].rd.ring = rings_.get() + (size_t)i * kRdRing; free_[(size_t)i] = cap_ - 1 - i; }
+  for (int i = 0; i < cap_; i++) { V_[(size_t)i].rd.ring = rings_ ? rings_.get() + (size_t)i * kRdRing : nullptr; free_[(size_t)i] = cap_ - 1 - i; }
   nFree_ = cap_; std::memset(nT_, 0, sizeof nT_); std::memset(T_, 0, sizeof T_);
 }
 VoicePool::~VoicePool() {}
@@ -156,6 +156,7 @@ bool VoicePool::note(const SeqEvent& e, const double* arp, const VoiceBuf& c, co
   const int ck = kv.choke;
   if (ck) for (int k = 0; k < kNT; k++) if (k != e.track) for (int q = 0; q < nT_[k]; q++) if (V_[(size_t)T_[k][q]].choke == ck) kill(T_[k][q], e.t);
   if (nFree_ == 0 || nT_[tr] >= kVoiceTrackCap) { if (nFree_ == 0) dropped_++; else tOver_++; return false; }
+  if (!rings_ && (e.has & SH_TW) && !c.noShape && !c.lay) { refused_++; return false; }   // a pool made without the shaping rings
   const bool tw = (e.has & SH_TW) && !c.noShape && !c.lay;   // varRec: {data, data2: null, sr, tw} when the event shapes (mono), else the pad
   const int vi = free_[--nFree_]; alive_[nAlive_++] = vi; peakV_ = std::max(peakV_, nAlive_);
   Voice& v = V_[(size_t)vi];
@@ -251,6 +252,29 @@ void VoicePool::stopTrack(int track, double t) {
   const double at = std::max(now_, t == t ? t : 0.0);   // Math.max(currentTime, d.t == null ? 0 : d.t)  (a NaN `t` counts as 0)
   for (int q = 0; q < nT_[track]; q++) kill(T_[track][q], at, 0.004, true);
   nT_[track] = 0;
+}
+
+void VoicePool::retune(int tr, double t, double rate, double dur) {
+  if (tr < 0 || tr >= kVoiceTracks || !(rate > 0) || !std::isfinite(rate) || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int k = 0; k < nT_[tr]; k++) {
+    Voice& v = V_[(size_t)T_[tr][k]]; if (!live1(v, t)) continue;
+    v.r.prune(now_); const double cur = v.r.at(t); v.r.cancel(t);
+    if (dur > 0) { v.r.set(cur, t); v.r.lin(rate, t + dur); } else v.r.set(rate, t);
+    v.rate = rate; track(v);
+  }
+}
+
+void VoicePool::cutTrack(int tr, double t, double tc) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int ai = 0; ai < nAlive_; ai++) {
+    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
+    if (v.t0 >= t - 1e-6) { v.hasStop = true; v.stopAt = t; v.end = std::min(v.end, v.t0); continue; }
+    v.f.prune(now_); const double cur = v.f.at(t); v.f.cancel(t); v.f.set(cur, t); v.f.target(0, t, tc);
+    v.hasStop = true; v.stopAt = std::min(v.stopAt > 0 ? v.stopAt : t, t); v.end = std::min(v.end, t + tc * 12); track(v);
+  }
+  nT_[tr] = 0;
 }
 
 void VoicePool::stopAll(double at) {

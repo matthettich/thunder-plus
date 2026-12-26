@@ -186,7 +186,8 @@ uint32_t thunder_live_caps(void);
                      never makes a layered pad.
               bit 5  THUNDER_LIVE_CAP2_STEM: the track effect STEM (type 'stem', 104) is in the effect host (hello `caps.stem`; without it the page keeps a song with any STEM on its own engine).
                      Set in every build.
-              bits 6 .. 31: free. */
+              bit 6  THUNDER_LIVE_CAP2_DRY (N1): thunder_live_note_on_dry / thunder_live_note_off_dry exist, and the DRYLVL record (hello `caps.noteDry`; section "DRY NOTES"). Set in every build.
+              bits 7 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
@@ -194,6 +195,7 @@ uint32_t thunder_live_caps(void);
 #define THUNDER_LIVE_CAP2_RENDER 4u       /* bit 2 (n1/native-render): thunder_live_render_snap_make / _render / _opts / _bytes / _free: the export renders on the core (set in every build) */
 #define THUNDER_LIVE_CAP2_LAYERS 16u      /* bit 4: layered pads (set in every build) */
 #define THUNDER_LIVE_CAP2_STEM 32u        /* bit 5: the STEM track effect (set in every build; hello `caps.stem`) */
+#define THUNDER_LIVE_CAP2_DRY 64u         /* bit 6 (N1): hand-played notes with no track (set in every build; hello `caps.noteDry`) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -563,6 +565,34 @@ typedef struct thunder_live_note_x {
   double st_bpm, st_beats, st_gs;   /* NX_ST */
 } thunder_live_note_x;
 int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x);
+/* CONTROL. DRY NOTES: a hand-played note with NO TRACK (N1; THUNDER_LIVE_CAP2_DRY, caps2 bit 6). thunder_live_note_on for a sound that belongs to no track: the page's Synth page and its previews. The pad's RENDER plays
+   (the sampler; a live-engine or SoundFont pad's buffer too, when it has one) with no strip, no effects, no chains and no song master: its own safety limiter (SAFE_LIM; the LOW LATENCY look-ahead when that is on, taken while
+   the bus is quiet), then straight into the output. It is the level of the same pad in a song on a flat track (VOL E0, TRIM 80, PAN 80) with MASTER and OUT at FF and no master processing.
+   IT NEEDS NO SONG AND NO PLAY and does not hear them: IDLE or PLAYING, a song the shell's SongFit refused, a pad no track plays. A stop, a play, a track's mute or a reset track leaves it alone (note_off_dry ends it), and
+   with no dry note the output is bit for bit what it is without this call. It is not counted in stats.voices / notes*; the DRYLVL record counts it. The idle fade neither fades nor counts it.
+   PADS: played after the quantum's pads snapshot is adopted, so a note sent after thunder_live_pads_publish finds the pads of that publish. A pad with no buffer is silent (DRYLVL no_pad).
+   voice   0 .. THUNDER_LIVE_DRY_VOICES - 1: the caller names it, for note_off_dry and the TIE. A note on a voice that still sounds lets the old one go (4 ms; a synth pad's release, at most 50 ms); voices never affect one
+           another: choke groups, retriggers and mono are the caller's (note_off_dry with cut).
+   note, vel, pan, x   as thunder_live_note_on(_x). flags: DRY_REV reverse; DRY_NOLIM the limiter is out of the path (from this note on, until a note without it); DRY_TIE no new note: the voice's sounding note goes to `note`
+           over `glide` seconds (0: at once) from the pitch it has then, its level kept (Mono + Legato); nothing sounding: nothing happens; x must have nothing.
+   from, glide   from 0 .. 127 with glide > 0: the note starts at `from`'s pitch and slides to `note` in `glide` seconds (0 .. 60). from -1: none.
+   release  seconds (0 .. 600): > 0 a synth pad: note_off_dry, NX_REL fade over it (time constant release / 4.6). 0: a drum pad (NX_REL: 50 ms, note_off_dry: 4 ms). The caller gives it: the kit's own value is not looked up.
+   at       a host frame or THUNDER_LIVE_NOW. A future one is booked in the voice at once (sample-exact, not in the waiting list): several may wait on one voice, each ending the one before it as it starts.
+   note_off_dry: the voices whose bit is set (1 << voice) let go at `at`: over their release, or with cut 1 in 4 ms, booked notes included. Errors: E_ARG, E_BUSY (ring full, nothing changed). */
+#define THUNDER_LIVE_DRY_VOICES 32
+#define THUNDER_LIVE_DRY_REV 2u
+#define THUNDER_LIVE_DRY_NOLIM 4u
+#define THUNDER_LIVE_DRY_TIE 8u
+typedef struct thunder_live_dry_note {
+  uint32_t size;                    /* sizeof(thunder_live_dry_note) */
+  int32_t voice, pad, pan;          /* pan -1: centre */
+  uint32_t flags;                   /* THUNDER_LIVE_DRY_* */
+  double note, vel, from, glide, release;
+  int64_t at;
+  const thunder_live_note_x* x;     /* the shape, or NULL */
+} thunder_live_dry_note;
+int thunder_live_note_on_dry(thunder_live* L, const thunder_live_dry_note* n);
+int thunder_live_note_off_dry(thunder_live* L, uint32_t voices, int cut, int64_t at);
 /* CONTROL. LIVE-ENGINE PADS BY HAND: WHICH ARE READY (n1/live-pad-note-on; THUNDER_LIVE_CAP2_LIVE_PAD, caps2 bit 1). A hand-played note (note_on / note_on_x) of a live-engine pad (pad_live) goes the song note's
    own way (Players::note): it plays the pad's ENGINE on `track` only where the pad has a node in the pool the AUDIO SIDE HOLDS (the pad's track mask: pad_live params / pad_live_masks; an offered pool is adopted at
    the top of a quantum, later while an earlier swap's tail still sounds); on any other track it is silent (counted: stats notes_live - notes_live_played). This call says where, so a host sends note_on for a live pad
@@ -998,6 +1028,15 @@ typedef struct thunder_live_ev_notes {          /* 24 + 24 * n bytes */
   uint32_t dropped;                             /* cumulative notes not reported */
   /* thunder_live_notent ent[n] follows */
 } thunder_live_ev_notes;
+
+/* N1 DRYLVL: the dry bus's level (DRY NOTES), about 30 a second while it sounds and one with pk 0 after. Always on. */
+#define THUNDER_LIVE_EV_DRYLVL 16
+typedef struct thunder_live_ev_drylvl {
+  thunder_live_ev_head h;
+  float pk;                                     /* the largest |(L + R) / 2| since the last record, before the limiter */
+  int32_t voices;                               /* dry voices sounding or booked */
+  uint32_t notes, no_pad;                       /* cumulative: notes played / notes with no pad buffer (or that the sampler refused) */
+} thunder_live_ev_drylvl;
 
 /* ANY thread, once before audio: the host's output latency in frames and its underrun count; the next CLOCK records carry them (core.h thunder_host_stats). */
 void thunder_live_host_stats(thunder_live* L, int out_latency_frames, int underruns);

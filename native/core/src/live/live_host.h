@@ -37,6 +37,7 @@
 #include "rt/spsc.h"
 #include "live/clock_follow.h"
 #include "live/link_follow.h"
+#include "live/dry_bus.h"
 #include "seq/runner.h"
 #include "seq/seq.h"
 #include "seq/session.h"
@@ -75,6 +76,8 @@ enum class LiveCmdType : uint8_t {
   ScopeSet,     // n1/spectrum-tap: i0 = on (1 / 0), i1 = window frames, x = windows a second; at = NOW always (a replacement state)
   ChainsTel,    // n1/chains-readouts: i0 = track (-1: every node), x = frames per second, i64a = the watching's generation (0: off); at = NOW always. The audio side watches the chains nodes (ChainsHost::telWatch) and makes a frame at that rate
   LinkCfg,      // n1/link-engine: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
+  DryOn,        // N1 (DRY NOTES): i0 = voice, i1 = pad, i2 = flags | (pan + 1) << 16, x = note, y = velocity, nx = the shape and the dry members; at = when. Never waits in pend_: played after step 2, booked in the bus's own voices
+  DryOff,       // N1: i64a = the voices (bit v), i1 = cut; at = when
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 // n1/note-on-chop (live.h thunder_live_note_on_x): a hand-played note's shape, carried IN the NoteOn command (so a timed note waiting in pend_ keeps it, and a stop that clears pend_ drops it with the note: no
@@ -83,6 +86,7 @@ struct LiveNoteX {
   uint32_t has = 0;
   uint8_t stMode = 0, stGrain = 0, stSx = 0, stRp = 0, stX = 0; int8_t stPt = 0;
   double ofs = 0, ofsSec = 0, durSec = 0, rel = 0, stBpm = 0, stBeats = 0, stGs = 0;
+  float dryFrom = -1, dryGlide = 0, dryRel = 0, dryRsv = 0;   // DryOn only: glide from this note (< 0: none), its seconds, the pad's release in seconds (0: a drum pad)
 };
 struct LiveCmd {
   LiveCmdType type = LiveCmdType::Stop;
@@ -95,7 +99,7 @@ struct LiveCmd {
   void* p = nullptr;
   LiveNoteX nx;           // NoteOn only (n1/note-on-chop): 72 bytes; the command grew from 56 to 128 bytes (the ring of 256: 14 KB -> 32 KB; pend_ 64: 3.5 KB -> 8 KB)
 };
-static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 128, "LiveCmd is 128 bytes on a 64-bit host (56 before n1/note-on-chop's LiveNoteX; 256 of them are the ring)");
+static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 144, "LiveCmd is 144 bytes on a 64-bit host (56 before n1/note-on-chop's LiveNoteX, 128 before N1's dry members; 256 of them are the ring)");
 constexpr uint32_t kLiveCmdRing = THUNDER_LIVE_CMD_RING;       // 256: Spsc needs a power of two
 constexpr int kLiveCmdWait = THUNDER_LIVE_CMD_WAIT;            // 64: timed commands waiting (audio only), kept in RING order (not sorted by `at`): the due ones are applied in the order sent
 constexpr uint32_t kLiveFxParamRing = THUNDER_LIVE_FXPARAM_RING;   // 64
@@ -290,6 +294,9 @@ class LiveHost {
   int perf(int what, int index, double v, int64_t at);   // LiveCmd::Perf: Seq::setXf / setMac / setFill (seq.h:170-172)
   // noteOn() / noteOff() (n1/note-on, THUNDER_LIVE_CAP_NOTE_ON): a HAND-PLAYED note. LiveCmd::NoteOn builds a SeqEvent on the audio side and gives it to Players::handNote (the song's own note() path: the pad's route, the track's mono
   // takeover and choke, the cap of four, the track's mixer strip, effects, chains and meters). No Seq is needed (idle or playing). Nothing allocates: a LiveCmd on the ring; it waits in pend_ if `at` is in the future.
+  int noteOnDry(const thunder_live_dry_note* n);                        // N1 (live.h DRY NOTES)
+  int noteOffDry(uint32_t voices, int cut, int64_t at);
+  const DryBus& dryForTest() const { return *dry_; }                     // TEST ONLY (no audio thread running)
   int noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
   // noteOnX() (n1/note-on-chop, THUNDER_LIVE_CAP2_NOTE_CHOP): noteOn with a shape (live.h thunder_live_note_on_x): checked here, copied into LiveCmd::nx; the audio side sets the SeqEvent's ofs / SH_CHOP + SH_CUT /
   // SH_ST / SH_REL members, as the Seq's applyChop does for a song's note, before Players::handNote. x null or has 0: noteOn.
@@ -636,6 +643,13 @@ class LiveHost {
 
   // ---- AUDIO ONLY (never touched by control after create(); create() builds them before the audio thread exists) ----
   std::unique_ptr<Players> players_;                 // players.h:30
+  static int checkNoteX(const thunder_live_note_x* x, LiveNoteX* nx);    // CONTROL: the shape's bounds (0 or E_ARG)
+  void applyDry(int64_t qStart);                      // AUDIO: the quantum's dry commands, in order, after the pads were adopted
+  void dryLevel(float pk, int64_t qEnd);              // AUDIO: the DRYLVL records
+  std::unique_ptr<DryBus> dry_;                       // N1: made by create(), before the pads host (its voices are on the epoch board)
+  std::unique_ptr<LiveCmd[]> dryQ_; int nDryQ_ = 0;   // AUDIO: the dry commands popped this quantum (kLiveCmdRing)
+  uint64_t dryNotes_ = 0, dryNoPad_ = 0;               // AUDIO: notes the bus took / found no pad (or a note the sampler refuses)
+  float dryPk_ = 0; bool dryLit_ = false; int64_t nextDryAt_ = 0;   // AUDIO: the level's window
   std::unique_ptr<Song> handSong_;                   // n1/note-on: an empty Song for Players::handNote (a hand-played note names no instrument: ii = -1), made by create(); AUDIO reads it
   std::unique_ptr<ChainsHost> chains_;               // F_CHAINS: made by create() (control, before the audio thread); AUDIO: commit / beginBlock / event / param / play / stop / hook; CONTROL: plan / settle / ctlStats. DECLARED BEFORE mix_: destroyed after the mixer, whose hooks point into it (R14); every plan is settled and deleted in ~LiveHost's body, before either goes
   std::unique_ptr<Mixer> mix_;                       // mix.h:94 (made in create() with the rate and 128)

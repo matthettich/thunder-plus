@@ -85,6 +85,8 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     h->budget_ = o.max_pad_bytes ? o.max_pad_bytes : THUNDER_LIVE_DEFAULT_PAD_BYTES;
     h->maxSongBytes_ = o.max_song_bytes ? o.max_song_bytes : (uint64_t)THUNDER_LIVE_MAX_SONG_BYTES;
     h->players_.reset(new Players(nullptr, sr, maxVoices));        // no pads until the first snapshot: PadsHost::create publishes an EMPTY one, the first quantum adopts it
+    h->dry_.reset(new DryBus(sr, kLiveQuantum)); h->players_->setExtraPool(&h->dry_->pool());   // N1: before the pads host, which sizes its board from the Players
+    h->dryQ_.reset(new LiveCmd[kLiveCmdRing]);
     h->players_->setLiveOverridesRoute(true);                      // live engines (padLive): a pad the live pool has plays its engine; its buffer (the rendered twin) is the sampler route's sound otherwise
     h->handSong_.reset(new (std::nothrow) Song); if (!h->handSong_) return fail("out of memory");   // n1/note-on
     h->players_->setDropLate(true);                                // ruling D-4: a note more than 0.15 s late is not played (stats.notes_late)
@@ -1086,12 +1088,11 @@ int LiveHost::noteOn(int track, int pad, double note, double vel, int pan, int c
   return push(c);
 }
 // n1/note-on-chop: the shape's checks (live.h thunder_live_note_on_x). A value the page could not have sent (not finite, out of its range, an unknown bit, NX_ST without NX_CHOP) refuses the whole note.
-int LiveHost::noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) {
-  if (!x || x->has == 0) return noteOn(track, pad, note, vel, pan, col, flags, at);
+int LiveHost::checkNoteX(const thunder_live_note_x* x, LiveNoteX* out) {
   const uint32_t h = x->has;
   if (h & ~(uint32_t)(THUNDER_LIVE_NX_OFS | THUNDER_LIVE_NX_CHOP | THUNDER_LIVE_NX_ST | THUNDER_LIVE_NX_REL)) return THUNDER_LIVE_E_ARG;
   const auto in = [](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
-  LiveNoteX nx; nx.has = h;
+  LiveNoteX& nx = *out; nx.has = h;
   if (h & THUNDER_LIVE_NX_OFS) { if (!in(x->ofs, 0, 255)) return THUNDER_LIVE_E_ARG; nx.ofs = x->ofs; }
   if (h & THUNDER_LIVE_NX_CHOP) { if (!in(x->ofs_sec, 0, 1e6) || !in(x->dur_sec, 0, 1e6) || !(x->dur_sec > 0)) return THUNDER_LIVE_E_ARG; nx.ofsSec = x->ofs_sec; nx.durSec = x->dur_sec; }
   if (h & THUNDER_LIVE_NX_REL) { if (!in(x->rel, 0, 1e6) || !(x->rel > 0)) return THUNDER_LIVE_E_ARG; nx.rel = x->rel; }
@@ -1104,6 +1105,11 @@ int LiveHost::noteOnX(int track, int pad, double note, double vel, int pan, int 
       nx.stGs = x->st_gs; nx.stRp = (uint8_t)x->st_rp; nx.stX = (uint8_t)x->st_x; nx.stPt = (int8_t)x->st_pt;
     }
   }
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::noteOnX(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at, const thunder_live_note_x* x) {
+  if (!x || x->has == 0) return noteOn(track, pad, note, vel, pan, col, flags, at);
+  LiveNoteX nx; if (const int rc = checkNoteX(x, &nx)) return rc;
   if (track < 0 || track >= THUNDER_LIVE_TRACKS || pad < 0 || pad >= kRenderPads || !finite(note) || note < 0 || note > 127 || !finite(vel) || vel < 0 || vel > 1
       || pan < -1 || pan > 255 || col < -1 || col > 7 || (flags & ~3) != 0) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::NoteOn; c.at = at; c.i0 = track; c.i1 = pad; c.x = note; c.y = vel;
@@ -1114,6 +1120,23 @@ int LiveHost::noteOnX(int track, int pad, double note, double vel, int pan, int 
 int LiveHost::noteOff(int track, int colMask, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS || colMask < 0 || colMask > 255) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::NoteOff; c.at = at; c.i0 = track; c.i2 = colMask; return push(c);
+}
+// N1, DRY NOTES (live.h). Control side: bounds only; which voice is whose is the caller's.
+int LiveHost::noteOnDry(const thunder_live_dry_note* n) {
+  if (!n || n->size < sizeof(thunder_live_dry_note)) return THUNDER_LIVE_E_ARG;
+  const auto in = [](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
+  if (n->voice < 0 || n->voice >= kDryVoices || n->pad < 0 || n->pad >= kRenderPads || !in(n->note, 0, 127) || !in(n->vel, 0, 1) || n->pan < -1 || n->pan > 255
+      || (n->flags & ~(THUNDER_LIVE_DRY_REV | THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE)) != 0 || !in(n->glide, 0, 60) || !in(n->release, 0, 600)
+      || !(n->from == -1 || in(n->from, 0, 127))) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::DryOn; c.at = n->at; c.i0 = n->voice; c.i1 = n->pad; c.x = n->note; c.y = n->vel;
+  if (n->x && n->x->has) { if (n->flags & THUNDER_LIVE_DRY_TIE) return THUNDER_LIVE_E_ARG; if (const int rc = checkNoteX(n->x, &c.nx)) return rc; }
+  c.i2 = (int32_t)n->flags | (lowLat_ ? 0x100 : 0) | ((n->pan + 1) << 16);
+  c.nx.dryFrom = (float)n->from; c.nx.dryGlide = (float)n->glide; c.nx.dryRel = (float)n->release;
+  return push(c);
+}
+int LiveHost::noteOffDry(uint32_t voices, int cut, int64_t at) {
+  if (cut != 0 && cut != 1) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::DryOff; c.at = at; c.i1 = cut; c.i64a = voices; return push(c);
 }
 int LiveHost::stopTrack(int track, int64_t at) {
   if (track < 0 || track >= THUNDER_LIVE_TRACKS) return THUNDER_LIVE_E_ARG;
@@ -1961,6 +1984,7 @@ void LiveHost::quantum() {
   if (!stalledPlay_) applyChainParams(nChainParams);   // after the commands: a param sent after a commit meets the new patch. NOT while a play waits for its snapshot: its plan is not committed yet (a param applied now would be lost under the swap)
   // 2. ADOPT: seq_adopt, then seqGone() if the Seq was dropped, then PadsHost::beginQuantum(players, runner's Seq) every quantum
   adopt(qStart);
+  if (nDryQ_) applyDry(qStart);   // N1
   PF_LAP(PF_CMD);
   // 3. CLOCKS
   players_->setTime(t0, qStart); mix_->setTime(t0);
@@ -2006,6 +2030,10 @@ void LiveHost::applyCommands(int64_t qStart, int64_t qEnd) {
   // (b) the ring, in ring order: due now: applied; not due: waits; the list is full (64): applied at once instead and counted
   LiveCmd c;
   while (cmds_.pop(c)) {
+    if (c.type == LiveCmdType::DryOn || c.type == LiveCmdType::DryOff) {   // N1: after step 2, so a note finds the pads published before it was sent; a timed one is booked in its voice, not in pend_ (a stop leaves it)
+      if (nDryQ_ == (int)kLiveCmdRing) applyDry(qStart);   // (more than a ring's worth in one quantum: only while the producer keeps up with this loop)
+      dryQ_[nDryQ_++] = c; continue;
+    }
     if (c.at < 0 || c.at < qEnd + off_) {   // `at` is a HOST frame, judged against the mapping in force now (a re-anchor in between: a gap's commands are due)
       applyOne(c, qStart);
       if (clearPend_) { clearPend_ = false; clearWaiting(qStart); }
@@ -2028,6 +2056,43 @@ void LiveHost::accrueFree(double at) {
 void LiveHost::dropSeq() {
   if (runner_.seq()) seqDropBase_ += runner_.seq()->dropped();
   runner_.stop();
+}
+
+// A hand-played note's shape onto its event (n1/note-on-chop; also N1's dry notes)
+static void shapeNote(const LiveNoteX& nx, SeqEvent& e) {
+  const uint32_t nh = nx.has;
+  if (nh & THUNDER_LIVE_NX_OFS) e.ofs = nx.ofs;
+  if (nh & THUNDER_LIVE_NX_CHOP) { e.has |= SH_CHOP | SH_CUT; e.ofsSec = nx.ofsSec; e.durSec = nx.durSec; e.cut = e.t + nx.durSec / e.rate; }   // applyChop: end = ev.t + durSec / rate
+  if (nh & THUNDER_LIVE_NX_ST) { e.has |= SH_ST; e.stMode = nx.stMode; e.stBpm = nx.stBpm; e.stBeats = nx.stBeats; e.stGrain = nx.stGrain;
+    e.stSx = nx.stSx; e.stGs = nx.stGs; e.stRp = nx.stRp; e.stX = nx.stX; e.stPt = nx.stPt; }
+  if (nh & THUNDER_LIVE_NX_REL) { e.has |= SH_REL; e.rel = e.t + nx.rel; }
+}
+// N1, DRY NOTES (dry_bus.h). AUDIO THREAD, after step 2. The event is a hand-played NoteOn's (applyOne) with the voice for its track; nothing allocates.
+void LiveHost::applyDry(int64_t qStart) {
+  dry_->setTime((double)qStart / sr_);
+  const double bpm = runner_.seq() ? runner_.seq()->bpm() : 120.0;
+  for (int i = 0; i < nDryQ_; i++) {
+    const LiveCmd& c = dryQ_[i]; cmdsApplied_++;
+    const int64_t atF = c.at < 0 || c.at - off_ < qStart ? qStart : c.at - off_;
+    if (c.type == LiveCmdType::DryOff) { dry_->off((uint32_t)c.i64a, c.i1 != 0, (double)atF / sr_); continue; }
+    SeqEvent e; e.type = SEV_NOTE; e.t = ((double)atF - 0.01) / sr_; e.track = c.i0; e.pad = (double)c.i1; e.ii = -1;   // (0.01: as NoteOn)
+    e.rate = std::pow(2.0, (c.x - 48) / 12); e.mn = c.x + 12; e.vel = c.y; e.gain = c.y; e.vc = -1; e.poly = false; e.col = -1;
+    e.rev = (c.i2 & THUNDER_LIVE_DRY_REV) != 0; const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
+    if (c.nx.has) shapeNote(c.nx, e);
+    if (c.nx.dryFrom >= 0 && c.nx.dryGlide > 0) { e.has |= SH_SLIDE; e.slideFrom = std::pow(2.0, ((double)c.nx.dryFrom - 48) / 12); e.slideDur = c.nx.dryGlide; }
+    DryNote n; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
+    if (dry_->note(e, n, bpm, players_->pads(), &stAsk_)) dryNotes_++; else dryNoPad_++;
+  }
+  nDryQ_ = 0;
+}
+void LiveHost::dryLevel(float pk, int64_t qEnd) {
+  dryPk_ = std::max(dryPk_, pk);
+  if (qEnd < nextDryAt_) return;
+  if (dryPk_ > 0 || dryLit_) {   // about 30 a second while it sounds, then one 0
+    thunder_live_ev_drylvl e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_DRYLVL; e.h.f = qEnd; e.pk = dryPk_; e.voices = dry_->voices(); e.notes = (uint32_t)dryNotes_; e.no_pad = (uint32_t)dryNoPad_;
+    post(&e, sizeof e);
+  }
+  dryLit_ = dryPk_ > 0; dryPk_ = 0; nextDryAt_ = qEnd + (int64_t)std::llround(sr_ / 30);
 }
 
 void LiveHost::giveBack(PlayPlan* p) { const bool ok = playBack_.push(p); assert(ok); (void)ok; }   // room is guaranteed: play() allows 8 plans outstanding and the ring holds 8
@@ -2077,16 +2142,10 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (e.rev) { e.has |= SH_RVD; e.rvd = 4 * 15.0 / bpm; }   // a live engine's reversed note lasts four lines (PLY X1 default)
       // n1/note-on-chop: the shape (checked by noteOnX), set as the Seq's applyChop sets a song note's (seq.cpp Seq::applyChop): the voice then reads them on the song note's own path (voice.cpp startNote: ofs,
       // ofsSec / durSec, the cut, the release; players.cpp: SH_ST finds the pad's stretched buffer). Plain stores on the stack event: nothing allocates.
-      if (const uint32_t nh = c.nx.has) {
-        if (nh & THUNDER_LIVE_NX_OFS) e.ofs = c.nx.ofs;
-        if (nh & THUNDER_LIVE_NX_CHOP) { e.has |= SH_CHOP | SH_CUT; e.ofsSec = c.nx.ofsSec; e.durSec = c.nx.durSec; e.cut = e.t + c.nx.durSec / e.rate; }   // applyChop: end = ev.t + durSec / rate
-        if (nh & THUNDER_LIVE_NX_ST) { e.has |= SH_ST; e.stMode = c.nx.stMode; e.stBpm = c.nx.stBpm; e.stBeats = c.nx.stBeats; e.stGrain = c.nx.stGrain;
-          e.stSx = c.nx.stSx; e.stGs = c.nx.stGs; e.stRp = c.nx.stRp; e.stX = c.nx.stX; e.stPt = c.nx.stPt; }
-        if (nh & THUNDER_LIVE_NX_REL) { e.has |= SH_REL; e.rel = e.t + c.nx.rel; }
-        handShaped_++;
-      }
+      if (c.nx.has) { shapeNote(c.nx, e); handShaped_++; }
       if (players_->handNote(e, bpm, *handSong_)) handNotes_++;
       break; }
+    case LiveCmdType::DryOn: case LiveCmdType::DryOff: break;   // N1: never here (applyCommands keeps them for applyDry)
     case LiveCmdType::NoteOff: {
       SeqEvent e; e.type = SEV_OFF; e.t = at; e.track = c.i0;
       if (c.i2 != 0) { e.has |= SH_COLS; e.cols = (uint8_t)c.i2; }
@@ -2731,6 +2790,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
   idleApply(qL, qR, kLiveQuantum);   // FADE OUT WHEN IDLE: the gain (1: nothing is touched)
+  if (dry_->busy()) dryLevel(dry_->render(qL, qR, kLiveQuantum, t0), qStart + kLiveQuantum);   // N1: the dry bus, past the song's master and its idle fade; quiet: not called (bit-identical)
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
   if (tsActive_) trackScopeTaps(qStart);   // n1/track-analysers: the watched tracks' post-pan strips (off: this one branch)
   if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)
