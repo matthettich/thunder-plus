@@ -49,6 +49,14 @@ int main() {
   bank->ov_[0][0].mask = 5; bank->ov_[32][7].mask = 1;   // FXV overrides a song moved (resetSeq: fxOv.clear())
   H->stop(THUNDER_LIVE_NOW); H.run(Q * 8, Q, fr);
   { int m = 0; for (int t = 0; t <= 32; t++) for (int k = 0; k < kFxSlots; k++) m += bank->ov_[t][k].mask != 0; CHECK(m == 0, "after STOP the FXV override masks are cleared (%d slots still hold one)", m); }
+  // TRACKS MOVED (FxBank::moveAudio): the FXV override masks go with their hosts, so that the next STOP gives the moved slot its own settings back
+  { int from[33]; for (int t = 0; t <= 32; t++) from[t] = t; from[8] = 10; from[9] = 8; from[10] = 9;   // a 3-cycle
+    bank->ov_[10][1].mask = 3; bank->ov_[8][2].mask = 4; bank->ov_[9][3].mask = 8;
+    bank->moveAudio(from, *H.h->mix_);
+    CHECK(bank->ov_[8][1].mask == 3 && bank->ov_[9][2].mask == 4 && bank->ov_[10][3].mask == 8 && !bank->ov_[10][1].mask && !bank->ov_[8][2].mask && !bank->ov_[9][3].mask, "FXV override masks move with their tracks");
+    int back[33]; for (int t = 0; t <= 32; t++) back[from[t]] = t; bank->moveAudio(back, *H.h->mix_);
+    CHECK(bank->ov_[10][1].mask == 3 && bank->ov_[8][2].mask == 4 && bank->ov_[9][3].mask == 8, "and back");
+    bank->ov_[10][1].mask = bank->ov_[8][2].mask = bank->ov_[9][3].mask = 0; }
   int held = 0; for (int t = 0; t <= 32; t++) for (int k = 0; k < 11; k++) if (lanesNow(t, k) != -1) { held++; std::printf("  after STOP: track %d lane %d = %g\n", t, k, lanesNow(t, k)); }
   CHECK(held == 0, "after STOP every effect lane (sw0-7, flx, gat, rtg) is back to -1: %d lanes still hold a value", held);
   // a fresh host, same song, same point after PLAY: what "as if just loaded" reads (ELECTRO's master phrase starts FLX 00, so this is 0 there, not -1)
