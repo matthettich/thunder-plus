@@ -96,5 +96,5 @@ test('index.html source: renderOut still remembers a page render\'s seed; the bu
   assert.ok(PAGE.includes("const seed = rsActive != null ? rsActive : rsGet(), seeded = typeof C.renderSeedOk === 'function' && C.renderSeedOk();"));
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 825); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[825, '15 Dec', \['The Render seed now reaches the native engine too/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=56'") && H.read('sw.js').includes("'./thunder-core-client.js?v=56'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=57'") && H.read('sw.js').includes("'./thunder-core-client.js?v=57'"));
 });
