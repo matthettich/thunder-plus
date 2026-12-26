@@ -449,6 +449,7 @@
     on('clock', function (m) { lastClock = nowMs(); lost = false; if (FXH.owed && lastClock - FXH.at >= FXH_SEEN_MS) FXH.owed = 0; if (m && m.sr && m.sr !== NC.sr && m.sr > 0) { /* a rate change arrives with engine / device events: handled there */ } phClock(m); if (m && typeof m.load === 'number') { try { if (host && host.cpuIn) host.cpuIn(m.load, m.loadAvg); } catch (e) { /* ignore */ } } });
     if (notesCap()) on('notes', phNotes);   // N3: only with caps.notes
     on('rows', phRows); on('pos', function (m) { if (m && m.bpm > 0) PH.bpm = +m.bpm; });   // PC5: the playhead (rows = where each track is, pos = the tempo)
+    if (dryCap()) on('dry.lvl', onDryLvl);   // N2: the dry notes' level (the Synth page's meter)
     on('meters', onMeters);   // build 722: the 70-float track / master record (the shell asks the core for 30 Hz at each PLAY); not behind caps.meters2
     if (meters2()) { on('fx.lvl', function (m) { NT.fxLvl++; onFxLvl(m); }); on('fx.dyn', function (m) { NT.fxDyn++; onFxDyn(m); }); on('ch.lvl', onChLvl); on('master.lvl', onMstLvl); }   // M5: only with caps.meters2
     if (fxHoldCap()) on('fx.tel', onFxTel);   // ML: only with caps.fxHold
@@ -553,7 +554,7 @@
     NC.shellBuild = r.build != null ? String(r.build) : r.appBuild != null ? String(r.appBuild) : r.ver != null ? String(r.ver) : '';   // 5 Dec: for the playback report's native clock block only
     NC.maxPadBytes = num(r.maxPadBytes, 0, 1e12, 0); NC.maxSongBytes = num(r.maxSongBytes, 0, 1e12, 0);
     NC.reason = ''; NC.on = true; engineUp = true; lost = false; lastClock = 0;
-    NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
+    DR.refused = false; NO.refused = false; NO.errN = 0;   // build 801: a fresh hello: note.on is tried again
     WE.refused = false; WE.errN = 0; CT.refused = false; CT.errN = 0; chTelDown();   // build 803: a fresh hello: waves.edit and chains.tel are tried again
     TS.refused = false; TS.errN = 0;   // build 805: and the per-track taps
     SC.refused = false; SC.errN = 0; scopeUp();   // build 802: and scope.want (a shell that has the tap holds none after a hello: the wish goes again)
@@ -636,7 +637,7 @@
   function padReset(keepKit) {
     P.gen++; P.q.length = 0; P.running = false; P.idFloor = P.nextId;
     clearTimeout(P.commitT); clearTimeout(P.commitWait); P.commitT = P.commitWait = 0;
-    P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0;
+    P.sent.clear(); P.vars.clear(); P.chopSig.clear(); P.bytes = 0; P.varKeep = 0; P.batchN = 0; dryFail();
     if (!keepKit) { P.kitSig = ''; P.kitKv = ''; P.kitPend = ''; P.kitRest = ''; P.kitVs = null; P.psAt = {}; } P.toasted = false; NC.padProblem = '';
     var w = P.waiters; P.waiters = []; for (var i = 0; i < w.length; i++) { clearTimeout(w[i].t); w[i].res(false); }
   }
@@ -653,6 +654,7 @@
   }
   function pump() {
     if (P.running) return;
+    if (DW.length) dryPump();   // N2: dry notes waiting for a pad: nothing is in flight here, so its commit can go now
     if (!P.q.length) {
       if (P.batchN > 0 && !P.commitT) P.commitT = setTimeout(commit, COMMIT_MS);
       notify(); return;
@@ -666,8 +668,8 @@
   function commit() {
     P.commitT = 0; if (!NC.on || !tc || P.batchN <= 0) { notify(); return; }
     var n = P.batchN; P.batchN = 0;
-    tc.send({ t: 'pads.commit', n: n });
-    P.commitWait = setTimeout(function () { P.commitWait = 0; notify(); }, COMMIT_WAIT_MS);   // the `pads` event ends the wait sooner
+    tc.send({ t: 'pads.commit', n: n }); P.sent.forEach(function (e) { e.cm = 1; });
+    clearTimeout(P.commitWait); P.commitWait = setTimeout(function () { P.commitWait = 0; notify(); }, COMMIT_WAIT_MS);   // the `pads` event ends the wait sooner
   }
   function opFailed(op, e) {
     var msg = e && e.message ? e.message : String(e);
@@ -695,6 +697,7 @@
     var c = P.api && P.api.cache ? P.api.cache(op.pad) : null;
     if (!c || c.data !== op.data) return;                       // a newer render (its own op follows) or a removal (its own op follows)
     var ch = c.data2 && c.data2.length === c.data.length ? 2 : 1, frames = c.data.length, bytes = frames * 4 * ch, old = P.sent.get(op.pad);
+    if (old && old.data === op.data && old.data2 === (op.data2 || null) && old.sr === c.sr) return;   // asked for twice while the first was on its way (N2: a dry note asks too): it is there
     if (NC.padProblem) return;                                  // over budget once: no new pads (the song falls back at its next PLAY)
     var lim = limitBytes();
     if (lim && P.bytes - (old ? old.bytes + old.vbytes : 0) + bytes > lim) { problem('pad memory', op.pad); return; }   // stop sending new pads (design 4.5)
@@ -1216,6 +1219,20 @@
   function noteChopCap() { return noteOnCap() && NC.caps.noteChop === true; }   // build 806: caps2 bit 0 (NOTE_CHOP) as its hello boolean
   NC.noteChopOk = function () { return noteChopCap(); };
   function numIn(v, lo, hi, d) { v = +v; return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; }
+  // A hand-played note's shape as the message's fields; null: something the shell would refuse
+  function noteShape(x) {
+    var xm = {};
+    if (x.ofsSec != null || x.durSec != null) { if (!(+x.ofsSec >= 0 && +x.ofsSec <= 1e6 && +x.durSec > 0 && +x.durSec <= 1e6)) return null; xm.ofsSec = +x.ofsSec; xm.durSec = +x.durSec; }
+    else if (x.ofs != null) { if (!(+x.ofs >= 0 && +x.ofs <= 255)) return null; xm.ofs = +x.ofs; }
+    if (x.rel != null) { if (!(+x.rel > 0 && +x.rel <= 1e6)) return null; xm.rel = +x.rel; }
+    if (x.st) {
+      var st = x.st; if (xm.ofsSec == null || (st.mode !== 2 && st.mode !== 3) || !(+st.bpm > 0 && +st.bpm <= 1e4) || !(+st.beats > 0 && +st.beats <= 1e6)) return null;
+      xm.st = { mode: st.mode, bpm: +st.bpm, beats: +st.beats, grain: st.grain == null ? 1 : st.grain | 0 };
+      if (st.sx === 1) { xm.st.sx = 1; xm.st.gs = +st.gs || 0; xm.st.rp = st.rp | 0; xm.st.x = st.x | 0; xm.st.pt = st.pt | 0; }
+      var q = xm.st; if (q.grain < 0 || q.grain > 255 || (q.sx === 1 && (!(q.gs >= 0 && q.gs <= 1e3) || q.rp < 0 || q.rp > 255 || q.x < 0 || q.x > 255 || q.pt < -128 || q.pt > 127))) return null;
+    }
+    return xm;
+  }
   NC.noteOn = function (o) {
     if (!o) return null;
     var track = o.track | 0, pad = o.pad | 0;
@@ -1225,16 +1242,7 @@
     var x = o.x || null, xm = null;
     if (x) {   // build 806: the shape (only to a shell with caps.noteChop; anything the shell would refuse: the page plays the key)
       if (!noteChopCap()) return null;
-      xm = {};
-      if (x.ofsSec != null || x.durSec != null) { if (!(+x.ofsSec >= 0 && +x.ofsSec <= 1e6 && +x.durSec > 0 && +x.durSec <= 1e6)) return null; xm.ofsSec = +x.ofsSec; xm.durSec = +x.durSec; }
-      else if (x.ofs != null) { if (!(+x.ofs >= 0 && +x.ofs <= 255)) return null; xm.ofs = +x.ofs; }
-      if (x.rel != null) { if (!(+x.rel > 0 && +x.rel <= 1e6)) return null; xm.rel = +x.rel; }
-      if (x.st) {
-        var st = x.st; if (xm.ofsSec == null || (st.mode !== 2 && st.mode !== 3) || !(+st.bpm > 0 && +st.bpm <= 1e4) || !(+st.beats > 0 && +st.beats <= 1e6)) return null;
-        xm.st = { mode: st.mode, bpm: +st.bpm, beats: +st.beats, grain: st.grain == null ? 1 : st.grain | 0 };
-        if (st.sx === 1) { xm.st.sx = 1; xm.st.gs = +st.gs || 0; xm.st.rp = st.rp | 0; xm.st.x = st.x | 0; xm.st.pt = st.pt | 0; }
-        var q = xm.st; if (q.grain < 0 || q.grain > 255 || (q.sx === 1 && (!(q.gs >= 0 && q.gs <= 1e3) || q.rp < 0 || q.rp > 255 || q.x < 0 || q.x > 255 || q.pt < -128 || q.pt > 127))) return null;
-      }
+      xm = noteShape(x); if (!xm) return null;
     }
     var col = -1;
     if (o.hold) {
@@ -1254,7 +1262,94 @@
     if (!tc || !NC.on || h.col < 0 || down()) return;
     send({ t: 'note.off', track: h.track, cols: 1 << h.col });
   };
-  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
+  /* DRY NOTES (N2, build 909; hello caps.noteDry; native live.h "DRY NOTES", docs/port/NOTE-ON-BRIDGE.md "Dry notes: track -1" on `native`): a pad played by hand with NO track (the Synth page's Play, pads and keys; the previews
+     that name no track) sounds through the engine: note.on with track -1, its own voices and safety limiter, no strip, effects, chains or song master. It needs no song, no PLAY and no verdict (a song that fell back plays on the page,
+     its dry notes here); only the engine up and heard from lately, native the wanted engine, and the pad's CURRENT render in the core. NC.dryNote(o, api) returns a handle, or null: the page plays it as before.
+     AFTER AN EDIT the render is still on its way (put, buf.use, then 40 ms for the commit): the note waits for it, the pad goes to the front of the queue and its commit goes at once, so the note never plays the old sound. Not there after
+     DRY_WAIT_MS: o.fail() (the page plays it).
+     o: {pad, note, vel, pan, rev, nolim, from, glide, release, hold, x (as noteOn's), at (host frame, NC.frameIn), secs (how long it can sound), like (a handle whose voice this note takes over), fail}.
+     Handle: off(ms) lets it go over its release (after ms); cut() ends it in 4 ms, booked notes of its voice too; tie(note, glide) moves the sounding note (false: it is not there any more).
+     Voices: 32, named by the page. The one free longest, else the oldest that no key holds. */
+  var DR = { v: [], n: 0, refused: false, pk: 0, pkT: 0, notes: 0, noPad: 0, at: -1e9, sent: 0, waited: 0, failed: 0 }, DW = [], DRY_WAIT_MS = 600;
+  function dryCap() { return !!(NC.on && NC.caps && NC.caps.noteDry === true && !DR.refused); }
+  NC.dryOk = function () {
+    try { return dryCap() && !!tc && !!host && !down() && wanted() && lastClock > 0 && nowMs() - lastClock <= BEAT_PLAY_MS; } catch (e) { return false; }
+  };
+  /** The engine's frame `ms` from now (for a note's `at`); null before the first clock. From the last clock event's ARRIVAL: the engine renders ahead of what is heard, and this is where it has rendered to. */
+  NC.frameIn = function (ms) { return PH.have ? Math.round(PH.f0 + (nowMs() - PH.offT + ms) * PH.sr / 1000) : null; };
+  NC.dryLevel = function () { return DR.pk > 0 && nowMs() - DR.pkT < 150 ? DR.pk : 0; };
+  NC.dryStats = function () { return { at: DR.at, sent: DR.sent, waited: DR.waited, failed: DR.failed, waiting: DW.length, notes: DR.notes, noPad: DR.noPad, pk: DR.pk }; };
+  function onDryLvl(m) { DR.pk = +m.pk || 0; DR.pkT = nowMs(); DR.notes = m.notes | 0; DR.noPad = m.noPad | 0; }
+  function dryHave(pad) { var e = P.sent.get(pad), c = P.api && P.api.cache ? P.api.cache(pad) : null; return e && c && c.data && e.data === c.data && e.data2 === (c.data2 || null) && e.sr === c.sr ? e : null; }
+  function dryCommit() { clearTimeout(P.commitT); P.commitT = 0; commit(); }
+  function dryVoice(h) {   // which voice plays it
+    var l = h.o.like; if (l && l.state === 1 && DR.v[l.voice] === l) return l.voice;
+    var t = nowMs(), best = -1, bt = Infinity;
+    for (var k = 0; k < 32; k++) { var v = DR.v[k], q = !v ? -1 : v.until < t ? v.until - 1e12 : v.held ? v.t0 + 1e12 : v.t0; if (q < bt) { bt = q; best = k; } }
+    return best;
+  }
+  function drySend(h) {
+    var o = h.o, m = h.m, t = nowMs();
+    h.voice = dryVoice(h); m.voice = h.voice; DR.v[h.voice] = h; h.state = 1; h.t0 = t; h.until = t + (o.secs > 0 ? o.secs * 1000 + 200 : 60000) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
+    DR.sent++; DR.at = t; send(m);
+  }
+  function dryPump() {
+    for (var i = 0; i < DW.length; i++) {
+      var h = DW[i], e = dryHave(h.m.pad); if (!e) continue;
+      if (!e.cm) dryCommit();
+      DW.splice(i--, 1); clearTimeout(h.w); drySend(h);
+    }
+  }
+  function dryGive(h, why) {   // the page plays it
+    clearTimeout(h.w); h.state = 2; h.held = false; DR.failed++; log('native core client: dry note, pad ' + h.m.pad + ': ' + why + '; the page plays it');
+    try { if (h.o.fail) h.o.fail(); } catch (e) { log('native core client: dry note', e); }
+  }
+  function dryFail() { var w = DW; DW = []; for (var i = 0; i < w.length; i++) dryGive(w[i], 'the engine lost its pads'); }
+  function dryReset() { DR.v = []; DR.pk = 0; dryFail(); }
+  function DryH(o, m) { this.dry = true; this.o = o; this.m = m; this.state = 0; this.voice = -1; this.held = !!o.hold; this.asked = nowMs(); this.t0 = 0; this.until = 0; this.offT = null; this.w = 0; }
+  DryH.prototype.mine = function () { return this.state === 1 && DR.v[this.voice] === this && !!tc && NC.on && !down(); };
+  DryH.prototype.off = function (ms) {
+    var h = this; if (ms > 0) { setTimeout(function () { h.off(); }, ms); return; }
+    if (h.state === 0) { if (h.offT == null) h.offT = nowMs(); return; }
+    h.held = false; if (!h.mine()) return;
+    h.until = Math.min(h.until, nowMs() + (h.m.release || 0) * 2600 + 200);
+    send({ t: 'note.off', track: -1, voices: Math.pow(2, h.voice) });
+  };
+  DryH.prototype.cut = function () {
+    if (this.state === 0) { var i = DW.indexOf(this); if (i >= 0) DW.splice(i, 1); clearTimeout(this.w); this.state = 2; return; }
+    this.held = false; if (!this.mine()) return;
+    this.until = nowMs(); send({ t: 'note.off', track: -1, voices: Math.pow(2, this.voice), cut: true });
+  };
+  DryH.prototype.tie = function (note, glide) {
+    if (!(note >= 0 && note <= 127)) return false;
+    if (this.state === 0) { this.m.note = note; return true; }
+    if (!this.mine()) return false;
+    DR.at = nowMs(); send({ t: 'note.on', track: -1, voice: this.voice, pad: this.m.pad, note: note, glide: numIn(glide, 0, 60, 0), flags: 8 | (this.m.flags & 4) }); return true;
+  };
+  NC.dryNote = function (o, api) {
+    if (!o || !NC.dryOk()) return null;
+    wire(api);
+    var pad = o.pad | 0, c = P.api && P.api.cache ? P.api.cache(pad) : null;
+    if (!(o.pad >= 0 && pad <= 255) || !c || !c.data || !c.data.length || !(o.note >= 0 && o.note <= 127)) return null;
+    var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.rev ? 2 : 0) | (o.nolim ? 4 : 0), release: numIn(o.release, 0, 600, 0) };
+    if (o.glide > 0 && o.from >= 0 && o.from <= 127) { m.from = +o.from; m.glide = numIn(o.glide, 0, 60, 0); }
+    if (o.at != null) { if (!isFinite(o.at)) return null; m.at = Math.max(0, Math.round(o.at)); }
+    if (o.x) { var x = noteShape(o.x); if (!x) return null; for (var k in x) m[k] = x[k]; }
+    var h = new DryH(o, m), e = dryHave(pad);
+    if (e && (e.cm || !P.running)) { if (!e.cm) dryCommit(); drySend(h); return h; }   // (a commit while another pad's transfer is open would drop that transfer: then it waits for it)
+    if (!e) {
+      if (NC.padProblem) return null;
+      NC.pad(pad, P.api);   // (queued already, or now)
+      for (var q = P.q.length - 1; q > 0; q--) if (P.q[q].k === 'pad' && P.q[q].pad === pad) { P.q.unshift(P.q.splice(q, 1)[0]); break; }
+      if (P.running || P.q.length) { /* it is coming */ } else if (!dryHave(pad)) return null;
+    }
+    DR.waited++; DW.push(h);
+    h.w = setTimeout(function () { var i = DW.indexOf(h); if (i >= 0) { DW.splice(i, 1); dryGive(h, 'its sound did not reach the engine in ' + DRY_WAIT_MS + ' ms'); } }, DRY_WAIT_MS);
+    if (!P.running) pump();
+    return h;
+  };
+  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); dryReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
   /* LIVE-ENGINE PADS BY HAND (build 807; hello caps.livePad, native caps2 bit 1 THUNDER_LIVE_CAP2_LIVE_PAD, live.h thunder_live_live_ready): a live-engine pad (bass, voice, x engines: the page's isLivePad) sounds in the
      core only on the tracks its node is on in the pool the engine HOLDS (the song's pad masks), so the shell REPORTS them: the `live.ready` event {gen, pads:[[pad, mask], ...]} (mask: bit t = track t, 0..31),
      sent by itself whenever the report changes and once more on `live.ready {}` (sent after hello and engine up). NC.livePadOk(pad, track) says whether a note.on for that pad on that track plays its engine
@@ -1277,6 +1372,7 @@
   NC.liveTracks = function (pad) { var out = [], k = livePadCap() ? LP.masks[pad | 0] >>> 0 : 0; for (var t = 0; t < 32 && k; t++) if ((k >>> t) & 1) out.push(t); return out; };
   function onNoteErr(m) {
     if (NO.errN++ < 10) log('native core client: ' + m.where + ': ' + (m.msg || ''));
+    if (m.where === 'note.on' && /track must be 0/.test(String(m.msg || ''))) DR.refused = true;   // N2: an older shell's answer to track -1 (it has no caps.noteDry either, so it is never sent one)
     if (m.where === 'note.on' && /not in the live API|unknown message|unsupported/i.test(String(m.msg || ''))) NO.refused = true;
   }
   /* SCOPE / SPECTRUM (build 802; hello caps.scope; native live.h section 11, docs/port/SCOPE-TAP.md on `native`): a native run makes no page master, so the page's scope and spectrum screens read nothing. The core ships the master's mono samples
