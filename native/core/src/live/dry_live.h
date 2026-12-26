@@ -9,7 +9,7 @@
 //
 // VOICES. The caller's voice names (0 .. 31) stay; map_ says which pool and column a voice's last live note went to. With POLY a note takes one of the pad's four lanes (vox, pump, waves: the song's polyVox / polyPs); without it, and
 // on the mono engines always, it takes the pad's engine over, its other voices let go (the song's mono rule, inside this pad only: another pad's voices are the caller's to end). off: the
-// gate goes low and the engine's own release sounds, as in a song. cut: that too, and when no other voice holds the pad its sound fades out in 20 ms, until its next note (a note in the same quantum: nothing is heard of it).
+// gate goes low and the engine's own release sounds, as in a song. cut: that too, and when no gate of the pad is open any more its sound fades out in 20 ms (a cut for this quantum; one booked further ahead only lets go), until its next note (a note in the same quantum: nothing is heard of it).
 // A pad that still makes sound then (a …waves patch with no gate), or 20 s after its last release, is SPENT, as one whose engine latched a failure: the control side makes it a fresh pool (LiveHost::dryRenew), the old one goes.
 //
 // REAL TIME. Everything here but the constructor is the audio thread's: no allocation, no lock.
@@ -32,6 +32,7 @@ constexpr int kDryTails = 8;          // replaced pools that still sound; from t
 constexpr int kDryTailsSoft = 4;
 constexpr int kDryLiveMsgs = 64;      // the message rings. The control side has at most half of that out, so neither can be full and a quantum takes all there is (a note never overtakes the pad it was sent after)
 constexpr double kDryFade = 0.02;
+constexpr double kDryMute = 1;        // seconds a pad that was cut may go on sounding unheard (a release) before it gets a fresh pool
 constexpr double kDrySpent = 20;      // seconds a pad may sound on with every voice let go and past its 4 s (LivePool C4)
 
 struct DryLiveMsg {
@@ -71,10 +72,11 @@ class DryLive {
     uint32_t f = 0;
     for (int i = 0; i < kDryLiveSlots; i++) {
       Slot& s = slots_[i]; if (!s.pool) continue;
-      if (s.pool->asleep()) { s.over = -1; if (s.to == 0) s.g = s.to = 1; }   // silent: ready for its next note
-      else if (s.pool->active() > 0 || heldBy(s.pool)) s.over = -1;
-      else if (s.over < 0) s.over = t0; else if (t0 - s.over > kDrySpent) s.to = 0;
-      if ((s.to == 0 && s.g == 0) || s.pool->failedNodes()) f |= 1u << i;
+      const bool mute = s.to == 0 && s.g == 0;
+      if (s.pool->asleep()) { s.over = -1; if (mute) s.g = s.to = 1; }   // silent: ready for its next note
+      else if (!mute && s.pool->active() > 0) s.over = -1;
+      else if (s.over < 0) s.over = t0; else if (!mute && t0 - s.over > kDrySpent) { s.to = 0; s.over = t0; }
+      if ((mute && s.over >= 0 && t0 - s.over > kDryMute) || s.pool->failedNodes()) f |= 1u << i;
     }
     if (f != failA_) { failA_ = f; fail_.store(f, std::memory_order_relaxed); }
   }
@@ -106,7 +108,7 @@ class DryLive {
     Voice& V = map_[v]; if (!V.pool) return; LivePool* const p = V.pool;
     SeqEvent e; e.type = SEV_OFF; e.t = t; e.track = 0; e.has = SH_COLS; e.cols = (uint8_t)(1u << V.col);
     p->off(e); V.pool = nullptr;
-    if (cut && !heldBy(p)) { for (Slot& s : slots_) if (s.pool == p) s.to = 0; for (int i = 0; i < nTails_; i++) if (tails_[i].pool == p) tails_[i].to = 0; }
+    if (cut && t < now_ + 2.0 * LivePool::kQuantum / sr_ && !p->gateOpen(std::max(t, now_))) { for (Slot& s : slots_) if (s.pool == p) s.to = 0; for (int i = 0; i < nTails_; i++) if (tails_[i].pool == p) tails_[i].to = 0; }
   }
 
   bool awake() const { for (const Slot& s : slots_) if (s.pool && !s.pool->asleep()) return true; return nTails_ > 0; }
@@ -124,7 +126,6 @@ class DryLive {
   struct Tail { LivePool* pool = nullptr; float g = 1, to = 1; };
   struct Voice { LivePool* pool = nullptr; int col = 0; bool poly = false; double gain = 1, pan = 128; uint64_t age = 0; };
   double bpmOf(const Slot& s) const { return seqBpm_ > 0 ? seqBpm_ : s.bpm; }
-  bool heldBy(const LivePool* p) const { for (const Voice& o : map_) if (o.pool == p) return true; return false; }
   void one(LivePool& p, float& g, float to, float* L, float* R, int frames, int64_t frame0) {
     float* l[kVoiceTracks] = {L}; float* r[kVoiceTracks] = {R};
     if (g == 1 && to == 1) { p.render(l, r, frames, frame0); return; }

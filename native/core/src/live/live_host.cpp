@@ -1176,7 +1176,7 @@ int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, do
           : kind == THUNDER_RENDER_LIVE_WAVES ? c.wavesDoc == cfg.wavesDoc : kind == THUNDER_RENDER_LIVE_VOX ? c.vox.txt == cfg.vox.txt : true;
       if (same) {
         if (kind == THUNDER_RENDER_LIVE_PSYN && !psyn_warm_for(cfg.psyn.type, sr_, cfg.psyn.v, psyn_param_count(cfg.psyn.type))) return THUNDER_LIVE_E_MEMORY;   // (PRISM / ZIP / BREAK: the sources are finished here, never on the audio thread)
-        m->op = DryLiveMsg::Params; m->slot = at; m->cfg = cfg; nw->bytes = W->bytes; nw->used = ++dryUse_;
+        m->op = DryLiveMsg::Params; m->slot = at; m->cfg = cfg; nw->bytes = W->bytes; nw->used = ++dryUse_; nw->renewed = W->renewed;
         dryWant_[at] = std::move(nw); D.send(m.release()); dryMsgs_++;
         return THUNDER_LIVE_OK;
       }
@@ -1193,7 +1193,7 @@ int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, do
     std::unique_ptr<DryLiveMsg> clr[kDryLiveSlots]; size_t sum = nw->bytes; for (int i = 0; i < kDryLiveSlots; i++) if (i != at && dryWant_[i]) sum += dryWant_[i]->bytes;
     for (int i = 0; i < kDryLiveSlots; i++) clr[i].reset(new DryLiveMsg());   // (made before anything is changed)
     for (int o; sum > kDryLiveBudget && (o = oldest(at)) >= 0;) { sum -= dryWant_[o]->bytes; dryWant_[o].reset(); clr[o]->op = DryLiveMsg::Clear; clr[o]->slot = o; D.send(clr[o].release()); dryMsgs_++; }
-    m->op = DryLiveMsg::Set; m->slot = at; nw->used = ++dryUse_; dryWant_[at] = std::move(nw);
+    m->op = DryLiveMsg::Set; m->slot = at; nw->used = ++dryUse_; nw->renewed = D.spent(at);   /* (the audio side still means the pool this one replaces) */ dryWant_[at] = std::move(nw);
     D.send(m.release()); dryMsgs_++; dryPools_++;
     return THUNDER_LIVE_OK;
   } catch (...) { return THUNDER_LIVE_E_MEMORY; }

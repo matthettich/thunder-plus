@@ -152,6 +152,7 @@ class LivePool {
   // N3 (AUDIO, between quanta). asleep: every node is in the idle skip, or never had anything booked: a render adds nothing. heldRate: the rate now of the mono node's note on `col` of track 0 while its gate is high (false: none).
   bool asleep() const { for (const Node* n : active_) { if (n->lead != n || n->skip) continue; if (n->started) return false; if (n->ntl) return false; for (const Node* l : n->grp) if (l && l->ntl) return false; } return true; }
   bool heldRate(int col, double t, double* r) const { for (const Node* n : byTrack_[0]) if (n->j == 0 && n->inT && n->curLive && !n->curStop && n->curCol == col) { *r = n->rate.at(t); return true; } return false; }
+  bool gateOpen(double t) const { for (const Node* n : active_) if (n->curLive && !(n->curStop && n->stopAt <= t)) return true; return false; }   // a voice whose gate is high at t, or that is booked
   LiveKind kindOf(int pad) const { return pad >= 0 && pad < kLivePads ? pads_[pad].kind : LiveKind::None; }
   bool tailFading() const { return fadeN_ > 0; }
   void tailFadeClear() { fadeN_ = fadeLeft_ = 0; }            // the pool is live (again): no fade of an earlier tail stays on it
