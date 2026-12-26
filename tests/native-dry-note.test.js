@@ -159,6 +159,9 @@ test('PLAY SLICES waiting for its pad: STOP cancels every slice; late: the whole
   ({ r, p, bus } = await go()); await r.go(300); const f = r.NC.frameIn(0); r.open.shift()(); await flush(); const at = notes(r).map(m => m.at); assert.equal(at.length, 8); assert.ok(at[0] >= f); at.forEach((a, k) => assert.equal(a, at[0] + k * 6000)); p.P.pvDryStop(); assert.equal(notes(r).filter(m => m.cut).length, 1);
   ({ r, p, bus } = await go()); await r.go(700); assert.equal(bus.length, 8); bus.forEach((t, k) => assert.ok(Math.abs(t - bus[0] - k * 0.125) < 1e-9)); assert.ok(bus[0] >= r.now / 1000 - 0.2);
 });
+test('two mono previews that wait for the same pad: only the last is left, and STOP cancels it', async () => {
+  const r = await up(), { P } = page(r, [V(), V(), V(), V()], new Set()); r.tc.put = () => new Promise(z => r.open.push(z)); r.cache[0] = r.mk(0.9); P.dryPreview(0, I(), E(), 48, false, 0, false); P.dryPreview(0, I(), E(), 50, false, 0, false); P.pvDryStop(); r.open.shift()(); await r.go(900); assert.equal(notes(r).length, 0);
+});
 test('build 909 pins: preview asks for the dry note after the track\'s, previewOff lets it go, STOP ends the previews', () => {
   assert.ok(PAGE.includes('const BUILD = 909;') || +/const BUILD = (\d+);/.exec(PAGE)[1] > 909);
   assert.ok(/const nh = I\.mo === 1 \? null : ncHandNote\([^\n]*\n  if \(nh\)[^\n]*\n  const dh = I\.mo === 1 \|\| tr !== NT \? null : dryPreview\(ii, I, ev, note, !!poly, when, !!hold\);/.test(PAGE));

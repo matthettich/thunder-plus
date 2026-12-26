@@ -31627,7 +31627,7 @@ function dryPreview(ii, I, ev, note, poly, when, hold){
       if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } rt.pl.play(n); }});
     if (!h) return null;
     h.run = run;
-    if (!poly){ pvDry = pvDry.filter(o => { if (run && o.run === run) return true; if (o !== like || h.voice !== o.voice) o.cut(); return false; }); } else while (pvDry.length >= 4) pvDry.shift().cut();   // (the slices of this run stay in the list: STOP ends those that still wait too)
+    if (!poly){ pvDry = pvDry.filter(o => { if (run && o.run === run) return true; if (o.state === 0 || o !== like || h.voice !== o.voice) o.cut(); return false; }); } else while (pvDry.length >= 4) pvDry.shift().cut();   // (the slices of this run stay in the list: STOP ends those that still wait too)
     pvDry.push(h); return h;
   } catch(e){ tpLog('dry preview', e); return null; }
 }
