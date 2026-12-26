@@ -33,7 +33,7 @@ function rig({ caps = { noteDry: true, noteOn: true, noteChop: true }, want = tr
 }
 const NOTE = m => m.t === 'note.on' || m.t === 'note.off', notes = r => r.sent.filter(NOTE), order = r => r.sent.filter(m => NOTE(m) || m.t === 'buf.use' || m.t === 'pads.commit').map(m => m.t + (m.pad != null ? ' ' + m.pad : ''));
 async function up(o) { const r = rig(o); await r.NC.attach(r.host); r.clock(); await flush(); for (let i = 0; i < 4; i++) r.NC.pad(i, r.api); await r.go(300); r.sent.length = 0; return r; }
-const N = (o) => Object.assign({ pad: 3, note: 48, vel: 1, release: 0, secs: 1 }, o);
+const N = (o) => Object.assign({ pad: 3, note: 48, vel: 1, release: 0, dur: 1 }, o);
 
 // A ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 test('A: note.on with track -1 and its voice; off and cut name the voice', async () => {
@@ -141,6 +141,23 @@ test('C: a short synth preview has its 0.45 s gate, a held one none; OFFSET; liv
 test('C: PLAY SLICES: every slice on one voice, on the engine\'s frames, exactly a step apart', async () => {
   const r = await up(), p = page(r, [V(), V(), V(), V()], new Set()); const t0 = r.now / 1000 + 0.05, f = r.NC.frameIn(50); p.env.setBase({ t: t0, f, sr: 48000 }); for (let k = 0; k < 8; k++) assert.ok(p.P.dryPreview(0, I({ slc: 8 }), E(), 48 + k, false, t0 + k * 0.125, false));
   const m = notes(r); assert.equal(m.length, 8); assert.equal(new Set(m.map(x => x.voice)).size, 1); m.forEach((x, k) => { assert.equal(x.at, f + k * 6000); assert.ok(Math.abs(x.ofsSec - k * 0.1) < 1e-9); assert.equal(x.durSec, 0.1); }); assert.equal(f, Math.round((r.now + 50) * 48));
+});
+// what the review of build 909 found ----------------------------------------------------------------------------------------------------------------------------------------------------------
+test('a short pad that reaches the engine late: played by the page when it never comes, by the engine when it does, and then choked and hushed like any other', async () => {
+  const short = r => { r.cache[0] = { sr: 48000, data: new Float32Array(4800).fill(0.5), data2: null }; };
+  let r = await up(), p = page(r, [V(), V(), V(), V()], new Set()); r.tc.put = () => new Promise(() => {}); short(r); p.P.play(0); await r.go(700); assert.equal(p.log.filter(l => l[1] === 'start').length, 1);
+  r = await up(); p = page(r, [V(), V(), V(), V()], new Set()); r.tc.put = () => new Promise(z => r.open.push(z)); short(r); p.P.play(0); await r.go(400); r.open.shift()(); await flush(); assert.equal(notes(r).length, 1); assert.equal(p.P.padSrcs[0].size, 1); p.P.play(0); assert.ok(notes(r)[1].cut, 'the retrigger cuts it');
+  await r.go(2000); assert.equal(p.P.padSrcs[0].size, 0, 'over'); assert.equal(p.env.playing[0], null);
+});
+test('Mono + Legato moved two octaves down: still tracked for as long as it can sound; hushPad cuts it, its release is sent', async () => {
+  for (const how of ['hush', 'release']) { const r = await up(), { P, env } = page(r, [V(), V(), V(), V({ mono: true, legato: true })], new Set([3])); const h = P.holdNote(3, 12); await r.go(100); P.holdNote(3, -12); await r.go(1500); assert.equal(P.padSrcs[3].size, 1); assert.equal(env.heldLive[3].size, 1, 'Audition stays off'); r.sent.length = 0; if (how === 'hush') P.hushPad(3); else P.releaseNote(h); assert.equal(notes(r).length, 1); await r.go(3000); assert.equal(P.padSrcs[3].size, 0); }
+});
+test('a cut long sample does not keep the pad busy', async () => { const r = await up(), { P } = page(r, [V(), V(), V(), V()], new Set()); r.cache[1] = { sr: 48000, data: new Float32Array(48000 * 60), data2: null }; r.NC.pad(1, r.api); await r.go(200); P.play(1); P.stopVoice(1); assert.equal(P.padSrcs[1].size, 0); });
+test('PLAY SLICES waiting for its pad: STOP cancels every slice; late: the whole run starts late, in time; never: the page keeps the spacing', async () => {
+  const go = async () => { const r = await up(), p = page(r, [V(), V(), V(), V()], new Set()); r.tc.put = () => new Promise(z => r.open.push(z)); r.cache[0] = r.mk(0.9); const t0 = r.now / 1000 + 0.05; p.env.setBase({ t: t0, f: r.NC.frameIn(50), sr: 48000 }); const bus = []; p.env.rt.pl.play = e => bus.push(e.t); for (let k = 0; k < 8; k++) assert.ok(p.P.dryPreview(0, I({ slc: 8 }), E(), 48 + k, false, t0 + k * 0.125, false)); return { r, p, bus }; };
+  let { r, p, bus } = await go(); p.P.pvDryStop(); r.open.shift()(); await r.go(900); assert.equal(notes(r).length, 0); assert.equal(bus.length, 0);
+  ({ r, p, bus } = await go()); await r.go(300); const f = r.NC.frameIn(0); r.open.shift()(); await flush(); const at = notes(r).map(m => m.at); assert.equal(at.length, 8); assert.ok(at[0] >= f); at.forEach((a, k) => assert.equal(a, at[0] + k * 6000)); p.P.pvDryStop(); assert.equal(notes(r).filter(m => m.cut).length, 1);
+  ({ r, p, bus } = await go()); await r.go(700); assert.equal(bus.length, 8); bus.forEach((t, k) => assert.ok(Math.abs(t - bus[0] - k * 0.125) < 1e-9)); assert.ok(bus[0] >= r.now / 1000 - 0.2);
 });
 test('build 909 pins: preview asks for the dry note after the track\'s, previewOff lets it go, STOP ends the previews', () => {
   assert.ok(PAGE.includes('const BUILD = 909;') || +/const BUILD = (\d+);/.exec(PAGE)[1] > 909);

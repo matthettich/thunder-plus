@@ -11213,13 +11213,13 @@ function dryPlay(i, o){   // o: {rate, vel, from (a rate), gl, gate (s), hold, p
   try {
     const c = ensureLive(i), v = kit.voices[i]; if (!c || !c.data || !v) return null;
     const n = r => ROOT + 12 * Math.log2(r), x = o.x ? Object.assign({}, o.x) : {}; if (o.gate > 0) x.rel = o.gate;
-    const h = C.dryNote({pad:i, note:n(o.rate), vel:o.vel, pan:o.pan, rev:o.rev, nolim:S.limiter === false, from:o.from > 0 ? n(o.from) : -1, glide:o.gl || 0, release:isSyn(i) ? relOf(v) : 0, hold:!!o.hold,
-      x:Object.keys(x).length ? x : null, at:o.at, like:o.like, secs:c.data.length / c.sr / Math.min(o.rate, o.from > 0 ? o.from : o.rate), fail:o.fail}, ncPadApi());
+    const h = C.dryNote({pad:i, note:n(o.rate), vel:o.vel, pan:o.pan, rev:o.rev, nolim:S.limiter === false, from:o.from > 0 ? n(o.from) : -1, glide:o.gl || 0, release:isSyn(i) ? relOf(v) : 0, hold:!!o.hold, ended:o.ended,
+      x:Object.keys(x).length ? x : null, at:o.at, like:o.like, dur:c.data.length / c.sr, fail:o.fail}, ncPadApi());
     if (h) dryLast = performance.now(); return h;
   } catch(e){ tpLog('dry note', e); return null; }
 }
-// Where a source's 'ended' event does this for the page's own: out of the pad's set when it can no longer sound
-function dryTrack(i, nc, end){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {nc}, c = slotAt(cache, i); s.add(o); setTimeout(() => { s.delete(o); if (end) end(); }, (nc.o.secs || (c ? c.data.length / c.sr : 1)) * 1000 + 100); }
+// What a source's 'ended' event does for the page's own: out of the pad's set when it can no longer sound (the client says when), or when the page plays it after all (its source has an entry of its own)
+function dryTrack(i, nc, end){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {nc}, f = nc.o.fail; s.add(o); nc.o.ended = () => { s.delete(o); if (end) end(); }; nc.o.fail = () => { s.delete(o); if (f) f(); }; }
 function drySay(i){ const C = NC(), a = C.dryStats(); let pk = 0; const t = setInterval(() => { pk = Math.max(pk, C.dryLevel()); }, 30);
   setTimeout(() => { clearInterval(t); const b = C.dryStats(), r = slotAt(cache, i); sndNote(`Synth page Play, pad ${hx(i)}: native engine \u00b7 render ${sndDb(r && r.data ? sndPk(r.data, r.data.length) : 0)} \u00b7 engine level ${sndDb(pk)} \u00b7 notes +${b.notes - a.notes}, without a pad +${b.noPad - a.noPad}, played by the page instead +${b.failed - a.failed}`); }, 700); }
 // One note of pad i at a pitch, from the computer keyboard: notes ring out on their own (polyphonic).
@@ -11252,7 +11252,8 @@ function holdNote(i, semis, vel = 1, gate = 0){   // gate (s): the caller lets i
   const from = (mono && gl > 0 && prev && !prev.done) ? (prev.rate || r) : null;
   { const h = {src:null, g:null, i, rate:r, vel, done:false, gate, nc:null};   // N2: the native engine, when it can
     h.nc = dryPlay(i, {rate:r, vel, from:from != null && from !== r ? from : 0, gl, gate, hold:!gate, fail:() => { const live = !h.done || h.gate; h.nc = null; if (!live) return;   // (a key let go while it waited: nothing)
-      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffer(i); src.playbackRate.value = h.rate; g.gain.value = vel; src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); h.src = src; h.g = g;
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffer(i); if (from != null){ src.playbackRate.setValueAtTime(from, ctx.currentTime); src.playbackRate.linearRampToValueAtTime(h.rate, ctx.currentTime + gl); } else src.playbackRate.value = h.rate;
+      g.gain.value = vel; src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); src.addEventListener('ended', () => { if (heldLive[i]) heldLive[i].delete(h); }); h.src = src; h.g = g;
       if (h.gate){ h.done = false; releaseNote(h, ctx.currentTime + h.gate); } }});
     if (h.nc){ synHeld[i] = h; const L = heldLive[i] || (heldLive[i] = new Set()); L.add(h); dryTrack(i, h.nc, () => L.delete(h)); flash(i); vuHit(i, r, vel); synMeterOn(); return h; } }
   const src = ctx.createBufferSource(), g = ctx.createGain();
@@ -11276,7 +11277,7 @@ function play(i, vel = 1){
   const v = kit.voices[i];
   stopVoice(i);
   if (v.choke) for (let j = 0; j < nslots(); j++) if (j !== i && kit.voices[j].choke === v.choke) stopVoice(j);
-  { const rec = {src:null, g:null, nc:null}, web = () => { rec.nc = null; if (playing[i] !== rec) return; const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vel; src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); rec.src = src; rec.g = g; };   // N2
+  { const rec = {src:null, g:null, nc:null}, web = () => { rec.nc = null; if (playing[i] !== rec) return; const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vel; src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); rec.src = src; rec.g = g; src.onended = () => { if (playing[i] === rec) playing[i] = null; }; };   // N2
     rec.nc = dryPlay(i, {rate:1, vel, fail:web}); if (rec.nc){ playing[i] = rec; dryTrack(i, rec.nc, () => { if (playing[i] === rec) playing[i] = null; }); flash(i); vuHit(i, 1, vel, true); synMeterOn(); return; } }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   g.gain.value = vel;
@@ -31618,13 +31619,15 @@ function dryPreview(ii, I, ev, note, poly, when, hold){
       if (!(e.rate > 0) || !isFinite(e.ofsSec) || !(e.durSec > 0) || (e.st && !(C.noteOnOk && C.noteOnOk(I.pad)))) return null;
       rate = e.rate; x = {ofsSec:e.ofsSec, durSec:e.durSec}; if (e.st) x.st = Object.assign({}, e.st);
     } else if (+I.ofs > 0) x = {ofs:clamp(+I.ofs, 0, 255)};
-    if (when){ if (!pvBase || pvBase.f == null) return null; at = pvBase.f + (when - pvBase.t) * pvBase.sr; }   // PLAY SLICES: every slice counted from one engine frame
+    const run = when ? pvBase : null;   // PLAY SLICES: every slice counted from one engine frame; a run whose pad came late starts late as a whole (at: asked as each is sent)
+    if (when){ if (!run || run.f == null) return null; at = () => { if (!run.go){ run.go = true; const n = C.frameIn(20); if (run.f < n) run.f = n; } return run.f + (when - run.t) * run.sr; }; }
     pvDry = pvDry.filter(h => h.mine() || h.state === 0);
     const like = poly ? null : pvDry[pvDry.length - 1];
     const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:() => { if (h && h.offT != null && isSyn(I.pad)) return;   // (a key let go while it waited: nothing)
-      const n = Object.assign({}, ev, {t:ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } rt.pl.play(n); }});
+      if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } rt.pl.play(n); }});
     if (!h) return null;
-    if (!poly){ for (const o of pvDry) if (o !== like || !h.o.like || h.voice !== o.voice) o.cut(); pvDry = []; } else while (pvDry.length >= 4) pvDry.shift().cut();
+    h.run = run;
+    if (!poly){ pvDry = pvDry.filter(o => { if (run && o.run === run) return true; if (o !== like || h.voice !== o.voice) o.cut(); return false; }); } else while (pvDry.length >= 4) pvDry.shift().cut();   // (the slices of this run stay in the list: STOP ends those that still wait too)
     pvDry.push(h); return h;
   } catch(e){ tpLog('dry preview', e); return null; }
 }
@@ -39817,7 +39820,7 @@ $('hMeter').addEventListener('click', () => { HM.clip = false; HM.pk = [0, 0]; H
 requestAnimationFrame(hmFrame);
 /* NATIVE CORE, SCOPE / SPECTRUM (build 802; hello caps.scope): while the native engine plays the song the page has no master to tap, so the screens that read an analyser get the client's AnalyserNode-like object, fed by the engine's `scope` events
    (null: no cap, engine down, METERS off, not a native run: the page's own analyser as before). Each call asks for the samples for one kind of screen and lapses after a moment unless asked again: nothing is sent while no scope / spectrum is drawn. */
-function ncScopeAn(kind, fft, tau){ try { if ((!tp.nc && !(dryLast && !tp.on && performance.now() - dryLast < 4000 && dryC())) || meterHold()) return null;   // (N2: stopped, after a dry note: the engine plays it)
+function ncScopeAn(kind, fft, tau){ try { if ((!tp.nc && !(dryLast && !tp.on && (performance.now() - dryLast < 1500 || dryLvl() > 0) && dryC())) || meterHold()) return null;   // (N2: stopped, after a dry note: the engine plays it)
   const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn(kind, fft, tau) : null; } catch(e){ return null; } }
 function ncTrackAn(t){ try { if (!tp.nc || meterHold() || !(t >= 0 && t < NT)) return null; const C = NCON() && NC(); return C && C.scopeAn ? C.scopeAn('trk', 512, 0.8, t) : null; } catch(e){ return null; } }   // build 805 (hello caps.scopeTracks): a track's own spectrum from the engine (the page's buses[t].an); null: the page's own analyser
 function specAnalyser(){

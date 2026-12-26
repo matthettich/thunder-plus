@@ -1267,7 +1267,8 @@
      its dry notes here); only the engine up and heard from lately, native the wanted engine, and the pad's CURRENT render in the core. NC.dryNote(o, api) returns a handle, or null: the page plays it as before.
      AFTER AN EDIT the render is still on its way (put, buf.use, then 40 ms for the commit): the note waits for it, the pad goes to the front of the queue and its commit goes at once, so the note never plays the old sound. Not there after
      DRY_WAIT_MS: o.fail() (the page plays it).
-     o: {pad, note, vel, pan, rev, nolim, from, glide, release, hold, x (as noteOn's), at (host frame, NC.frameIn), secs (how long it can sound), like (a handle whose voice this note takes over), fail}.
+     o: {pad, note, vel, pan, rev, nolim, from, glide, release, hold, x (as noteOn's), at (host frame, NC.frameIn; or a function that gives it as the note is sent), dur (the render's length in seconds), like (a handle whose voice
+     this note takes over), fail, ended (called once when it can no longer sound: cut, its voice taken, its buffer or release over; not after fail)}.
      Handle: off(ms) lets it go over its release (after ms); cut() ends it in 4 ms, booked notes of its voice too; tie(note, glide) moves the sounding note (false: it is not there any more).
      Voices: 32, named by the page. The one free longest, else the oldest that no key holds. */
   var DR = { v: [], n: 0, refused: false, pk: 0, pkT: 0, notes: 0, noPad: 0, at: -1e9, sent: 0, waited: 0, failed: 0 }, DW = [], DRY_WAIT_MS = 600;
@@ -1290,9 +1291,10 @@
   }
   function drySend(h) {
     var o = h.o, m = h.m, t = nowMs();
-    h.voice = dryVoice(h); m.voice = h.voice; DR.v[h.voice] = h; h.state = 1; h.t0 = t; h.until = t + (o.secs > 0 ? o.secs * 1000 + 200 : 60000) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    if (typeof o.at === 'function') { var a = o.at(); if (isFinite(a)) m.at = Math.max(0, Math.round(a)); }
+    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + h.span(Math.min(m.note, m.from >= 0 ? m.from : 127)) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
     if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
-    DR.sent++; DR.at = t; send(m);
+    DR.sent++; DR.at = t; send(m); h.watch();
   }
   function dryPump() {
     for (var i = 0; i < DW.length; i++) {
@@ -1306,26 +1308,30 @@
     try { if (h.o.fail) h.o.fail(); } catch (e) { log('native core client: dry note', e); }
   }
   function dryFail() { var w = DW; DW = []; for (var i = 0; i < w.length; i++) dryGive(w[i], 'the engine lost its pads'); }
-  function dryReset() { DR.v = []; DR.pk = 0; dryFail(); }
-  function DryH(o, m) { this.dry = true; this.o = o; this.m = m; this.state = 0; this.voice = -1; this.held = !!o.hold; this.asked = nowMs(); this.t0 = 0; this.until = 0; this.offT = null; this.w = 0; }
+  function dryReset() { var v = DR.v; DR.v = []; DR.pk = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); dryFail(); }
+  function DryH(o, m) { this.dry = true; this.o = o; this.m = m; this.state = 0; this.voice = -1; this.held = !!o.hold; this.asked = nowMs(); this.t0 = 0; this.until = 0; this.offT = null; this.w = 0; this.over = false; }
+  DryH.prototype.span = function (note) { return (this.o.dur > 0 ? this.o.dur / Math.pow(2, (note - 48) / 12) * 1000 : 60000) + 200; };   // ms its buffer can last, read no slower than at `note`
+  DryH.prototype.done = function () { if (this.over) return; this.over = true; clearTimeout(this.w); try { if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: dry note', e); } };
+  DryH.prototype.watch = function () { var h = this; clearTimeout(h.w); if (h.over) return; var ms = h.until - nowMs(); if (ms <= 0) return h.done(); h.w = setTimeout(function () { h.watch(); }, Math.max(20, ms)); };
+  DryH.prototype.own = function () { return this.state === 1 && DR.v[this.voice] === this && !!tc && NC.on; };   // (off and cut go also while the engine only looks lost: a late clock may bring it back; a rebuilt one has no handles)
   DryH.prototype.mine = function () { return this.state === 1 && DR.v[this.voice] === this && !!tc && NC.on && !down(); };
   DryH.prototype.off = function (ms) {
     var h = this; if (ms > 0) { setTimeout(function () { h.off(); }, ms); return; }
     if (h.state === 0) { if (h.offT == null) h.offT = nowMs(); return; }
-    h.held = false; if (!h.mine()) return;
+    h.held = false; if (!h.own()) return;
     h.until = Math.min(h.until, nowMs() + (h.m.release || 0) * 2600 + 200);
-    send({ t: 'note.off', track: -1, voices: Math.pow(2, h.voice) });
+    send({ t: 'note.off', track: -1, voices: Math.pow(2, h.voice) }); h.watch();
   };
   DryH.prototype.cut = function () {
-    if (this.state === 0) { var i = DW.indexOf(this); if (i >= 0) DW.splice(i, 1); clearTimeout(this.w); this.state = 2; return; }
-    this.held = false; if (!this.mine()) return;
-    this.until = nowMs(); send({ t: 'note.off', track: -1, voices: Math.pow(2, this.voice), cut: true });
+    if (this.state === 0) { var i = DW.indexOf(this); if (i >= 0) DW.splice(i, 1); clearTimeout(this.w); this.state = 2; this.done(); return; }
+    this.held = false; if (!this.own()) return this.done();
+    this.until = nowMs(); send({ t: 'note.off', track: -1, voices: Math.pow(2, this.voice), cut: true }); this.done();
   };
   DryH.prototype.tie = function (note, glide) {
     if (!(note >= 0 && note <= 127)) return false;
     if (this.state === 0) { this.m.note = note; return true; }
     if (!this.mine()) return false;
-    DR.at = nowMs(); send({ t: 'note.on', track: -1, voice: this.voice, pad: this.m.pad, note: note, glide: numIn(glide, 0, 60, 0), flags: 8 | (this.m.flags & 4) }); return true;
+    DR.at = nowMs(); this.until = Math.max(this.until, nowMs() + (glide > 0 ? glide * 1000 : 0) + this.span(Math.min(note, this.lo == null ? this.m.note : this.lo))); this.lo = note; if (!this.over) this.watch(); send({ t: 'note.on', track: -1, voice: this.voice, pad: this.m.pad, note: note, glide: numIn(glide, 0, 60, 0), flags: 8 | (this.m.flags & 4) }); return true;
   };
   NC.dryNote = function (o, api) {
     if (!o || !NC.dryOk()) return null;
@@ -1334,7 +1340,7 @@
     if (!(o.pad >= 0 && pad <= 255) || !c || !c.data || !c.data.length || !(o.note >= 0 && o.note <= 127)) return null;
     var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.rev ? 2 : 0) | (o.nolim ? 4 : 0), release: numIn(o.release, 0, 600, 0) };
     if (o.glide > 0 && o.from >= 0 && o.from <= 127) { m.from = +o.from; m.glide = numIn(o.glide, 0, 60, 0); }
-    if (o.at != null) { if (!isFinite(o.at)) return null; m.at = Math.max(0, Math.round(o.at)); }
+    if (o.at != null && typeof o.at !== 'function') { if (!isFinite(o.at)) return null; m.at = Math.max(0, Math.round(o.at)); }
     if (o.x) { var x = noteShape(o.x); if (!x) return null; for (var k in x) m[k] = x[k]; }
     var h = new DryH(o, m), e = dryHave(pad);
     if (e && (e.cm || !P.running)) { if (!e.cm) dryCommit(); drySend(h); return h; }   // (a commit while another pad's transfer is open would drop that transfer: then it waits for it)
