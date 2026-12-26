@@ -119,5 +119,5 @@ test('index.html / client pins: build 807, the hook, the subscription, cache and
   assert.match(CLIENT, /on\('live\.ready', onLiveReady\);/);
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 807); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[807, '11 Dec', \['Live-engine pads \(Bass, Voice and the other live engines\) played by hand/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=54'") && H.read('sw.js').includes("'./thunder-core-client.js?v=54'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=55'") && H.read('sw.js').includes("'./thunder-core-client.js?v=55'"));
 });
