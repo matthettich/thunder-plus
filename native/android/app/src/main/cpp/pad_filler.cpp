@@ -600,7 +600,15 @@ void ownFontReady(thunder_live* L, SfHostState& st, const std::string& name, int
 }
 void ownFontClose(thunder_live* L, SfHostState& st, int64_t key) {
   sfOwner(L, st);
-  for (auto& o : st.own) if (key < 0 || o.key == key) o.closing = true;
+  bool gone = false;
+  for (auto& o : st.own) {
+    if (key >= 0 && o.key != key) continue;
+    o.closing = true; if (key < 0) continue;
+    bool newer = false; for (auto& q : st.own) newer = newer || (&q != &o && q.name == o.name && !q.closing);
+    if (!newer) for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && st.slot[sp.slot] && ownFontName(sp) == o.name) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); gone = true; }   // the page took it away under a pad (the owner removed the font): the pad has it no more
+    o.name.clear();
+  }
+  if (gone) (void)thunder_live_pads_publish(L);   // (busy: with the next publish)
   sfReapOwn(L, st);
 }
 

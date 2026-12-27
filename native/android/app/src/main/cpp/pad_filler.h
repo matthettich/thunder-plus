@@ -100,7 +100,7 @@ int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::v
 bool sfNeedsGmFont(const PadSet& ps, const SfHostState& st, int onlySlot = -1);
 // N5: what the page calls the font a voice of its own font plays: "<font id>|<bank>|<prog>", the numbers as the voice has them (the page resolves a preset the font lacks before it cuts it out).
 std::string ownFontName(const SfPadSpec& sp);
-// N5, control thread. Ready: font `id` is in the handle for `name`; every pad of the kit that names it gets it (staged: publish after). Close: the font the page knows as `key` (-1: all) goes as soon as no pad uses it.
+// N5, control thread. Ready: font `id` is in the handle for `name`; every pad of the kit that names it gets it (staged: publish after). Close: the font the page knows as `key` goes, from the pads that play it too (published here); -1 (a new page): every one, as soon as no pad uses it.
 void ownFontReady(thunder_live* L, SfHostState& st, const std::string& name, int64_t key, int id);
 void ownFontClose(thunder_live* L, SfHostState& st, int64_t key);
 // A voice's SoundFont spec (false: not an `sf` voice). Exposed for the JVM-free test.
