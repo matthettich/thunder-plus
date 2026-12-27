@@ -1826,6 +1826,9 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgds.row input[type=range]{height:28px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgds.row output{min-height:28px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx.mst .fgds.row{grid-template-columns:7ch minmax(0, 1fr) 9ch}
+/* MIX stays put (owner, 27 Dec: "make mixer always sit in the same spot … fx just get added to the empty space at the bottom"; "turning auto master on shrunk the mixer size"): the card sits right under the tabs instead of centred in what the effect tiles leave, and the master's card (two sliders) is as tall as a track's (three), so selecting the master (AUTO MASTER on the mixer does) resizes nothing */
+:root[data-unfold="flatgrip"] #fgDock[data-k="mix"] .fgdb{margin-block:0}
+:root[data-unfold="flatgrip"] #fgDock .fgdc.fgdmx .fgdps{min-height:90px}
 :root[data-unfold="flatgrip"] #tArr.fgd{position:relative}
 :root[data-unfold="flatgrip"] #tArr.fgd > .fglv:not([hidden]){position:absolute; left:0; right:0; bottom:0; height:var(--fgdg, 0px); box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; gap:3px; padding:0 6px; overflow:hidden; font-family:var(--mono); font-size:var(--fs-2); color:var(--ink); pointer-events:none}
 :root[data-unfold="flatgrip"] #tArr.fgd > .fglv .fgdr{display:flex; align-items:center; gap:6px; height:9px; min-width:0}
@@ -41683,6 +41686,7 @@ function fgdSync(){
   const on = fgdOn();
   if (on === fgdEl.hidden){ fgdEl.hidden = !on; arrEl.classList.toggle('fgd', on); fgdSig = ''; fgdKey = ''; fgdLv = null; fgdSpaceDirty = true; if (!on){ arrEl.style.removeProperty('--fgdh'); arrEl.style.removeProperty('--fgdg'); fgdGapPx = 0; fgdFunOn = false; } fgdRelayout(); if (on) queueMicrotask(fgdGap); }
   if (!on) return;
+  if (fgdEl.dataset.k !== fgdMode){ fgdEl.dataset.k = fgdMode; fgdSpaceDirty = true; }
   try { fgdFill(); } catch(e){ tpLog('arrange dock', e); }
   const total = arrEl.clientHeight, aw = arrEl.clientWidth; if (aw !== fgdW){ fgdW = aw; fgdSpaceDirty = true; }
   if (fgdSpaceDirty && total > 0){ const n0 = fgdNeed; fgdMeasure(); if (fgdNeed !== n0) fgdKey = ''; }
