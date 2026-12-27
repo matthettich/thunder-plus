@@ -41495,7 +41495,8 @@ $('tArrH').addEventListener('pointermove', e => {
   arrW = clamp(Math.round(arrDrag.w0 + dx), arrMin(), arrMax()); arrEl.style.width = arrW + 'px';
   // The panel's width follows the finger every frame; the song's text is re-fitted at most ~8 times a second while
   // dragging (fit()+draw() is ~150 ms on a phone, which made the drag crawl) and once more on release.
-  const now = performance.now(); if (!arrDrag.t || now - arrDrag.t > 120){ arrDrag.t = now; arrInvalidate(); fit(); draw(); }
+  // SMOOTH DRAG (owner, 27 Dec): the wait is counted from the END of the last fit, and is at least twice what that one cost: counted from its start, a fit slower than 120 ms ran again on the very next move and the grip never got free frames.
+  const now = performance.now(); if (!arrDrag.t || now - arrDrag.t > arrDrag.gap){ arrInvalidate(); fit(); draw(); arrDrag.t = performance.now(); arrDrag.gap = Math.max(120, 2 * (arrDrag.t - now)); }
 });
 const arrGripUp = e => {
   if (!arrDrag || e.pointerId !== arrDrag.id) return;
@@ -41632,7 +41633,9 @@ const fgdStrip = el('div', 'fglv'), fgdLR = [fgdRow('L'), fgdRow('R')]; fgdStrip
 let fgdSig = '', fgdKey = '', fgdLive = [], fgdLv = null, fgdTap = 0, fgdGapPx = 0, fgdSpaceDirty = true;
 const fgdFun = $('fgDockFun');
 const fgdOn = () => fgdMode !== 'off' && ufActive() && document.body.classList.contains('arrvis') && !document.body.classList.contains('asong') && arrEl.offsetWidth > 0;
-function fgdRelayout(){ arrInvalidate(true); scheduleRefit(true); }   // Arrange's grid got taller or shorter: its rows are worked out again
+// Arrange's grid got taller or shorter: its rows are worked out again. SMOOTH DRAG (owner, 27 Dec): while the split grip is dragged the dock follows the finger every frame and the rest is worked out every so often (a full relayout on every move gave about 1 frame a second on a throttled phone test), and once on release.
+let fgdDrag = null;   // {t, gap} while the grip is dragged
+function fgdRelayout(){ const d = fgdDrag, now = performance.now(); if (d){ if (d.t && now - d.t < d.gap){ d.owed = true; return; } d.t = now; d.owed = false; } arrInvalidate(true); scheduleRefit(true); if (d) requestAnimationFrame(() => setTimeout(() => { d.t = performance.now(); d.gap = Math.max(150, 2 * (d.t - now)); }, 0)); }
 function fgdApply(){ fgdSig = ''; fgdKey = ''; draw(); }
 /* build 840 (owner, Fold 8: "the dock cuts off the MIX strip"): the dock grows UPWARD to fit its content. fgdNeed = the content's natural height (grip + tab row + the body's scrollHeight + borders), MEASURED when the content or the column's width
    changed (fgdSpaceDirty), never per frame. MIX: the dock is never smaller than fgdNeed (unless the 6 Arrange rows limit wins), even if the user's split is smaller. FX / MOD: with the default split they grow to fit their cards (cap: Arrange keeps 6 rows,
@@ -41854,8 +41857,10 @@ function fgdLevel(bs, hold, lv){
 fgdGrip.addEventListener('pointerdown', e => {
   if (e.button) return; e.preventDefault(); const y0 = e.clientY, h0 = fgdEl.offsetHeight, total = arrEl.clientHeight; let moved = false;
   try { fgdGrip.setPointerCapture(e.pointerId); } catch(_){}
+  fgdDrag = {t:0, gap:150, owed:false};
   const mv = ev => { if (!moved && Math.abs(ev.clientY - y0) < 4) return; moved = true; const h = fgdClamp(h0 + (y0 - ev.clientY), total - fgdGapPx, arrGrid.offsetTop, arrRowH(), fgdMode === 'mix' ? fgdNeed : 0); setFgdFrac(h / total, false); fgdKey = ''; fgdSync(); };
   const up = () => { fgdGrip.removeEventListener('pointermove', mv); fgdGrip.removeEventListener('pointerup', up); fgdGrip.removeEventListener('pointercancel', up);
+    const owed = fgdDrag && fgdDrag.owed; fgdDrag = null; if (owed) fgdRelayout();
     if (moved){ setFgdFrac(fgdFrac, true); return; }
     const now = performance.now(); if (now - fgdTap < 400){ fgdTap = 0; setFgdFrac(FGD_DEF, true); fgdKey = ''; fgdSync(); } else fgdTap = now; };
   fgdGrip.addEventListener('pointermove', mv); fgdGrip.addEventListener('pointerup', up); fgdGrip.addEventListener('pointercancel', up);
