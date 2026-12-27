@@ -1471,6 +1471,7 @@ body:not(.legon) .tside .tlegend{display:none}
 .tcmd:not(.cmini) button .cl.two i{display:block; font-style:normal} .tcmd button[data-c=song]{font-size:var(--fs-5)} .tcmd.cpad :is([data-c=undo],[data-c=redo]){font-size:20px; font-weight:500; line-height:1} .tcmd :is([data-c=prev],[data-c=next]){font-size:24px; font-weight:500; line-height:1}
 /* (owner, 9 Nov) PAD mode on a small screen: no ▶ in COMMANDS, the pad's PLAY right below it plays the song (and the Song screen loses a third row). */
 @media (max-width:699px){ .tcmd.cpad:not(.cmini) button[data-c=song]{display:none} }
+#tCmd button[data-c=save]:not(#zz){display:none}   /* SAVE (27 Dec): only the Passport layout's bar has room for it (its rule is in that block) */
 /* (12 Nov, owner) INS on a folded phone's Song row: 14 buttons already fill its two rows and a 15th would make a third, so INS leaves that one row; it stays on Phrase and Sect, and Song has it in the right-click menu and Edit ▾. */
 @media (max-width:699px){ .tcmd.cpad.song:not(.cmini) button[data-c=ins]{display:none} }
 /* One row on wide screens. */
@@ -2301,7 +2302,6 @@ html body.mob.synv .main > :is(#fxWrap,#sndWrap){order:0}
 :root[data-layout="passport"] .tcmd:not(.cmini){grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px 6px; padding-inline:10px}
 :root[data-layout="passport"] .tcmd.song.lps:not(.cmini){grid-template-columns:repeat(9,minmax(0,1fr))}
 /* SAVE (owner, 27 Dec): in the empty place after redo, on every screen; only here (elsewhere the bar has no room for it) */
-#tCmd button[data-c=save]:not(#zz){display:none}
 :root[data-layout="passport"] #tCmd.cpad:not(.cmini) button[data-c=save]:not(#zz){display:inline-flex}
 /* LOOP on the pad (owner): lit in its own colour while the pattern loops */
 #kLoop.on, #tPad #kLoop.on:not(#zz){background:#1f9d5c!important; color:#fff!important; border-color:#1f9d5c!important}
@@ -30008,7 +30008,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=914', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=915', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
