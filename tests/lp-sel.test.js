@@ -31,7 +31,7 @@ test('not on Arrange: it says so and starts nothing', () => { const c = rig({ tv
 test('wiring: the button, its action, the bar orders, draw()', () => {
   assert.match(src, /\['lpsel', 'LOOP SEL', 'Loops the selected rows of the song/);
   assert.match(src, /if \(c === 'lpsel'\) return lpSelPlay\(\);/);
-  assert.match(src, /'redo', 'lpsel', 'song'\];/, 'pad order: right beside loop play'); assert.match(src, /'prev', 'next', 'lpsel', 'song'\];/, 'COMMAND BAR order');
+  assert.match(src, /'redo', 'save', 'lpsel', 'song'\];/, 'pad order: right beside loop play'); assert.match(src, /'prev', 'next', 'lpsel', 'song'\];/, 'COMMAND BAR order');
   assert.doesNotMatch(src, /lpSelRestore|\blsW\b/, 'build 760: nothing gives LOOP SEL back at STOP any more');
   assert.match(src, /lb\.hidden = !vis; lb\.classList\.toggle\('on', loopSel\)/, 'lit while stopped');
   assert.match(src, /it\('lpsel', 'LOOP SEL: loop the selected rows[^\n]*\{off:!onSong\}/, 'Edit ▾');
