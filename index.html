@@ -986,6 +986,8 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .acidask .acidf .seg button{padding:3px 8px}
 .genask .genpart{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.4fr); gap:6px} .genask .genpart select{min-height:30px; width:100%; min-width:0}
 .acidask .btnrow{margin-top:12px}
+.acidask .genover{display:flex; gap:6px; min-width:0} .acidask .genover select{flex:1; min-width:0} .acidask .genover input{flex:none; width:5em; min-height:30px; margin:0}
+.acidask .genover input[hidden], .acidask .acidf[hidden]{display:none}
 /* RECORD INTO A PAD (5 Nov): the level meter (two bars, peak hold, CLIP), the take's waveform and its edit buttons */
 .recask .acidr b{width:auto; min-width:3.2em; white-space:nowrap}
 .recmeter{display:grid; gap:3px; position:relative}
@@ -4912,7 +4914,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <tr><td>Polymeter</td><td>A rhythm of 3–13 steps and a cycle of 1–7 notes repeated across the phrase, drifting against the bar; ROTATE (<kbd>R</kbd>) moves the hits</td></tr>
 <tr><td>Ratchet</td><td>Rolls (RET) on the hits that are there, with speed and fade; DELAYS pushes some a few ticks late (DEL) for flams</td></tr>
 <tr><td>Probability fill</td><td>Quiet ghost notes on the empty rows, offbeats likelier: always, or each by chance (CHA)</td></tr>
-<tr><td>Euclidean fill</td><td>HITS in STEPS (rotated) in the note column under the cursor</td></tr></table>
+<tr><td>Euclidean fill</td><td>HITS in STEPS (rotated) in the note column under the cursor</td></tr><tr><td>One chord</td><td>One chord of the song’s key on the cursor’s row (poly tracks): degree, type, inversion, octave</td></tr></table><p><b>OVER</b> runs a generator over more than one pattern: 2, 4, 8, a typed number, or the whole song, one pattern a song row from the cursor’s row down on this track. Empty rows get new phrases; a block that also plays elsewhere gets its own copy first; one Undo takes the run back.</p>
 <h3>Playing on a phone</h3><table>
 <tr><td>Keep screen awake</td><td>While the song plays the screen doesn't time out by itself (the power button still turns it off). Settings → App, or the PROJECT screen</td></tr>
 <tr><td>Out of view</td><td>When the app is hidden on a phone or tablet (screen off, another app), the song moves to Classic timing at the next step, so STOP always works. The next PLAY uses Tight timing again. Phones slow down out of view, so a busy song can still stutter there.</td></tr>
@@ -11601,6 +11603,7 @@ function askSheet(msg, opts){
     const title = typeof msg === 'string' ? msg : msg.title, body = typeof msg === 'string' ? '' : msg.body || '';
     const t = el('div', 'asktitle', title); box.append(t); wrap.setAttribute('aria-label', title);
     if (body){ const m = el('div', 'askmsg', body); box.append(m); }
+    if (opts.extra) box.append(opts.extra);   // (a node above the text box: GEN OVER on Euclidean fill)
     let inp = null; if (opts.text != null){ inp = el('input'); inp.type = 'text'; inp.value = opts.text; inp.spellcheck = false; inp.setAttribute('aria-label', title); if (opts.max) inp.maxLength = opts.max; box.append(inp); }
     if (opts.swatch){ const sw = opts.swatch, row = el('div', 'askswatch'); row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', 'Color');   // TRACK NAMES
       const paint = () => [...row.children].forEach((b, i) => { b.classList.toggle('on', i === sw.sel); b.setAttribute('aria-checked', String(i === sw.sel)); });
@@ -27635,9 +27638,9 @@ function sectForPhrase(p, x, y){
   if (isEmptyPhrase(S.phrases[p]) && !S.plen[p]) S.plen[p] = S.dlen || 16;
   return cid;
 }
-function setSongPhrase(x, y, p){
+function setSongPhrase(x, y, p, o){
   const cid = sectForPhrase(clamp(p, 0, NPH - 1), x, y); if (cid < 0) return;
-  setCell('song', x, y, cid); after('sect', 'song', x, y, cid);
+  setCell('song', x, y, cid, o); after('sect', 'song', x, y, cid);
 }
 const firstPhrase = cid => { const c = cid >= 0 ? S.chains[cid] : null, r = c ? c.find(q => q[0] >= 0) : null; return r ? r[0] : -1; };
 
@@ -33728,10 +33731,12 @@ const masterShared = new Set();   // phrases already warned about this session
 // all the time… Maybe we make it a setting"): with SX.uniq on (the default) a block also gets its own copy when another
 // TRACK already uses it. The same block down its own track (repeats) stays shared. 10 Nov: and only the first time (below).
 // vac (10 Nov, owner): [row, track, cid] of cells a move has just emptied; they still count as "this track held it"
-function blockMixed(cid, x, y, vac){
+// keep (27 Dec, owner): the block is being CHOSEN by stepping through the numbers (EDIT / Ctrl + arrows), so a track's use elsewhere makes no copy:
+// a copy there stopped the stepping (0E to 07 stuck at 08) and left a new pattern behind at every other track's number. The master-column rules still hold.
+function blockMixed(cid, x, y, vac, keep){
   // 10 Nov, owner: only the FIRST time a block comes onto a track is copied. A block this track already holds (in another
   // row) can be repeated or moved up and down it with no copy, even if another track also holds it.
-  const isM = x === MT, uq = !isM && SX.uniq; let other = false, here = false;
+  const isM = x === MT, uq = !isM && SX.uniq && !keep; let other = false, here = false;
   for (let r = 0; r < 256; r++){ const row = S.song[r]; if (!row) continue;
     if (isM){ for (let t = 0; t < MT; t++) if (row[t] === cid) return true; }
     else { if (row[MT] === cid && r !== y) return true;
@@ -33778,11 +33783,12 @@ function masterShareWarn(p){
      o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
      o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
      o.raw   no bus or unique check: the caller has made sure (rows moving within one track; sxApply with UNIQUE PER TRACK off)
+     o.keep  no unique-per-track copy (stepping through the numbers); the bus and the master-column rules hold
      o.quiet no message about a copy: the caller says it in its own (sxApply) */
 function songSet(y, t, v, o = {}){
   if (v >= 0 && !o.raw){
     if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
-    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
+    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac, o.keep)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
       if (!o.quiet) setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
         : `Block ${hp(songShown(was))} is also used ${blockOnMaster(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMaster(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
   S.song[y][t] = v;
@@ -34935,7 +34941,7 @@ function bump(d, big){
     if (k !== 'tsp' && v < 0 && tv === 'song' && !sectsOn) return newBlock(c, -1);
     if (k !== 'tsp' && v < 0){ if (k === 'note' && tv === 'phrase') slotBlock(); return insertAt(c.x, c.y, k); }
     if (k === 'fxv' && getCell(tv, c.x - 1, c.y) < 0) return;
-    if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1)); return; }
+    if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1), {keep:true}); return; }
     switch (k){
       case 'sect': case 'phrase': v = clamp(v + d * (big ? 16 : 1), 0, NPH - 1); break;
       case 'vol': case 'fxv': v = clamp(v + d * (big ? 16 : 1), 0, 255); break;
@@ -34947,7 +34953,7 @@ function bump(d, big){
       case 'fxc': if (masterView()){ const L = FXLIST_MASTER.slice(1), n = L.length, i = Math.max(0, L.indexOf(v)); v = L[((i + d * (big ? 4 : 1)) % n + n) % n]; }
         else v = ((v + d * (big ? 4 : 1)) % FXC.length + FXC.length) % FXC.length; break;
     }
-    setCell(tv, c.x, c.y, v); after(k, tv, c.x, c.y, v); return;
+    setCell(tv, c.x, c.y, v, {keep:true}); after(k, tv, c.x, c.y, v); return;   // (keep: songSet's, the Song screen with sects shown)
   }
   if (tv === 'mixer'){
     if (c.y === 7 && c.mx === 1){ mstSetOn(d > 0); draw(); return; }
@@ -36989,7 +36995,7 @@ function genItems(full){
   const dr = tv === 'song' || tv === 'sect' || ph;
   return ph && !isMaster || full || tv === 'song' ? [{a:'drum', l:'Drum pattern… (a beat across tracks)', k:'', f:drumPattern, off:!dr || isMaster}, {a:'acid', l:'Acid line… (a random bass line)', k:keyHint('alt+B'), f:acidLine, off:!ph || isMaster},
     {a:'mut', l:'Mutate… (a variation of this phrase)', k:'', f:mutatePhrase, off:!ph || isMaster}, {a:'mark', l:'Markov melody… (learned from the song)', k:'', f:markovGen, off:!ph || isMaster},
-    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || isMaster}, ...(ph && !isMaster && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || isMaster}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
+    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || isMaster}, ...(ph && !isMaster && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || isMaster}, {a:'one', l:'One chord… (from the song key)', k:'', f:oneChordGen, off:!ph || isMaster}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
     {a:'poly', l:'Polymeter… (cycles that drift)', k:'', f:polyGen, off:!ph || isMaster}, {a:'rat', l:'Ratchet… (rolls on the hits)', k:'', f:ratchetGen, off:!ph || isMaster},
     {a:'fill', l:'Probability fill… (ghost notes)', k:'', f:probFill, off:!ph || isMaster}, {a:'euc', l:'Euclidean fill…', k:'', f:euclidFill, off:!ph || isMaster}] : [];
 }
@@ -37081,11 +37087,14 @@ function euclid(k, n, r){
   if (k > 0 && k < n) while (b.length > 1){ const m = Math.min(a.length, b.length), na = []; for (let i = 0; i < m; i++) na.push(a[i].concat(b[i])); b = a.length > m ? a.slice(m) : b.slice(m); a = na; }
   const p = a.concat(b).flat(); return Array.from({length:n}, (_, i) => p[((i + r) % n + n) % n]);
 }
-let eucLast = '5 16 0';
+let eucLast = '5 16 0', eucTurn = 1;   // (eucTurn: over several patterns, each starts a step further into the cycle)
 async function euclidFill(){
   if (view !== 'tracker' || tv !== 'phrase' || masterView()) return toast('Open a phrase first: Euclidean fill writes notes into it');
   if (busTrack(cTrack)) return busSay();   // BUS FX ONLY
-  const a = await askText({title:'Euclidean fill', body:'HITS STEPS ROTATE INSTRUMENT, e.g. 5 16, 3 8 2, or 5 16 0 0A for instrument 0A. It fills the note column under the cursor across the selected rows, or from the cursor down. It uses the note already there, or the last one. Without an instrument, it uses the row\u2019s own, or the last one used.'}, eucLast, 12, 'Fill');
+  const over = el('div', 'acidask'), overF = (label, ctl) => { const f = el('label', 'acidf'); f.append(el('span', null, label), ctl); over.append(f); return f; };
+  if (!sectsOn){ let row; genOverField('euc', overF, v => { row.hidden = v === 1; });
+    row = overF('Patterns', selOf([[1, 'Turned a step further each'], [0, 'The same cycle, running on']], eucTurn, v => { eucTurn = v; })); row.hidden = genOverOf('euc') === 1; }
+  const a = await askSheet({title:'Euclidean fill', body:'HITS STEPS ROTATE INSTRUMENT, e.g. 5 16, 3 8 2, or 5 16 0 0A for instrument 0A. It fills the note column under the cursor across the selected rows, or from the cursor down. It uses the note already there, or the last one. Without an instrument, it uses the row\u2019s own, or the last one used.'}, {text:eucLast, max:12, ok:'Fill', extra:over});
   if (a == null) return;
   const tk = a.trim().split(/[\s,/:]+/), v = tk.map(x => parseInt(x, 10)), insPick = tk[3] != null && /^[0-9a-f]{1,2}$/i.test(tk[3]) ? clamp(parseInt(tk[3], 16), 0, S.insts.length - 1) : null;   // INSTRUMENT (owner, 2 Nov)
   if (!(v[0] >= 0 && v[1] >= 1)) return toast('Type the hits and steps, like 5 16.');
@@ -37094,8 +37103,12 @@ async function euclidFill(){
   const P = S.phrases[cPhrase], c = cs.phrase, col = PK[c.x] === 'note' ? c.x : 0, L = plen(cPhrase);
   let y0 = c.y, y1 = L - 1; if (selA && selA.t0 != null && selOne('Euclidean fill')) return; if (selA){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, L - 1); selA = null; }
   const src = P[c.y], note = src[col] >= 0 && src[col] < 120 ? src[col] : last.note, ins = insPick != null ? insPick : src[IC] >= 0 ? src[IC] : defInst(), pat = euclid(k, n, rot);
-  for (let y = y0; y <= y1; y++){ const r = P[y]; if (pat[(y - y0) % n]){ r[col] = note; if (r[IC] < 0 || insPick != null) r[IC] = ins; } else r[col] = -1; }
-  songEdit(); toast(`Euclidean ${k} in ${n}${rot ? ', rotated ' + rot : ''}: rows ${rS(y0)}–${rS(y1)}, ${noteS(note)}`);
+  const toEnd = y1 === L - 1;
+  genOverRun('euc', 'Euclidean fill', (i, p, carry) => {   // GEN OVER: the cycle runs on from one pattern into the next
+    const Q = S.phrases[p], end = toEnd ? plen(p) - 1 : Math.min(y1, plen(p) - 1), off = carry.off || 0, turn = eucTurn ? i : 0;
+    for (let y = y0; y <= end; y++){ const r = Q[y]; if (pat[(off + turn + y - y0) % n]){ r[col] = note; if (r[IC] < 0 || insPick != null) r[IC] = ins; } else r[col] = -1; }
+    carry.off = off + end - y0 + 1;
+    songEdit(); toast(`Euclidean ${k} in ${n}${rot ? ', rotated ' + rot : ''}: rows ${rS(y0)}–${rS(end)}, ${noteS(note)}`); });
 }
 
 /* ===== GENERATORS: MUTATE and DRUM PATTERN (owner, 6 Nov: "let's do it", the picks from the generator list) =====
@@ -37116,7 +37129,7 @@ function genPanel(title, msg, build, buttons, keys){
   for (const [t, f, cls] of buttons){ const b = el('button', cls || null, t); b.type = 'button'; b.addEventListener('click', () => f(done)); row.append(b); if (cls === 'ok') first = b; }
   const dn = el('button', null, 'Done'); dn.type = 'button'; dn.addEventListener('click', done); row.append(dn); box.append(row);
   const key = e => { const tag = e.target && e.target.tagName;
-    if (e.key === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'SELECT')){ e.preventDefault(); e.stopPropagation(); return done(); }
+    if (e.key === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'SELECT' && !(e.target && e.target.type === 'number'))){ e.preventDefault(); e.stopPropagation(); return done(); }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)){ e.preventDefault(); e.stopPropagation(); return undoStep(e.key.toLowerCase() === 'y' || e.shiftKey ? 1 : -1); }   // (a roll is one undo step: undo it here)
     const k = !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 ? e.key.toLowerCase() : '';
     if (k && keys[k] && tag !== 'SELECT' && tag !== 'INPUT'){ e.preventDefault(); e.stopPropagation(); return keys[k](); }
@@ -37128,6 +37141,75 @@ function genPanel(title, msg, build, buttons, keys){
   return done;
 }
 const isNoteV = v => v >= 0 && v < 120;
+
+/* GEN OVER (owner, 27 Dec: "make it possible to set how long gen works, ie, over 4 patterns, 7 patterns, whole song"): every generator panel has an OVER
+   row. 1 pattern (the default) is the generator as it always was. More: one pattern a song row on this track, from the cursor's row down; an empty cell gets
+   a new phrase, and a block that also plays anywhere else gets its own copy first, so nothing outside those rows changes. The whole run is one songEdit
+   (one undo step), and it is refused before anything is written when there are not enough free phrases for it. Remembered per generator, like its other settings.
+   Not with Sections on (a block there holds several phrases). */
+const GEN_OVER = [1, 2, 4, 7, 8, 16];
+const genOverSet = {};   // generator → patterns; 0 = from the cursor's row to the song's last row; unset = 1
+const genOverOf = id => sectsOn || genOverSet[id] == null ? 1 : genOverSet[id];
+const genOverN = (v, y, last) => clamp(v > 0 ? v : last - y + 1, 1, 256 - y);
+function genOverField(id, field, changed){
+  if (sectsOn) return;
+  const w = el('span', 'genover'), s = el('select'), n = el('input');
+  for (const k of GEN_OVER) s.append(new Option(k + (k > 1 ? ' patterns' : ' pattern'), k));
+  s.append(new Option('Type a number…', -1), new Option('Whole song (from this row down)', 0));
+  n.type = 'number'; n.min = 1; n.max = 256; n.inputMode = 'numeric'; n.setAttribute('aria-label', 'Number of patterns');
+  const v = genOverOf(id), typed = v > 0 && !GEN_OVER.includes(v); s.value = typed ? -1 : v; n.value = v > 0 ? v : 4; n.hidden = !typed;
+  const set = x => { genOverSet[id] = x; if (changed) changed(x); };
+  s.addEventListener('change', () => { const x = +s.value; n.hidden = x !== -1; set(x === -1 ? clamp(Math.round(+n.value) || 1, 1, 256) : x); if (x === -1) n.focus(); });
+  n.addEventListener('input', () => { const x = Math.round(+n.value); if (x >= 1) set(Math.min(256, x)); });
+  w.append(s, n); field('Over', w);
+}
+let genSwap = null;   // the last run gave the open phrase's row a copy: {t, y, from: the copy, to: the phrase it was}, so rolling again after an UNDO finds its way back
+// Which of the rows ys on track t need their own copy before they are written: the block's pattern also plays outside those rows, or an earlier one of them
+// has taken it. So the first of a repeat keeps its number (the open phrase stays the open phrase) and only the others get new ones. Asked in row order.
+function genCopies(t, ys){
+  const mine = new Set(ys), taken = new Set(), seen = new Map();
+  for (let y = 0; y < 256; y++) for (let x = 0; x <= MT; x++){ const c = S.song[y][x]; if (c >= 0 && !(x === t && mine.has(y))) for (const q of S.chains[c] || []) if (q[0] >= 0) taken.add(q[0]); }
+  return y => { if (!seen.has(y)){ const c = S.song[y][t], p = c >= 0 ? firstPhrase(c) : -1; seen.set(y, p >= 0 && taken.has(p)); if (p >= 0) taken.add(p); } return seen.get(y); };
+}
+/* roll(i, p, carry): the generator on one phrase (p; cPhrase is it meanwhile). o: at(p) points the generator at p; seed(p) fills a new or empty phrase from the open one;
+   has(p) false: that row is left alone (nothing there to work on; no new phrase for an empty cell either). */
+function genOverRun(id, name, roll, o = {}){
+  const v = genOverOf(id); if (v === 1) return roll(0, cPhrase, {});
+  const t = cTrack, at = o.at || (() => {});
+  const holds = (y, p) => { const c = S.song[y] ? S.song[y][t] : -1; return c >= 0 && firstPhrase(c) === p; };
+  if (genSwap && genSwap.t === t && genSwap.from === cPhrase && holds(genSwap.y, genSwap.to)){ cPhrase = genSwap.to; at(cPhrase); }
+  followPhraseBlock();
+  const y0 = cs.song.y, home = cPhrase, pending = pendOrphan() && pendPlace && pendPlace.p === home && pendPlace.x === t && pendPlace.y === y0;
+  if (!pending && !(cs.song.x === t && holds(y0, home))) return toast(`Phrase ${hp(home)} isn’t on track ${d2(t + 1)} of the Song: ${name} over several patterns starts at its row. Put it there first, or set OVER to 1 pattern.`, 4500);
+  const n = genOverN(v, y0, lastSongRow()), L0 = plen(home), lpb0 = (S.plpb && S.plpb[home]) || 0;
+  const rows = [];
+  for (let i = 0; i < n; i++){ const y = y0 + i, cid = S.song[y][t], p = cid >= 0 ? firstPhrase(cid) : pending && !i ? home : -1;
+    if (o.has && !(p >= 0 && o.has(p))) continue;
+    rows.push({y, make:p < 0}); }
+  const dup = genCopies(t, rows.map(r => r.y)); for (const r of rows) r.copy = dup(r.y);
+  if (!rows.length) return toast(`Nothing for ${name} to work on in those ${n} rows.`, 3000);
+  const need = rows.filter(r => r.make || r.copy).length;
+  if (need){ const uc = new Set(), up = new Set(); for (const r of S.song) for (const x of r) if (x >= 0) uc.add(x); for (const c of S.chains) if (c) for (const r of c) if (r[0] >= 0) up.add(r[0]);
+    let fs = 0, fp = 0; for (let i = 0; i < NPH; i++){ if (!uc.has(i) && isEmptySect(S.chains[i])) fs++; if (!up.has(i) && isEmptyPhrase(S.phrases[i])) fp++; }
+    if (Math.min(fs, fp) < need) return toast(`${name} over ${n} patterns needs ${need} new phrases and only ${Math.min(fs, fp)} are free: nothing changed. CLEAR UNUSED PHRASES frees numbers.`, 4500); }
+  const src = clone(S.phrases[home] || freshPhrase()), carry = {}; let made = 0, copies = 0, done = 0, first = -1;
+  songEdit(() => {
+    if (pending) setSongPhrase(t, y0, home, {keep:true});
+    for (const [i, r] of rows.entries()){ const y = r.y; let cid = S.song[y][t];
+      if (cid < 0){ const [c, p] = freePair(); if (c < 0 || p < 0) break; S.chains[c] = freshSect(); S.chains[c][0][0] = p; S.phrases[p] = freshPhrase(); S.plen[p] = L0; S.plpb[p] = lpb0; songSet(y, t, c, {raw:true}); cid = c; made++; }
+      else if (r.copy){ const c = masterUniq(cid); if (c < 0) break; songSet(y, t, c, {raw:true}); cid = c; copies++; }
+      const p = firstPhrase(cid); if (p < 0) continue;
+      if (!S.phrases[p]) S.phrases[p] = freshPhrase();
+      if (o.seed && isEmptyPhrase(S.phrases[p])){ S.phrases[p] = clone(src); o.seed(p); }
+      cPhrase = p; at(p); roll(i, p, carry); done++;
+      if (y === y0) first = p; }
+    cPhrase = first >= 0 ? first : home; at(cPhrase); const c = S.song[y0][t]; if (c >= 0) cSect = c; cs.song.x = t; cs.song.y = y0;
+    cs.phrase.y = clamp(cs.phrase.y, 0, plen(cPhrase) - 1);
+  });
+  genSwap = cPhrase !== home ? {t, y:y0, from:cPhrase, to:home} : genSwap;
+  toast(`${name} over ${done} pattern${done === 1 ? '' : 's'}: track ${d2(t + 1)}, rows ${rS(y0, 3)}–${rS(rows[rows.length - 1].y, 3)}` + (made ? ` · ${made} new` : '') + (copies ? ` · ${copies} made unique` : '') +
+    (done < n ? ` · ${n - done} left alone` : '') + ` · one UNDO takes it all back`, 4500);
+}
 
 /* MUTATE: a variation of the open phrase (the selection, else the whole phrase), as much as AMOUNT says, in the lanes lit:
    PITCH moves a note to a neighbouring note of the key (the song's, found as Acid line finds it; else a step or an octave),
@@ -37141,31 +37223,35 @@ function mutatePhrase(){
   const P = S.phrases[cPhrase]; if (!P || isEmptyPhrase(P)) return toast('Empty phrase: nothing to vary yet (try Acid line or Drum pattern)');
   if (selA && selA.t0 != null && selOne('Generate')) return;
   let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
-  const ph0 = cPhrase, orig = P.map(r => r.slice()), cols = isPolyT(cTrack) ? NCOL : 1; let mutIns = -1;   /* build 629: -1 = as before (the note before it); else the instrument written on the notes this adds */
+  const sy0 = y0, sy1 = y1, whole = !(selA && selA.v === 'phrase');
+  let ph0 = cPhrase, Q = P; const orig = P.map(r => r.slice()), cols = isPolyT(cTrack) ? NCOL : 1; let mutIns = -1;   /* build 629: -1 = as before (the note before it); else the instrument written on the notes this adds */
   const found = songKey(cPhrase), sc = found ? ACID_SCALES[found.scale][1] : null, root = found ? found.root : 0, kG = {kiv:keyIv(found), root};   // FOLLOW SONG KEY: kG.kiv is the exact scale
   const lpb = plpbOf(S, cPhrase), spr = Math.max(1, Math.round(lpb / 4));
   const near = (n, dir) => { if (!sc){ const st = Math.random() < 0.7 ? (Math.random() < 0.5 ? 1 : 2) : 12; return n + dir * st; }
     for (let d = 1; d <= 12; d++){ const m = n + dir * d; if (sc.includes((((m - root) % 12) + 12) % 12)) return m; } return n + dir * 12; };
-  const roll = () => {
-    if (cPhrase !== ph0 || S.phrases[ph0] !== P) return toast('The phrase changed: close Mutate and open it again.');
+  const one = () => {
+    if (cPhrase !== ph0 || S.phrases[ph0] !== Q) return toast('The phrase changed: close Mutate and open it again.');
     const a = mutSet.amt / 100, L = mutSet.lanes, rnd = Math.random; let nP = 0, nD = 0, nA = 0, nT = 0, nV = 0;
     const emptyRow = r => { for (let c = 0; c < cols; c++) if (r[c] >= 0) return false; return true; };
-    for (let y = y0; y <= y1; y++){ const r = P[y];
+    for (let y = y0; y <= y1; y++){ const r = Q[y];
       for (let c = 0; c < cols; c++){ const n = r[c]; if (!isNoteV(n)) continue;
         if (L.pitch && rnd() < a * 0.5){ const up = rnd() < 0.5; let m = rnd() < 0.15 ? n + (up ? 12 : -12) : near(n, up ? 1 : -1); if (keyOn(mutSet, kG) && isNoteV(m)) m = keySnap(kG, m); if (isNoteV(m)){ r[c] = m; nP++; } }
         if (L.hits && rnd() < a * 0.22 && !(y === y0 && c === 0)){ r[c] = -1; nD++; if (emptyRow(r)){ r[VC] = -1; } continue; }
         if (L.vol && rnd() < a * 0.5){ const u = rnd(); r[VC] = u < 0.65 ? 0x40 + Math.floor(rnd() * 0x50) : u < 0.85 ? 0xA0 + Math.floor(rnd() * 0x40) : 0xFF; nV++; }
-        if (L.time && rnd() < a * 0.25){ const d = rnd() < 0.5 ? -1 : 1, z = y + d; if (z >= y0 && z <= y1 && P[z][c] < 0 && (c > 0 || emptyRow(P[z]))){
-          const q = P[z]; q[c] = r[c]; if (q[IC] < 0) q[IC] = r[IC]; if (r[VC] >= 0 && q[VC] < 0) q[VC] = r[VC]; r[c] = -1; if (emptyRow(r)) r[VC] = -1; nT++; if (d > 0) y++; } } } }
+        if (L.time && rnd() < a * 0.25){ const d = rnd() < 0.5 ? -1 : 1, z = y + d; if (z >= y0 && z <= y1 && Q[z][c] < 0 && (c > 0 || emptyRow(Q[z]))){
+          const q = Q[z]; q[c] = r[c]; if (q[IC] < 0) q[IC] = r[IC]; if (r[VC] >= 0 && q[VC] < 0) q[VC] = r[VC]; r[c] = -1; if (emptyRow(r)) r[VC] = -1; nT++; if (d > 0) y++; } } } }
     if (L.hits){ let prev = null;
-      for (let y = y0; y <= y1; y++){ const r = P[y]; if (isNoteV(r[0])){ prev = {n:r[0], i:r[IC] >= 0 ? r[IC] : prev && prev.i}; continue; }
+      for (let y = y0; y <= y1; y++){ const r = Q[y]; if (isNoteV(r[0])){ prev = {n:r[0], i:r[IC] >= 0 ? r[IC] : prev && prev.i}; continue; }
         const off = Math.floor((y - y0) / spr) % 2 === 1;
         if (prev && emptyRow(r) && r[0] !== OFF && rnd() < a * (off ? 0.2 : 0.07)){ r[0] = keyOn(mutSet, kG) ? keySnap(kG, prev.n) : prev.n; { const ii = mutIns >= 0 ? mutIns : prev.i; if (ii != null && ii >= 0) r[IC] = ii; } r[VC] = 0x50 + Math.floor(rnd() * 0x40); nA++; } } }
     songEdit();
     toast(`Mutated rows ${rS(y0)}–${rS(y1)}: ${nP} pitch, ${nD} dropped, ${nA} added, ${nT} moved, ${nV} volumes` + (found ? ' · in ' + found.name : ''), 3500); };
-  const original = () => { if (S.phrases[ph0] !== P) return; orig.forEach((r, y) => { P[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was'); };
+  const at = p => { ph0 = p; Q = S.phrases[p]; y1 = whole ? plen(p) - 1 : Math.min(sy1, plen(p) - 1); y0 = Math.min(sy0, y1); };
+  const roll = () => genOverRun('mut', 'Mutate', one, {at, seed:() => {}});
+  const original = () => { if (S.phrases[ph0] !== Q) return; orig.forEach((r, y) => { Q[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was' + (genOverOf('mut') !== 1 ? ' (this one; UNDO takes back a whole run)' : '')); };
   genPanel('Mutate', `A variation of rows ${rS(y0)}–${rS(y1)} of this phrase` + (found ? `, in ${found.name} (${found.from})` : ', in steps and octaves (no key found in the song yet)') + '. Each press varies what is there now; Original puts it back.',
     ({field, slider}) => {
+      genOverField('mut', field);
       slider('Amount', () => mutSet.amt, v => { mutSet.amt = v; });
       const seg = el('div', 'seg'); [['pitch', 'PITCH'], ['hits', 'HITS'], ['time', 'TIME'], ['vol', 'VOLUME']].forEach(([k, t]) => { const b = el('button', mutSet.lanes[k] ? 'on' : null, t); b.type = 'button'; b.setAttribute('aria-pressed', !!mutSet.lanes[k]);
         b.addEventListener('click', () => { mutSet.lanes[k] = !mutSet.lanes[k]; b.classList.toggle('on', mutSet.lanes[k]); b.setAttribute('aria-pressed', mutSet.lanes[k]); }); seg.append(b); });
@@ -37220,28 +37306,40 @@ function drumPattern(){
     if (!(D.t >= -1 && D.t < n) || D.t == null || (D.t >= 0 && isBusT(D.t))) D.t = trs[i] != null ? trs[i] : -1; if (D.i < 0) D.t = -1; });
   const L0 = tv === 'phrase' ? plen(cPhrase) : (S.dlen || 16), lpb = (tv === 'phrase' ? plpbOf(S, cPhrase) : S.lpb) || 4, spr = Math.max(1, Math.round(lpb / 4));
   const roll = () => {
-    const rnd = Math.random, d = drumSet.dens / 100, v = drumSet.vari / 100, st = drumSet.style | 0, wrote = [];
-    for (const [k, nm] of DRUM_PARTS){ const D = drumSet.parts[k]; if (!(D.t >= 0) || !(D.i >= 0)) continue; const t = D.t;
-      if (isBusT(t) || t === MT) continue;
+    const rnd = Math.random, d = drumSet.dens / 100, v = drumSet.vari / 100, st = drumSet.style | 0, wrote = [], hitsOf = {};
+    const n2 = genOverN(genOverOf('drum'), y, lastSongRow()), parts = DRUM_PARTS.filter(([k]) => { const D = drumSet.parts[k]; return D.t >= 0 && D.i >= 0 && D.t !== MT && !isBusT(D.t); });
+    if (n2 > 1){   // GEN OVER: enough free phrases for every new or copied block, or nothing at all
+      let need = 0; for (const t of new Set(parts.map(([k]) => drumSet.parts[k].t))){ const dup = genCopies(t, Array.from({length:n2}, (_, i) => y + i)); for (let i = 0; i < n2; i++) if (!(S.song[y + i][t] >= 0) || (drumSet.uniq && dup(y + i))) need++; }
+      const used = new Set(); for (const c of S.chains) if (c) for (const r of c) if (r[0] >= 0) used.add(r[0]);
+      let free = 0; for (let i = 0; i < NPH; i++) if (!used.has(i) && isEmptyPhrase(S.phrases[i])) free++;
+      if (free < need) return toast(`Drum pattern over ${n2} patterns needs ${need} new phrases and only ${free} are free: nothing changed. CLEAR UNUSED PHRASES frees numbers.`, 4500); }
+    const bases = {}, dups = {};   // GEN OVER: which rows of each part's track need a copy
+    const rowsOf2 = Array.from({length:n2}, (_, i) => y + i), shared = (t, yy) => n2 > 1 ? (dups[t] || (dups[t] = genCopies(t, rowsOf2)))(yy) : blockShared(t, yy);
+    songEdit(() => {
+    for (let i = 0; i < n2; i++) for (const [k, nm] of parts){ const D = drumSet.parts[k], t = D.t, yy0 = y + i;
       // SHARED (stability pass): a block or phrase that also plays elsewhere gets a unique copy here first (UNIQUE), so the beat
       // only lands on this row; REWRITE changes it everywhere, as before
-      if (drumSet.uniq && blockShared(t, y)){ const nc = masterUniq(S.song[y][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } songSet(y, t, nc); wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
-      let cid = S.song[y] ? S.song[y][t] : -1, p = cid >= 0 ? firstPhrase(cid) : -1;
-      if (p < 0){ p = freePhrase(); if (p < 0){ toast('No free phrases left'); break; } S.phrases[p] = freshPhrase(); if (S.plen) S.plen[p] = L0; setSongPhrase(t, y, p); }
+      if (drumSet.uniq && shared(t, yy0)){ const nc = masterUniq(S.song[yy0][t]); if (nc < 0){ wrote.full = (wrote.full || 0) + 1; continue; } songSet(yy0, t, nc); wrote.uq = (wrote.uq || 0) + 1; }   // (no room for a copy: that part is left as it was)
+      let cid = S.song[yy0] ? S.song[yy0][t] : -1, p = cid >= 0 ? firstPhrase(cid) : -1;
+      if (p < 0){ p = freePhrase(); if (p < 0){ toast('No free phrases left'); break; } S.phrases[p] = freshPhrase(); if (S.plen) S.plen[p] = L0; setSongPhrase(t, yy0, p); }
       if (!S.phrases[p]) S.phrases[p] = freshPhrase();
       const P = S.phrases[p], L = plen(p), Ls = Math.max(1, Math.floor(L / spr)), bars = Math.ceil(Ls / 16);
-      const base = drumBar(st, k, d, rnd, false, false); let hits = 0;
+      const base = bases[k] || (bases[k] = drumBar(st, k, d, rnd, false, false)); let hits = 0;   // (one groove for the whole run; VARIATION changes bars in the patterns after the first too)
       for (let yy = 0; yy < L; yy++){ P[yy][0] = -1; if (P[yy][IC] >= 0 && P[yy].slice(1, NCOL).every(x => x < 0)) P[yy][IC] = -1; if (P[yy].slice(0, NCOL).every(x => x < 0)) P[yy][VC] = -1; }
-      for (let b = 0; b < bars; b++){ const lastB = b === bars - 1 && bars > 1, bar = b === 0 || rnd() >= v ? (lastB && rnd() < v ? drumBar(st, k, d, rnd, true, true) : base) : drumBar(st, k, d, rnd, true, lastB);
+      for (let b = 0; b < bars; b++){ const lastB = b === bars - 1 && (bars > 1 || (n2 > 1 && (i === n2 - 1 || i % 4 === 3))), bar = (b === 0 && i === 0) || rnd() >= v ? (lastB && rnd() < v ? drumBar(st, k, d, rnd, true, true) : base) : drumBar(st, k, d, rnd, true, lastB);
         for (let s = 0; s < 16; s++){ const step = b * 16 + s; if (step >= Ls || !bar[s]) continue; const row = P[step * spr]; if (!row) continue;
           row[0] = ROOT; row[IC] = D.i; row[VC] = bar[s].g ? (k === 'hats' ? 0x70 + Math.floor(rnd() * 0x30) : 0x48 + Math.floor(rnd() * 0x28)) : -1; hits++; } }
-      wrote.push(`${nm} ${d2(t + 1)} (${hits})`); }
+      hitsOf[nm] = (hitsOf[nm] || 0) + hits; }
+      if (!Object.keys(hitsOf).length && !wrote.uq) return false;
+    });
+    for (const [k, nm] of parts) if (hitsOf[nm] != null) wrote.push(`${nm} ${d2(drumSet.parts[k].t + 1)} (${hitsOf[nm]})`);
     const full = wrote.full ? ` · ${wrote.full} shared block${wrote.full > 1 ? 's' : ''} left alone: no room for a copy (pick “Rewrite it everywhere it plays”)` : '';
     if (!wrote.length) return toast(wrote.full ? full.slice(3) : 'Give at least one part a track and an instrument.', wrote.full ? 4000 : undefined);
-    songEdit(); toast(`${DRUM_STYLES[st]} on song row ${rS(y, 3)}: ` + wrote.join(', ') + (wrote.uq ? ` · ${wrote.uq} shared block${wrote.uq > 1 ? 's' : ''} made unique` : '') + full, 3500); };
+    toast(`${DRUM_STYLES[st]} on song row${n2 > 1 ? 's ' + rS(y, 3) + '–' + rS(y + n2 - 1, 3) : ' ' + rS(y, 3)}: ` + wrote.join(', ') + (wrote.uq ? ` · ${wrote.uq} shared block${wrote.uq > 1 ? 's' : ''} made unique` : '') + full + (n2 > 1 ? ' · one UNDO takes it all back' : ''), 3500); };
   genPanel('Drum pattern', `Writes a beat on song row ${rS(y, 3)}, one track per part. A track with nothing on this row gets a new ${L0}-row phrase there; one with a phrase has its first note column rewritten.`,
     ({field, slider}) => {
       const sel = (opts, val, set) => { const s = el('select'); opts.forEach(([v2, t]) => s.append(new Option(t, v2))); s.value = val; s.addEventListener('change', () => set(+s.value)); return s; };
+      genOverField('drum', field);
       field('Style', sel(DRUM_STYLES.map((t, i) => [i, t]), drumSet.style, x => { drumSet.style = x; }));
       slider('Density', () => drumSet.dens, x => { drumSet.dens = x; });
       slider('Variation', () => drumSet.vari, x => { drumSet.vari = x; });
@@ -37260,12 +37358,14 @@ function genScope(what){
   if (view !== 'tracker' || tv !== 'phrase' || masterView()){ toast('Open a phrase first: ' + what + ' writes into it'); return null; }
   if (busTrack(cTrack)){ busSay(); return null; }
   if (selA && selA.t0 != null && selOne('Generate')) return;
-  let y0 = 0, y1 = plen(cPhrase) - 1; if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
+  let y0 = 0, y1 = plen(cPhrase) - 1; const whole = !(selA && selA.v === 'phrase'); if (!whole){ const R = selRect(); y0 = R.y0; y1 = Math.min(R.y1, y1); }
   const P0 = S.phrases[cPhrase] || freshPhrase(), ph = cPhrase, lpb = plpbOf(S, cPhrase), spr = Math.max(1, Math.round(lpb / 4));
   const ins = (() => { const r = P0[cs.phrase.y]; if (r && r[IC] >= 0) return r[IC]; const f = P0.find(q => q[IC] >= 0); return f ? f[IC] : defInst(); })();
   const curNote = (() => { for (let y = cs.phrase.y; y >= 0; y--) if (isNoteV(P0[y][0])) return P0[y][0]; const f = P0.find(q => isNoteV(q[0])); return f ? f[0] : null; })();
   const key = songKey(cPhrase), sc = key ? ACID_SCALES[key.scale][1] : ACID_SCALES[0][1], root = key ? key.root : 0;
-  return {y0, y1, ph, spr, ins, ins0:ins, pick:false, curNote, key, sc, root, kiv:keyIv(key), P:() => { if (!S.phrases[ph]) S.phrases[ph] = P0; return S.phrases[ph]; }, ok:() => cPhrase === ph};
+  const G = {y0, y1, ph, spr, ins, ins0:ins, pick:false, curNote, key, sc, root, kiv:keyIv(key), P:() => { if (!S.phrases[G.ph]) S.phrases[G.ph] = P0; return S.phrases[G.ph]; }, ok:() => cPhrase === G.ph};
+  G.at = p => { G.ph = p; G.y1 = whole ? plen(p) - 1 : Math.min(y1, plen(p) - 1); G.y0 = Math.min(y0, G.y1); G.spr = Math.max(1, Math.round(plpbOf(S, p) / 4)); };   // GEN OVER: the same rows of another phrase
+  return G;
 }
 const genRange = G => `rows ${rS(G.y0)}–${rS(G.y1)}`;
 /* INSTRUMENT FIELD (build 629, owner: "Make each generator allow you to set the instrument number"): the panels that write notes through genScope get an Instrument
@@ -37310,7 +37410,8 @@ const genKeyField = (G, set, field) => field('Song key', selOf([[1, G.key ? 'Fol
 const ratSet = {amt:35, speed:0, fade:2, lanes:{roll:true, del:false}};
 function ratchetGen(){
   const G = genScope('Ratchet'); if (!G) return;
-  const roll = () => { if (!G.ok()) return; const P = G.P(), a = ratSet.amt / 100, rnd = Math.random; let nR = 0, nD = 0, hits = 0;
+  const roll = () => genOverRun('rat', 'Ratchet', one, {at:G.at, has:p => !!S.phrases[p] && S.phrases[p].some(r => r.slice(0, NCOL).some(isNoteV))});
+  const one = () => { if (!G.ok()) return; const P = G.P(), a = ratSet.amt / 100, rnd = Math.random; let nR = 0, nD = 0, hits = 0;
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; fxDrop(r, 'RET'); fxDrop(r, 'DEL'); if (!isNoteV(r[0]) && !(isPolyT(cTrack) && r.slice(1, NCOL).some(isNoteV))) continue; hits++;
       const off = Math.floor((y - G.y0) / G.spr) % 2 === 1;
       if (ratSet.lanes.roll && rnd() < a * (off ? 0.8 : 0.6)){ const yv = ratSet.speed ? ratSet.speed : 1 + Math.floor(rnd() * 3); if (fxPut(r, 'RET', (ratSet.fade & 15) * 16 + yv)) nR++; }
@@ -37319,6 +37420,7 @@ function ratchetGen(){
     songEdit(); toast(`Ratchet: ${nR} roll${nR === 1 ? '' : 's'}, ${nD} delay${nD === 1 ? '' : 's'} on ${hits} hit${hits === 1 ? '' : 's'} · ${genRange(G)}`); };
   genPanel('Ratchet', `Rolls on the hits in ${genRange(G)} of this phrase: RET (retrigger) and DEL (late by a few ticks). Rolling again replaces the ones it wrote.`,
     ({field, slider}) => {
+      genOverField('rat', field);
       slider('Amount', () => ratSet.amt, v => { ratSet.amt = v; });
       field('Speed', selOf([[0, 'Mixed'], [1, 'Fast (every tick)'], [2, 'Medium (2 ticks)'], [3, 'Slow (3 ticks)']], ratSet.speed, v => { ratSet.speed = v; }));
       field('Fade', selOf([[0, 'None'], [2, 'A little'], [5, 'More'], [9, 'Lots']], ratSet.fade, v => { ratSet.fade = v; }));
@@ -37333,17 +37435,19 @@ function ratchetGen(){
 const fillSet = {dens:40, mode:1};
 function probFill(){
   const G = genScope('Probability fill'); if (!G) return;
-  const mine = new Map();   // the rows this panel filled: rolling again takes them back first
-  const roll = () => { if (!G.ok()) return; const P = G.P(), d = fillSet.dens / 100, rnd = Math.random; let n = 0, prev = null;
-    for (const [y, w] of mine){ const r = P[y]; if (r && r[0] === w.n && r[VC] === w.v){ r[0] = -1; r[VC] = -1; fxDrop(r, 'CHA'); if (rowEmpty(r) && w.i) r[IC] = -1; } } mine.clear();
+  const mine = new Map();   // phrase → the rows this panel filled: rolling again takes them back first
+  const roll = () => genOverRun('fill', 'Probability fill', one, {at:G.at});
+  const one = () => { if (!G.ok()) return; const P = G.P(), d = fillSet.dens / 100, rnd = Math.random; let n = 0, prev = null; const mk = mine.get(G.ph) || new Map(); mine.set(G.ph, mk);
+    for (const [y, w] of mk){ const r = P[y]; if (r && r[0] === w.n && r[VC] === w.v){ r[0] = -1; r[VC] = -1; fxDrop(r, 'CHA'); if (rowEmpty(r) && w.i) r[IC] = -1; } } mk.clear();
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; if (isNoteV(r[0])){ prev = {n:r[0], i:r[IC] >= 0 ? r[IC] : (prev ? prev.i : G.ins)}; continue; }
       if (!rowEmpty(r) || r[0] === OFF) continue; const k = Math.floor((y - G.y0) / G.spr), onRow = (y - G.y0) % G.spr === 0;
       const w = !onRow ? 0.15 : k % 4 === 0 ? 0.08 : k % 2 === 0 ? 0.35 : 0.6;
       if (rnd() < w * d * 1.4){ const src = prev || {n:G.curNote != null ? G.curNote : ROOT + G.root, i:G.ins};
-        const setI = r[IC] < 0, si = G.pick ? G.ins : src.i; r[0] = src.n; if (si != null && si >= 0 && setI) r[IC] = si; r[VC] = 0x28 + Math.floor(rnd() * 0x40); if (fillSet.mode) fxPut(r, 'CHA', 0x40 + Math.floor(rnd() * 0x70)); mine.set(y, {n:r[0], v:r[VC], i:setI}); n++; } }
+        const setI = r[IC] < 0, si = G.pick ? G.ins : src.i; r[0] = src.n; if (si != null && si >= 0 && setI) r[IC] = si; r[VC] = 0x28 + Math.floor(rnd() * 0x40); if (fillSet.mode) fxPut(r, 'CHA', 0x40 + Math.floor(rnd() * 0x70)); mk.set(y, {n:r[0], v:r[VC], i:setI}); n++; } }
     songEdit(); toast(`Probability fill: ${n} ghost note${n === 1 ? '' : 's'}` + (fillSet.mode ? ' (each plays by chance: CHA)' : '') + ' · ' + genRange(G)); };
   genPanel('Probability fill', `Ghost notes on the empty rows of ${genRange(G)}, offbeats likelier, quiet (volume 28–67).`,
     ({field, slider}) => {
+      genOverField('fill', field);
       slider('Density', () => fillSet.dens, v => { fillSet.dens = v; });
       genInsField(G, field);
       field('Notes', selOf([[1, 'Chance: each plays some passes (CHA)'], [0, 'Fixed: always play']], fillSet.mode, v => { fillSet.mode = v; })); },
@@ -37359,19 +37463,20 @@ function arpGen(){
   const G = genScope('Arp'); if (!G) return;
   const rootDef = G.curNote != null ? G.curNote : ROOT + G.root + (G.key && G.key.scale === 6 ? 0 : 0);
   if (arpSet.root < 0) arpSet.root = rootDef;
-  const roll = () => { if (!G.ok()) return; const P = G.P(), sh = ARP_SHAPES[arpSet.shape][1], notes = [];
+  const roll = () => genOverRun('arp', 'Arp', one, {at:G.at});
+  const one = (i = 0, p, carry = {}) => { if (!G.ok()) return; const P = G.P(), sh = ARP_SHAPES[arpSet.shape][1], notes = [];
     const kOn = keyOn(arpSet, G);   // FOLLOW SONG KEY: each note of the chord goes to the nearest note of the key (a major shape in a minor key becomes its minor)
     for (let o = 0; o < arpSet.oct; o++) for (const iv of sh){ const x = arpSet.root + iv + 12 * o; notes.push(kOn && isNoteV(x) ? keySnap(G, x) : x); }
     const N = notes.filter((x, i) => isNoteV(x) && !(kOn && notes.indexOf(x) !== i)); if (!N.length) return;
     const pat = arpSet.pat, seq = pat === 0 ? N : pat === 1 ? N.slice().reverse() : pat === 2 ? N.concat(N.slice(1, -1).reverse()) : pat === 3 ? (() => { const o = []; let a = 0, b = N.length - 1; while (a <= b){ o.push(N[a++]); if (a <= b) o.push(N[b--]); } return o; })() : null;
-    const every = arpSet.rate * G.spr; let k = 0, n = 0;
+    const every = arpSet.rate * G.spr; let k = carry.k || 0, n = 0; if (i && seq && k % seq.length === 0) k += i % seq.length;   // GEN OVER: the run of notes goes on into the next pattern (and starts further along when it would only repeat)
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; r[0] = -1; if (rowEmpty(r)) r[VC] = -1; }
     for (let y = G.y0; y <= G.y1; y += every){ const r = P[y]; r[0] = seq ? seq[k++ % seq.length] : N[Math.floor(Math.random() * N.length)]; r[IC] = G.ins; n++;
       if (arpSet.gate && every > 1 && y + Math.max(1, Math.floor(every / 2)) <= G.y1){ const q = P[y + Math.max(1, Math.floor(every / 2))]; if (q[0] < 0) q[0] = OFF; } }
-    songEdit(); toast(`Arp: ${n} note${n === 1 ? '' : 's'}, ${ARP_SHAPES[arpSet.shape][0]} on ${noteS(arpSet.root)} · ${genRange(G)}`); };
+    carry.k = k; songEdit(); toast(`Arp: ${n} note${n === 1 ? '' : 's'}, ${ARP_SHAPES[arpSet.shape][0]} on ${noteS(arpSet.root)} · ${genRange(G)}`); };
   genPanel('Arp', `A chord written out as notes, in the first note column of ${genRange(G)}, instrument ${hx(G.ins)}.`,
     ({field}) => {
-      genInsField(G, field); genKeyField(G, arpSet, field);
+      genOverField('arp', field); genInsField(G, field); genKeyField(G, arpSet, field);
       field('Root', selOf(Array.from({length:61}, (_, i) => 24 + i).map(n => [n, noteS(n)]), arpSet.root, v => { arpSet.root = v; }));
       field('Shape', selOf(ARP_SHAPES.map(([t], i) => [i, t]), arpSet.shape, v => { arpSet.shape = v; }));
       field('Pattern', selOf([[0, 'Up'], [1, 'Down'], [2, 'Up and down'], [3, 'Converge'], [4, 'Random']], arpSet.pat, v => { arpSet.pat = v; }));
@@ -37398,19 +37503,21 @@ function chordGen(){
   const G = genScope('Chords'); if (!G) return;
   if (chordSet.root < 0) chordSet.root = G.root; const keyMinor = G.key ? ![6].includes(G.key.scale) && ACID_SCALES[G.key.scale][1].includes(3) : true;
   const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10];
-  const roll = () => { if (!G.ok()) return; const P = G.P(), M = CHORD_MOODS[chordSet.mood], minor = M[1] < 0 ? keyMinor : M[1] === 1, sc = minor ? MIN : MAJ;
-    const prog = M[2] ? M[2][Math.floor(Math.random() * M[2].length)] : Array.from({length:4}, (_, i) => i === 0 ? 0 : Math.floor(Math.random() * 7));
-    const every = chordSet.every * G.spr, cols = isPolyT(cTrack) ? NCOL : 1, base = 48 + chordSet.root; let k = 0, n = 0;
+  const roll = () => genOverRun('chd', 'Chords', one, {at:G.at});
+  const one = (i = 0, p, carry = {}) => { if (!G.ok()) return; const P = G.P(), M = CHORD_MOODS[chordSet.mood], minor = M[1] < 0 ? keyMinor : M[1] === 1, sc = minor ? MIN : MAJ;
+    const pick = () => M[2] ? M[2][Math.floor(Math.random() * M[2].length)] : Array.from({length:4}, (_, i) => i === 0 ? 0 : Math.floor(Math.random() * 7));
+    let prog = carry.prog || pick();
+    const every = chordSet.every * G.spr, cols = isPolyT(cTrack) ? NCOL : 1, base = 48 + chordSet.root; let k = carry.k || 0, n = 0;   // GEN OVER: the progression goes on into the next pattern, a new one of the mood each time round
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; for (let c = 0; c < NCOL; c++) r[c] = -1; r[VC] = -1; }
-    for (let y = G.y0; y <= G.y1; y += every){ const dg = prog[k++ % prog.length], deg = i => sc[(dg + i) % 7] + 12 * Math.floor((dg + i) / 7);
+    for (let y = G.y0; y <= G.y1; y += every){ if (i && k && k % prog.length === 0) prog = pick(); const dg = prog[k++ % prog.length], deg = i => sc[(dg + i) % 7] + 12 * Math.floor((dg + i) / 7);
       let ch = [deg(0), deg(2), deg(4)]; if (chordSet.voicing >= 1 || chordSet.mood === 3 || chordSet.mood === 4) ch.push(deg(6)); if (chordSet.voicing === 2){ ch = [ch[0] - 12, ch[2], ch[1] + 12, ch[3] != null ? ch[3] : ch[0] + 12]; }
       const kOn = keyOn(chordSet, G), sn = x => kOn && isNoteV(x) ? keySnap(G, x) : x;   // FOLLOW SONG KEY
       const r = P[y], notes = ch.map(x => sn(base + x)).filter(isNoteV).slice(0, cols); if (cols === 1) notes.splice(0, notes.length, sn(base + deg(0) - 12));
       notes.forEach((x, c) => { r[c] = x; }); r[IC] = G.ins; n++; }
-    songEdit(); toast(`Chords: ${n} in ${ROOTS[chordSet.root]} ${minor ? 'minor' : 'major'} (${M[0]})` + (cols === 1 ? ' · a mono track: roots only' : '') + ' · ' + genRange(G)); };
+    carry.prog = prog; carry.k = k; songEdit(); toast(`Chords: ${n} in ${ROOTS[chordSet.root]} ${minor ? 'minor' : 'major'} (${M[0]})` + (cols === 1 ? ' · a mono track: roots only' : '') + ' · ' + genRange(G)); };
   genPanel('Chords', `A progression in the note columns of ${genRange(G)}` + (isPolyT(cTrack) ? ` (track ${d2(cTrack + 1)} is poly: up to four notes a chord)` : ` (track ${d2(cTrack + 1)} is mono: the roots only)`) + (G.key ? `; the song is in ${G.key.name}.` : '.'),
     ({field}) => {
-      genInsField(G, field); genKeyField(G, chordSet, field);
+      genOverField('chd', field); genInsField(G, field); genKeyField(G, chordSet, field);
       field('Key', selOf(ROOTS.map((t, i) => [i, t]), chordSet.root, v => { chordSet.root = v; }));
       field('Mood', selOf(CHORD_MOODS.map(([t], i) => [i, t]), chordSet.mood, v => { chordSet.mood = v; }));
       field('Every', selOf([[4, '4 sixteenths (a beat)'], [8, '8 (half a bar)'], [16, '16 (a bar)'], [32, '32 (two bars)']], chordSet.every, v => { chordSet.every = v; }));
@@ -37426,16 +37533,17 @@ const polySet = {steps:5, hits:3, pitch:3, spread:4, rot:0, key:true};
 function polyGen(){
   const G = genScope('Polymeter'); if (!G) return;
   const root0 = G.curNote != null ? G.curNote : 48 + G.root, kOn = () => keyOn(polySet, G), sn = x => kOn() && isNoteV(x) ? keySnap(G, x) : x;   // FOLLOW SONG KEY
-  const roll = (fresh) => { if (!G.ok()) return; const P = G.P(), N = polySet.steps, K = clamp(polySet.hits, 1, N), M = polySet.pitch, rnd = Math.random;
+  const roll = fresh => genOverRun('poly', 'Polymeter', (i, p, carry) => one(i ? false : fresh, carry), {at:G.at});
+  const one = (fresh, carry = {}) => { if (!G.ok()) return; const P = G.P(), N = polySet.steps, K = clamp(polySet.hits, 1, N), M = polySet.pitch, rnd = Math.random;
     if (fresh !== false) polySet.rot = Math.floor(rnd() * N);
-    const rh = euclid(K, N, polySet.rot), root = sn(root0), tones = Array.from({length:M}, (_, i) => i === 0 ? root : sn(scaleStep(G, root, Math.round((rnd() * 2 - 1) * polySet.spread))));
-    let n = 0, h = 0;
+    const rh = euclid(K, N, polySet.rot), root = sn(root0), tones = carry.tones || (carry.tones = Array.from({length:M}, (_, i) => i === 0 ? root : sn(scaleStep(G, root, Math.round((rnd() * 2 - 1) * polySet.spread)))));
+    let n = 0, h = carry.h || 0; const s0 = carry.s || 0;   // GEN OVER: both cycles keep running from one pattern into the next
     for (let y = G.y0; y <= G.y1; y++){ const r = P[y]; r[0] = -1; if (rowEmpty(r)) r[VC] = -1; }
-    for (let s = 0; G.y0 + s * G.spr <= G.y1; s++){ if (!rh[s % N]) continue; const r = P[G.y0 + s * G.spr], x = tones[h++ % M]; if (!isNoteV(x)) continue; r[0] = x; r[IC] = G.ins; n++; }
-    songEdit(); toast(`Polymeter: ${K} in ${N} against ${M} notes · ${n} notes · ${genRange(G)}`); };
+    let s = 0; for (; G.y0 + s * G.spr <= G.y1; s++){ if (!rh[(s0 + s) % N]) continue; const r = P[G.y0 + s * G.spr], x = tones[h++ % M]; if (!isNoteV(x)) continue; r[0] = x; r[IC] = G.ins; n++; }
+    carry.s = s0 + s; carry.h = h; songEdit(); toast(`Polymeter: ${K} in ${N} against ${M} notes · ${n} notes · ${genRange(G)}`); };
   genPanel('Polymeter', `A ${polySet.steps}-step rhythm and a pitch cycle repeated over ${genRange(G)}, drifting against the bar.`,
     ({field}) => {
-      genInsField(G, field); genKeyField(G, polySet, field);
+      genOverField('poly', field); genInsField(G, field); genKeyField(G, polySet, field);
       field('Rhythm', selOf([3, 5, 6, 7, 9, 10, 11, 12, 13].map(v => [v, v + ' steps']), polySet.steps, v => { polySet.steps = v; if (polySet.hits > v) polySet.hits = v; }));
       field('Hits', selOf([1, 2, 3, 4, 5, 6, 7].map(v => [v, v + (v === 1 ? ' hit' : ' hits')]), polySet.hits, v => { polySet.hits = v; }));
       field('Pitches', selOf([1, 2, 3, 4, 5, 7].map(v => [v, v === 1 ? 'One note' : v + ' notes']), polySet.pitch, v => { polySet.pitch = v; }));
@@ -37457,19 +37565,54 @@ function markovGen(){
       count.set(n, (count.get(n) || 0) + 1); tot++; last = n; lastY = y; } }
   if (tot < 12) return toast('Markov melody needs more notes: the song has only ' + tot + ' melodic notes (drums don’t count). Write a few phrases first, or try Arp or Acid line.', 5000);
   const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  const roll = () => { if (!G.ok()) return; const P = G.P(), rnd = Math.random, nov = markSet.nov / 100; let n = top, y = G.y0, k = 0;
+  const roll = () => genOverRun('mark', 'Markov melody', one, {at:G.at});
+  const one = (i = 0, p, carry = {}) => { if (!G.ok()) return; const P = G.P(), rnd = Math.random, nov = markSet.nov / 100; let n = carry.n != null ? carry.n : top, y = G.y0, k = 0;   // GEN OVER: the walk goes on
     for (let z = G.y0; z <= G.y1; z++){ const r = P[z]; r[0] = -1; if (rowEmpty(r)) r[VC] = -1; }
     while (y <= G.y1){ const r = P[y], x0 = n + 12 * markSet.oct, x = keyOn(markSet, G) && isNoteV(x0) ? keySnap(G, x0) : x0; if (isNoteV(x)){ r[0] = x; r[IC] = G.ins; k++; }
       // (a song's lines repeat a note a lot: a repeat is taken half the time, so the walk moves)
       const nx = T.get(n); let m = n; for (let t = 0; t < 3 && m === n; t++) m = nx && nx.length && rnd() >= nov ? nx[Math.floor(rnd() * nx.length)] : scaleStep(G, n, rnd() < 0.5 ? 1 : -1); if (m === n && rnd() < 0.5) m = scaleStep(G, n, rnd() < 0.5 ? 1 : -1); n = m;
       const gp = gaps.length && rnd() >= nov * 0.6 ? gaps[Math.floor(rnd() * gaps.length)] : G.spr * (1 + Math.floor(rnd() * 3)); y += Math.max(1, Math.min(4 * G.spr, gp)); }
-    songEdit(); toast(`Markov melody: ${k} notes from ${tot} in the song · ${genRange(G)}`); };
+    carry.n = n; songEdit(); toast(`Markov melody: ${k} notes from ${tot} in the song · ${genRange(G)}`); };
   genPanel('Markov melody', `A new line in ${genRange(G)} that moves the way the song’s melodies do (learned from ${tot} notes, ${T.size} of which lead to another note).`,
     ({field, slider}) => {
-      genInsField(G, field); genKeyField(G, markSet, field);
+      genOverField('mark', field); genInsField(G, field); genKeyField(G, markSet, field);
       slider('New', () => markSet.nov, v => { markSet.nov = v; });
       field('Octave', selOf([[-1, 'Down one'], [0, 'As the song'], [1, 'Up one']], markSet.oct, v => { markSet.oct = v; })); },
     [['▶ / ■', () => playCtx()], ['Generate (G)', () => roll(), 'ok']], {g:roll, r:roll});
+}
+/* ONE CHORD (owner, 27 Dec: "an option to generate a single chord based on song key"): one chord of the song's key on the cursor's row, in the note columns (poly tracks
+   only, as Chords). DEGREE I–vii of the key, TYPE built from the scale's own notes, INVERSION, OCTAVE. A scale without seven notes (pentatonic, chromatic…) has no degrees:
+   its major or minor is used. No key found yet: C minor, as the other generators; KEY and SCALE can be set here. */
+const ONE_TYPES = [['Triad', [0, 2, 4]], ['7th', [0, 2, 4, 6]], ['Sus 2', [0, 1, 4]], ['Sus 4', [0, 3, 4]], ['6th', [0, 2, 4, 5]], ['Add 9', [0, 2, 4, 8]], ['9th (no 5th)', [0, 2, 6, 8]], ['Fifth', [0, 4]]];
+const oneSet = {deg:0, type:0, inv:0, oct:4};
+const ONE_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+// the chord's notes, lowest first. iv: the key's seven pitch classes from its root
+function oneChord(iv, root, deg, type, inv, oct){
+  const ch = ONE_TYPES[type][1].map(k => 12 * oct + root + iv[(deg + k) % 7] + 12 * Math.floor((deg + k) / 7));
+  for (let i = 0; i < inv % ch.length; i++) ch.push(ch.shift() + 12);
+  return ch.filter(isNoteV).slice(0, NCOL);
+}
+const oneScale = iv => iv && iv.length === 7 ? iv : iv && iv.includes(3) && !iv.includes(4) ? ACID_SCALES[0][1] : ACID_SCALES[6][1];
+function oneName(iv, deg){   // "vi · A minor": the degree's own triad
+  const at = k => iv[(deg + k) % 7] + 12 * Math.floor((deg + k) / 7), third = at(2) - at(0), fifth = at(4) - at(0), r = ONE_ROMAN[deg];
+  return third === 3 ? r.toLowerCase() + (fifth === 6 ? '°' : '') : r + (fifth === 8 ? '+' : '');
+}
+function oneChordGen(){
+  if (tv === 'phrase' && !isPolyT(cTrack)) return toast('Chords need a poly track (track ' + d2(polyFrom() + 1) + ' on): mono plays one note at a time', 3500);
+  const G = genScope('One chord'); if (!G) return;
+  const y = cs.phrase.y, iv = oneScale(G.kiv || G.sc), root = G.root;
+  const keyName = G.key ? G.key.name : 'C minor';
+  const roll = () => { if (!G.ok()) return; const notes = oneChord(iv, root, oneSet.deg, oneSet.type, oneSet.inv, oneSet.oct); if (!notes.length) return toast('That octave is out of range.');
+    const r = G.P()[y]; for (let c = 0; c < NCOL; c++) r[c] = notes[c] != null ? notes[c] : -1; r[IC] = G.ins;
+    songEdit(); if (pnoeOn) aud(r); toast(`Chord on row ${rS(y)}: ${oneName(iv, oneSet.deg)} of ${keyName} · ${notes.map(noteS).join(' ')}`); };
+  genPanel('One chord', `One chord on row ${rS(y)} of this phrase, from ` + (G.key ? `${G.key.name} (${G.key.from})` : 'C minor (no key found in the song yet: set Project › Song › SCALE to choose)') + '.',
+    ({field}) => {
+      field('Degree', selOf(ONE_ROMAN.map((_, i) => [i, oneName(iv, i) + ' · on ' + ROOTS[(root + iv[i]) % 12]]), oneSet.deg, v => { oneSet.deg = v; }));
+      field('Type', selOf(ONE_TYPES.map(([t], i) => [i, t]), oneSet.type, v => { oneSet.type = v; }));
+      field('Inversion', selOf([[0, 'Root position'], [1, '1st'], [2, '2nd'], [3, '3rd']], oneSet.inv, v => { oneSet.inv = v; }));
+      field('Octave', selOf([2, 3, 4, 5, 6].map(o => [o, String(o)]), oneSet.oct, v => { oneSet.oct = v; }));
+      genInsField(G, field); },
+    [['▶ / ■', () => playCtx()], ['Write (G)', () => roll(), 'ok']], {g:roll, r:roll});
 }
 /* ===== end MORE GENERATORS ===== */
 
@@ -37705,23 +37848,31 @@ function acidLine(){
   if (busTrack(cTrack)) return busSay();
   pendOrphan();   // off the song and empty: GENERATE's notes place it on the cursor's cell
   // FIX (sweep, 4 Nov): an empty phrase is only put in the song when GENERATE writes into it, not when the panel opens
-  const P0 = S.phrases[cPhrase] || freshPhrase(), ph0 = cPhrase;
-  let y0 = 0, L = plen(cPhrase);
+  let P0 = S.phrases[cPhrase] || freshPhrase(), ph0 = cPhrase;
+  let y0 = 0, L = plen(cPhrase); const whole = !(selA && selA.v === 'phrase');
   if (selA && selA.t0 != null && selOne('Generate')) return;
   if (selA && selA.v === 'phrase'){ const R = selRect(); y0 = R.y0; L = Math.max(2, Math.min(R.y1, plen(cPhrase) - 1) - y0 + 1); }
+  const sy0 = y0, sL = L;
   const P = () => S.phrases[cPhrase] || P0;
   const src = P()[cs.phrase.y]; let ins = src && src[IC] >= 0 ? src[IC] : (P().find(r => r[IC] >= 0) || [])[IC] ?? defInst();   // INSTRUMENT (owner, 2 Nov): picked in the panel
   // KEY FROM THE SONG: worked out when the panel opens (and when KEY is switched back on); FROM SONG uses it at each roll
   const found = songKey(cPhrase);
   if (acidSet.auto && found){ acidSet.scale = found.scale; acidSet.root = found.root; }
-  const lpb = (S.plpb && S.plpb[cPhrase]) || S.lpb || 4, spr = Math.max(1, Math.round(lpb / 4)), Ls = Math.max(1, Math.floor(L / spr));   // 16th steps
+  const lpb = (S.plpb && S.plpb[cPhrase]) || S.lpb || 4; let spr = Math.max(1, Math.round(lpb / 4)), Ls = Math.max(1, Math.floor(L / spr));   // 16th steps
+  const at = p => { ph0 = p; P0 = S.phrases[p] || P0; y0 = whole ? 0 : Math.min(sy0, plen(p) - 2); L = whole ? plen(p) : Math.max(2, Math.min(sL, plen(p) - y0)); spr = Math.max(1, Math.round(plpbOf(S, p) / 4)); Ls = Math.max(1, Math.floor(L / spr)); };   // GEN OVER
   const R = () => ({scale:acidSet.scale, root:acidSet.root, density:acidSet.density / 100, accent:acidSet.accent / 100, slide:acidSet.slide / 100, octave:acidSet.octave / 100, style:acidSet.style});
   const roll = mut => {
+    if (!ACID_LANES.some(([k]) => acidSet.lanes[k])) return toast('Light at least one lane: NOTES, OCTAVES, ACCENTS, SLIDES or TIME.');
+    return genOverRun('acid', 'Acid line', (i, p, carry) => one(mut, i, carry), {at, seed:() => {}});
+  };
+  const one = (mut, i = 0, carry = {}) => {
     const st = acidRead(P(), y0, Ls, acidSet.base, spr), lanes = acidSet.lanes;
-    if (!ACID_LANES.some(([k]) => lanes[k])) return toast('Light at least one lane: NOTES, OCTAVES, ACCENTS, SLIDES or TIME.');
     const st0 = st.map(s => Object.assign({}, s)), inten = clamp(Math.round(+acidSet.mut) || 25, 1, 100); let only = null;
     if (mut){ const j0 = JSON.stringify(st0); for (let k = 0; k < 8; k++){ st.splice(0, st.length, ...st0.map(q => Object.assign({}, q))); only = acidMutate(st, Ls, lanes, R(), Math.random, inten); if (JSON.stringify(st) !== j0) break; } }   // a press always changes something, if it can
-    else acidRoll(st, Ls, lanes, R(), Math.random);
+    else if (carry.line && !acidSet.overNew){   // GEN OVER, ONE LINE: the first pattern's line, changed a little (MUTATE INTENSITY) for this one; lanes that are off keep what is here
+      const v = st.map((_, k) => Object.assign({}, carry.line[k % carry.line.length])); acidMutate(v, Ls, lanes, R(), Math.random, inten);
+      st.forEach((q, k) => { if (lanes.time) q.gate = v[k].gate; if (lanes.notes || lanes.oct) q.note = v[k].note; if (lanes.acc) q.accent = v[k].accent; if (lanes.slide) q.slide = v[k].slide; }); }
+    else { acidRoll(st, Ls, lanes, R(), Math.random); if (i === 0) carry.line = st.map(s => Object.assign({}, s)); }
     if (!S.phrases[cPhrase] && cPhrase === ph0) S.phrases[cPhrase] = P0;
     const wm = mut ? acidWriteMut(P(), y0, acidSet.base, st0, st, ins, spr, only) : null, over = mut ? wm.over : acidWrite(P(), y0, Ls, acidSet.base, st, ins, spr); songEdit();
     const nN = st.filter(s => s.gate === ACID_NOTE).length;
@@ -37733,6 +37884,9 @@ function acidLine(){
   box.append(el('div', 'asktitle', 'Acid line'), el('div', 'askmsg', `Rows ${rS(y0)}–${rS(y0 + L - 1)} of this phrase (${Ls} 16th steps${spr > 1 ? ', one every ' + spr + ' rows at LPB ' + lpb : ''}), instrument ${hx(ins)}. Accents are volume FF, slides PSL. Use it with an Acid pad (Engine: Acid).`));
   const field = (label, ctl) => { const f = el('label', 'acidf'); f.append(el('span', null, label), ctl); box.append(f); return ctl; };
   const sel = (label, opts, k) => { const s = el('select'); opts.forEach(([v, t]) => s.append(new Option(t, v))); s.value = acidSet[k]; s.addEventListener('change', () => { acidSet[k] = +s.value; }); return field(label, s); };
+  { let row; genOverField('acid', field, v => { if (row) row.hidden = v === 1; });
+    const s = el('select'); s.append(new Option('One line, changing a little each pattern', 0), new Option('A new line in each', 1)); s.value = acidSet.overNew | 0; s.addEventListener('change', () => { acidSet.overNew = +s.value; });
+    if (!sectsOn){ row = field('Patterns', s).parentNode; row.hidden = genOverOf('acid') === 1; } }
   // INSTRUMENT (owner, 3 Nov): picking one plays a short note on it (at the line's root), so you hear what it is; the ones no
   // phrase in the song uses yet are marked, lightly (· free, and a faint tint where the list can be coloured)
   { const s = el('select'), used = new Set(); for (const ph of S.phrases) if (ph) for (const r of ph) if (r && r[IC] >= 0) used.add(r[IC]);
@@ -37769,12 +37923,12 @@ function acidLine(){
   const original = () => { const T = S.phrases[ph0];
     if (cPhrase !== ph0 || (T && T.length !== orig.length)) return toast('The phrase changed: close Acid line and open it again');
     if (!T) return toast('Nothing to go back to: the phrase is still as it was.');
-    orig.forEach((r, y) => { T[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was'); };
+    orig.forEach((r, y) => { T[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was' + (genOverOf('acid') !== 1 ? ' (this one; UNDO takes back a whole run)' : '')); };
   mk('▶ / ■', () => playCtx()); mk('Original (O)', original); mk('Mutate (M)', () => roll(true)); const go = mk('Generate (G)', () => roll(false), 'ok'); mk('Done', done);
   box.append(row);
   // Keys stay in the panel: R rolls, M mutates, O puts the phrase back, Space plays or stops the phrase, Esc / Enter close.
   const key = e => { const tag = e.target && e.target.tagName;
-    if (e.key === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'SELECT')){ e.preventDefault(); e.stopPropagation(); return done(); }
+    if (e.key === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON' && tag !== 'SELECT' && !(e.target && e.target.type === 'number'))){ e.preventDefault(); e.stopPropagation(); return done(); }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'g' || e.key === 'G' || e.key === 'r' || e.key === 'R')){ e.preventDefault(); e.stopPropagation(); return roll(false); }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'm' || e.key === 'M')){ e.preventDefault(); e.stopPropagation(); return roll(true); }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'o' || e.key === 'O')){ e.preventDefault(); e.stopPropagation(); return original(); }

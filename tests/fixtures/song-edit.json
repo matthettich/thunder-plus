@@ -18,7 +18,7 @@
 "unique · setCell: a sect cell": {"blocks":{"1":"1,2"},"at":"sect 0 0 0 0 1 0","drawn":false,"saved":true,"undo":"S","undoBack":true,"redo":true},
 "unique · setSongPhrase: by phrase number": {"cells":["8:4 -1>16"],"at":"song 0 0 0 0 0 0","drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
 "unique · setSongPhrase: a phrase on no block": {"cells":["8:4 -1>32"],"blocks":{"32":"32"},"at":"song 0 0 0 0 0 0","drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
-"unique · bump: the next number": {"cells":["0:0 0>3"],"blocks":{"3":"4"},"phrases":{"4":"63814690/16/0"},"at":"song 0 0 0 0 0 0","said":["uniq: Block 001 is also used on another track, so this track got its own copy, 004 (Settings → Editing → Unique patterns per track)."],"drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
+"unique · bump: the next number": {"cells":["0:0 0>1"],"at":"song 0 0 0 0 0 0","drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
 "unique · bump: an empty cell": {"cells":["0:4 -1>4"],"blocks":{"4":"4"},"phrases":{"4":"9e2f60a7/32/0"},"at":"song 4 0 0 0 0 0","said":["New phrase 004 · SHIFT+▶ opens it"],"drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
 "unique · newBlock: empty cell": {"cells":["8:4 -1>4"],"blocks":{"4":"4"},"phrases":{"4":"9e2f60a7/32/0"},"at":"song 0 0 0 0 0 0","said":["New phrase 004 · SHIFT+▶ opens it"],"drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
 "unique · newBlock: over a filled muted cell": {"cells":["5:0 16>4"],"blocks":{"4":"4"},"phrases":{"4":"9e2f60a7/32/0"},"at":"song 0 0 0 0 0 0","said":["New phrase 004 · SHIFT+▶ opens it"],"drawn":true,"saved":true,"undo":"S","undoBack":true,"redo":true},
