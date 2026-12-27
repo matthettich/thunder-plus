@@ -4907,7 +4907,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <p><b>chains</b> (the modular effects screen) is live: adding or removing a module, moving a cable, or turning a slider is heard at once — no need to restart playback. Its <b>Resample</b> module records what passes through it into a pad, starting on the next bar, and slices it so you can chop it like a breakbeat.</p></section>
     <section id="hGen"><h2>Generators</h2><p>GEN (PAD mode, beside LOOP), Edit ▾ → Generators, or a right-click. Each opens a panel that stays up while the song plays: <kbd>G</kbd> rolls again, <kbd>Space</kbd> plays, <kbd>Esc</kbd> or Done closes, and each roll is one undo step. They write into the selected rows, else the whole phrase (Drum pattern: the song row under the cursor).</p><table>
 <tr><td>Drum pattern</td><td>A beat across tracks: KICK, SNARE, HATS and PERC each get a track and an instrument (found from your pad names). STYLE (Four on the floor, Broken beat, Jungle, Footwork, Halftime, IDM euclidean), DENSITY, VARIATION (later bars change, a fill at the end). A track with nothing on the row gets a new phrase; a block that also plays elsewhere is made a unique copy first (SHARED), unless you choose to rewrite it everywhere</td></tr>
-<tr><td>Acid line</td><td>A bass line in the song's key, in the styles of a 303 (accents, slides, octaves). Generate (<kbd>G</kbd>) writes a new one. Mutate (<kbd>M</kbd>) changes the line that is there: MUTATE INTENSITY says how many steps change (1 at the lowest on a 16-step line, every step at 100). Notes move to a near note of the scale, farther at higher intensity, so the new line stays related to the old one. Volumes, effects and instrument changes you added by hand stay on the rows Mutate doesn't change. Each press changes it further; Original (<kbd>O</kbd>) puts back the phrase as it was when the panel opened</td></tr>
+<tr><td>Acid line</td><td>A bass line in the song's key, in the styles of a 303 (accents, slides, octaves). Generate (<kbd>G</kbd>) writes a new one. Mutate (<kbd>M</kbd>) changes the line that is there: MUTATE INTENSITY says how many steps change (1 at the lowest on a 16-step line, every step at 100). Notes move to a near note of the scale, farther at higher intensity, so the new line stays related to the old one. Volumes, effects and instrument changes you added by hand stay on the rows Mutate doesn't change. Each press changes it further; Original (<kbd>O</kbd>) puts back the phrase as it was when the panel opened. Reset puts the panel’s settings back to their defaults (the notes and the instrument stay)</td></tr>
 <tr><td>Mutate</td><td>A variation of the phrase: PITCH (to neighbors in the key), HITS (some dropped, quiet ones added), TIME (a row early or late), VOLUME. Each press of <kbd>M</kbd> varies it further; ORIGINAL puts it back</td></tr>
 <tr><td>Markov melody</td><td>A new line that moves the way the song's melodies do (it learns from every phrase played by an instrument with KEY FOLLOW; drums are left out). NEW: how often it steps outside what it learned</td></tr>
 <tr><td>Arp</td><td>A chord written out as notes: root, shape, pattern (up, down, up and down, converge, random), rate, octaves, legato or short</td></tr>
@@ -37496,6 +37496,7 @@ const ACID_SCALES = [['Minor', [0, 2, 3, 5, 7, 8, 10]], ['Phrygian', [0, 1, 3, 5
   ['Chromatic', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]], ['Root & fifth', [0, 7]], ['Octaves', [0]]];
 const ACID_LANES = [['notes', 'NOTES'], ['oct', 'OCTAVES'], ['acc', 'ACCENTS'], ['slide', 'SLIDES'], ['time', 'TIME']];
 const acidSet = {auto:true, scale:0, root:0, base:ROOT, density:45, accent:30, slide:25, octave:30, mut:25, style:1, lanes:{notes:true, oct:true, acc:true, slide:true, time:true}};
+const ACID_DEF = JSON.stringify(acidSet);   // RESET (owner, 27 Dec: "add a button to reset acid gen to default")
 /* STYLES (owner, 2 Nov: "patterns that sound more like the Basebot hardware 303 clone"): rules on top of pump ACID's,
    after how hardware 303 sequences tend to sit. CLASSIC 303: the root (and its octave) most of the time, minor 3rd / 5th /
    7th, a chromatic step into the next note now and then, notes on the downbeats more often, accents mostly off the beat,
@@ -37739,7 +37740,8 @@ function acidLine(){
   const wrap = el('div', 'ask acidask'), box = el('div', 'askbox'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'Acid line');
   box.append(el('div', 'asktitle', 'Acid line'), el('div', 'askmsg', `Rows ${rS(y0)}–${rS(y0 + L - 1)} of this phrase (${Ls} 16th steps${spr > 1 ? ', one every ' + spr + ' rows at LPB ' + lpb : ''}), instrument ${hx(ins)}. Accents are volume FF, slides PSL. Use it with an Acid pad (Engine: Acid).`));
   const field = (label, ctl) => { const f = el('label', 'acidf'); f.append(el('span', null, label), ctl); box.append(f); return ctl; };
-  const sel = (label, opts, k) => { const s = el('select'); opts.forEach(([v, t]) => s.append(new Option(t, v))); s.value = acidSet[k]; s.addEventListener('change', () => { acidSet[k] = +s.value; }); return field(label, s); };
+  const shows = [];   // RESET: each control shows its setting again
+  const sel = (label, opts, k) => { const s = el('select'); opts.forEach(([v, t]) => s.append(new Option(t, v))); s.value = acidSet[k]; s.addEventListener('change', () => { acidSet[k] = +s.value; }); shows.push(() => { s.value = acidSet[k]; }); return field(label, s); };
   // INSTRUMENT (owner, 3 Nov): picking one plays a short note on it (at the line's root), so you hear what it is; the ones no
   // phrase in the song uses yet are marked, lightly (· free, and a faint tint where the list can be coloured)
   { const s = el('select'), used = new Set(); for (const ph of S.phrases) if (ph) for (const r of ph) if (r && r[IC] >= 0) used.add(r[IC]);
@@ -37753,7 +37755,7 @@ function acidLine(){
     const f = field('Key', s), note = el('div', 'askmsg acidkey'); note.style.margin = '-2px 0 4px'; box.append(note);
     const say = () => { note.textContent = acidSet.auto ? (found ? 'Found ' + found.name + ' from ' + found.from + '. Scale and Root follow it.' : 'Not enough melodic notes in the song yet (drums don’t count): using the Scale and Root below.') : 'Scale and Root as set below.'; };
     s.addEventListener('change', () => { acidSet.auto = s.value === '1'; if (acidSet.auto && found){ acidSet.scale = found.scale; acidSet.root = found.root; scS.value = acidSet.scale; rtS.value = acidSet.root; } say(); });
-    say(); void f; }
+    say(); shows.push(() => { keyS.value = acidSet.auto ? 1 : 0; say(); }); void f; }
   const scS = sel('Scale', ACID_SCALES.map(([n], i) => [i, n]), 'scale');
   const rtS = sel('Root', NN.map((n, i) => [i, n.replace('-', '')]), 'root');
   // picking a Scale or Root by hand switches KEY to Set by hand
@@ -37761,14 +37763,15 @@ function acidLine(){
   sel('Base note', [24, 36, 48, 60].map(v => [v, noteS(v) + (v === ROOT ? ' (the pad’s pitch)' : '')]), 'base');
   for (const [k, label] of [['density', 'Density'], ['accent', 'Accents'], ['slide', 'Slides'], ['octave', 'Octave jumps']]){
     const w = el('span', 'acidr'), r = el('input'), v = el('b', null, acidSet[k] + '%'); r.type = 'range'; r.min = 0; r.max = 100; r.value = acidSet[k];
-    r.addEventListener('input', () => { acidSet[k] = +r.value; v.textContent = r.value + '%'; }); w.append(r, v); field(label, w); }
+    r.addEventListener('input', () => { acidSet[k] = +r.value; v.textContent = r.value + '%'; }); shows.push(() => { r.value = acidSet[k]; v.textContent = acidSet[k] + '%'; }); w.append(r, v); field(label, w); }
   { const w = el('span', 'acidr'), r = el('input'), v = el('b', null, ''); r.type = 'range'; r.min = 1; r.max = 100; r.setAttribute('aria-label', 'Mutate intensity');
     const cur = () => clamp(Math.round(+acidSet.mut) || 25, 1, 100); r.value = cur(); v.textContent = cur() + '%';
-    r.addEventListener('input', () => { acidSet.mut = clamp(Math.round(+r.value) || 25, 1, 100); v.textContent = acidSet.mut + '%'; }); w.append(r, v); field('Mutate intensity', w); }
+    r.addEventListener('input', () => { acidSet.mut = clamp(Math.round(+r.value) || 25, 1, 100); v.textContent = acidSet.mut + '%'; }); shows.push(() => { r.value = cur(); v.textContent = cur() + '%'; }); w.append(r, v); field('Mutate intensity', w); }
   const lanes = el('div', 'seg'); lanes.setAttribute('aria-label', 'Lanes to roll');
   ACID_LANES.forEach(([k, t]) => { const b = el('button', acidSet.lanes[k] ? 'on' : null, t); b.type = 'button'; b.setAttribute('aria-pressed', !!acidSet.lanes[k]);
-    b.addEventListener('click', () => { acidSet.lanes[k] = !acidSet.lanes[k]; b.classList.toggle('on', acidSet.lanes[k]); b.setAttribute('aria-pressed', acidSet.lanes[k]); }); lanes.append(b); });
+    b.addEventListener('click', () => { acidSet.lanes[k] = !acidSet.lanes[k]; b.classList.toggle('on', acidSet.lanes[k]); b.setAttribute('aria-pressed', acidSet.lanes[k]); }); lanes.append(b); shows.push(() => { b.classList.toggle('on', acidSet.lanes[k]); b.setAttribute('aria-pressed', acidSet.lanes[k]); }); });
   field('Generate', lanes);
+  const reset = () => { Object.assign(acidSet, JSON.parse(ACID_DEF)); if (found){ acidSet.scale = found.scale; acidSet.root = found.root; } for (const f of shows) f(); toast('Acid line settings back to their defaults'); };   // (the phrase and the instrument picked stay)
   const row = el('div', 'btnrow'), mk = (t, f, cls) => { const b = el('button', cls || null, t); b.type = 'button'; b.addEventListener('click', f); row.append(b); return b; };
   const done = () => { if (askOpen !== done) return; askOpen = null; wrap.remove(); document.removeEventListener('keydown', key, true); };
   // ORIGINAL, as Mutate's: the phrase as it was when the panel opened (an empty phrase that is not in the song yet stays out of it)
@@ -37777,6 +37780,7 @@ function acidLine(){
     if (cPhrase !== ph0 || (T && T.length !== orig.length)) return toast('The phrase changed: close Acid line and open it again');
     if (!T) return toast('Nothing to go back to: the phrase is still as it was.');
     orig.forEach((r, y) => { T[y] = r.slice(); }); songEdit(); toast('Back to the phrase as it was'); };
+  mk('Reset', reset).title = 'The settings above back to their defaults (the notes stay)';
   mk('▶ / ■', () => playCtx()); mk('Original (O)', original); mk('Mutate (M)', () => roll(true)); const go = mk('Generate (G)', () => roll(false), 'ok'); mk('Done', done);
   box.append(row);
   // Keys stay in the panel: R rolls, M mutates, O puts the phrase back, Space plays or stops the phrase, Esc / Enter close.
@@ -37790,7 +37794,7 @@ function acidLine(){
     if (!(e.target && e.target.closest && e.target.closest('.ask'))) e.preventDefault(); };
   askOpen = done; document.addEventListener('keydown', key, true);
   const t0 = performance.now(); wrap.addEventListener('pointerdown', e => { if (e.target === wrap && performance.now() - t0 > 400){ e.preventDefault(); done(); } });
-  wrap.append(box); document.body.append(wrap); setTimeout(() => go.focus(), 0);
+  wrap.append(box); document.body.append(wrap); setTimeout(() => go.focus({preventScroll:true}), 0);   // (owner, 27 Dec: "opens scrolled to the bottom": focusing Generate scrolled the panel down to it)
 }
 
 /* ---------- drawing ---------- */
