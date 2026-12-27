@@ -77,6 +77,7 @@ class OwnFonts {
     { std::lock_guard<std::mutex> g(m_); in_.clear(); q_.clear(); if (now_ >= 0) drop_ = true; }
     SfHostState* st = st_; if (call_) call_([st](thunder_live* L) { ownFontClose(L, *st, -1); return 0; }, 5000);
   }
+  uint64_t room() const { return room_ ? room_() : 0; }   // what the engine's budget leaves now (a refusal for want of it says so)
   bool threadFailed() const { return fault_.failed(); }
 
  private:
@@ -101,7 +102,7 @@ class OwnFonts {
       }
       { std::lock_guard<std::mutex> g(m_); now_ = -1; if (drop_) { drop_ = false; if (!drop) drop = true; } }
       if (drop) { if (h->id >= 0 || rc == 0) { SfHostState* st = st_; const int64_t key = j.key; call_([st, key](thunder_live* L) { ownFontClose(L, *st, key); return 0; }, 5000); } continue; }   // (closed meanwhile: the page does not wait for it)
-      event_("{\"t\":\"font\",\"key\":" + std::to_string((long long)j.key) + ",\"rc\":" + std::to_string(rc) + ",\"st\":2,\"held\":" + std::to_string((unsigned long long)held) + "}");
+      event_("{\"t\":\"font\",\"key\":" + std::to_string((long long)j.key) + ",\"rc\":" + std::to_string(rc) + ",\"st\":2,\"held\":" + std::to_string((unsigned long long)held) + (rc == kLimit ? ",\"room\":" + std::to_string((unsigned long long)room()) : std::string()) + "}");
     }
   }
 

@@ -77,6 +77,8 @@ object LiveNative {
     /** N5: bytes [off, off + bytes.size) of the font, in order. */
     external fun nativeFontData(key: Long, off: Long, bytes: ByteArray): Int
     external fun nativeFontClose(key: Long): Int
+    /** N5: what the engine's pad budget leaves now, in bytes (0: no engine). */
+    external fun nativeFontRoom(): Long
     /** N5: a new page: every font goes. No engine: nothing. */
     external fun nativeFontReset()
     /** n1/live-pad-note-on: LiveEngine::resendReady (the `live.ready` event at the control thread's next look). No engine: nothing. */

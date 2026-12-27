@@ -131,8 +131,8 @@ int main() {
     CHECK(count("\"t\":\"fit\"", own) == f0 + 1, "the pad plays it"); s.post("{\"t\":\"note.off\",\"track\":-1,\"voices\":1,\"cut\":true}"); CHECK(quiet(), "cut");
     s.post("{\"t\":\"pad.set\",\"slot\":0,\"rev\":51,\"voice\":{\"name\":\"own\",\"engine\":\"sf\",\"sfFont\":\"mine\",\"sf\":{\"bank\":0,\"prog\":5},\"layers\":[],\"fx\":[]}}"); s.drain(); CHECK(count("\"t\":\"fit\"", own) == f0 + 2, "another preset of the font: not here, a reason again");
     // refusals, each answered
-    s.post("{\"t\":\"font.open\",\"key\":3,\"name\":\"big|0|0\",\"n\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":3,\"rc\":-4}") == 1, "over the budget: rc -4 before anything is sent");
-    s.post("{\"t\":\"font.open\",\"key\":4,\"name\":\"big|0|0\",\"n\":5000,\"pcm\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":4,\"rc\":-4}") == 1, "what it decodes to counts");
+    s.post("{\"t\":\"font.open\",\"key\":3,\"name\":\"big|0|0\",\"n\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":3,\"rc\":-4,\"room\":") == 1, "over the budget: rc -4 before anything is sent");
+    s.post("{\"t\":\"font.open\",\"key\":4,\"name\":\"big|0|0\",\"n\":5000,\"pcm\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":4,\"rc\":-4,\"room\":") == 1, "what it decodes to counts");
     s.post("{\"t\":\"font.open\",\"key\":5,\"name\":\"junk|0|0\",\"n\":8192}"); { std::string z(8192, 'x'); s.post("{\"t\":\"font.data\",\"key\":5,\"o\":0,\"n\":8192}"); s.post("B:" + tpd::base64Encode((const uint8_t*)z.data(), z.size())); } s.drain(); CHECK(wait("\"key\":5,\"rc\":-7,\"st\":2", "", 1), "not a font: rc -7");
     piece(77, 0, 100); s.drain(); CHECK(count("\"key\":77,\"rc\":-1,\"o\":0,\"n\":100}") == 1, "no such font: rc -1");
     s.post("{\"t\":\"font.open\",\"key\":6,\"name\":\"mine|1|1\",\"n\":" + N + "}"); piece(6, 4096, 100); s.drain(); CHECK(count("\"key\":6,\"rc\":-1,\"o\":4096,") == 1, "out of order: rc -1"); s.post("{\"t\":\"font.close\",\"key\":6}");

@@ -159,7 +159,8 @@ mastering do not apply, as for the dry notes.
 | `rcdPlay`, `rcdKeyOn` (sample editor, recorded take: Play and note keys) | the take, its selection | **moved (N4)** |
 | `audTest` (Settings > Audio, Test tone) | a 0.5 s sine | **moved (N4)**: rendered once into a clip, so the test tone tests the output the song uses |
 | `playNote`, `holdNote`, `play` (Synth page) | the page's fallback when a render does not reach the engine in 600 ms, or the engine is down | stays as the fallback, until N6 |
-| `preview` (no track): SoundFont pads, live engines with SLICES / SYNC / OFFSET, a pump synth with a File sound, a stretched SYNC preview without the song in the engine | | later (N5) |
+| `preview` (no track): SoundFont pads; a pump synth with a File sound (its render) | | **moved (N5)**: `OWN-FONTS.md` |
+| `preview` (no track): live engines and SoundFont pads with SLICES / SYNC, a stretched SYNC preview without the song in the engine | | later (N6 needs them) |
 | `player.play`, `start` (the page's sequencer), its effects, …chains, live nodes, master | a song that falls back whole | later (N5 shortens the list); goes with N6 |
 | `click` / `metRun` (metronome) | only while the PAGE plays the song: on a native run the engine clicks (`caps.metro`) | **stays with the page's song**: it must share that song's clock and output delay. Moved to the engine it would come out of another stream, early or late by the difference of the two delays. It goes when the fallback goes |
 | `midiLatRun` (Measure) | a click timed against the page's input | never by itself: Measure refuses the native input; it needs a design of its own (timed input) |

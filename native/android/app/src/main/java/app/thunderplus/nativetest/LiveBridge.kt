@@ -131,7 +131,7 @@ object LiveBridge {
 
     // ---- N5: the owner's own fonts (own_fonts.h; docs/port/OWN-FONTS.md): open / data are always answered; the last `font` event (st 2) comes from the engine -------------------------
     private fun fontEvent(key: Long, rc: Int, off: Long? = null, n: Long? = null): String =
-        "{\"t\":\"font\",\"key\":$key,\"rc\":$rc" + (if (off != null) ",\"o\":$off,\"n\":$n" else "") + "}"
+        "{\"t\":\"font\",\"key\":$key,\"rc\":$rc" + (if (off != null) ",\"o\":$off,\"n\":$n" else "") + (if (rc == -4) ",\"room\":${LiveNative.nativeFontRoom()}" else "") + "}"
     private fun fontOpen(c: BridgeTranslator.LiveCall.FontOpen) {
         val rc = if (c.bad) -1 else if (!LiveEngine.active) -2 else LiveNative.nativeFontOpen(c.key, c.name.toByteArray(Charsets.UTF_8), c.n, c.pcm)
         emit(fontEvent(c.key, rc))

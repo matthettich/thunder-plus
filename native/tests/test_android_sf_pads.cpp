@@ -60,6 +60,10 @@ int main() {
   PadSet ps; CHECK(renderPads(kKit, 120, 4, 48000, &ps), "renderPads");
   CHECK(ps.sf.size() == 2 && ps.pads.empty() && ps.skipped == 0, "two SoundFont slots, no twin rendered, nothing skipped (%zu, %zu, %d)", ps.sf.size(), ps.pads.size(), ps.skipped);
 
+  { // N5: a live engine whose File sound is not in the text (the page's `noFile`) is not made live: the page's render, which has the sound, plays
+    PadSet a, b; const std::string v = "{\"name\":\"b\",\"engine\":\"bass\",\"bass\":{},\"layers\":[],\"fx\":[]", h = "{\"app\":\"thunder\",\"v\":1,\"voices\":[";
+    CHECK(renderPads(h + v + "}]}", 120, 4, 48000, &a) && a.live.size() == 1 && a.pads.size() == 1 && renderPads(h + v + ",\"noFile\":1}]}", 120, 4, 48000, &b) && b.live.empty() && b.pads.size() == 1, "noFile: no live engine, still a render (%zu %zu)", a.live.size(), b.live.size()); }
+
   // ---- (3) applySfPads against a direct pad_sf
   const int64_t N = 48000 * 2;
   std::vector<float> ref;

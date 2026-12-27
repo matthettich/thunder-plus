@@ -139,6 +139,7 @@ void BridgeSession::playerDrop() {
 void BridgeSession::fontEvent(const Call::Player& p, int rc, bool data) {
   std::string s = "{\"t\":\"font\",\"key\":" + std::to_string((long long)p.key) + ",\"rc\":" + std::to_string(rc);
   if (data) s += ",\"o\":" + std::to_string((long long)p.off) + ",\"n\":" + std::to_string((long long)p.n);
+  if (rc == THUNDER_LIVE_E_LIMIT) if (auto eng = host_.engine()) s += ",\"room\":" + std::to_string((unsigned long long)eng->fonts().room());
   emit(s + "}");
 }
 void BridgeSession::fontBytes(const std::string& raw) {

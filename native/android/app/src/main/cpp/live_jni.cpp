@@ -1319,6 +1319,7 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontClos
   const int rc = eng->fonts().close((int64_t)key);
   return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
   TPA_JNI_CATCH("nativeFontClose", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontRoom(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return eng ? (jlong)eng->fonts().room() : 0;  TPA_JNI_CATCH("nativeFontRoom", 0) }
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontReset(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->fonts().reset();  TPA_JNI_CATCH("nativeFontReset", (void)0) }
 // n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
