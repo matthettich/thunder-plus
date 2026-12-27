@@ -348,7 +348,7 @@
       e.font = w.font; e.w = w; e.idle = 0;
     }
     for (k in FT.m) { e = FT.m[k]; if (want[k]) continue; if (e.st < 1) { delete FT.m[k]; continue; } if (!e.idle) e.idle = t; if (t - e.idle >= FONT_KEEP_MS) { ftClose(e); delete FT.m[k]; ftRetry(); } else next = Math.min(next, e.idle + FONT_KEEP_MS - t); }
-    if (refit) send({ t: 'fit' });   // (a pad has lost its font: the verdict says so)
+    if (refit) { send({ t: 'fit' }); ftRetry(); }   // (a pad has lost its font: the verdict says so)
     if (next < Infinity && !FT.t) FT.t = setTimeout(function () { FT.t = 0; NC.fonts(); }, next + 20);
     ftPump(); ftWake();
   };
@@ -1365,7 +1365,7 @@
     if (!(dryCap() && NC.caps.dryFont === true && NC.dryOk())) return false; if (pad == null) return true;
     if (!P.kitVs || (FT.refused && FT.refused[pad]) || !FT.api || !FT.api.sfWanted) return false;
     var v = null; try { v = JSON.parse(P.kitVs[pad]); } catch (e) { return false; } if (!v || v.engine !== 'sf') return false; if (!v.sfFont || v.sfFont === 'gm-fluidr3') return true;
-    var got = 0; for (var k in FT.m) if (k.indexOf(v.sfFont + '|') === 0) { if (FT.m[k].st !== 2) return false; got++; } return got > 0;
+    var q = v.sf || {}, nm = v.sfFont + '|' + Math.round(numIn(q.bank, 0, 16383, 0)) + '|' + Math.round(numIn(q.prog, 0, 127, 0)); return !!FT.m[nm] && FT.m[nm].st === 2;
   };
   NC.dryLevel = function () { return DR.pk > 0 && nowMs() - DR.pkT < 150 ? DR.pk : 0; };
   NC.dryStats = function () { return { at: DR.at, sent: DR.sent, waited: DR.waited, failed: DR.failed, waiting: DW.length, notes: DR.notes, noPad: DR.noPad, pk: DR.pk }; };
