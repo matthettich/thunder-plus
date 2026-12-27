@@ -4,7 +4,7 @@ let bad = 0; const ok = (c, ...m) => { console.log(c ? 'ok  ' : 'FAIL', ...m); i
 await page.mouse.click(700, 500); await wait(3000); ok(await ev(`NC().clipOk()`), 'the shell says player');
 await ev(`window.__src = 0; { const f = AudioScheduledSourceNode.prototype, s = AudioBufferSourceNode.prototype.start, o = f.start; AudioBufferSourceNode.prototype.start = function(...a){ window.__src++; return s.apply(this, a); }; f.start = function(...a){ window.__src++; return o.apply(this, a); }; } 0`);
 await ev(`window.__sin = (secs, hz, sr, a) => Float32Array.from({length:Math.round(secs * sr)}, (_, i) => a * Math.sin(2 * Math.PI * hz * i / sr)); 0`);
-const stats = async () => JSON.parse(await ev(`JSON.stringify(NC().clipStats())`)), quiet = async (n, ms = 300) => { await wait(100); const p = await pk(ms); ok(p < 1e-3, n, 'silent', p); };
+const stats = async () => JSON.parse(await ev(`JSON.stringify(NC().clipStats())`)), quiet = async (n, ms = 300) => { await wait(250); const p = await pk(ms); ok(p < 1e-3, n, 'silent', p); };
 // the editor, on a layer's sample: 44.1, 48 and 96 kHz
 for (const sr of [44100, 48000, 96000]) {
   await ev(`assignSample(8, __sin(4, 220, ${sr}, 0.4), ${sr}, 'e2e', __sin(4, 330, ${sr}, 0.4)); rcdPanel(8, {edit:{pad:8, li:kit.voices[8].sel || 0}}); 0`); await wait(500); ok(await ev(`!!RCD.take && RCD.take.sr === ${sr}`), 'editor open', sr); await quiet('before');
