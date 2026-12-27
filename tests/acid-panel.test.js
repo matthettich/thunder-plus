@@ -24,7 +24,9 @@ test('real page: at the top on a small screen; Reset restores sliders, style, ba
     await A(`(() => { const q = s => document.querySelectorAll('.acidask ' + s); q('input')[0].value = 90; q('input')[0].dispatchEvent(new Event('input')); q('input')[4].value = 80; q('input')[4].dispatchEvent(new Event('input'));
       q('select')[1].value = 3; q('select')[1].dispatchEvent(new Event('change')); q('select')[5].value = 36; q('select')[5].dispatchEvent(new Event('change')); q('.seg button')[0].click(); })(); 0`);
     assert.notEqual(await state(), was);
+    await A(`{ const s = document.querySelector('.acidask .genover select'); s.value = 7; s.dispatchEvent(new Event('change')); } 0`); assert.equal(await A(`genOverOf('acid')`), 7);   // OVER is a setting too
     await A(`[...document.querySelectorAll('.acidask button')].find(b => b.textContent === 'Reset').click(); 0`);
+    assert.deepEqual(await A(`[genOverOf('acid'), document.querySelector('.acidask .genover select').value]`), [1, '1']);
     assert.equal(await state(), was);
     assert.ok(await A(`[...document.querySelectorAll('.acidask .btnrow button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })`), 'no button cut off');
   } finally { await B.close(); }
