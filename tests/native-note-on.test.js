@@ -88,7 +88,7 @@ test('an older shell that refuses note.on ("not in the live API"): no more note.
 });
 test('index.html: the hook is in preview(), the page keeps MIDI-only / live / timed notes (and, without caps.noteChop, sliced / offset / short-synth ones), and previewOff lets the core\'s voice go', () => {
   assert.match(PAGE, /function ncHandNote\(ii, I, ev, note, vol, poly, hold, trk, hand, when\)/);
-  assert.match(PAGE, /if \(!C \|\| !C\.noteOn \|\| when \|\| \(I\.mo \| 0\) === 1\) return null;\n\s*const live = isLivePad\(I\.pad\) && !isClV\(kit\.voices\[I\.pad\]\);[^\n]*\n\s*if \(live \? !C\.livePadOk : !C\.noteOnOk\(I\.pad\)\) return null;/);   // build 807: a live pad goes by the shell's live.ready report (tests/native-live-pad.test.js)
+  assert.match(PAGE, /if \(!C \|\| !C\.noteOn \|\| when \|\| \(I\.mo \| 0\) === 1\) return null;\n\s*const live = isLivePad\(I\.pad\) && !isClV\(kit\.voices\[I\.pad\]\)[^\n]*fileSamples[^\n]*\n[^\n]*\n\s*if \(live \? !C\.livePadOk : !C\.noteOnOk\(I\.pad\)\) return null;/);   // build 807: a live pad goes by the shell's live.ready report (tests/native-live-pad.test.js)
   assert.match(PAGE, /const chop = \(I\.slc \| 0\) > 1 \|\| !!I\.sync, ofs = \+I\.ofs > 0, short = isSyn\(I\.pad\) && !hold;\n\s*if \(\(chop \|\| ofs \|\| short\) && !\(C\.noteChopOk && C\.noteChopOk\(\)\)\) return null;/);
   assert.match(PAGE, /const nh = I\.mo === 1 \? null : ncHandNote\([^)]*\);[^\n]*\n\s*if \(nh\)\{ if \(h\) h\.nc = nh; return h; \}/);
   assert.match(PAGE, /if \(h\.nc\)\{ try \{ NC\(\)\.noteOff\(h\.nc\); \} catch\(e\)\{\} return; \}/);
@@ -97,7 +97,7 @@ test('index.html: the hook is in preview(), the page keeps MIDI-only / live / ti
 test('build 801 or later, cache and client URL agree', () => {
   assert.ok(+(PAGE.match(/const BUILD = (\d+);/) || [])[1] >= 801); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 801);
   assert.match(PAGE, /const CHANGES = \[[\s\S]*?\n\s*\[801, '11 Dec'/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=58'") && H.read('sw.js').includes("'./thunder-core-client.js?v=58'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=59'") && H.read('sw.js').includes("'./thunder-core-client.js?v=59'"));
 });
 
 // ---- build 806: the SHAPE (hello caps.noteChop; native n1/note-on-chop, NOTE-ON-BRIDGE.md "The shape") ----
@@ -182,7 +182,7 @@ test('a hand-played key on a live-chip pad goes to the native client as note.on 
 test('build 806 pins: BUILD, sw cache, CHANGES, client v=44', () => {
   const b = +PAGE.match(/const BUILD = (\d+);/)[1]; assert.ok(b >= 806); assert.ok(H.read('sw.js').includes("'thunderplus-v" + b + "'"));
   assert.match(PAGE, /\[806, '11 Dec', \['Keys played by hand on a SLICES or SYNC instrument/);
-  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=58'") && H.read('sw.js').includes("'./thunder-core-client.js?v=58'"));
+  assert.ok(PAGE.includes("s.src = 'thunder-core-client.js?v=59'") && H.read('sw.js').includes("'./thunder-core-client.js?v=59'"));
 });
 test('build 910: a DRUM key held on a track is no held voice for the engine, so letting it go sends nothing and it rings; a synth slot\'s is held', () => {
   assert.match(PAGE, /poly:!!poly, rev:!!I\.rev, hold:!!hold && isSyn\(I\.pad\)\}; if \(x\) o\.x = x;/);
