@@ -1,0 +1,28 @@
+// N4: the buffer player, end to end (page.mjs): the sample editor, the note keys, the sample browser, a preset preview, the test tone, a five-minute file; stopped, while a song plays, and through an engine reset. Nothing falls back to the page. Exit 1 on a failure.
+import { ev, wait, pk, log, errs, page, done } from './page.mjs';
+let bad = 0; const ok = (c, ...m) => { console.log(c ? 'ok  ' : 'FAIL', ...m); if (!c) bad++; }, near = (a, b, d) => Math.abs(a - b) <= d;
+await page.mouse.click(700, 500); await wait(3000); ok(await ev(`NC().clipOk()`), 'the shell says player');
+await ev(`window.__src = 0; { const f = AudioScheduledSourceNode.prototype, s = AudioBufferSourceNode.prototype.start, o = f.start; AudioBufferSourceNode.prototype.start = function(...a){ window.__src++; return s.apply(this, a); }; f.start = function(...a){ window.__src++; return o.apply(this, a); }; } 0`);
+await ev(`window.__sin = (secs, hz, sr, a) => Float32Array.from({length:Math.round(secs * sr)}, (_, i) => a * Math.sin(2 * Math.PI * hz * i / sr)); 0`);
+const stats = async () => JSON.parse(await ev(`JSON.stringify(NC().clipStats())`)), quiet = async (n, ms = 300) => { await wait(100); const p = await pk(ms); ok(p < 1e-3, n, 'silent', p); };
+// the editor, on a layer's sample: 44.1, 48 and 96 kHz
+for (const sr of [44100, 48000, 96000]) {
+  await ev(`assignSample(8, __sin(4, 220, ${sr}, 0.4), ${sr}, 'e2e', __sin(4, 330, ${sr}, 0.4)); rcdPanel(8, {edit:{pad:8, li:kit.voices[8].sel || 0}}); 0`); await wait(500); ok(await ev(`!!RCD.take && RCD.take.sr === ${sr}`), 'editor open', sr); await quiet('before');
+  await ev(`window.__t0 = performance.now(); rcdPlay(); 0`); await wait(1000); const a = JSON.parse(await ev(`JSON.stringify([rcdPrev && rcdPrev.clip, rcdPrev && rcdPrev.pos(), performance.now() - __t0])`)); ok(a[0] && near(a[1] / sr, a[2] / 1000, 0.12), 'the play line', (a[1] / sr).toFixed(3), 's after', (a[2] / 1000).toFixed(3)); const p = await pk(400); ok(near(p, 0.4, 0.01), 'level', p);
+  await ev(`RCD.sel = [${sr}, ${sr * 1.5}]; rcdPlay(); rcdPlay(); 0`); await wait(200); ok(await ev(`rcdPrev.pos() >= ${sr} && rcdPrev.pos() <= ${sr * 1.5}`), 'the selection'); await wait(700); ok(await ev(`rcdPrev === null`), 'ends by itself, the button is back'); await quiet('after');
+  await ev(`RCD.sel = null; rcdKeyOn('a', 60); rcdKeyOn('b', 55); 0`); await wait(200); ok(await pk(300) > 0.5, 'two keys'); await ev(`rcdKeyOff('a'); rcdKeyOff('b'); 0`); await quiet('keys let go');
+  await page.keyboard.press('Escape'); await wait(200); ok((await stats()).open === 0, 'closed: the engine\'s copy went'); }
+// the browser, a preset, the tone
+await ev(`window.__rows = smbRows; window.__five = null; smbRows = () => [{name:'a'}, {name:'b'}]; smbOpen = async r => ({buf:r.name === 'a' ? (window.__ba = window.__ba || stBuf(ctx, __sin(3, 200, 48000, 0.3), null, 48000)) : __five}); SMB.ui = SMB.ui || {}; SMB.sel = 0; smbAudition(0); 0`); await wait(300); ok(near(await pk(300), 0.3, 0.01), 'sample browser'); await ev(`smbStop(); 0`); await quiet('stopped');
+await ev(`audTestTone(); 0`); ok(near(await pk(400), 0.35, 0.02), 'test tone'); await quiet('tone over', 400);
+await ev(`previewVoice(JSON.parse(JSON.stringify(voiceToJSON(kit.voices[0])))); 0`); ok(await pk(900) > 0.01, 'preset preview'); await ev(`stopPreview(); 0`);
+// five minutes in stereo: it starts at once, plays on while it arrives, a jump to its end
+await ev(`__five = stBuf(ctx, __sin(300, 110, 48000, 0.35), __sin(300, 111, 48000, 0.35), 48000); 0`); await ev(`SMB.sel = 1; window.__t0 = performance.now(); smbAudition(1); 0`); let t = -1; for (let i = 0; i < 100 && t < 0; i++) { await wait(10); if (await ev(`!!(SMB.prev && SMB.prev.begun)`)) t = await ev(`performance.now() - __t0`); } ok(t > 0 && t < 500, 'five minutes: starts after', Math.round(t), 'ms');
+await wait(1500); ok(near(await pk(500), 0.35, 0.01), 'plays while it comes'); const all = await (async () => { for (let i = 0; i < 300; i++) { const s = await stats(); if (s.fly === 0) return s; await wait(100); } return stats(); })(); ok(all.fly === 0, 'all of it is there', JSON.stringify(all), Math.round(await ev(`performance.now() - __t0`)), 'ms');
+await ev(`window.__h = natClip({buf:__five, voice:'smb', group:'smb', pos:14400000 - 48000}); 0`); await wait(400); ok(await ev(`__h.pos() > 14300000`), 'its last second, at once'); await wait(1200); ok(await ev(`__h.over`), 'and its end');
+// while a song plays, and one that falls back is the same path (no verdict asked): a stop of the song leaves it alone
+await ev(`tStart('song'); 0`); await wait(1500); await ev(`SMB.sel = 0; smbAudition(0); 0`); await wait(200); ok(await ev(`!!(SMB.prev && SMB.prev.clip)`), 'while the song plays'); await ev(`tStop(); 0`); await wait(600); ok(await pk(300) > 0.28, 'STOP leaves it'); await ev(`smbStop(); 0`);
+// the engine rebuilt in the middle
+await wait(2500); await ev(`smbAudition(0); 0`); await wait(300); await ev(`thunderCore.send({t:'engine.reset'}); 0`); await wait(1500); ok(await ev(`SMB.prev === null`), 'engine reset: it is over, the button is back'); await wait(1500); await ev(`smbAudition(0); 0`); await wait(400); ok(await ev(`!!(SMB.prev && SMB.prev.clip && SMB.prev.begun)`) && near(await pk(300), 0.3, 0.01), 'and plays again'); await ev(`smbStop(); 0`);
+const s = await stats(); ok(s.failed === 0, 'nothing fell back', JSON.stringify(s)); console.log('page sources started:', await ev(`__src`)); console.log(errs.slice(0, 5)); if (bad) console.log(log.filter(l => /err|player/.test(l[2])).slice(-12));
+process.exitCode = bad ? 1 : 0; await done(bad);
