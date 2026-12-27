@@ -4914,7 +4914,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <tr><td>Polymeter</td><td>A rhythm of 3–13 steps and a cycle of 1–7 notes repeated across the phrase, drifting against the bar; ROTATE (<kbd>R</kbd>) moves the hits</td></tr>
 <tr><td>Ratchet</td><td>Rolls (RET) on the hits that are there, with speed and fade; DELAYS pushes some a few ticks late (DEL) for flams</td></tr>
 <tr><td>Probability fill</td><td>Quiet ghost notes on the empty rows, offbeats likelier: always, or each by chance (CHA)</td></tr>
-<tr><td>Euclidean fill</td><td>HITS in STEPS (rotated) in the note column under the cursor</td></tr></table><p><b>OVER</b> runs a generator over more than one pattern: 2, 4, 8, a typed number, or the whole song, one pattern a song row from the cursor’s row down on this track. Empty rows get new phrases; a block that also plays elsewhere gets its own copy first; one Undo takes the run back.</p>
+<tr><td>Euclidean fill</td><td>HITS in STEPS (rotated) in the note column under the cursor</td></tr><tr><td>One chord</td><td>One chord of the song’s key on the cursor’s row (poly tracks): degree, type, inversion, octave</td></tr></table><p><b>OVER</b> runs a generator over more than one pattern: 2, 4, 8, a typed number, or the whole song, one pattern a song row from the cursor’s row down on this track. Empty rows get new phrases; a block that also plays elsewhere gets its own copy first; one Undo takes the run back.</p>
 <h3>Playing on a phone</h3><table>
 <tr><td>Keep screen awake</td><td>While the song plays the screen doesn't time out by itself (the power button still turns it off). Settings → App, or the PROJECT screen</td></tr>
 <tr><td>Out of view</td><td>When the app is hidden on a phone or tablet (screen off, another app), the song moves to Classic timing at the next step, so STOP always works. The next PLAY uses Tight timing again. Phones slow down out of view, so a busy song can still stutter there.</td></tr>
@@ -36995,7 +36995,7 @@ function genItems(full){
   const dr = tv === 'song' || tv === 'sect' || ph;
   return ph && !isMaster || full || tv === 'song' ? [{a:'drum', l:'Drum pattern… (a beat across tracks)', k:'', f:drumPattern, off:!dr || isMaster}, {a:'acid', l:'Acid line… (a random bass line)', k:keyHint('alt+B'), f:acidLine, off:!ph || isMaster},
     {a:'mut', l:'Mutate… (a variation of this phrase)', k:'', f:mutatePhrase, off:!ph || isMaster}, {a:'mark', l:'Markov melody… (learned from the song)', k:'', f:markovGen, off:!ph || isMaster},
-    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || isMaster}, ...(ph && !isMaster && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || isMaster}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
+    {a:'arp', l:'Arp… (a chord as notes)', k:'', f:arpGen, off:!ph || isMaster}, ...(ph && !isMaster && !isPolyT(cTrack) ? [] : [{a:'chd', l:'Chords… (a progression)', k:'', f:chordGen, off:!ph || isMaster}, {a:'one', l:'One chord… (from the song key)', k:'', f:oneChordGen, off:!ph || isMaster}]),   // CHORDS: poly tracks only (owner, 7 Nov: a mono track only got single notes)
     {a:'poly', l:'Polymeter… (cycles that drift)', k:'', f:polyGen, off:!ph || isMaster}, {a:'rat', l:'Ratchet… (rolls on the hits)', k:'', f:ratchetGen, off:!ph || isMaster},
     {a:'fill', l:'Probability fill… (ghost notes)', k:'', f:probFill, off:!ph || isMaster}, {a:'euc', l:'Euclidean fill…', k:'', f:euclidFill, off:!ph || isMaster}] : [];
 }
@@ -37579,6 +37579,40 @@ function markovGen(){
       slider('New', () => markSet.nov, v => { markSet.nov = v; });
       field('Octave', selOf([[-1, 'Down one'], [0, 'As the song'], [1, 'Up one']], markSet.oct, v => { markSet.oct = v; })); },
     [['▶ / ■', () => playCtx()], ['Generate (G)', () => roll(), 'ok']], {g:roll, r:roll});
+}
+/* ONE CHORD (owner, 27 Dec: "an option to generate a single chord based on song key"): one chord of the song's key on the cursor's row, in the note columns (poly tracks
+   only, as Chords). DEGREE I–vii of the key, TYPE built from the scale's own notes, INVERSION, OCTAVE. A scale without seven notes (pentatonic, chromatic…) has no degrees:
+   its major or minor is used. No key found yet: C minor, as the other generators; KEY and SCALE can be set here. */
+const ONE_TYPES = [['Triad', [0, 2, 4]], ['7th', [0, 2, 4, 6]], ['Sus 2', [0, 1, 4]], ['Sus 4', [0, 3, 4]], ['6th', [0, 2, 4, 5]], ['Add 9', [0, 2, 4, 8]], ['9th (no 5th)', [0, 2, 6, 8]], ['Fifth', [0, 4]]];
+const oneSet = {deg:0, type:0, inv:0, oct:4};
+const ONE_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+// the chord's notes, lowest first. iv: the key's seven pitch classes from its root
+function oneChord(iv, root, deg, type, inv, oct){
+  const ch = ONE_TYPES[type][1].map(k => 12 * oct + root + iv[(deg + k) % 7] + 12 * Math.floor((deg + k) / 7));
+  for (let i = 0; i < inv % ch.length; i++) ch.push(ch.shift() + 12);
+  return ch.filter(isNoteV).slice(0, NCOL);
+}
+const oneScale = iv => iv && iv.length === 7 ? iv : iv && iv.includes(3) && !iv.includes(4) ? ACID_SCALES[0][1] : ACID_SCALES[6][1];
+function oneName(iv, deg){   // "vi · A minor": the degree's own triad
+  const at = k => iv[(deg + k) % 7] + 12 * Math.floor((deg + k) / 7), third = at(2) - at(0), fifth = at(4) - at(0), r = ONE_ROMAN[deg];
+  return third === 3 ? r.toLowerCase() + (fifth === 6 ? '°' : '') : r + (fifth === 8 ? '+' : '');
+}
+function oneChordGen(){
+  if (tv === 'phrase' && !isPolyT(cTrack)) return toast('Chords need a poly track (track ' + d2(polyFrom() + 1) + ' on): mono plays one note at a time', 3500);
+  const G = genScope('One chord'); if (!G) return;
+  const y = cs.phrase.y, iv = oneScale(G.kiv || G.sc), root = G.root;
+  const keyName = G.key ? G.key.name : 'C minor';
+  const roll = () => { if (!G.ok()) return; const notes = oneChord(iv, root, oneSet.deg, oneSet.type, oneSet.inv, oneSet.oct); if (!notes.length) return toast('That octave is out of range.');
+    const r = G.P()[y]; for (let c = 0; c < NCOL; c++) r[c] = notes[c] != null ? notes[c] : -1; r[IC] = G.ins;
+    songEdit(); if (pnoeOn) aud(r); toast(`Chord on row ${rS(y)}: ${oneName(iv, oneSet.deg)} of ${keyName} · ${notes.map(noteS).join(' ')}`); };
+  genPanel('One chord', `One chord on row ${rS(y)} of this phrase, from ` + (G.key ? `${G.key.name} (${G.key.from})` : 'C minor (no key found in the song yet: set Project › Song › SCALE to choose)') + '.',
+    ({field}) => {
+      field('Degree', selOf(ONE_ROMAN.map((_, i) => [i, oneName(iv, i) + ' · on ' + ROOTS[(root + iv[i]) % 12]]), oneSet.deg, v => { oneSet.deg = v; }));
+      field('Type', selOf(ONE_TYPES.map(([t], i) => [i, t]), oneSet.type, v => { oneSet.type = v; }));
+      field('Inversion', selOf([[0, 'Root position'], [1, '1st'], [2, '2nd'], [3, '3rd']], oneSet.inv, v => { oneSet.inv = v; }));
+      field('Octave', selOf([2, 3, 4, 5, 6].map(o => [o, String(o)]), oneSet.oct, v => { oneSet.oct = v; }));
+      genInsField(G, field); },
+    [['▶ / ■', () => playCtx()], ['Write (G)', () => roll(), 'ok']], {g:roll, r:roll});
 }
 /* ===== end MORE GENERATORS ===== */
 
