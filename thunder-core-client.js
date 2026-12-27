@@ -363,7 +363,8 @@
     }
   }
   function ftLate(e) { clearTimeout(e.t); e.t = setTimeout(function () { if (FT.cur === e) { ftClose(e); ftFail(e, 'the engine did not answer'); ftPump(); } }, FONT_LATE_MS); }
-  function mb(b) { return b < 1e6 ? '1 MB' : Math.round(b / 1048576) + ' MB'; }
+  function ftRoom() { var r = (NC.maxPadBytes || 0) - P.bytes; for (var k in FT.m) if (FT.m[k].st === 2) r -= FT.m[k].held; return Math.max(0, r); }
+  function mb(b) { return b < 1e6 ? 'under 1 MB' : Math.round(b / 1048576) + ' MB'; }
   function ftFail(e, why, room) {
     e.st = -1; e.why = 'the SoundFont \u201c' + (e.w && e.w.label || 'SoundFont') + '\u201d ' + why; e.room = !!room; e.c = null; log('native core client: ' + e.name + ': ' + why);
     if (playSent && !FT.bad[e.name]) { FT.bad[e.name] = 1; try { host.toast('A pad can\u2019t play live: ' + e.why + '.', 4500); } catch (x) { /* ignore */ } }
@@ -375,7 +376,7 @@
       clearTimeout(e.t); FT.cur = null; if (m.o != null || m.st === 2) send({ t: 'font.close', key: e.key });
       if (m.rc === -8 && ++e.tries < 40) { e.st = 0; e.at = nowMs() + 250; setTimeout(ftPump, 270); return; }   // busy: again
       if (m.rc === -2) { e.st = 0; return; }                                                                   // the engine is down: all of it again when it is back
-      if (m.rc === -4) ftFail(e, 'needs ' + (e.c && e.c.pcm ? mb(e.c.pcm) : 'more memory') + (e.c && e.c.pcm ? ' and the engine has ' + mb(NC.maxPadBytes || 0) + ' for all pads' : ' than the engine has'), true);
+      if (m.rc === -4) ftFail(e, 'needs ' + (e.c && e.c.pcm ? mb(e.c.pcm) : 'more memory') + (e.c && e.c.pcm ? ' and the engine has about ' + mb(ftRoom()) + ' left for it' : ' than the engine has'), true);
       else ftFail(e, m.rc === -5 ? 'found no memory' : m.rc === -7 ? 'could not be read' : 'was refused (rc ' + m.rc + ')', m.rc === -5);
       ftPump(); return;
     }
