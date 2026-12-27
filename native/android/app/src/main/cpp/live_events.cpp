@@ -164,6 +164,14 @@ bool eventIsCritical(int type) {
   return type == THUNDER_LIVE_EV_STATE || type == THUNDER_LIVE_EV_HELD || type == THUNDER_LIVE_EV_SONG || type == THUNDER_LIVE_EV_PADS || type == THUNDER_LIVE_EV_ERROR;
 }
 
+bool recordIsCritical(const unsigned char* r, int bytes) {   // N4: as eventIsCritical, and a player voice that ended, waits or was refused (its "playing" positions may be dropped: the next one follows)
+  thunder_live_ev_head h;
+  if (!take(r, bytes, &h)) return false;
+  if (h.type != THUNDER_LIVE_EV_PLAYER) return eventIsCritical(h.type);
+  thunder_live_ev_player p;
+  return take(r, bytes, &p) && p.state != THUNDER_LIVE_PLAYER_PLAYING;
+}
+
 bool eventToJson(const unsigned char* r, int bytes, std::string* out) {
   thunder_live_ev_head h;
   if (!take(r, bytes, &h) || h.bytes > bytes) return false;
@@ -235,6 +243,8 @@ bool eventToJson(const unsigned char* r, int bytes, std::string* out) {
     case THUNDER_LIVE_EV_PADS: { thunder_live_ev_pads s; if (!take(r, bytes, &s)) return false; ap(out, "{\"t\":\"pads\",\"id\":%lld,\"f\":%lld}", (long long)s.id, (long long)s.h.f); return true; }
     case THUNDER_LIVE_EV_ERROR: { thunder_live_ev_error e; if (!take(r, bytes, &e)) return false;
       ap(out, "{\"t\":\"err\",\"where\":\"%s\",\"msg\":\"%s code %d value %d\",\"code\":%d,\"fatal\":%s,\"value\":%d,\"f\":%lld}", whereName(e.where), whereName(e.where), e.code, e.value, e.code, e.fatal ? "true" : "false", e.value, (long long)e.h.f); return true; }
+    case THUNDER_LIVE_EV_PLAYER: { thunder_live_ev_player p; if (!take(r, bytes, &p)) return false;   // N4: {t:"player.pos", voice, tag, st, f, pos, inc} (NOTE-ON-BRIDGE.md "The buffer player"); %.12g keeps a fraction at frame 28800000
+      ap(out, "{\"t\":\"player.pos\",\"voice\":%d,\"tag\":%u,\"st\":%d,\"f\":%lld,\"pos\":%.12g,\"inc\":%.12g}", p.voice, p.tag, p.state, (long long)p.h.f, std::isfinite(p.pos) ? p.pos : 0.0, std::isfinite(p.inc) ? p.inc : 0.0); return true; }
     case THUNDER_LIVE_EV_DRYLVL: { thunder_live_ev_drylvl d; if (!take(r, bytes, &d)) return false;   // N1: {t:"dry.lvl", f, pk, voices, notes, noPad}
       ap(out, "{\"t\":\"dry.lvl\",\"f\":%lld,\"pk\":%.6g,\"voices\":%d,\"notes\":%u,\"noPad\":%u}", (long long)d.h.f, (double)(std::isfinite(d.pk) ? d.pk : 0.f), d.voices, d.notes, d.no_pad); return true; }
     case THUNDER_LIVE_EV_LATE: { thunder_live_ev_late l; if (!take(r, bytes, &l)) return false;

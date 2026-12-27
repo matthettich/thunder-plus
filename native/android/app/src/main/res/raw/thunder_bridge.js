@@ -28,6 +28,11 @@
         raw(JSON.stringify(msg));
       });
     },
+    /* N4: a message with bytes (player.data): the JSON string, then the ArrayBuffer (transferred: the caller's buffer is empty afterwards), with nothing in between. */
+    bin: function (msg, buffer) {
+      var head = JSON.stringify(msg);
+      if (port) { port.postMessage(head); port.postMessage(buffer, [buffer]); } else { queue.push(head); queue.push(buffer); }
+    },
     on: function (t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
     off: function (t, fn) { var hs = handlers[t]; if (hs) handlers[t] = hs.filter(function (h) { return h !== fn; }); },
     /* Path (a): ArrayBuffer chunks on the port. `f32` is one Float32Array; chunkBytes <= 1 MB, or 0 for one message. */

@@ -30,6 +30,8 @@ class PutStore {
   void clear();
   int64_t held() const { return held_; }
   int lastPid() const { return lastPid_; }
+  // N4: a player.data header took the next binary message: the armed put header (if any) is gone; its transfer stays. True when one was armed.
+  bool disarm() { const bool had = cur_.valid; cur_ = Hdr(); return had; }
   int inFlight() const { return (int)parts_.size(); }
 
  private:

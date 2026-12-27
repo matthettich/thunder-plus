@@ -23,6 +23,7 @@ enum class Op {
   DryLive,   // N3: `dry.live {pad, voice?, waves?, bpm?}`: a live engine for a pad's dry notes (hello caps.dryLive)
   NoteOnDry, NoteOffDry,   // N1: note.on / note.off with track -1 (no track; hello caps.noteDry; NOTE-ON-BRIDGE.md "Dry notes")
   LiveReady,   // n1/live-pad-note-on: `live.ready {}`: the shell sends the `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed (LiveEngine::resendReady)
+  PlayerOpen, PlayerData, PlayerClose, PlayerPlay, PlayerStop,   // N4: the buffer player on the dry bus (hello caps.player; NOTE-ON-BRIDGE.md "The buffer player")
   RenderStart, RenderCancel,   // n1/native-render
   ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?, tr?}: hz, frames, st (1 on / 0 off), scopeTr (n1/track-analysers: -1 the master, 0..31 a track's tap) (docs/port/SCOPE-TAP.md)
 };
@@ -53,6 +54,8 @@ struct Call {
   double vel = 1;
   // NoteOnDry (N1, live.h "DRY NOTES"): voice, pad, v = note, vel, n = pan (as NoteOn), mode = flags (2 reverse, 4 no limiter, 8 tie), from (-1 none), glide, release, nx; NoteOffDry: voices (bit = voice), cut
   int voice = 0; double from = -1, glide = 0, release = 0; uint32_t voices = 0; bool cut = false;
+  // Player* (N4): only the fields of the op. `bad` (Open / Data / Play): a field was missing or out of range; the session still answers with the message's own event (rc -1), echoing what could be read
+  struct Player { int clip = -1, voice = -1, ch = 0; int64_t key = -1, frames = 0, off = 0, n = 0, from = 0, to = 0, pos = 0; uint32_t tag = 0, flags = 0, voices = 0; double sr = 0, rate = 1, gain = 1, fade = 0.005; bool bad = false; } pl;
   // DryLive (N3): pad (-1: every pad, only with no voice), raw = the voice's JSON ("" = clear), raw2 = the waves patch's JSON ("" = none), bpm
   // NoteOn's shape (n1/note-on-chop, live.h thunder_live_note_on_x): nx.has 0 = none (thunder_live_note_on, as before); the bits and members are live.h's THUNDER_LIVE_NX_* / thunder_live_note_x
   struct NoteX { uint32_t has = 0; double ofs = 0, ofsSec = 0, durSec = 0, rel = 0, stBpm = 0, stBeats = 0, stGs = 0; int stMode = 0, stGrain = 0, stSx = 0, stRp = 0, stX = 0, stPt = 0; } nx;

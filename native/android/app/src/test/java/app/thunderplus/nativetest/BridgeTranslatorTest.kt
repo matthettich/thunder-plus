@@ -271,6 +271,39 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.Lxp(0), call("{\"t\":\"lxp\"}"))
     }
 
+    @Test fun player() {   // N4: the same table as the desktop's test_translator.cpp
+        assertEquals(LiveCall.PlayerOpen(7, 2147483647L, 2, 67108864L, 768000.0), call("{\"t\":\"player.open\",\"clip\":7,\"key\":2147483647,\"ch\":2,\"frames\":67108864,\"sr\":768000}"))
+        assertEquals(LiveCall.PlayerOpen(0, 0L, 1, 1L, 1000.0), call("{\"t\":\"player.open\",\"clip\":0,\"key\":0,\"ch\":1,\"frames\":1,\"sr\":1000}"))
+        val open = linkedMapOf("clip" to "1", "key" to "5", "ch" to "1", "frames" to "10", "sr" to "48000")
+        fun msg(t: String, m: Map<String, String>) = "{\"t\":\"$t\"" + m.entries.joinToString("") { ",\"${it.key}\":${it.value}" } + "}"
+        for ((k, v) in listOf("clip" to "8", "clip" to "-1", "clip" to "1.5", "key" to "-1", "key" to "2147483648", "ch" to "0", "ch" to "3", "frames" to "0", "frames" to "67108865", "sr" to "999", "sr" to "768001", "sr" to "\"48000\""))
+            assertTrue("$k=$v", (call(msg("player.open", open + (k to v))) as LiveCall.PlayerOpen).bad)
+        for (k in open.keys) assertTrue("no $k", (call(msg("player.open", open - k)) as LiveCall.PlayerOpen).bad)
+        val b = call(msg("player.open", open + ("ch" to "3"))) as LiveCall.PlayerOpen; assertEquals(1, b.clip); assertEquals(5L, b.key)
+
+        assertEquals(LiveCall.PlayerData(3, 9L, 32768L, 262144L), call("{\"t\":\"player.data\",\"clip\":3,\"key\":9,\"o\":32768,\"n\":262144}"))
+        val data = linkedMapOf("clip" to "1", "key" to "5", "o" to "0", "n" to "16384")
+        for ((k, v) in listOf("clip" to "8", "key" to "-1", "o" to "-16384", "o" to "100", "o" to "1.5", "n" to "0", "n" to "262145", "n" to "\"4\""))
+            assertTrue("$k=$v", (call(msg("player.data", data + (k to v))) as LiveCall.PlayerData).bad)
+        for (k in data.keys) assertTrue("no $k", (call(msg("player.data", data - k)) as LiveCall.PlayerData).bad)
+
+        val play = linkedMapOf("voice" to "2", "clip" to "1", "tag" to "4294967295", "from" to "10", "to" to "100", "pos" to "10")
+        assertEquals(LiveCall.PlayerPlay(2, 1, 4294967295L, 10L, 100L, 10L, 1.0, 1.0, 0, -1L), call(msg("player.play", play)))
+        assertEquals(LiveCall.PlayerPlay(15, 7, 0L, 0L, 67108864L, 67108863L, 256.0, 4.0, 3, 96000L),
+            call("{\"t\":\"player.play\",\"voice\":15,\"clip\":7,\"tag\":0,\"from\":0,\"to\":67108864,\"pos\":67108863,\"rate\":256,\"gain\":4,\"flags\":3,\"at\":96000}"))
+        for ((k, v) in listOf("voice" to "16", "clip" to "8", "tag" to "-1", "tag" to "4294967296", "from" to "-1", "from" to "11", "pos" to "100", "to" to "10", "pos" to "10.5", "rate" to "0", "rate" to "257", "gain" to "-0.1", "gain" to "4.1", "flags" to "4", "flags" to "\"1\""))
+            assertTrue("$k=$v", (call(msg("player.play", play + (k to v))) as LiveCall.PlayerPlay).bad)
+        for (k in play.keys) assertTrue("no $k", (call(msg("player.play", play - k)) as LiveCall.PlayerPlay).bad)
+
+        assertEquals(LiveCall.PlayerClose(-1), call("{\"t\":\"player.close\",\"clip\":-1}"))
+        assertEquals(LiveCall.PlayerClose(7), call("{\"t\":\"player.close\",\"clip\":7}"))
+        for (bad in listOf("", ",\"clip\":8", ",\"clip\":-2", ",\"clip\":\"1\"")) assertEquals("player.close", refused("{\"t\":\"player.close\"$bad}").where)
+        assertEquals(LiveCall.PlayerStop(65535, 0.005, -1L), call("{\"t\":\"player.stop\",\"voices\":65535}"))
+        assertEquals(LiveCall.PlayerStop(0, 10.0, 7L), call("{\"t\":\"player.stop\",\"voices\":0,\"fade\":10,\"at\":7}"))
+        for (bad in listOf("", ",\"voices\":65536", ",\"voices\":-1", ",\"voices\":1,\"fade\":11", ",\"voices\":1,\"fade\":-1", ",\"voices\":1,\"fade\":\"0\""))
+            assertEquals("player.stop", refused("{\"t\":\"player.stop\"$bad}").where)
+    }
+
     @Test fun dryLive() {   // N3: the same rules as the desktop's test_translator.cpp
         fun dl(f: String) = call("{\"t\":\"dry.live\"$f}") as LiveCall.DryLive
         val a = dl(",\"pad\":255,\"voice\":{\"engine\":\"wavesl\"},\"waves\":{\"modules\":[]},\"bpm\":10")

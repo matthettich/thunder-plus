@@ -34,6 +34,7 @@ import org.json.JSONObject
 //     -> RecInput.kt (the AAudio input, rec_jni.cpp). Arguments are checked as the desktop's bridge_translator.cpp does.
 //   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
 //   * N3: dry.live {pad, voice?, waves?, bpm?} -> thunder_live_dry_pad_live / _clear (voice absent: clear; pad -1: all); always answered by one `dry.live` {pad, rc, pads} event.
+//   * N4: player.open / data / close / play / stop -> thunder_live_player_* (NOTE-ON-BRIDGE.md "The buffer player"); a bad open / data / play is a call with `bad` set, so it is still answered by its own event.
 //   * n1/native-render: render.start (ask) {rid, what, stems?, names?, bits, norm, tail, pdc, sr, name} and render.cancel {rid?} -> LiveBridge.renderStart / nativeRenderStart (the export on the core; CORE-BRIDGE 7.4).
 //   * not on the live host (live.h NOT IN THIS API / later stages): link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
@@ -120,6 +121,13 @@ object BridgeTranslator {
         data class NoteOffDry(val voices: Long, val cut: Boolean, val at: Long) : LiveCall()
         /** N3 (hello caps.dryLive, caps2 bit 7): dry.live: a live engine for a pad's dry notes. voiceJson null = clear (pad -1: every pad); wavesJson the kit's waves patch or null. */
         class DryLive(val pad: Int, val voiceJson: ByteArray?, val wavesJson: ByteArray?, val bpm: Double) : LiveCall()
+        /** N4 (hello caps.player, caps2 bit 8): the buffer player. [bad]: a field was missing or out of range; LiveBridge still answers (rc -1), echoing what could be read. */
+        data class PlayerOpen(val clip: Int, val key: Long, val ch: Int, val frames: Long, val sr: Double, val bad: Boolean = false) : LiveCall()
+        /** N4: player.data's header; the bytes are the next ArrayBuffer. */
+        data class PlayerData(val clip: Int, val key: Long, val off: Long, val n: Long, val bad: Boolean = false) : LiveCall()
+        data class PlayerClose(val clip: Int) : LiveCall()
+        data class PlayerPlay(val voice: Int, val clip: Int, val tag: Long, val from: Long, val to: Long, val pos: Long, val rate: Double, val gain: Double, val flags: Int, val at: Long, val bad: Boolean = false) : LiveCall()
+        data class PlayerStop(val voices: Int, val fade: Double, val at: Long) : LiveCall()
         /** n1/live-pad-note-on (hello caps.livePad, caps2 bit 1): `live.ready {}`: the engine sends its `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed. */
         object LiveReady : LiveCall()
         /** n1/native-render (CORE-BRIDGE 7.4): render.start, an ask. [raw] the whole message (the native side reads and checks every field: render_job.cpp renderSpecFromJson); [name] the file's name for the save
@@ -171,6 +179,14 @@ object BridgeTranslator {
     private fun at(j: JSONObject): Long = if (j.has("at") && !j.isNull("at")) j.optDouble("at", -1.0).toLong() else NOW
     private fun num(j: JSONObject, vararg keys: String): Double? { for (k in keys) if (j.has(k) && !j.isNull(k)) { val v = j.optDouble(k, Double.NaN); if (!v.isNaN()) return v } ; return null }
     private fun intOf(j: JSONObject, k: String): Int? = if (j.has(k) && !j.isNull(k)) (j.opt(k) as? Number)?.toDouble()?.toInt() else null   // Double.toInt() saturates and maps NaN to 0, as the desktop's toInt
+    /** N4: a whole number in [lo]..[hi], or null. */
+    private fun whole(j: JSONObject, k: String, lo: Long, hi: Long): Long? { val d = (j.opt(k) as? Number)?.toDouble() ?: return null; return if (d >= lo.toDouble() && d <= hi.toDouble() && d == Math.floor(d)) d.toLong() else null }
+    /** N4: absent or null: [def]; else a number in [lo]..[hi], or null. */
+    private fun opt(j: JSONObject, k: String, lo: Double, hi: Double, def: Double): Double? { if (!j.has(k) || j.isNull(k)) return def; val d = (j.opt(k) as? Number)?.toDouble() ?: return null; return if (d >= lo && d <= hi) d else null }
+    /** N4: what a bad message's answer echoes. */
+    private fun echo(j: JSONObject, k: String, def: Long): Long = (j.opt(k) as? Number)?.toDouble()?.toLong() ?: def
+    private const val PLAYER_FRAMES = 67108864L
+
     private fun track(v: Any?): Int? = when (v) { is Number -> v.toInt().takeIf { it in 0..32 }; is String -> if (v == "m") 32 else null; else -> null }
 
     fun translate(raw: String): Translation {
@@ -323,6 +339,31 @@ object BridgeTranslator {
                 var bpm = 120.0
                 if (j.has("bpm") && !j.isNull("bpm")) { bpm = (j.opt("bpm") as? Number)?.toDouble() ?: -1.0; if (!(bpm >= 10.0 && bpm <= 999.0)) return refuse("dry.live: bpm must be 10..999") }
                 call(LiveCall.DryLive(pd.toInt(), v?.toString()?.toByteArray(Charsets.UTF_8), if (v == null) null else w?.toString()?.toByteArray(Charsets.UTF_8), bpm))
+            }
+            "player.open" -> {   // N4: the desktop's checks (bridge_translator.cpp player.*)
+                val clip = whole(j, "clip", 0, 7); val key = whole(j, "key", 0, Int.MAX_VALUE.toLong()); val ch = whole(j, "ch", 1, 2)
+                val frames = whole(j, "frames", 1, PLAYER_FRAMES); val sr = if (j.has("sr") && !j.isNull("sr")) opt(j, "sr", 1000.0, 768000.0, 0.0) else null
+                call(LiveCall.PlayerOpen((clip ?: echo(j, "clip", -1)).toInt(), key ?: echo(j, "key", -1), (ch ?: 0L).toInt(), frames ?: 0L, sr ?: 0.0,
+                    clip == null || key == null || ch == null || frames == null || sr == null))
+            }
+            "player.data" -> {
+                val clip = whole(j, "clip", 0, 7); val key = whole(j, "key", 0, Int.MAX_VALUE.toLong()); val o = whole(j, "o", 0, PLAYER_FRAMES); val n = whole(j, "n", 1, 262144)
+                call(LiveCall.PlayerData((clip ?: echo(j, "clip", -1)).toInt(), key ?: echo(j, "key", -1), o ?: echo(j, "o", 0), n ?: echo(j, "n", 0),
+                    clip == null || key == null || o == null || o % 16384L != 0L || n == null))
+            }
+            "player.play" -> {
+                val voice = whole(j, "voice", 0, 15); val clip = whole(j, "clip", 0, 7); val tag = whole(j, "tag", 0, 4294967295L)
+                val from = whole(j, "from", 0, PLAYER_FRAMES); val to = whole(j, "to", 0, PLAYER_FRAMES); val pos = whole(j, "pos", 0, PLAYER_FRAMES)
+                val rate = opt(j, "rate", 0.001, 256.0, 1.0); val gain = opt(j, "gain", 0.0, 4.0, 1.0)
+                val flags = if (j.has("flags") && !j.isNull("flags")) whole(j, "flags", 0, 3) else 0L
+                val bad = voice == null || clip == null || tag == null || from == null || to == null || pos == null || rate == null || gain == null || flags == null || !(from <= pos && pos < to)
+                call(LiveCall.PlayerPlay((voice ?: echo(j, "voice", -1)).toInt(), (clip ?: -1L).toInt(), tag ?: (echo(j, "tag", 0) and 0xFFFFFFFFL), from ?: 0L, to ?: 0L, pos ?: 0L, rate ?: 1.0, gain ?: 1.0, (flags ?: 0L).toInt(), at(j), bad))
+            }
+            "player.close" -> call(LiveCall.PlayerClose((whole(j, "clip", -1, 7) ?: return refuse("player.close: clip must be 0..7 or -1")).toInt()))
+            "player.stop" -> {
+                val voices = whole(j, "voices", 0, 65535) ?: return refuse("player.stop: voices must be a mask 0..65535")
+                val fade = opt(j, "fade", 0.0, 10.0, 0.005) ?: return refuse("player.stop: fade must be 0..10 seconds")
+                call(LiveCall.PlayerStop(voices.toInt(), fade, at(j)))
             }
             "live.ready" -> call(LiveCall.LiveReady)   // n1/live-pad-note-on: no fields
             "note.off" -> {
@@ -602,6 +643,8 @@ class PutStore(private val maxBytes: Long = 256L shl 20, private val staleMs: Lo
     fun take(id: Int): Buf? = done[id]
     fun free(id: Int) { done.remove(id)?.let { held -= it.data.sumOf { d -> d.size.toLong() } } }
     fun clear() { cur = null; parts.clear(); done.clear(); held = 0 }
+    /** N4: a player.data header took the next ArrayBuffer: the armed put header (if any) is gone; its transfer stays. True when one was armed. */
+    fun disarm(): Boolean { val had = cur != null; cur = null; return had }
     /** NAT-027: the chunk that header was waiting for was refused. Drops the header and its transfer; returns the pid (or -1). */
     fun abandonCurrent(): Int { val pid = cur?.optInt("pid", -1) ?: -1; cur = null; if (pid >= 0) dropPid(pid); return pid }
 }

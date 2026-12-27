@@ -61,6 +61,8 @@ class EventQueue {
 };
 
 bool eventIsCritical(int type);
+// N4: the same for a whole record: the player's depends on its state.
+bool recordIsCritical(const unsigned char* r, int bytes);
 
 }  // namespace tpa
 #endif

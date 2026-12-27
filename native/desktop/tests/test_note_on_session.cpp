@@ -109,6 +109,61 @@ int main() {
     CHECK(count("\"t\":\"dry.live\",\"pad\":-1,\"rc\":0,\"pads\":[]}") == 1, "dry.live pad -1: no pad is live");
     CHECK(quiet(), "the cleared engine's note ends");
     CHECK(count("\"t\":\"err\"") == errs2, "dry.live gives no err event"); }
+  // N4: THE BUFFER PLAYER (hello caps.player): open, data in two chunks (header, then the "B:" bytes), play; what is refused is still answered
+  CHECK(count("\"player\":true") >= 1, "hello caps say player");
+  { auto quiet = [&] { for (int i = 0; i < 100; i++) { peak.store(0.f); std::this_thread::sleep_for(std::chrono::milliseconds(100)); if (peak.load() < 1e-4f) return true; } return false; };
+    auto wait = [&](const char* a, const char* b, int n) { for (int i = 0; i < 300 && count(a, b) < n; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); return count(a, b) >= n; };
+    std::vector<float> x(20000 * 2); for (size_t i = 0; i < 20000; i++) { x[i] = 0.5f * std::sin((float)i * 0.05f); x[20000 + i] = x[i]; }   // L then R
+    auto chunk = [&](size_t off, size_t n) { std::vector<float> c(x.begin() + (long)off, x.begin() + (long)(off + n)); c.insert(c.end(), x.begin() + (long)(20000 + off), x.begin() + (long)(20000 + off + n)); return "B:" + tpd::base64Encode((const uint8_t*)c.data(), c.size() * 4); };
+    auto data = [&](int key, int off, int n) { s.post("{\"t\":\"player.data\",\"clip\":2,\"key\":" + std::to_string(key) + ",\"o\":" + std::to_string(off) + ",\"n\":" + std::to_string(n) + "}"); };
+    auto play = [&](int tag, const char* extra = "") { s.post("{\"t\":\"player.play\",\"voice\":1,\"clip\":2,\"tag\":" + std::to_string(tag) + ",\"from\":0,\"to\":20000,\"pos\":0" + extra + "}"); };
+    CHECK(quiet(), "silence before the player");
+    const int errs = count("\"t\":\"err\"");
+    s.post("{\"t\":\"player.open\",\"clip\":2,\"key\":77,\"ch\":2,\"frames\":20000,\"sr\":48000}"); s.drain();
+    CHECK(count("{\"t\":\"player.clip\",\"clip\":2,\"key\":77,\"rc\":0}") == 1, "player.open answered rc 0");
+    data(77, 0, 16384); s.post(chunk(0, 16384)); data(77, 16384, 3616); s.post(chunk(16384, 3616)); s.drain();
+    CHECK(count("\"rc\":0,\"o\":0,\"n\":16384}") == 1 && count("\"rc\":0,\"o\":16384,\"n\":3616}") == 1, "both chunks answered rc 0");
+    peak.store(0.f); play(901); s.drain();
+    for (int i = 0; i < 200 && !(peak.load() > 0.1f); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(peak.load() > 0.1f, "the clip sounds (peak %g)", peak.load());
+    CHECK(wait("\"t\":\"player.pos\",\"voice\":1,\"tag\":901,\"st\":1,", "\"inc\":1}", 1), "a playing player.pos");
+    CHECK(wait("\"tag\":901,\"st\":0,", "\"t\":\"player.pos\"", 1), "the ended player.pos");
+    play(902, ",\"flags\":1"); s.drain(); CHECK(wait("\"tag\":902,\"st\":1,", "", 1), "a looping play");
+    s.post("{\"t\":\"player.stop\",\"voices\":2}"); s.drain(); CHECK(wait("\"tag\":902,\"st\":0,", "", 1) && quiet(), "player.stop ends it");
+    CHECK(count("\"t\":\"err\"") == errs, "no err event from a good open, data, play and stop");
+    // refusals, each answered
+    data(78, 0, 16384); s.post(chunk(0, 16384)); s.drain();
+    CHECK(count("\"key\":78,\"rc\":-1,\"o\":0,\"n\":16384}") == 1, "another key: rc -1");
+    data(77, 0, 16384); s.post(chunk(0, 3616)); s.drain();
+    CHECK(count("\"key\":77,\"rc\":-1,\"o\":0,\"n\":16384}") == 1, "the wrong number of bytes: rc -1");
+    data(77, 100, 16384); s.post(chunk(0, 16384)); s.drain();
+    CHECK(count("\"key\":77,\"rc\":-1,\"o\":100,\"n\":16384}") == 1, "an offset off the block: rc -1");
+    s.post("{\"t\":\"player.open\",\"clip\":9,\"key\":5,\"ch\":1,\"frames\":10,\"sr\":48000}"); s.drain();
+    CHECK(count("{\"t\":\"player.clip\",\"clip\":9,\"key\":5,\"rc\":-1}") == 1, "a bad open: rc -1");
+    s.post("{\"t\":\"player.play\",\"voice\":1,\"clip\":2,\"tag\":903,\"from\":0,\"to\":10,\"pos\":10}"); s.drain();
+    CHECK(count("{\"t\":\"player.pos\",\"voice\":1,\"tag\":903,\"st\":-1,\"rc\":-1}") == 1, "a bad range: one player.pos st -1");
+    s.post("{\"t\":\"player.play\",\"voice\":1,\"clip\":5,\"tag\":904,\"from\":0,\"to\":10,\"pos\":0}"); s.drain();
+    CHECK(count("\"tag\":904,\"st\":-1,\"rc\":-1}") == 1, "a clip that is not open: refused by the core");
+    CHECK(count("\"t\":\"err\"") == errs, "open / data / play refusals are their own events, not err");
+    s.post("{\"t\":\"player.stop\",\"voices\":70000}"); s.drain(); CHECK(count("\"t\":\"err\"", "player.stop") == 1, "a bad stop: an err event");
+    // a binary message belongs to the LAST header: player.data's replaces a put.header and the other way round
+    const std::string put = "{\"t\":\"put.header\",\"pid\":9,\"id\":1,\"c\":0,\"o\":0,\"n\":16384,\"last\":true,\"sr\":48000,\"ch\":1,\"frames\":16384}";
+    const std::string mono = "B:" + tpd::base64Encode((const uint8_t*)x.data(), 16384 * 4);
+    data(77, 0, 16384); s.post(chunk(0, 16384)); s.post(put); s.post(mono); s.drain();
+    CHECK(count("\"t\":\"put.done\",\"pid\":9,\"ok\":true") == 1, "put still works after a player.data");
+    const int ok0 = count("\"rc\":0,\"o\":0,\"n\":16384}");
+    data(77, 0, 16384); s.post(put); s.post(mono); s.drain();
+    CHECK(count("\"t\":\"put.done\",\"pid\":9,\"ok\":true") == 2 && count("\"key\":77,\"rc\":-1,\"o\":0,\"n\":16384}") == 2, "put.header replaces a waiting player.data, which is answered rc -1");
+    s.post(put); data(77, 0, 16384); s.post(chunk(0, 16384)); s.drain();
+    CHECK(count("\"rc\":0,\"o\":0,\"n\":16384}") == ok0 + 1 && count("\"t\":\"err\"", "put header is dropped") == 1, "player.data replaces an armed put.header");
+    s.post("{\"t\":\"player.close\",\"clip\":-1}"); data(77, 0, 16384); s.post(chunk(0, 16384)); s.drain();
+    CHECK(count("\"key\":77,\"rc\":-1,\"o\":0,\"n\":16384}") == 3, "data after close: rc -1");
+    // engine down
+    host.shutdown();
+    s.post("{\"t\":\"player.open\",\"clip\":0,\"key\":6,\"ch\":1,\"frames\":10,\"sr\":48000}");
+    s.post("{\"t\":\"player.data\",\"clip\":0,\"key\":6,\"o\":0,\"n\":10}"); s.post("B:" + tpd::base64Encode((const uint8_t*)x.data(), 40));
+    s.post("{\"t\":\"player.play\",\"voice\":0,\"clip\":0,\"tag\":905,\"from\":0,\"to\":10,\"pos\":0}"); s.drain();
+    CHECK(count("{\"t\":\"player.clip\",\"clip\":0,\"key\":6,\"rc\":-2}") == 1 && count("\"key\":6,\"rc\":-2,\"o\":0,\"n\":10}") == 1 && count("\"tag\":905,\"st\":-1,\"rc\":-2}") == 1, "engine down: open, data and play each answered rc -2"); }
   run = false; dev.join(); s.shutdown(); host.shutdown();
   std::printf("note_on_session: %d checks, %d failed\n", g_checks, g_fail);
   return g_fail ? 1 : 0;

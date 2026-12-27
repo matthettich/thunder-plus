@@ -1270,6 +1270,36 @@ JNIEXPORT jstring JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeDryLi
   return jstr(env, tpa::dryLiveEvent(pad, rc, rc > -1000 ? *res : tpa::DryLiveRes()));   // (-1000 dropped, -1001 timed out: the task may still be writing res)
   TPA_JNI_CATCH("nativeDryLive", env->NewStringUTF("")) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOffDry(JNIEnv*, jobject, jlong voices, jboolean cut, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off_dry(L, (uint32_t)voices, cut != JNI_FALSE ? 1 : 0, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOffDry", THUNDER_LIVE_E_MEMORY) }
+// N4: the buffer player (live.h BUFFER PLAYER, caps2 THUNDER_LIVE_CAP2_PLAYER). A dropped or timed-out control task is -8. The bytes of a chunk are copied once, into a shared buffer the task keeps (it may outlive the wait).
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerOpen(JNIEnv*, jobject, jint clip, jint ch, jlong frames, jdouble rate) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_player_open(L, clip, ch, (int64_t)frames, rate); }, 10000);
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativePlayerOpen", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerData(JNIEnv* env, jobject, jint clip, jlong off, jint ch, jint n, jbyteArray bytes) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  if (!bytes || (ch != 1 && ch != 2) || n <= 0 || (int64_t)env->GetArrayLength(bytes) != (int64_t)n * 4 * ch) return THUNDER_LIVE_E_ARG;
+  auto buf = bytesOf(env, bytes); if (buf->size() != (size_t)n * 4 * (size_t)ch) return THUNDER_LIVE_E_MEMORY;
+  const int rc = eng->call([=](thunder_live* L) { const uint8_t* l = buf->data(); return thunder_live_player_data(L, clip, (int64_t)off, l, ch == 2 ? l + (size_t)n * 4 : nullptr, n); });
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativePlayerData", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerClose(JNIEnv*, jobject, jint clip) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_player_close(L, clip); });
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativePlayerClose", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerPlay(JNIEnv*, jobject, jint voice, jint clip, jint flags, jlong tag, jlong from, jlong to, jlong pos, jdouble rate, jdouble gain, jlong at) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  thunder_live_player_note n; std::memset(&n, 0, sizeof n);
+  n.size = sizeof n; n.voice = voice; n.clip = clip; n.flags = (uint32_t)flags; n.tag = (uint32_t)tag; n.from = (int64_t)from; n.to = (int64_t)to; n.pos = (int64_t)pos; n.rate = rate; n.gain = gain; n.at = at < 0 ? THUNDER_LIVE_NOW : (int64_t)at;
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_player_play(L, &n); });
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativePlayerPlay", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerStop(JNIEnv*, jobject, jint voices, jdouble fade, jlong at) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const int rc = eng->call([=](thunder_live* L) { return thunder_live_player_stop(L, (uint32_t)voices, fade, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativePlayerStop", THUNDER_LIVE_E_MEMORY) }
 // n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }
