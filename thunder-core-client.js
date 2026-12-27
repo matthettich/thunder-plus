@@ -477,6 +477,7 @@
       if (errN++ < 30) try { if (host.pbLog) host.pbLog('native engine: ' + (m.where || '?') + ': ' + (m.msg || '')); } catch (e) { /* ignore */ }   // non-fatal: the playback report only
     });
     on('scope', onScope);
+    if (clipCap()) { on('player.clip', onClip); on('player.pos', onClipPos); }   // N4: the buffer player
     if (dryCap()) on('dry.live', onDryLive);   // N3: which pads play their live engine on dry notes
     on('live.ready', onLiveReady);   // build 807: which live-engine pads a note.on plays, per track (caps.livePad)
     on('chains.tel', onChTel);   // build 803: the chains screen's read-outs from the native engine   // build 802: the master's samples for the scope / spectrum screens
@@ -1402,7 +1403,99 @@
     if (!P.running) pump();
     return h;
   };
-  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); dryReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
+  /* THE BUFFER PLAYER (N4, build 913; hello caps.player; docs/port/NOTE-ON-BRIDGE.md "The buffer player" on `native`): a plain sound with no pad (preset and sample browsers, the sample editor and a recorded take, the test tone) plays in the
+     engine, on the dry notes' bus. NC.clipPlay(o) returns a handle, or null: the page plays it itself, as before.
+     o: {L, R?, sr, id? (what the sound is known by; L), from?, to?, pos? (frames), rate?, gain?, nolim?, loop?, voice ('pre' 'smb' 'rcd' 'tone': one voice each, a new play takes it over; anything else: one of twelve), group (clipDrop), ended, fail}.
+     The engine has its own copy: opened once (`player.open`), filled in the order it is needed, from the play position on, two messages on their way at most; only what a sounding handle's range asks for is sent, and nothing more once it stops. The play is
+     sent right after the first chunk: the engine starts as soon as a tenth of a second is there. A second play of the same sound sends nothing but the play.
+     o.fail: the engine refused it or did not start it in CLIP_WAIT_MS: the page plays it. o.ended: it is over (its end, a stop, another play on its voice, a rebuilt engine). h.pos(): the clip frame HEARD now, on the engine's clock. h.stop(fade s). */
+  var CB = 16384, CLIP_N = 8, CLIP_MAX = 268435456, CLIP_WAIT_MS = 1000, CLIP_IDLE_MS = 30000, CLIP_VOICE = { pre: 0, smb: 1, rcd: 2, tone: 3 };
+  var CP = { clips: [], v: [], tag: 0, key: 0, fly: 0, flyT: 0, idleT: 0, retryT: 0, opened: 0, sent: 0, bytes: 0, failed: 0 };
+  function clipCap() { return dryCap() && NC.caps.player === true && !!tc && typeof tc.bin === 'function'; }
+  NC.clipOk = function () { return clipCap() && NC.dryOk(); };
+  NC.clipStats = function () { return { open: CP.clips.filter(Boolean).length, opened: CP.opened, chunks: CP.sent, bytes: CP.bytes, fly: CP.fly, playing: CP.v.filter(Boolean).length, failed: CP.failed }; };
+  function clipClose(i) { var c = CP.clips[i]; if (!c) return; CP.clips[i] = null; for (var k = 0; k < CP.v.length; k++) if (CP.v[k] && CP.v[k].c === c) CP.v[k].done(); if (clipCap()) send({ t: 'player.close', clip: i }); }
+  function clipBusy(c) { return CP.v.some(function (h) { return h && h.c === c; }); }
+  function clipGet(o) {
+    var id = o.id || o.L, i, c, R = o.R || null; for (i = 0; i < CLIP_N; i++) { c = CP.clips[i]; if (c && c.id === id && c.sr === o.sr && c.frames === o.L.length) { c.at = nowMs(); return c; } }
+    var n = o.L.length, ch = R ? 2 : 1, bytes = n * 4 * ch; if (bytes > CLIP_MAX) return null;
+    if (R && R.length !== n) { var x = new Float32Array(n); x.set(R.subarray(0, n)); R = x; }
+    for (;;) {   // room: a free name and the engine's budget; what was used longest ago goes first, a sounding one last
+      var free = -1, sum = bytes, old = -1, q = Infinity; for (i = CLIP_N - 1; i >= 0; i--) { c = CP.clips[i]; if (!c) { free = i; continue; } sum += c.bytes; var w = c.at + (clipBusy(c) ? 1e12 : 0); if (w < q) { q = w; old = i; } }
+      if (free >= 0 && sum <= CLIP_MAX) break; clipClose(old);
+    }
+    c = { i: free, key: ++CP.key, id: id, L: o.L, R: R, sr: o.sr, frames: n, ch: ch, bytes: bytes, have: new Uint8Array(Math.ceil(n / CB)), n: 0, busy: 0, at: nowMs(), group: o.group || '' };   // have: 0 not sent, 1 on its way, 2 there
+    CP.clips[free] = c; CP.opened++; send({ t: 'player.open', clip: free, key: c.key, ch: ch, frames: n, sr: o.sr }); return c;
+  }
+  // The next blocks a sounding handle needs: from where it is to the end of its range, then from the range's start. The newest handle first.
+  function clipNext() {
+    var L = CP.v.filter(Boolean).sort(function (a, b) { return b.tag - a.tag; });
+    for (var k = 0; k < L.length; k++) {
+      var h = L[k], c = h.c, b0 = Math.floor(h.from / CB), b1 = Math.ceil(h.to / CB), at = Math.max(b0, Math.min(b1 - 1, Math.floor(h.ask() / CB)));
+      for (var j = 0; j < b1 - b0; j++) { var b = b0 + (at - b0 + j) % (b1 - b0); if (c.have[b]) continue; var e = b + 1, max = c.n < 2 ? 2 : 8; while (e < b1 && e - b < max && !c.have[e]) e++; return { c: c, b: b, e: e }; }
+    }
+    return null;
+  }
+  function clipFeed() {
+    if (CP.fly >= 2 && nowMs() - CP.flyT > 3000) { CP.fly = 0; for (var q = 0; q < CLIP_N; q++) if (CP.clips[q]) for (var u = 0; u < CP.clips[q].have.length; u++) if (CP.clips[q].have[u] === 1) CP.clips[q].have[u] = 0; }   // a chunk was never answered (the shell's queue was full): again
+    while (CP.fly < 2 && NC.clipOk()) {
+      var x = clipNext(); if (!x) return; var c = x.c, o = x.b * CB, n = Math.min(x.e * CB, c.frames) - o, f = new Float32Array(n * c.ch);
+      f.set(c.L.subarray(o, o + n)); if (c.ch > 1) f.set(c.R.subarray(o, o + n), n);
+      for (var b = x.b; b < x.e; b++) c.have[b] = 1; c.n++; CP.fly++; CP.flyT = nowMs(); CP.sent++; CP.bytes += f.byteLength;
+      try { tc.bin({ t: 'player.data', clip: c.i, key: c.key, o: o, n: n }, f.buffer); } catch (e) { CP.fly--; log('native core client: player.data', e); clipBad(c, 'it could not be sent'); }
+    }
+  }
+  function clipBad(c, why) { var L = CP.v.filter(function (h) { return h && h.c === c; }); for (var i = 0; i < L.length; i++) L[i].give(why); if (CP.clips[c.i] === c) clipClose(c.i); }
+  function onClip(m) {   // the answer to an open (no `o`) or to a chunk
+    if (!m) return; var c = CP.clips[m.clip | 0], data = m.o != null; if (data) CP.fly = Math.max(0, CP.fly - 1);
+    if (c && c.key === m.key) {
+      if (data) for (var b = Math.floor(m.o / CB), e = Math.ceil((m.o + m.n) / CB); b < e && b < c.have.length; b++) c.have[b] = m.rc ? 0 : 2;
+      if (m.rc === -8 && data && !(++c.busy > 100)) { clearTimeout(CP.retryT); CP.retryT = setTimeout(clipFeed, 20); return; }
+      if (m.rc) clipBad(c, (data ? 'player.data' : 'player.open') + ': rc ' + m.rc);
+    }
+    clipFeed();
+  }
+  function onClipPos(m) {
+    var h = m ? CP.v[m.voice | 0] : null; if (!h || h.tag !== m.tag) return;
+    if (m.st === -1) return h.give('player.play: rc ' + m.rc);
+    if (m.st === 0) return h.done();
+    h.st = m.st; h.p0 = +m.pos; h.f0 = +m.f; h.inc = +m.inc; h.seenT = nowMs(); if (m.st === 1 && !h.begun) { h.begun = true; clearTimeout(h.w); } if (h.begun) h.watch();
+  }
+  function ClipH(o, c, v) { this.clip = true; this.o = o; this.c = c; this.voice = v; this.tag = ++CP.tag; this.from = 0; this.to = 0; this.p = 0; this.st = 2; this.p0 = 0; this.f0 = null; this.inc = 0; this.seenT = 0; this.begun = false; this.over = false; this.w = 0; }
+  // The host frame heard now: the playhead's map (hostT) the other way round, without the song master's latency: the dry bus is behind it
+  function heardF() { return PH.have ? PH.f0 + (nowMs() - PH.w0 - PH.off) / 1000 * PH.sr - PH.lat : null; }
+  ClipH.prototype.at = function (f) {
+    if (this.f0 == null) return this.p; if (this.st !== 1) return this.p0; var d = f == null ? (nowMs() - this.seenT) / 1000 * NC.sr : f - this.f0, p = this.p0 + this.inc * Math.max(d, -NC.sr);
+    if (p < this.p && !this.o.loop) p = this.p; if (p >= this.to) p = this.o.loop ? this.from + (p - this.from) % (this.to - this.from) : this.to; return Math.max(this.from, p);
+  };
+  ClipH.prototype.pos = function () { return this.at(heardF()); };
+  ClipH.prototype.ask = function () { return Math.min(this.to - 1, this.f0 == null ? this.p : this.st !== 1 ? this.p0 : this.at(NC.frameIn(0))); };   // where the engine reads
+  ClipH.prototype.out = function () { clearTimeout(this.w); if (CP.v[this.voice] === this) CP.v[this.voice] = null; this.c.at = nowMs(); this.over = true; clipIdle(); };
+  ClipH.prototype.done = function () { if (this.over) return; this.out(); try { if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: buffer player', e); } };
+  ClipH.prototype.give = function (why) {   // the page plays it
+    if (this.over) return; this.out(); CP.failed++; var s = 'buffer player: ' + why + '; the page plays it'; log('native core client: ' + s); try { if (host && host.pbLog) host.pbLog(s); } catch (e) { /* ignore */ }
+    try { if (this.o.fail) this.o.fail(); else if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: buffer player', e); }
+  };
+  ClipH.prototype.watch = function () { var h = this; clearTimeout(h.w); if (h.over) return; if (h.st !== 1) { h.w = setTimeout(function () { clipFeed(); h.watch(); }, 1000); return; } h.w = setTimeout(function () { h.done(); }, h.o.loop ? 10000 : (h.to - h.p0) / Math.max(1e-9, h.inc) / NC.sr * 1000 + 3000); };   // its end was never said (the engine speaks ten times a second)
+  ClipH.prototype.stop = function (fade) { if (this.over) return; if (NC.on && tc) send({ t: 'player.stop', voices: Math.pow(2, this.voice), fade: numIn(fade, 0, 10, 0.005) }); this.done(); };
+  function clipVoice(name) { var v = CLIP_VOICE[name]; if (v != null) return v; var best = 4; for (var k = 4; k < 16; k++) { if (!CP.v[k]) return k; if (CP.v[k].tag < CP.v[best].tag) best = k; } return best; }
+  NC.clipPlay = function (o) {
+    if (!o || !o.L || !(o.L.length > 0) || !(o.sr >= 1000 && o.sr <= 768000) || !NC.clipOk()) return null;
+    var n = o.L.length, from = Math.round(numIn(o.from, 0, n - 1, 0)), to = Math.round(numIn(o.to, 0, n, n)); if (to <= from) return null;
+    var v = clipVoice(o.voice), was = CP.v[v], c = clipGet(o); if (!c) return null; if (was && !was.over) was.done();
+    var h = new ClipH({ loop: o.loop }, c, v); h.from = from; h.to = to; h.p = Math.round(numIn(o.pos, from, to - 1, from)); CP.v[v] = h; clipFeed();   // (the first chunk before the play)
+    if (h.over) return null;   // (nothing could be sent: the caller plays it)
+    h.o = o; send({ t: 'player.play', voice: v, clip: c.i, tag: h.tag, from: from, to: to, pos: h.p, rate: numIn(o.rate, 0.001, 256, 1), gain: numIn(o.gain, 0, 4, 1), flags: (o.loop ? 1 : 0) | (o.nolim ? 2 : 0) }); DR.at = nowMs();
+    h.w = setTimeout(function () { if (h.over || h.begun) return; if (NC.on && tc) send({ t: 'player.stop', voices: Math.pow(2, v), fade: 0 }); h.give('it did not start in ' + CLIP_WAIT_MS + ' ms'); }, CLIP_WAIT_MS);
+    return h;
+  };
+  // The sounds of a window that closes: the engine frees them. group '': every one
+  NC.clipDrop = function (group) { for (var i = 0; i < CLIP_N; i++) if (CP.clips[i] && (!group || CP.clips[i].group === group)) clipClose(i); };
+  function clipIdle() {   // half a minute after a clip's last sound its memory goes back
+    if (CP.idleT) return; CP.idleT = setTimeout(function () { CP.idleT = 0; var t = nowMs(), more = false; for (var i = 0; i < CLIP_N; i++) { var c = CP.clips[i]; if (!c) continue; if (!clipBusy(c) && t - c.at >= CLIP_IDLE_MS - 50) clipClose(i); else more = true; } if (more) clipIdle(); }, CLIP_IDLE_MS);
+  }
+  function clipReset() { var v = CP.v; CP.v = []; CP.clips = []; CP.fly = 0; clearTimeout(CP.retryT); clearTimeout(CP.idleT); CP.idleT = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); clearTimeout(CP.idleT); CP.idleT = 0; }   // a rebuilt engine has none of them; what sounded is over
+  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); dryReset(); clipReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
   /* LIVE-ENGINE PADS BY HAND (build 807; hello caps.livePad, native caps2 bit 1 THUNDER_LIVE_CAP2_LIVE_PAD, live.h thunder_live_live_ready): a live-engine pad (bass, voice, x engines: the page's isLivePad) sounds in the
      core only on the tracks its node is on in the pool the engine HOLDS (the song's pad masks), so the shell REPORTS them: the `live.ready` event {gen, pads:[[pad, mask], ...]} (mask: bit t = track t, 0..31),
      sent by itself whenever the report changes and once more on `live.ready {}` (sent after hello and engine up). NC.livePadOk(pad, track) says whether a note.on for that pad on that track plays its engine
