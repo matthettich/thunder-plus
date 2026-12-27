@@ -10794,7 +10794,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=58';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=59';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -11229,8 +11229,9 @@ function dryPlay(i, o){   // o: {rate, vel, from (a rate), gl, gate (s), hold, p
       x:x.rel > 0 ? {rel:x.rel} : null, at:o.at, like:o.like, fail:o.fail}, ncPadApi()); if (h){ dryLast = performance.now(); return h; } }
     if (o.live) return null;
     const c = ensureLive(i); if (!c || !c.data) return null;
-    const h = C.dryNote({pad:i, note:n(o.rate), vel:o.vel, pan:o.pan, rev:o.rev, nolim:S.limiter === false, from:o.from > 0 ? n(o.from) : -1, glide:o.gl || 0, release:isSyn(i) ? relOf(v) : 0, hold:!!o.hold, ended:o.ended,
-      x:Object.keys(x).length ? x : null, at:o.at, like:o.like, dur:c.data.length / c.sr, fail:o.fail}, ncPadApi());
+    const font = v.engine === 'sf' && x.ofsSec == null && !!(C.dryFontOk && C.dryFontOk());   // N5: a SoundFont pad plays its font (the zones of this key and level), as in the song; its render only where the engine has not got the font
+    const h = C.dryNote({pad:i, font, note:n(o.rate), vel:o.vel, pan:o.pan, rev:o.rev, nolim:S.limiter === false, from:o.from > 0 ? n(o.from) : -1, glide:o.gl || 0, release:isSyn(i) ? relOf(v) : 0, hold:!!o.hold, ended:o.ended,
+      x:Object.keys(x).length ? x : null, at:o.at, like:o.like, dur:c.data.length / c.sr, len:v.len || 0, fail:o.fail}, ncPadApi());
     if (h) dryLast = performance.now(); return h;
   } catch(e){ tpLog('dry note', e); return null; }
 }
@@ -15451,7 +15452,7 @@ const nameOf = list => v => list[Math.max(0, Math.min(list.length - 1, Math.roun
    velocity ranges), loops them, runs the font's volume and filter envelopes and modulators (velocity and key number).
    The pad's own render (waveform, pad export, the Synth page's keys) is one note at C-4. */
 const GM_FONT = {id:'gm-fluidr3', name:'General MIDI (FluidR3 Mono)', url:'../sounds/FluidR3Mono_GM.sf3', mb:24};
-const SF = {fonts:new Map(), loading:new Map(), smp:new Map(), dec:new Map(), bufs:new Map(), list:null};
+const SF = {fonts:new Map(), loading:new Map(), smp:new Map(), dec:new Map(), bufs:new Map(), list:null, miss:new Set()};   // miss: ids that are not on this device (sfWanted does not ask for them again)
 const SF_DEF = {8:13500, 25:-12000, 26:-12000, 27:-12000, 28:-12000, 30:-12000, 33:-12000, 34:-12000, 35:-12000, 36:-12000, 38:-12000, 46:-1, 47:-1, 56:100, 58:-1};
 // The spec's default modulators: velocity → attenuation (concave, 960 cB) and velocity → filter cutoff (−2400 cents, with
 // the 2.04 amount source: a negative velocity switch, so it only darkens soft notes). Fonts replace them by identity.
@@ -15558,8 +15559,8 @@ function sfDb(){
 }
 const sfTx = async (mode, f) => { const db = await sfDb(); return new Promise((res, rej) => { const t = db.transaction('fonts', mode), st = t.objectStore('fonts'), r = f(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
 async function sfList(){ try { const all = await sfTx('readonly', st => st.getAll()); SF.list = (all || []).map(f => ({id:f.id, name:f.name, size:f.bytes ? f.bytes.byteLength : 0})); } catch(e){ SF.list = []; } return SF.list; }
-async function sfPut(id, name, bytes){ await sfTx('readwrite', st => st.put({id, name, bytes})); await sfList(); }
-async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
+async function sfPut(id, name, bytes){ SF.miss.delete(id); await sfTx('readwrite', st => st.put({id, name, bytes})); await sfList(); }
+async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); SF.miss.add(id); if (NCON()) try { SF.loading.delete(id); NC().fonts(ncPadApi()); } catch(e){ tpLog('SoundFont taken from the native engine', e); } for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
   for (const k of [...sfReadyPads]) if (k.includes(':' + id + ':')) sfReadyPads.delete(k); await sfList(); }
 // The GM font: fetched from the app's own folder the first time it is asked for, with progress, then kept.
 async function sfFetchGM(){
@@ -15586,7 +15587,7 @@ function sfLoad(id){
     if (!bytes) throw new Error('SoundFont “' + id + '” isn’t on this device: load it on the Synth page (Engine: SoundFont)');
     const f = parseSF(bytes); f.id = id; SF.fonts.set(id, f);
     return f;
-  })().catch(e => { SF.loading.delete(id); toastErr(e.message || 'SoundFont failed to load', 6000); return null; }));
+  })().catch(e => { SF.loading.delete(id); SF.miss.add(id); toastErr(e.message || 'SoundFont failed to load', 6000); return null; }));
   return SF.loading.get(id);
 }
 // Sample data, decoded once per font and sample: {d:Float32Array, sr, ls, le} (loop in frames of d).
@@ -15616,6 +15617,58 @@ async function sfPreparePreset(font, pr){
   const want = new Set(); for (const z of pr.zones){ want.add(z.s); const s = font.samples[z.s]; if ((s.type & 6) && s.link < font.samples.length) want.add(s.link); }
   await Promise.all([...want].map(i => sfSample(font, i)));
 }
+/* ONE PRESET CUT OUT OF A FONT (N5, build 914): a small SoundFont file of its own, for the native engine (thunder-core-client.js "OWN FONTS"). The records are the font's own bytes (generators, modulators and bags as they are, only the
+   instrument, sample and link numbers renamed), so a reader makes the same zones of it as parseSF makes of the whole font; and only the samples its zones play, with each stereo sample's partner. A font can be hundreds of MB, so the sample
+   data is not copied here: {n: the file's length, pcm: the bytes it decodes to (0: not known), read(o, len): bytes o.. of it}. null: nothing in it plays. */
+function sfCut(font, pr){
+  if (!font || !pr || !font.smpl) return null;
+  const buf = font.smpl.buffer, u8 = new Uint8Array(buf), dv = new DataView(buf), ch = {}, id = o => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+  const walk = (o, end) => { while (o + 8 <= end){ const k = id(o), n = dv.getUint32(o + 4, true); if (k === 'LIST') walk(o + 12, Math.min(end, o + 8 + n)); else ch[k] = {o:o + 8, n}; o += 8 + n + (n & 1); } };   // (as parseSF)
+  walk(12, Math.min(buf.byteLength, 8 + dv.getUint32(4, true)));
+  const cnt = (k, sz) => ch[k] ? Math.floor(ch[k].n / sz) : 0, at = (k, sz, i) => ch[k].o + i * sz, u16 = o => dv.getUint16(o, true);
+  const nP = cnt('phdr', 38), nI = cnt('inst', 22), nS = font.samples.length; let p = -1, late = false;   // late: the partners are being added (an instrument's zone that the preset's key range leaves out is dropped: its sample is not sent)
+  for (let i = 0; i < nP - 1 && p < 0; i++) if (u16(at('phdr', 38, i) + 20) === pr.prog && u16(at('phdr', 38, i) + 22) === pr.bank) p = i;   // (sfPreset only ever names the first preset of its bank and program)
+  if (p < 0) return null;
+  // the bags [from, to) of one header, their generators and modulators, written after what is there already; ref: the generator that names an instrument (41) or a sample (53), renamed by map()
+  const out = () => ({bag:[], gen:[], mod:[], ng:0, nm:0});
+  const bags = (O, kb, kg, km, from, to, ref, map) => { const nb = cnt(kb, 4), ng = cnt(kg, 4), nm = cnt(km, 10);
+    for (let b = from; b < to && b < nb; b++){ const o = at(kb, 4, b), g0 = u16(o), m0 = u16(o + 2), g1 = b + 1 < nb ? u16(o + 4) : ng, m1 = b + 1 < nb ? u16(o + 6) : nm; O.bag.push([O.ng, O.nm]);
+      for (let g = g0; g < g1 && g < ng; g++){ const r = u8.slice(at(kg, 4, g), at(kg, 4, g) + 4); if ((r[0] | r[1] << 8) === ref){ const v = map(r[2] | r[3] << 8); r[2] = v & 255; r[3] = v >> 8; } O.gen.push(r); O.ng++; }
+      for (let m = m0; m < m1 && m < nm; m++){ O.mod.push(u8.subarray(at(km, 10, m), at(km, 10, m) + 10)); O.nm++; } } };
+  const inst = new Map(), smp = new Map(), NONE = 0xffff;
+  const P = out(), Q = out(), iAt = [];
+  bags(P, 'pbag', 'pgen', 'pmod', u16(at('phdr', 38, p) + 24), u16(at('phdr', 38, p + 1) + 24), 41, i => { if (i >= nI - 1) return NONE; if (!inst.has(i)) inst.set(i, inst.size); return inst.get(i); });
+  const plays = new Set(pr.zones.map(z => z.s)), useS = s => { if (s >= nS || !(plays.has(s) || late)) return NONE; if (!smp.has(s)) smp.set(s, smp.size); return smp.get(s); };
+  for (const i of inst.keys()){ iAt.push(Q.bag.length); bags(Q, 'ibag', 'igen', 'imod', u16(at('inst', 22, i) + 20), u16(at('inst', 22, i + 1) + 20), 53, useS); }
+  if (!smp.size) return null;
+  late = true; for (const s of [...smp.keys()]){ const h = font.samples[s]; if ((h.type & 6) && h.link < nS) useS(h.link); }
+  // the sample data: SF2 counts in 16-bit frames, SF3 in bytes. A gap before each keeps a loop that starts before its sample where it was: outside
+  const parts = [], hdr = []; let pos = 0, pcm = 0, known = true;
+  const gap = n => { parts.push(new Uint8Array(n)); pos += n; };
+  for (const s of smp.keys()){ const h = font.samples[s], v = (h.type & 0x10) !== 0, un = v ? 1 : 2, len = Math.max(0, Math.min(h.end * un, font.smpl.byteLength) - h.start * un) & ~(un - 1); gap(16); if (pos & 1) gap(1);
+    const at0 = pos / un, rel = x => v ? x : Math.max(0, Math.min(0xffffffff, x < h.start ? at0 - 1 : at0 + (x - h.start)));
+    hdr.push({s, start:at0, end:at0 + len / un, ls:rel(h.ls), le:rel(h.le)}); if (len) parts.push(font.smpl.subarray(h.start * un, h.start * un + len)); pos += len;
+    const d = SF.smp.get(font.id + ':' + s); if (v && !d) known = false; pcm += v ? (d ? d.d.length * 4 : 0) : len * 2; }
+  gap(16); if (pos & 1) gap(1);
+  const rec = (n, sz, f) => { const a = new Uint8Array(n * sz), d = new DataView(a.buffer); for (let i = 0; i < n; i++) f(a.subarray(i * sz, i * sz + sz), new DataView(d.buffer, i * sz, sz), i); return a; };
+  const bagR = O => rec(O.bag.length + 1, 4, (a, d, i) => { const b = O.bag[i] || [O.ng, O.nm]; d.setUint16(0, b[0], true); d.setUint16(2, b[1], true); }), join = (L, sz) => rec(L.length + 1, sz, (a, d, i) => { if (L[i]) a.set(L[i]); });
+  const chunk = (k, L) => { let n = 0; for (const a of L) n += a.length; const h = new Uint8Array(8); for (let i = 0; i < 4; i++) h[i] = k.charCodeAt(i); new DataView(h.buffer).setUint32(4, n, true); return n & 1 ? [h, ...L, new Uint8Array(1)] : [h, ...L]; };
+  const tag = k => Uint8Array.from(k, c => c.charCodeAt(0)), list = (k, L) => chunk('LIST', [tag(k), ...L]);
+  const pd = [...chunk('phdr', [rec(2, 38, (a, d, i) => { if (!i) a.set(u8.subarray(at('phdr', 38, p), at('phdr', 38, p) + 38)); d.setUint16(24, i ? P.bag.length : 0, true); })]), ...chunk('pbag', [bagR(P)]), ...chunk('pmod', [join(P.mod, 10)]), ...chunk('pgen', [join(P.gen, 4)]),
+    ...chunk('inst', [rec(inst.size + 1, 22, (a, d, i) => { const o = [...inst.keys()][i]; if (o != null) a.set(u8.subarray(at('inst', 22, o), at('inst', 22, o) + 20)); d.setUint16(20, o != null ? iAt[i] : Q.bag.length, true); })]), ...chunk('ibag', [bagR(Q)]), ...chunk('imod', [join(Q.mod, 10)]), ...chunk('igen', [join(Q.gen, 4)]),
+    ...chunk('shdr', [rec(hdr.length + 1, 46, (a, d, i) => { const h = hdr[i]; if (!h) return; a.set(u8.subarray(at('shdr', 46, h.s), at('shdr', 46, h.s) + 46)); d.setUint32(20, h.start, true); d.setUint32(24, h.end, true); d.setUint32(28, h.ls, true); d.setUint32(32, h.le, true);
+      const S = font.samples[h.s]; d.setUint16(42, (S.type & 6) && smp.has(S.link) ? smp.get(S.link) : (S.type & 6) ? NONE : 0, true); })])];
+  const file = chunk('RIFF', [tag('sfbk'), ...list('INFO', chunk('INAM', [tag('Thunder Plus')])), ...list('sdta', chunk('smpl', parts)), ...list('pdta', pd)]); let n = 0; const ofs = file.map(a => (n += a.length) - a.length);
+  return {n, pcm:known ? pcm : 0, read(o, len){ const r = new Uint8Array(Math.max(0, Math.min(len, n - o))); let lo = 0, hi = file.length - 1; while (lo < hi){ const m = (lo + hi + 1) >> 1; if (ofs[m] <= o) lo = m; else hi = m - 1; }
+    for (let i = lo; i < file.length && ofs[i] < o + r.length; i++){ const a = Math.max(0, o - ofs[i]), b = Math.min(file[i].length, o + r.length - ofs[i]); if (b > a) r.set(file[i].subarray(a, b), ofs[i] + a - o); } return r; }};
+}
+// What the kit needs of the user's own fonts (the native engine has the General MIDI font itself): per preset {name (as the engine's shell names it: font, bank and program as the voice has them), label, font, cut()}; font null: not loaded (yet, or not on this device).
+function sfWanted(){ const M = new Map();
+  for (const v of kit.voices){ if (!v || v.engine !== 'sf' || !v.sfFont || v.sfFont === GM_FONT.id) continue; const P = xParams(v), bank = clamp(Math.round(P.bank), 0, 16383), prog = clamp(Math.round(P.prog), 0, 127), name = v.sfFont + '|' + bank + '|' + prog; if (M.has(name)) continue;
+    const id = v.sfFont, font = SF.fonts.get(id) || null, pr = font && sfPreset(font, bank, prog);
+    if (!font && !SF.miss.has(id) && !SF.loading.has(id)) sfLoad(id).then(f => { if (f && NCON()) NC().fonts(ncPadApi()); });
+    M.set(name, {name, loading:SF.loading.has(id), label:v.sfFontName || (font && font.name) || 'SoundFont', font, cut:() => sfCut(font, pr)}); }
+  return [...M.values()]; }
 // For a pad: load its font and decode its preset. Re-renders the pad when that finishes.
 const sfReadyPads = new Set();
 async function sfPreparePad(i){
@@ -15625,6 +15678,7 @@ async function sfPreparePad(i){
   const pr = sfPreset(font, Math.round(P.bank), Math.round(P.prog)); await sfPreparePreset(font, pr);
   const was = sfReadyPads.has(i + ':' + font.id + ':' + (pr && pr.bank) + ':' + (pr && pr.prog)); sfReadyPads.add(i + ':' + font.id + ':' + (pr && pr.bank) + ':' + (pr && pr.prog));
   if (!was){ dirty[i] = true; if (i === cur && view === 'synth') try { showCur(); } catch(e){} }
+  if (NCON()) try { NC().fonts(ncPadApi()); } catch(e){ tpLog('SoundFont to the native engine', e); }   // N5: the user's own font is loaded: its preset goes to the engine
   if (typeof coreSf === 'function') try { coreSf(i); } catch(e){ tpLog('core sf', e); }   // THUNDER CORE: the preset, for the audio thread
 }
 // Every SoundFont pad an event list (or the whole kit) uses: before an offline render, and when PLAY starts.
@@ -29951,7 +30005,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=913', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=914', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30903,8 +30957,9 @@ function coreVar(ev, rec){ if (NCON()) return NC().variation(ev, rec); if (!core
 // A pad's render, when the core doesn't have this one yet (a copy: the page keeps playing it too)
 function coreBuf(i){ if (NCON()) return NC().pad(i, ncPadApi()); if (!core.ready) return; const c = slotAt(cache, i); if (!c || !c.data){ if (core.sent.has(i)){ core.sent.delete(i); coreVarGone(i); corePost({op:'buf', pad:i, data:null}); } return; }
   if (core.sent.get(i) === c.data) return; core.sent.set(i, c.data); coreVarGone(i); const d = c.data.slice(), d2 = c.data2 ? c.data2.slice() : null; corePost({op:'buf', pad:i, data:d, data2:d2, sr:c.sr}, d2 ? [d.buffer, d2.buffer] : [d.buffer]); }
-/* NATIVE CORE (PC2): what the client's pad code reads from the page, handed over per call so the loader's attach() list stays as PC1 made it. */
-const ncPadApi = () => ({cache:i => slotAt(cache, i), nslots:() => nslots(), kitV:() => coreKitV(), kitJSON:() => kitToJSON(true), insts:() => S.insts, loopSecs, slicePoints, toast});
+/* NATIVE CORE (PC2): what the client's pad code reads from the page, handed over per call so the loader's attach() list stays as PC1 made it.
+   noFile (N5): the voice has a File sound of its own (Freeze, Zip, Prism, Break) and its samples are not in this text: the shell then plays the page's render of the pad, which has it, not a live engine without it. */
+const ncPadApi = () => ({cache:i => slotAt(cache, i), nslots:() => nslots(), kitV:() => coreKitV(), kitJSON:() => { const k = kitToJSON(true); kit.voices.forEach((v, i) => { if (v && fileSamples(v).some(Boolean)) k.voices[i].noFile = 1; }); return k; }, sfWanted, kitVoice:i => JSON.stringify(voiceToJSON(kit.voices[i], true)), insts:() => S.insts, loopSecs, slicePoints, toast});
 /* SONG SYNC (owner, Fold, 2 Nov: stutters on STOP, on Shift-navigating, on the screen going off and on, and a late note
    preview). Posting the whole song after every save made the audio thread unpack hundreds of KB in its own time: a glitch
    each time. Now only what changed goes: top-level fields whole, and the big lists (phrases, chains, song rows,
@@ -31613,7 +31668,8 @@ let pvHoldN = 0;
 function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
   try {
     const C = NCON() && NC(); if (!C || !C.noteOn || when || (I.mo | 0) === 1) return null;
-    const live = isLivePad(I.pad) && !isClV(kit.voices[I.pad]);   // (review, 21 Dec) the native engine has no live chips yet: its song plays the pad's render, so the keys do too (they played the page's live chip, another sound, past the native track's effects)
+    const live = isLivePad(I.pad) && !isClV(kit.voices[I.pad]) && !(typeof fileSamples === 'function' && fileSamples(kit.voices[I.pad]).some(Boolean));   // (N5: a pump synth with a File sound of its own: the engine has no such samples, so the song plays its render, and so do the keys)
+    // (review, 21 Dec) the native engine has no live chips yet: its song plays the pad's render, so the keys do too (they played the page's live chip, another sound, past the native track's effects)
     if (live ? !C.livePadOk : !C.noteOnOk(I.pad)) return null;
     const chop = (I.slc | 0) > 1 || !!I.sync, ofs = +I.ofs > 0, short = isSyn(I.pad) && !hold;
     if ((chop || ofs || short) && !(C.noteChopOk && C.noteChopOk())) return null;   // build 806: a shaped note needs caps.noteChop
@@ -31636,12 +31692,12 @@ function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
   } catch(e){ return null; }
 }
 /* A preview with NO TRACK through the native engine (N2; see dryPlay). What the page's preview bus does is kept: a mono preview takes the bus over (it takes the last one's voice, the others end), a poly one joins up to four,
-   STOP ends them, MASTER and OUT scale them; the master's effects and mastering are not in the way here. A live-engine pad plays its engine (N3, build 911; with SLICES or SYNC, or on an older shell, it stays on the page). Stays on the page: a SoundFont pad (its zones are not one render), and
+   STOP ends them, MASTER and OUT scale them; the master's effects and mastering are not in the way here. A live-engine pad plays its engine (N3, build 911; with SLICES or SYNC, or on an older shell, it stays on the page). So does a SoundFont pad its font (N5, build 914), once the engine has it. Stays on the page: a SoundFont pad with SLICES or SYNC, and
    a stretched SYNC note when the engine does not hold this song (it needs the song's stretched buffer). */
 let pvDry = [], pvBase = null;
 function dryPreview(ii, I, ev, note, poly, when, hold){
   try {
-    const C = dryC(), v = kit.voices[I.pad]; if (!C || !v || v.engine === 'sf') return null; const live = isLivePad(I.pad) && !isClV(v); if (live && ((I.slc | 0) > 1 || I.sync || !dryLiveC(I.pad))) return null;
+    const C = dryC(), v = kit.voices[I.pad]; if (!C || !v || (v.engine === 'sf' && ((I.slc | 0) > 1 || I.sync || !(C.dryFontOk && C.dryFontOk(I.pad))))) return null; const live = isLivePad(I.pad) && !isClV(v) && !(typeof fileSamples === 'function' && fileSamples(v).some(Boolean)); if (live && ((I.slc | 0) > 1 || I.sync || !dryLiveC(I.pad))) return null;
     let rate = ev.rate, x = null, at;
     if ((I.slc | 0) > 1 || I.sync){
       const c = ensure(I.pad); if (!c || !c.data) return null;
@@ -33007,7 +33063,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 913;
+const BUILD = 914;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44681,6 +44737,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [914, '27 Dec', ['Native apps: your own SoundFonts (.sf2, .sf3) now play in the native engine, in the song and on the Synth page, so a song that uses one no longer falls back to the old engine. The first time a preset is used it takes a moment to get there; press PLAY meanwhile and it waits for up to two and a half seconds. A preset too big for the engine’s memory still plays the old way, and the message says how big it is.', 'Native apps: every SoundFont pad, General MIDI too, now plays its font on the Synth page: the samples for that key and level, its loops and its own release, as in the song. Before, the page played one note at different speeds.', 'Native apps: a live pump synth with a File sound of its own (Freeze, Zip, Prism, Break) played in a song without that sound. It plays with it now.']],
   [913, '27 Dec', ['Native apps: the preset browser, the sample browser, the sample editor and a recorded take (Play and the note keys) and the test tone now sound through the native engine, like the song. A long sample starts at once, and the line in the sample editor follows the engine. OUTPUT LEVEL no longer changes these sounds in the native apps, as it does not change the song there.']],
   [912, '26 Dec', ['Native apps: the live engines of build 911 now really start: the message that asks for one was not read by the app.']],
   [911, '26 Dec', ['Native apps: Bass, Voice, Acid, Machine, the pump synths and waves live now play their live engine on the Synth page and in the previews that use no track, as they do in the song. Turning a knob is heard in the note that is sounding.']],
