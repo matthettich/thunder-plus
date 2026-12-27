@@ -27635,9 +27635,9 @@ function sectForPhrase(p, x, y){
   if (isEmptyPhrase(S.phrases[p]) && !S.plen[p]) S.plen[p] = S.dlen || 16;
   return cid;
 }
-function setSongPhrase(x, y, p){
+function setSongPhrase(x, y, p, o){
   const cid = sectForPhrase(clamp(p, 0, NPH - 1), x, y); if (cid < 0) return;
-  setCell('song', x, y, cid); after('sect', 'song', x, y, cid);
+  setCell('song', x, y, cid, o); after('sect', 'song', x, y, cid);
 }
 const firstPhrase = cid => { const c = cid >= 0 ? S.chains[cid] : null, r = c ? c.find(q => q[0] >= 0) : null; return r ? r[0] : -1; };
 
@@ -33728,10 +33728,12 @@ const masterShared = new Set();   // phrases already warned about this session
 // all the time… Maybe we make it a setting"): with SX.uniq on (the default) a block also gets its own copy when another
 // TRACK already uses it. The same block down its own track (repeats) stays shared. 10 Nov: and only the first time (below).
 // vac (10 Nov, owner): [row, track, cid] of cells a move has just emptied; they still count as "this track held it"
-function blockMixed(cid, x, y, vac){
+// keep (27 Dec, owner): the block is being CHOSEN by stepping through the numbers (EDIT / Ctrl + arrows), so a track's use elsewhere makes no copy:
+// a copy there stopped the stepping (0E to 07 stuck at 08) and left a new pattern behind at every other track's number. The master-column rules still hold.
+function blockMixed(cid, x, y, vac, keep){
   // 10 Nov, owner: only the FIRST time a block comes onto a track is copied. A block this track already holds (in another
   // row) can be repeated or moved up and down it with no copy, even if another track also holds it.
-  const isM = x === MT, uq = !isM && SX.uniq; let other = false, here = false;
+  const isM = x === MT, uq = !isM && SX.uniq && !keep; let other = false, here = false;
   for (let r = 0; r < 256; r++){ const row = S.song[r]; if (!row) continue;
     if (isM){ for (let t = 0; t < MT; t++) if (row[t] === cid) return true; }
     else { if (row[MT] === cid && r !== y) return true;
@@ -33778,11 +33780,12 @@ function masterShareWarn(p){
      o.mute  true / false: the block's mute, set with it (a copy keeps its block's). 'keep': an emptied cell keeps its mute bit (newBlock, which fills it again at once)
      o.vac   the cells a move has just emptied, [row, track, block]: this track held them, so a move down its own track makes no copy
      o.raw   no bus or unique check: the caller has made sure (rows moving within one track; sxApply with UNIQUE PER TRACK off)
+     o.keep  no unique-per-track copy (stepping through the numbers); the bus and the master-column rules hold
      o.quiet no message about a copy: the caller says it in its own (sxApply) */
 function songSet(y, t, v, o = {}){
   if (v >= 0 && !o.raw){
     if (t < NT && busNo(t, v)) return false;   // NO NOTES INTO A BUS (12 Nov, owner): no write, no undo step
-    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
+    if (S.song[y][t] !== v && blockMixed(v, t, y, o.vac, o.keep)){ const nc = masterUniq(v); if (nc >= 0){ const was = v; v = nc;
       if (!o.quiet) setTimeout(() => toastBrief('uniq', t === MT ? `Block ${hp(songShown(was))} is also on tracks, so the master column got its own copy, ${hp(songShown(nc))}. Its VOL and FLX can’t reach the tracks.`
         : `Block ${hp(songShown(was))} is also used ${blockOnMaster(was) ? 'in the master column' : 'on another track'}, so this track got its own copy, ${hp(songShown(nc))}` + (blockOnMaster(was) ? '.' : ' (Settings → Editing → Unique patterns per track).')), 60); } } }
   S.song[y][t] = v;
@@ -34935,7 +34938,7 @@ function bump(d, big){
     if (k !== 'tsp' && v < 0 && tv === 'song' && !sectsOn) return newBlock(c, -1);
     if (k !== 'tsp' && v < 0){ if (k === 'note' && tv === 'phrase') slotBlock(); return insertAt(c.x, c.y, k); }
     if (k === 'fxv' && getCell(tv, c.x - 1, c.y) < 0) return;
-    if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1)); return; }
+    if (tv === 'song' && !sectsOn){ setSongPhrase(c.x, c.y, clamp(songShown(v) + d * (big ? 16 : 1), 0, NPH - 1), {keep:true}); return; }
     switch (k){
       case 'sect': case 'phrase': v = clamp(v + d * (big ? 16 : 1), 0, NPH - 1); break;
       case 'vol': case 'fxv': v = clamp(v + d * (big ? 16 : 1), 0, 255); break;
@@ -34947,7 +34950,7 @@ function bump(d, big){
       case 'fxc': if (masterView()){ const L = FXLIST_MASTER.slice(1), n = L.length, i = Math.max(0, L.indexOf(v)); v = L[((i + d * (big ? 4 : 1)) % n + n) % n]; }
         else v = ((v + d * (big ? 4 : 1)) % FXC.length + FXC.length) % FXC.length; break;
     }
-    setCell(tv, c.x, c.y, v); after(k, tv, c.x, c.y, v); return;
+    setCell(tv, c.x, c.y, v, {keep:true}); after(k, tv, c.x, c.y, v); return;   // (keep: songSet's, the Song screen with sects shown)
   }
   if (tv === 'mixer'){
     if (c.y === 7 && c.mx === 1){ mstSetOn(d > 0); draw(); return; }
