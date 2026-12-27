@@ -42,7 +42,7 @@ His words: "we should make everything in the native app work through the native 
 - [x] N1. (#1046, merged with #1047) **A dry preview path in the core:** a note on a pad with no track (no track effects, chains or mixer strip), through the output level and the safety limiter as `padOut` does, for a pad the song does not use, whatever the song's verdict, stopped or playing. Rendered pads first. Audio-thread work: the lead writes or reviews it.
 - [x] N2. (#1045, build 909) **The page client:** Synth page and dry previews use N1. The pad's newest render must be in the core before the note (an Audition plays right after an edit). Keep glide, Mono + Legato, choke, gate and release; the Synth page meter and scope read the core.
 - [x] N3. (build 911) **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), the Synth page too. Live chips: planned only, `docs/LIVE-CHIPS-NATIVE-PLAN.md` (N3b, waits for the owner's word).
-- [ ] N4. **A plain buffer player in the core** for browsers, editor, recorder playback and the test tone (put, play, stop, position); then the metronome and native input monitoring (already in future work).
+- [x] N4. (build 913) **A plain buffer player in the core** for the browsers, the editor, recorder playback and the test tone. The metronome stays with the page where the PAGE plays the song, and native input monitoring is written up, not built: see "Build 913".
 - [ ] N5. **The owner's own SoundFonts** sent to the core, and the rest of the fallback list from a fresh audit.
 - [ ] N6. **No web audio output in a native app:** once nothing needs it, do not start the page's AudioContext there. Until then log each sound that still uses it, so a gap shows in the playback report.
 
@@ -84,6 +84,27 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 913 (27 Dec 2026): N4, the browsers, the sample editor, takes and the test tone through the native engine (native half: `player.*`, in `native`)
+
+- **What moved:** in a native app whose shell says hello `caps.player`: the preset browser's preview, the sample browser's audition, the sample editor and a recorded take (Play, the note keys) and Settings' test tone. They sound on the engine's dry bus, stopped, while a song plays, and for a song that fell
+  back to the web engine. Contract, costs, decisions and **the list of every sound the page still starts itself**: `docs/port/NOTE-ON-BRIDGE.md`, "The buffer player", on `native`. Core `live/dry_player.h`; page `natClip` in `index.html`, `NC.clipPlay` in `thunder-core-client.js` (?v=58).
+- **A long file:** five minutes in stereo take 115 MB in the engine (48 kHz), held once, sent in 1 MB pieces in the order they are needed. It starts when its first tenth of a second is there (0.3 s after the tap on the test computer; the Fold is not measured). The engine's copy goes when the window closes, or half a minute after the last sound.
+- **Choices made without the owner (he was asleep):**
+  1. The level is the file's own: the app's Output level (90 by default, -0.9 dB) no longer applies to these sounds in the native apps, as it never did to the native song. The safety limiter does (LIMITER off in Project: off here too).
+  2. **The metronome was not moved.** The engine already clicks whenever it plays the song. The page only clicks when the PAGE plays a song that fell back; there the click must share that song's clock and delay, or it would sound beside the beat. It goes when the fallback goes (N5, N6).
+  3. **Native input monitoring: not built.** It is neither small nor low risk (two device clocks, a resampler, Android's render-ahead ring); what it takes is written in the note. The interface's direct monitoring stays the way.
+  4. The engine can loop and seek; the page has no loop button in the sample editor, so nothing new shows. Say so if you want one.
+  5. An engine reset or a device change ends the sound and gives the button back; the next Play sends it again.
+- Reviewed by a separate Opus 5.6 session: ten findings, all repaired, each with a test. The web app: unchanged (a test compares every Web Audio call with build 912's). Tests: `tests/native-player.test.js`; core ctest `live_player`; end to end `native/desktop/tests/e2e/player.mjs` (the real page on the real desktop session: 0 sounds started by the page).
+- Owner's punch list:
+  - [ ] Fold and computer, sample browser: tap through ten samples quickly, then a long one (minutes). Pass: each sounds at once, the one before stops without a click, the long one starts within half a second. (913)
+  - [ ] Sample editor (EDIT on a sample layer): Play, Play a selection, tap while it plays, note keys. Pass: no clicks, the line runs with the sound and stops with it. (913)
+  - [ ] The same while a song plays, then STOP the song. Pass: the song is not disturbed and the sample plays on. (913)
+  - [ ] Record a take, Play it. Pass: as loud as what you recorded. (913)
+  - [ ] Preset browser: preview a few presets, then put one on the pad and play it. Pass: the same sound; the preview may differ a little in level (a mono pad is 3 dB lower when played, as in a song). (913)
+  - [ ] Settings, Test tone. Pass: heard on the output the song uses. (913)
+  - [ ] Unplug or change the output while a sample plays, then Play again. Pass: it plays on the new output. (913)
 
 ## Build 912 (26 Dec 2026): the live engines of build 911 start
 
