@@ -111,6 +111,8 @@ uint32_t thunder_live_caps2(void) {
   c |= THUNDER_LIVE_CAP2_DRY;         /* bit 6, N1: thunder_live_note_on_dry */
   c |= THUNDER_LIVE_CAP2_DRY_LIVE;    /* bit 7, N3: thunder_live_dry_pad_live */
   c |= THUNDER_LIVE_CAP2_PLAYER;      /* bit 8, N4: thunder_live_player_play */
+  c |= THUNDER_LIVE_CAP2_FONT_MAKE;   /* bit 9, N5: thunder_live_font_make / _take */
+  c |= THUNDER_LIVE_CAP2_DRY_SF;      /* bit 10, N5: THUNDER_LIVE_DRY_FONT */
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
@@ -194,6 +196,25 @@ int thunder_live_pad_hits(thunder_live* L, int pad, int n_slices, const double* 
 // SoundFonts (n1/live-soundfont, CAP_SF) and live-engine pads (CAP_ENGINES): LiveHost::fontAdd .. padSfClear, padLive / padLiveClear. The two `_clear` calls answer 0 for a pad in range that has nothing
 // to clear, E_ARG for a bad pad.
 int thunder_live_font_add(thunder_live* L, const uint8_t* bytes, size_t n) { return ctl(L, [&](LiveHost& h) { return h.fontAdd(bytes, n); }); }
+struct thunder_live_font { std::shared_ptr<thunder::LiveFont> f; };   // N5: owned by the caller until font_take
+int thunder_live_font_make(const uint8_t* bytes, size_t n, uint64_t room, thunder_live_font** out, uint64_t* held) {
+  if (held) *held = 0;
+  if (!out) return THUNDER_LIVE_E_ARG;
+  *out = nullptr;
+  try {
+    std::unique_ptr<thunder_live_font> h(new thunder_live_font());
+    const int rc = LiveHost::fontMake(bytes, n, room, &h->f); if (rc != THUNDER_LIVE_OK) return rc;
+    if (held) *held = h->f->held;
+    *out = h.release(); return THUNDER_LIVE_OK;
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; } catch (...) { return THUNDER_LIVE_E_INTERNAL; }
+}
+int thunder_live_font_take(thunder_live* L, thunder_live_font* f) {
+  if (!f) return THUNDER_LIVE_E_ARG;
+  const int id = ctl(L, [&](LiveHost& h) { return h.fontTake(f->f); });
+  if (id >= 0) delete f;
+  return id;
+}
+void thunder_live_font_free(thunder_live_font* f) { delete f; }
 int thunder_live_font_remove(thunder_live* L, int font_id) { return ctl(L, [&](LiveHost& h) { return h.fontRemove(font_id); }); }
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys) {
   return ctl(L, [&](LiveHost& h) { return h.padSf(pad, font_id, bank, prog, params, keys, nkeys); });

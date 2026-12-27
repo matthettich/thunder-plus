@@ -153,7 +153,7 @@ Translation translate(const std::string& raw) {
       Json vc = j.get("voice"); const double d = vc.isNum() ? vc.asNum() : -1;
       if (!(d >= 0 && d <= 31) || d != (double)(int)d) return refuse("note.on: voice must be 0..31");
       c.voice = (int)d;
-      c.mode = ival(j, "flags", 0); if (c.mode < 0 || (c.mode & ~15) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter) and 8 (tie)");
+      c.mode = ival(j, "flags", 0); if (c.mode < 0 || (c.mode & ~31) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter), 8 (tie) and 16 (the pad's SoundFont)");
       // absent or null: the default; anything else must be a number in the range
       const auto opt = [&](const char* k, double lo, double hi, double* out) { if (!has(j, k)) return true; Json v = j.get(k); if (!v.isNum()) return false; const double x = v.asNum(); if (!(x >= lo && x <= hi)) return false; *out = x; return true; };
       if (!opt("from", -1, 127, &c.from) || (c.from < 0 && c.from != -1)) return refuse("note.on: from must be -1 (none) or 0..127");
@@ -258,6 +258,19 @@ Translation translate(const std::string& raw) {
       return callOf(std::move(c));
     }
   }
+  if (t == "font.open" || t == "font.data" || t == "font.close") {   // N5: open and data are ALWAYS answered (a bad one is marked), close is refused like any send
+    Call::Player& p = c.pl;
+    const auto whole = [&](const char* k, double lo, double hi, int64_t* out) { Json v = j.get(k); if (!v.isNum()) return false; const double d = v.asNum(); if (!(d >= lo && d <= hi) || d != std::floor(d)) return false; *out = (int64_t)d; return true; };
+    constexpr double kKey = 2147483647.0, kBytes = 1073741824.0;
+    const bool key = whole("key", 0, kKey, &p.key);
+    if (t == "font.close") { c.op = Op::FontClose; if (!key) return refuse("font.close: key must be 0..2147483647"); return callOf(std::move(c)); }
+    if (t == "font.data") { c.op = Op::FontData; const bool o = whole("o", 0, kBytes, &p.off), n = whole("n", 1, 4194304, &p.n); p.bad = !key || !o || !n; return callOf(std::move(c)); }
+    c.op = Op::FontOpen; const bool n = whole("n", 12, kBytes, &p.n), pc = !has(j, "pcm") || whole("pcm", 0, 4 * kBytes, &p.frames); Json nm = j.get("name");
+    if (nm.isStr()) c.raw = std::string(nm.asStr());
+    p.bad = !key || !n || !pc || c.raw.empty() || c.raw.size() > 512;
+    return callOf(std::move(c));
+  }
+  if (t == "fit") { c.op = Op::Fit; return callOf(std::move(c)); }   // N5: no fields; answered by the `fit` event
   if (t == "live.ready") { c.op = Op::LiveReady; return callOf(std::move(c)); }   // n1/live-pad-note-on (caps.livePad): no fields; answered by the `live.ready` event
   if (t == "render.start") {   // n1/native-render (CORE-BRIDGE 7.4): an ask {rid, what:'song'|'stems', stems?, names?, bits, norm, tail, pdc, sr, name, path}; checked here (render_job.cpp renderSpecFromJson), run by the session
     c.op = Op::RenderStart; c.id = id;

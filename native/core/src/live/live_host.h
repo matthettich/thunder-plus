@@ -181,7 +181,8 @@ constexpr uint32_t kLiveEvRing = 1024;               // 330 KB; a full ring refu
 struct LiveDumpHead { int64_t frame = 0; double t = 0, bpm0 = 0; int32_t tks = 0, n = 0; uint64_t validMask = 0 /* P2: the index of the step's first event in the circular event array */; double cTime = 0, cBase = 0, cBt = 0, cBtT = 0, cBpm = 0; /* P2: the Seq's clock after the step (the live-clock goldens hash it) */ };
 
 // A font handed in with font_add: the bytes (sf::parse keeps a VIEW of them) and the parsed tables in one object, so that a shared_ptr<const sf::Font> that aliases `font` keeps the bytes alive too.
-struct LiveFont { std::vector<uint8_t> bytes; sf::Font font; size_t held = 0; uint64_t used = 0, workUsed = 0; };
+// N5: a font from thunder_live_font_make has no bytes (freed after the decode) but `pcm`, its one preset decoded: every pad on it shares that. held counts the tables and the PCM, once.
+struct LiveFont { std::vector<uint8_t> bytes; sf::Font font; size_t held = 0; uint64_t used = 0, workUsed = 0; std::shared_ptr<const sf::PresetPcm> pcm; };
 
 class LiveHost {
  public:
@@ -240,7 +241,7 @@ class LiveHost {
   // (players.cpp dispatch -> sf::SfPool::note / render). The PadsHost mechanism of the sampler pads carries it: the preset is a PadBuf (pads_snap.h, cur_[1][pad]) that holds a shared_ptr to the
   // font and to the decoded PCM, so a replaced or cleared preset is RETIRED, not freed, until no voice slot of the SoundFont pool names its epoch (the board covers the SfPool's 32 slots too).
   // fontAdd(): LiveFont (bytes copied), sf::parse(bytes, n, font, false) (render_api.cpp thunder_render_add_font is the model). Budget: n + font.bytesUsed(), judged BEFORE the copy (n) and again after the
-  //   parse (the tables). Returns the id (0 .. 15).
+  //   parse (the tables). Returns the id (0 .. THUNDER_LIVE_MAX_FONTS - 1).
   // fontRemove(): E_ARG for an unknown id or while a pad's CURRENT preset comes from it. Its table entry goes at once; when a retired preset (a PadBuf a voice may still read) still holds the font, the font
   //   waits in fontZombies_ (its bytes still counted) and collect() frees it once nothing refers to it (shared_ptr use_count() == 1: every copy lives on the control thread).
   // padSf(): sf_pad_params (render/live_cfg.h, shared with the renderer), sf::sf_preset(font, bank, prog), sf::prepare_preset(font, pr, DecodeOpts (the renderer's defaults), pcm, keys) with presetBytes
@@ -248,6 +249,9 @@ class LiveHost {
   //   aliasing the LiveFont, pr, shared_ptr<const sf::PresetPcm>, P, pcm->bytes + pcm->tableBytes). The route is NOT changed (live.h: set THUNDER_RENDER_ROUTE_SF too).
   // padSfClear(): PadsHost::clearSf (the preset retires as above); 0 when the pad had none.
   int fontAdd(const uint8_t* bytes, size_t n);
+  // N5 (live.h A FONT MADE READY OFF THE CONTROL THREAD). fontMake: any thread, touches no host. fontTake: `f` is moved from only on success.
+  static int fontMake(const uint8_t* bytes, size_t n, uint64_t room, std::shared_ptr<LiveFont>* out);
+  int fontTake(std::shared_ptr<LiveFont>& f);
   int fontRemove(int fontId);
   int padSf(int pad, int fontId, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
   int padSfClear(int pad);

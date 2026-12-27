@@ -63,7 +63,7 @@ A hand-played pad that belongs to NO track (the Synth page, the previews): the s
 |---|---|---|---|
 | `voice` | integer 0..31 | required | the name the page gives this note (it keeps the handles). A note on a voice that still sounds lets the old one go (one already in its release keeps that: `cut` it first to end it) and drops what was booked on it from its start on; voices never touch each other: choke, retrigger, Mono are the page's rules |
 | `pad`, `note`, `vel`, `pan`, `at` | as a track's note | | `at` in the future: booked in the voice at once, sample-exact; several may wait on one voice (PLAY SLICES), each ending the one before |
-| `flags` | 0, or 1 + 2 + 4 + 8 | 0 | 1 POLY (N3, only with `caps.dryLive`: see "Live engines on the dry path"; no effect on a pad that plays its buffer); 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). A shell without `caps.dryLive` refuses POLY |
+| `flags` | 0, or 1 + 2 + 4 + 8 + 16 | 0 | 16 (N5, only with `caps.dryFont`: `OWN-FONTS.md`) a SoundFont pad plays its font; 1 POLY (N3, only with `caps.dryLive`: see "Live engines on the dry path"; no effect on a pad that plays its buffer); 2 REVERSE; 4 the limiter is out of the path (the song's LIMITER off); 8 TIE: no new note, the voice's sounding note goes to `note` over `glide` seconds, its level kept (Mono + Legato). A shell without `caps.dryLive` refuses POLY |
 | `from` | -1, or 0..127 | -1 | with `glide` above 0: start at this note's pitch and slide to `note` |
 | `glide` | seconds 0..60 | 0 | |
 | `release` | seconds 0..600 | 0 | above 0: a synth pad with this release (its `note.off`, and its gate `rel`, fade over it); 0: a drum pad. The page sends its own `relOf`: the kit in the shell may be older |
@@ -159,7 +159,8 @@ mastering do not apply, as for the dry notes.
 | `rcdPlay`, `rcdKeyOn` (sample editor, recorded take: Play and note keys) | the take, its selection | **moved (N4)** |
 | `audTest` (Settings > Audio, Test tone) | a 0.5 s sine | **moved (N4)**: rendered once into a clip, so the test tone tests the output the song uses |
 | `playNote`, `holdNote`, `play` (Synth page) | the page's fallback when a render does not reach the engine in 600 ms, or the engine is down | stays as the fallback, until N6 |
-| `preview` (no track): SoundFont pads, live engines with SLICES / SYNC / OFFSET, a pump synth with a File sound, a stretched SYNC preview without the song in the engine | | later (N5) |
+| `preview` (no track): SoundFont pads; a pump synth with a File sound (its render) | | **moved (N5)**: `OWN-FONTS.md` |
+| `preview` (no track): live engines and SoundFont pads with SLICES / SYNC, a stretched SYNC preview without the song in the engine | | later (N6 needs them) |
 | `player.play`, `start` (the page's sequencer), its effects, …chains, live nodes, master | a song that falls back whole | later (N5 shortens the list); goes with N6 |
 | `click` / `metRun` (metronome) | only while the PAGE plays the song: on a native run the engine clicks (`caps.metro`) | **stays with the page's song**: it must share that song's clock and output delay. Moved to the engine it would come out of another stream, early or late by the difference of the two delays. It goes when the fallback goes |
 | `midiLatRun` (Measure) | a click timed against the page's input | never by itself: Measure refuses the native input; it needs a design of its own (timed input) |

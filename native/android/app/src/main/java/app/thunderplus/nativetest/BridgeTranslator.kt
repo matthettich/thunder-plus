@@ -35,6 +35,7 @@ import org.json.JSONObject
 //   * n1/note-on-bridge: note.on {track, pad, note?, vel?, pan?, col?, flags?, at?} and note.off {track, cols?, at?} -> thunder_live_note_on / note_off (docs/port/NOTE-ON-BRIDGE.md; no reply, a refusal is an err event).
 //   * N3: dry.live {pad, voice?, waves?, bpm?} -> thunder_live_dry_pad_live / _clear (voice absent: clear; pad -1: all); always answered by one `dry.live` {pad, rc, pads} event.
 //   * N4: player.open / data / close / play / stop -> thunder_live_player_* (NOTE-ON-BRIDGE.md "The buffer player"); a bad open / data / play is a call with `bad` set, so it is still answered by its own event.
+//   * N5: font.open / data / close -> OwnFonts (own_fonts.h; docs/port/OWN-FONTS.md): a bad open / data is a call with `bad` set, answered by its own `font` event; fit {} -> the `fit` event again.
 //   * n1/native-render: render.start (ask) {rid, what, stems?, names?, bits, norm, tail, pdc, sr, name} and render.cancel {rid?} -> LiveBridge.renderStart / nativeRenderStart (the export on the core; CORE-BRIDGE 7.4).
 //   * not on the live host (live.h NOT IN THIS API / later stages): link.set, song.patch, kit.patch: an err event (`ask`: an error reply).
 object BridgeTranslator {
@@ -115,7 +116,7 @@ object BridgeTranslator {
         data class NoteOn(val track: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val col: Int, val flags: Int, val at: Long, val x: List<Double>? = null) : LiveCall()   // x (n1/note-on-chop): the shape, [NX] layout; null = none (thunder_live_note_on)
         /** n1/note-on-bridge: thunder_live_note_off; [cols] a mask (bit n = column n), 0 = every voice of the track. */
         data class NoteOff(val track: Int, val cols: Int, val at: Long) : LiveCall()
-        /** N1 (hello caps.noteDry, caps2 bit 6): note.on with track -1, a hand-played note with no track (thunder_live_note_on_dry). pan as [NoteOn]; flags 1 poly (N3), 2 reverse, 4 no limiter, 8 tie; from -1 = none; x as [NoteOn.x]. */
+        /** N1 (hello caps.noteDry, caps2 bit 6): note.on with track -1, a hand-played note with no track (thunder_live_note_on_dry). pan as [NoteOn]; flags 1 poly (N3), 2 reverse, 4 no limiter, 8 tie, 16 the pad's SoundFont (N5); from -1 = none; x as [NoteOn.x]. */
         data class NoteOnDry(val voice: Int, val pad: Int, val note: Double, val vel: Double, val pan: Int, val flags: Int, val from: Double, val glide: Double, val release: Double, val at: Long, val x: List<Double>? = null) : LiveCall()
         /** N1: note.off with track -1 (thunder_live_note_off_dry): [voices] a mask (bit = voice, 0..4294967295), [cut] in 4 ms. */
         data class NoteOffDry(val voices: Long, val cut: Boolean, val at: Long) : LiveCall()
@@ -128,6 +129,13 @@ object BridgeTranslator {
         data class PlayerClose(val clip: Int) : LiveCall()
         data class PlayerPlay(val voice: Int, val clip: Int, val tag: Long, val from: Long, val to: Long, val pos: Long, val rate: Double, val gain: Double, val flags: Int, val at: Long, val bad: Boolean = false) : LiveCall()
         data class PlayerStop(val voices: Int, val fade: Double, val at: Long) : LiveCall()
+        /** N5 (hello caps.fonts, caps2 bit 9): the owner's own fonts. [n] the file's bytes, [pcm] what it decodes to (0: not known). [bad]: a field was missing or out of range; LiveBridge still answers (rc -1). */
+        data class FontOpen(val key: Long, val name: String, val n: Long, val pcm: Long, val bad: Boolean = false) : LiveCall()
+        /** N5: font.data's header; the bytes are the next ArrayBuffer. */
+        data class FontData(val key: Long, val off: Long, val n: Long, val bad: Boolean = false) : LiveCall()
+        data class FontClose(val key: Long) : LiveCall()
+        /** N5: `fit {}`: the shell emits its `fit` event again (a font arrived). */
+        object Fit : LiveCall()
         /** n1/live-pad-note-on (hello caps.livePad, caps2 bit 1): `live.ready {}`: the engine sends its `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed. */
         object LiveReady : LiveCall()
         /** n1/native-render (CORE-BRIDGE 7.4): render.start, an ask. [raw] the whole message (the native side reads and checks every field: render_job.cpp renderSpecFromJson); [name] the file's name for the save
@@ -186,6 +194,7 @@ object BridgeTranslator {
     /** N4: what a bad message's answer echoes. */
     private fun echo(j: JSONObject, k: String, def: Long): Long = (j.opt(k) as? Number)?.toDouble()?.toLong() ?: def
     private const val PLAYER_FRAMES = 67108864L
+    private const val FONT_BYTES = 1073741824L
 
     private fun track(v: Any?): Int? = when (v) { is Number -> v.toInt().takeIf { it in 0..32 }; is String -> if (v == "m") 32 else null; else -> null }
 
@@ -288,7 +297,7 @@ object BridgeTranslator {
                     if (!(vc >= 0.0 && vc <= 31.0) || vc != vc.toInt().toDouble()) return refuse("note.on: voice must be 0..31")
                     voice = vc.toInt()
                     fl = intOf(j, "flags") ?: 0
-                    if (fl < 0 || (fl and 15.inv()) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter) and 8 (tie)")
+                    if (fl < 0 || (fl and 31.inv()) != 0) return refuse("note.on: flags of a dry note must be a sum of 1 (poly), 2 (reverse), 4 (no limiter), 8 (tie) and 16 (the pad's SoundFont)")
                     // absent or null: the default; anything else must be a number in the range
                     fun opt(k: String, lo: Double, hi: Double, def: Double): Double? { if (!j.has(k) || j.isNull(k)) return def; val v = (j.opt(k) as? Number)?.toDouble() ?: return null; return if (v >= lo && v <= hi) v else null }
                     val fm = opt("from", -1.0, 127.0, -1.0)
@@ -365,6 +374,18 @@ object BridgeTranslator {
                 val fade = opt(j, "fade", 0.0, 10.0, 0.005) ?: return refuse("player.stop: fade must be 0..10 seconds")
                 call(LiveCall.PlayerStop(voices.toInt(), fade, at(j)))
             }
+            "font.open" -> {   // N5: the desktop's checks (bridge_translator.cpp font.*)
+                val key = whole(j, "key", 0, Int.MAX_VALUE.toLong()); val n = whole(j, "n", 12, FONT_BYTES)
+                val pcm = if (j.has("pcm") && !j.isNull("pcm")) whole(j, "pcm", 0, 4 * FONT_BYTES) else 0L
+                val name = (j.opt("name") as? String).orEmpty()
+                call(LiveCall.FontOpen(key ?: -1L, name, n ?: 0L, pcm ?: 0L, key == null || n == null || pcm == null || name.isEmpty() || name.toByteArray(Charsets.UTF_8).size > 512))
+            }
+            "font.data" -> {
+                val key = whole(j, "key", 0, Int.MAX_VALUE.toLong()); val o = whole(j, "o", 0, FONT_BYTES); val n = whole(j, "n", 1, 4194304)
+                call(LiveCall.FontData(key ?: -1L, o ?: 0L, n ?: 0L, key == null || o == null || n == null))
+            }
+            "font.close" -> call(LiveCall.FontClose(whole(j, "key", 0, Int.MAX_VALUE.toLong()) ?: return refuse("font.close: key must be 0..2147483647")))
+            "fit" -> call(LiveCall.Fit)   // N5: no fields
             "live.ready" -> call(LiveCall.LiveReady)   // n1/live-pad-note-on: no fields
             "note.off" -> {
                 val tr = intOf(j, "track") ?: return refuse("note.off needs track")

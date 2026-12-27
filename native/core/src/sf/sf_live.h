@@ -51,6 +51,14 @@ class SfPool {
   void mod(const SeqEvent& e, const double* arp);
   void stp(const SeqEvent& e);
   void stopAll(double at);
+  // N5, THE DRY PATH (live/dry_bus.h: one "track" per caller's voice; VoicePool's calls of the same names, same contracts). takeTrack: another player's note takes the voice at t. offTrack: what sounds at t lets go over its release, a note booked
+  // for later stays. cutTrack: in 4 ms, booked notes dropped. retune: what sounds at t goes to e.rate = `rate` over `dur` seconds, in the zones it plays; false: nothing sounds there.
+  void takeTrack(int track, double t);
+  void offTrack(int track, double t);
+  void cutTrack(int track, double t);
+  bool retune(int track, double t, double rate, double dur);
+  // Every voice busy: the one that has been letting go the longest makes room, at once (a font's release can be 8 s: at its end it is far below what covers it). false: none is free and none is letting go.
+  bool makeRoom();
   void stopTrack(int track, double t);
   // TRACKS MOVED (web 884): the voices of the track now numbered t are those that were on from[t] (a permutation of 0..kVoiceTracks-1); they sound on through that number's strip. Audio thread, no allocation.
   void moveTracks(const int* from);   // the reset-track message: VoicePool::stopTrack, same contract
@@ -85,7 +93,7 @@ class SfPool {
   struct Voice {
     Zn z[kZones]; int nz = 0; bool st = false;
     AutoN<kAutoR> r{0}; AutoN<kAutoGFP> g{0}, f{1}, pn{0};
-    double base = 0, rate = 0, rel = 0, end = 0, t0 = 0, stopAt = 0; int choke = 0, col = 0, track = 0; uint64_t ser = 0; bool ended = false, hasStop = false;
+    double base = 0, rate = 0, nr = 1 /* the note's own rate (retune) */, rel = 0, end = 0, t0 = 0, stopAt = 0; int choke = 0, col = 0, track = 0; uint64_t ser = 0; bool ended = false, hasStop = false;
     uint64_t ep = 0;   // the PadBuf the zones' PCM belongs to (SfPad::epoch), for epochVoices
   };
   double relTc(const Voice& v) const { return v.rel / 4.6; }   // syn is always true for these voices

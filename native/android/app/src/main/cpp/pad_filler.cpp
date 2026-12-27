@@ -380,7 +380,8 @@ void renderSlot(RenderCtx& c, size_t i, PadSet* out) {
     out->pads.push_back(p);
     return;
   }
-  if (lk) { LivePad lp; lp.slot = (int)i; lp.kind = lk; liveVoiceText(v, c.waves, &lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
+  // N5: `noFile` (the page's mark, ncPadApi): the voice plays a File sound of its own (Freeze, Zip, Prism, Break) which is not in this text. Its live engine would sound without it, so the pad has none: the page's render of it, which has the sound, plays.
+  if (lk && v.num("noFile") == 0) { LivePad lp; lp.slot = (int)i; lp.kind = lk; liveVoiceText(v, c.waves, &lp.json); out->live.push_back(std::move(lp)); }   // the live engine (applyLivePads); the twin is still rendered below
   EngRenderOpts o; o.sr = c.sr; o.bpm = c.bpm > 0 ? c.bpm : 120; o.hold = syn ? v.num("len") : 0;
   size_t n = 0; int st = kEngUnsupported; bool stereo = false;
   std::vector<float>& buf = c.buf;
@@ -565,19 +566,70 @@ void setRefused(SfHostState& st, int s, bool on) {
 }
 }  // namespace
 
-int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::vector<uint8_t>* gmFont, std::vector<int>* refusedOut, int onlySlot) {
-  if (st.owner != (const void*)L) {   // a new handle: nothing of the old state is in it
-    st.owner = L; st.gmId.store(-1, std::memory_order_relaxed);
-    for (bool& b : st.slot) b = false;
-    for (auto& r : st.refused) r.store(0, std::memory_order_relaxed);
+std::string ownFontName(const SfPadSpec& sp) { return sp.font + "|" + std::to_string(sp.bank) + "|" + std::to_string(sp.prog); }
+
+static void sfOwner(thunder_live* L, SfHostState& st) {
+  if (st.owner == (const void*)L) return;   // a new handle: nothing of the old state is in it
+  st.owner = L; st.gmId.store(-1, std::memory_order_relaxed);
+  for (bool& b : st.slot) b = false;
+  for (auto& r : st.refused) r.store(0, std::memory_order_relaxed);
+  st.own.clear(); st.cur.clear();
+}
+static void sfUnset(thunder_live* L, SfHostState& st, int s) { if (st.slot[s]) { thunder_live_pad_sf_clear(L, s); thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SAMPLER); st.slot[s] = false; } }
+// The slot's route and kit entry, once pad_sf gave it a preset.
+static bool sfRoute(thunder_live* L, SfHostState& st, const SfPadSpec& sp) {
+  if (thunder_live_pad_route(L, sp.slot, THUNDER_RENDER_ROUTE_SF) != 0 || thunder_live_pad_kit(L, sp.slot, sp.choke, sp.syn ? 1 : 0, sp.rel) != 0) return false;
+  st.slot[sp.slot] = true; setRefused(st, sp.slot, false); return true;
+}
+// N5: the slot plays the owner's own font, when it is here.
+static bool sfOwnSlot(thunder_live* L, SfHostState& st, const SfPadSpec& sp) {
+  const std::string name = ownFontName(sp);
+  for (size_t i = st.own.size(); i-- > 0;) if (st.own[i].name == name) return thunder_live_pad_sf(L, sp.slot, st.own[i].id, sp.bank, sp.prog, &sp.P, nullptr, 0) == 0 && sfRoute(L, st, sp);   // (the newest of that name)
+  return false;
+}
+static void sfReapOwn(thunder_live* L, SfHostState& st) {
+  for (size_t i = 0; i < st.own.size();) if (st.own[i].closing && thunder_live_font_remove(L, st.own[i].id) == 0) st.own.erase(st.own.begin() + (std::ptrdiff_t)i); else i++;   // (E_ARG: a pad still plays it: at the next change)
+}
+
+void ownFontReady(thunder_live* L, SfHostState& st, const std::string& name, int64_t key, int id) {
+  sfOwner(L, st);
+  for (auto& o : st.own) if (o.name == name) o.closing = true;
+  SfHostState::Own o; o.name = name; o.key = key; o.id = id; st.own.push_back(std::move(o));
+  for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && ownFontName(sp) == name && !sfOwnSlot(L, st, sp)) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); }
+  sfReapOwn(L, st);
+}
+void ownFontClose(thunder_live* L, SfHostState& st, int64_t key) {
+  sfOwner(L, st);
+  bool gone = false;
+  for (auto& o : st.own) {
+    if (key >= 0 && o.key != key) continue;
+    o.closing = true; if (key < 0) { o.key = -1; continue; }   // (the new page counts its keys from 1 again)
+    bool newer = false; for (auto& q : st.own) newer = newer || (&q != &o && q.name == o.name && !q.closing);
+    if (!newer) for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && st.slot[sp.slot] && ownFontName(sp) == o.name) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); gone = true; }   // the page took it away under a pad (the owner removed the font): the pad has it no more
+    o.name.clear();
   }
+  if (gone) (void)thunder_live_pads_publish(L);   // (busy: with the next publish)
+  sfReapOwn(L, st);
+}
+
+bool ownFontMakeRoom(thunder_live* L, SfHostState& st, const std::string& name) {
+  sfOwner(L, st);
+  bool any = false; for (auto& o : st.own) if (o.closing && o.name == name) { any = true; o.name.clear(); }
+  if (!any) return false;
+  for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && ownFontName(sp) == name) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); }
+  (void)thunder_live_pads_publish(L); sfReapOwn(L, st); return true;
+}
+
+int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::vector<uint8_t>* gmFont, std::vector<int>* refusedOut, int onlySlot) {
+  sfOwner(L, st);
   bool want[THUNDER_LIVE_PADS] = {}; int n = 0;
-  auto refuse = [&](int s) { setRefused(st, s, true); if (refusedOut) refusedOut->push_back(s); if (st.slot[s]) { thunder_live_pad_sf_clear(L, s); thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SAMPLER); st.slot[s] = false; } };
+  if (onlySlot < 0) st.cur.clear(); else for (size_t i = 0; i < st.cur.size();) if (st.cur[i].slot == onlySlot) st.cur.erase(st.cur.begin() + (std::ptrdiff_t)i); else i++;
+  auto refuse = [&](int s) { setRefused(st, s, true); if (refusedOut) refusedOut->push_back(s); sfUnset(L, st, s); };
   for (const SfPadSpec& sp : ps.sf) {
     const int s = sp.slot;
     if (s < 0 || s >= THUNDER_LIVE_PADS || (onlySlot >= 0 && s != onlySlot)) continue;
-    want[s] = true;
-    if (!sp.builtIn) { refuse(s); continue; }   // a font of the page's IndexedDB: the shell cannot read it
+    want[s] = true; st.cur.push_back(sp);
+    if (!sp.builtIn) { if (sfOwnSlot(L, st, sp)) n++; else refuse(s); continue; }   // N5: the owner's own font: here when the page has sent it
     int r = THUNDER_LIVE_E_ARG;
     for (int attempt = 0; attempt < 2 && r == THUNDER_LIVE_E_ARG; attempt++) {
       if (st.gmId.load(std::memory_order_relaxed) < 0) {
@@ -589,16 +641,16 @@ int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::v
       r = thunder_live_pad_sf(L, s, st.gmId.load(std::memory_order_relaxed), sp.bank, sp.prog, &sp.P, nullptr, 0);
       if (r == THUNDER_LIVE_E_ARG && attempt == 0) st.gmId.store(-1, std::memory_order_relaxed);   // an id this handle does not know (never expected: the owner check above): add the font again, once
     }
-    if (r != 0) { refuse(s); continue; }
-    if (thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SF) != 0 || thunder_live_pad_kit(L, s, sp.choke, sp.syn ? 1 : 0, sp.rel) != 0) { refuse(s); continue; }
-    st.slot[s] = true; setRefused(st, s, false); n++;
+    if (r != 0 || !sfRoute(L, st, sp)) { refuse(s); continue; }
+    n++;
   }
   for (int s = 0; s < THUNDER_LIVE_PADS; s++) {   // slots this state set up that are no SoundFont any more: cleared, back to the sampler route
     if (onlySlot >= 0 && s != onlySlot) continue;
-    if (!want[s]) { setRefused(st, s, false); if (st.slot[s]) { thunder_live_pad_sf_clear(L, s); thunder_live_pad_route(L, s, THUNDER_RENDER_ROUTE_SAMPLER); st.slot[s] = false; } }
+    if (!want[s]) { setRefused(st, s, false); sfUnset(L, st, s); }
   }
-  bool any = false; for (bool b : st.slot) any = any || b;
-  if (!any && st.gmId.load(std::memory_order_relaxed) >= 0) { if (thunder_live_font_remove(L, st.gmId.load(std::memory_order_relaxed)) == 0) st.gmId.store(-1, std::memory_order_relaxed); }   // (the presets retired by the clears hold it until their voices end: live_host.cpp fontRemove)
+  bool gm = false; for (const SfPadSpec& sp : st.cur) gm = gm || (sp.builtIn && sp.slot >= 0 && sp.slot < THUNDER_LIVE_PADS && st.slot[sp.slot]);
+  if (!gm && st.gmId.load(std::memory_order_relaxed) >= 0) { if (thunder_live_font_remove(L, st.gmId.load(std::memory_order_relaxed)) == 0) st.gmId.store(-1, std::memory_order_relaxed); }   // (the presets retired by the clears hold it until their voices end: live_host.cpp fontRemove)
+  sfReapOwn(L, st);
   return n;
 }
 

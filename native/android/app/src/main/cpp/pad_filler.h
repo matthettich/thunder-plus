@@ -37,7 +37,7 @@ struct LivePad { int slot = 0; int kind = 0; std::string json; };
 // n1/live-soundfont: a kit slot whose voice is a SoundFont preset (engine "sf"): what thunder_live_pad_sf needs, read as the page's coreSf reads it (index.html: xParams(v) = normX('sf', v.sf) with the
 // defaults bank 0, prog 0, trans 0, velo 0.7, atk 1, rel 1; level = v.level || 0, len = v.len || 0; bank / prog rounded as the page's sfPreset(font, Math.round(P.bank), Math.round(P.prog))). No twin is rendered for
 // it: the live host plays it note by note from the font (applySfPads). `builtIn`: the voice's font is the page's General MIDI font (v.sfFont empty or "gm-fluidr3", index.html GM_FONT), the one font a shell
-// has (sounds/FluidR3Mono_GM.sf3 among the app's files); any other font lives in the page's IndexedDB, which a shell cannot read: such a pad is refused (SongFit `font`).
+// has (sounds/FluidR3Mono_GM.sf3 among the app's files); any other font lives in the page's IndexedDB: the page sends the preset (N5, own_fonts.h), and until it is here the pad is refused (SongFit `font`).
 struct SfPadSpec { int slot = 0; std::string font; bool builtIn = false; int bank = 0, prog = 0; thunder_render_sf_params P{}; int choke = 0; bool syn = false; double rel = 0; };   // choke / syn / rel: the kit entry (coreKitV), as a RenderedPad's
 constexpr const char* kGmFontId = "gm-fluidr3";                    // index.html GM_FONT.id
 constexpr const char* kGmFontPath = "sounds/FluidR3Mono_GM.sf3";   // index.html GM_FONT.url, relative to the app's web files (the APK's assets, the desktop bundle)
@@ -48,6 +48,11 @@ struct SfHostState {
   std::atomic<int> gmId{-1};
   bool slot[THUNDER_LIVE_PADS] = {};
   std::atomic<uint64_t> refused[THUNDER_LIVE_PADS / 64] = {};
+  // N5, THE OWNER'S OWN FONTS (own_fonts.h; control thread). own: the fonts the page sent, each ONE preset; name: ownFontName of the voices it is for. closing: the page (or a newer copy) gave it up: removed once no pad's preset comes from it.
+  // cur: the kit's SoundFont pads as last applied, so that a font which arrives later finds its pads. A pad whose own font is not here is `refused` (SongFit `font`) and plays the page's render of it meanwhile.
+  struct Own { std::string name; int64_t key = -1; int id = -1; bool closing = false; };
+  std::vector<Own> own;
+  std::vector<SfPadSpec> cur;
   bool isRefused(int s) const { return s >= 0 && s < THUNDER_LIVE_PADS && ((refused[s >> 6].load(std::memory_order_relaxed) >> (s & 63)) & 1u) != 0; }
 };
 
@@ -93,6 +98,13 @@ int publishOnePad(thunder_live* L, PadSet& ps, int slot, double sr, SfHostState*
 int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::vector<uint8_t>* gmFont, std::vector<int>* refusedOut = nullptr, int onlySlot = -1);
 // Whether a load of `ps` needs the GM font's bytes (a built-in SoundFont slot, and the font is not in the handle yet): the shell reads the file only then (24 MB), outside the engine call.
 bool sfNeedsGmFont(const PadSet& ps, const SfHostState& st, int onlySlot = -1);
+// N5: what the page calls the font a voice of its own font plays: "<font id>|<bank>|<prog>", the numbers as the voice has them (the page resolves a preset the font lacks before it cuts it out).
+std::string ownFontName(const SfPadSpec& sp);
+// N5, control thread. Ready: font `id` is in the handle for `name`; every pad of the kit that names it gets it (staged: publish after). Close: the font the page knows as `key` goes, from the pads that play it too (published here); -1 (a new page): every one, as soon as no pad uses it.
+void ownFontReady(thunder_live* L, SfHostState& st, const std::string& name, int64_t key, int id);
+void ownFontClose(thunder_live* L, SfHostState& st, int64_t key);
+// N5: a page that was loaded again sends its own copy of a preset an earlier page left (closing, still on its pads), and both do not fit: the old one goes now. true: something went (the room comes when its voices have ended: ask again).
+bool ownFontMakeRoom(thunder_live* L, SfHostState& st, const std::string& name);
 // A voice's SoundFont spec (false: not an `sf` voice). Exposed for the JVM-free test.
 bool sfSpecOf(thunder::Json voice, int slot, SfPadSpec* out);
 

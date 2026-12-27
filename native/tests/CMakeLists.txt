@@ -1712,6 +1712,8 @@ endif()
 thunder_live_test(test_live_noteon test_live_noteon.cpp)
 add_test(NAME live_noteon COMMAND test_live_noteon)
 # N1: hand-played notes with no track (thunder_live_note_on_dry): the flat track's sound, time, the song untouched, glide / tie / release, after an edit, the limiter, stress, allocation audit
+thunder_live_test(test_live_ownfont test_live_ownfont.cpp)   # N5
+add_test(NAME live_ownfont COMMAND test_live_ownfont)
 thunder_live_test(test_live_dry test_live_dry.cpp)
 add_test(NAME live_dry COMMAND test_live_dry)
 thunder_live_test(test_live_dry_live test_live_dry_live.cpp)   # N3

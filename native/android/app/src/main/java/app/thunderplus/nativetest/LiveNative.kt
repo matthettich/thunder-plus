@@ -72,6 +72,15 @@ object LiveNative {
     external fun nativePlayerClose(clip: Int): Int
     external fun nativePlayerPlay(voice: Int, clip: Int, flags: Int, tag: Long, from: Long, to: Long, pos: Long, rate: Double, gain: Double, at: Long): Int
     external fun nativePlayerStop(voices: Int, fade: Double, at: Long): Int
+    /** N5: the owner's own fonts (caps2 THUNDER_LIVE_CAP2_FONT_MAKE; own_fonts.h). 0 or the core's code; -2 no engine. [name] is UTF-8 (the kit JSON's bytes; JNI's own string form differs past the BMP). */
+    external fun nativeFontOpen(key: Long, name: ByteArray, n: Long, pcm: Long): Int
+    /** N5: bytes [off, off + bytes.size) of the font, in order. */
+    external fun nativeFontData(key: Long, off: Long, bytes: ByteArray): Int
+    external fun nativeFontClose(key: Long): Int
+    /** N5: what the engine's pad budget leaves now, in bytes (0: no engine). */
+    external fun nativeFontRoom(): Long
+    /** N5: a new page: every font goes. No engine: nothing. */
+    external fun nativeFontReset()
     /** n1/live-pad-note-on: LiveEngine::resendReady (the `live.ready` event at the control thread's next look). No engine: nothing. */
     external fun nativeLiveReadyResend()
     /** n1/native-render (CORE-BRIDGE 7.4; render_job.h): the export on the core. [msg] the page's render.start (UTF-8), [outPath] the file the job writes, [tmpDir] its temp folder (the app's cache).

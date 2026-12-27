@@ -271,6 +271,19 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.Lxp(0), call("{\"t\":\"lxp\"}"))
     }
 
+    @Test fun fonts() {   // N5: the same table as the desktop's test_translator.cpp
+        assertEquals(LiveCall.FontOpen(2147483647L, "f1|0|19", 1073741824L, 4294967296L), call("{\"t\":\"font.open\",\"key\":2147483647,\"name\":\"f1|0|19\",\"n\":1073741824,\"pcm\":4294967296}"))
+        assertEquals(LiveCall.FontOpen(0L, "a", 12L, 0L), call("{\"t\":\"font.open\",\"key\":0,\"name\":\"a\",\"n\":12}"))
+        for (b in listOf("\"name\":\"a\",\"n\":12", "\"key\":-1,\"name\":\"a\",\"n\":12", "\"key\":1.5,\"name\":\"a\",\"n\":12", "\"key\":1,\"n\":12", "\"key\":1,\"name\":\"\",\"n\":12", "\"key\":1,\"name\":5,\"n\":12", "\"key\":1,\"name\":\"a\"", "\"key\":1,\"name\":\"a\",\"n\":11", "\"key\":1,\"name\":\"a\",\"n\":1073741825", "\"key\":1,\"name\":\"a\",\"n\":12,\"pcm\":-1"))
+            assertTrue(b, (call("{\"t\":\"font.open\",$b}") as LiveCall.FontOpen).bad)
+        assertEquals(LiveCall.FontData(3L, 1048576L, 4194304L), call("{\"t\":\"font.data\",\"key\":3,\"o\":1048576,\"n\":4194304}"))
+        for (b in listOf("\"key\":3,\"o\":0", "\"key\":3,\"n\":5", "\"o\":0,\"n\":5", "\"key\":3,\"o\":-1,\"n\":5", "\"key\":3,\"o\":0,\"n\":0", "\"key\":3,\"o\":0,\"n\":4194305"))
+            assertTrue(b, (call("{\"t\":\"font.data\",$b}") as LiveCall.FontData).bad)
+        assertEquals(LiveCall.FontClose(3L), call("{\"t\":\"font.close\",\"key\":3}"))
+        for (bad in listOf("", ",\"key\":-1")) assertEquals("font.close", refused("{\"t\":\"font.close\"$bad}").where)
+        assertEquals(LiveCall.Fit, call("{\"t\":\"fit\"}"))
+    }
+
     @Test fun player() {   // N4: the same table as the desktop's test_translator.cpp
         assertEquals(LiveCall.PlayerOpen(7, 2147483647L, 2, 67108864L, 768000.0), call("{\"t\":\"player.open\",\"clip\":7,\"key\":2147483647,\"ch\":2,\"frames\":67108864,\"sr\":768000}"))
         assertEquals(LiveCall.PlayerOpen(0, 0L, 1, 1L, 1000.0), call("{\"t\":\"player.open\",\"clip\":0,\"key\":0,\"ch\":1,\"frames\":1,\"sr\":1000}"))
@@ -351,13 +364,14 @@ class BridgeTranslatorTest {
         assertEquals(LiveCall.NoteOnDry(1, 2, 48.0, 1.0, 128, 6, -1.0, 0.0, 0.0, -1L, listOf(15.0, 64.0, 0.25, 0.125, 0.45, 2.0, 100.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0)),
             call(on("\"pad\":2,\"voice\":1,\"flags\":6,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}")))
         for (bad in listOf("\"pad\":1", "\"pad\":1,\"voice\":32", "\"pad\":1,\"voice\":-1", "\"pad\":1,\"voice\":1.5", "\"pad\":1,\"voice\":\"1\"", "\"voice\":0", "\"pad\":256,\"voice\":0", "\"pad\":0,\"voice\":0,\"note\":128",
-                           "\"pad\":0,\"voice\":0,\"vel\":1.5", "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2",
+                           "\"pad\":0,\"voice\":0,\"vel\":1.5", "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":32", "\"pad\":0,\"voice\":0,\"flags\":-2",
                            "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128", "\"pad\":0,\"voice\":0,\"from\":\"3\"", "\"pad\":0,\"voice\":0,\"glide\":61", "\"pad\":0,\"voice\":0,\"glide\":-1",
                            "\"pad\":0,\"voice\":0,\"release\":601", "\"pad\":0,\"voice\":0,\"release\":-1", "\"pad\":0,\"voice\":0,\"flags\":8,\"ofs\":1", "\"pad\":0,\"voice\":0,\"ofsSec\":1"))
             assertEquals(bad, "note.on", refused(on(bad)).where)
         // N3: a dry note may be POLY (1)
         assertEquals(1, (call(on("\"pad\":1,\"voice\":0,\"flags\":1")) as LiveCall.NoteOnDry).flags)
         assertEquals(15, (call(on("\"pad\":1,\"voice\":0,\"flags\":15")) as LiveCall.NoteOnDry).flags)
+        assertEquals(16, (call(on("\"pad\":1,\"voice\":0,\"flags\":16")) as LiveCall.NoteOnDry).flags)   // N5: the pad's SoundFont
         assertEquals("note.on: track must be 0..31", refused("{\"t\":\"note.on\",\"track\":-2,\"pad\":1,\"voice\":0}").msg)
         assertEquals("note.on: flags must be 0..3 (bit 0 poly, bit 1 reverse)", refused("{\"t\":\"note.on\",\"track\":0,\"pad\":1,\"flags\":4}").msg)
         assertEquals(LiveCall.NoteOffDry(0L, false, -1L), call("{\"t\":\"note.off\",\"track\":-1,\"voices\":0}"))

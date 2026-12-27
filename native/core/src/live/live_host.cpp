@@ -85,7 +85,7 @@ LiveHost* LiveHost::create(const thunder_live_opts& o, char* err, size_t errCap)
     h->budget_ = o.max_pad_bytes ? o.max_pad_bytes : THUNDER_LIVE_DEFAULT_PAD_BYTES;
     h->maxSongBytes_ = o.max_song_bytes ? o.max_song_bytes : (uint64_t)THUNDER_LIVE_MAX_SONG_BYTES;
     h->players_.reset(new Players(nullptr, sr, maxVoices));        // no pads until the first snapshot: PadsHost::create publishes an EMPTY one, the first quantum adopts it
-    h->dry_.reset(new DryBus(sr, kLiveQuantum)); h->players_->setExtraPool(&h->dry_->pool());   // N1: before the pads host, which sizes its board from the Players
+    h->dry_.reset(new DryBus(sr, kLiveQuantum)); h->players_->setExtraPool(&h->dry_->pool(), &h->dry_->fonts());   // N1: before the pads host, which sizes its board from the Players
     h->dryQ_.reset(new LiveCmd[kLiveCmdRing]);
     h->players_->setLiveOverridesRoute(true);                      // live engines (padLive): a pad the live pool has plays its engine; its buffer (the rendered twin) is the sampler route's sound otherwise
     h->handSong_.reset(new (std::nothrow) Song); if (!h->handSong_) return fail("out of memory");   // n1/note-on
@@ -471,7 +471,7 @@ int LiveHost::fontAdd(const uint8_t* bytes, size_t n) {
   if (!bytes || n == 0) return THUNDER_LIVE_E_ARG;
   collect();
   int id = -1; for (int i = 0; i < THUNDER_LIVE_MAX_FONTS; i++) if (!fonts_[i]) { id = i; break; }
-  if (id < 0) return THUNDER_LIVE_E_LIMIT;                                        // 16 fonts
+  if (id < 0) return THUNDER_LIVE_E_LIMIT;                                        // THUNDER_LIVE_MAX_FONTS
   if ((uint64_t)n > budget_ || budgetHeld() + n > budget_) return kBudgetErr;   // the copy, judged before it is made
   try {
     std::shared_ptr<LiveFont> f = std::make_shared<LiveFont>();
@@ -483,6 +483,40 @@ int LiveHost::fontAdd(const uint8_t* bytes, size_t n) {
     if (budgetHeld() + f->held > budget_) return kBudgetErr;                    // (the tables are known only now: freed on return, nothing changed)
     fontBytes_ += f->held; fonts_[id] = std::move(f);
   } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  refreshCtl();
+  return id;
+}
+
+// N5. ANY THREAD: nothing of a host is read or written. The font's samples are decoded here, once, and the file's bytes are not kept: what plays (SfPool) reads the tables and the PCM only.
+int LiveHost::fontMake(const uint8_t* bytes, size_t n, uint64_t room, std::shared_ptr<LiveFont>* out) {
+  out->reset();
+  if (!bytes || n == 0) return THUNDER_LIVE_E_ARG;
+  try {
+    std::shared_ptr<LiveFont> f = std::make_shared<LiveFont>();
+    const sf::ParseStatus st = sf::parse(bytes, n, f->font, false);
+    if (st == sf::kParseTooBig) return THUNDER_LIVE_E_LIMIT;
+    if (st != sf::kParseOk || f->font.presets.empty()) return THUNDER_LIVE_E_FONT;
+    const uint64_t tables = (uint64_t)f->font.bytesUsed();
+    if (tables > room) return kBudgetErr;
+    std::shared_ptr<sf::PresetPcm> pcm = std::make_shared<sf::PresetPcm>();
+    sf::DecodeOpts o; o.presetBytes = room - tables; o.fontBytes = room;            // the caller's room is the limit (a computer's is more than the decoder's own 256 MiB)
+    const sf::PrepareStatus ps = sf::prepare_preset(f->font, &f->font.presets[0], o, *pcm, nullptr);
+    if (ps != sf::kPrepOk) return ps == sf::kPrepNoPreset ? THUNDER_LIVE_E_FONT : THUNDER_LIVE_E_LIMIT;
+    f->held = (size_t)(tables + pcm->bytes + pcm->tableBytes);
+    if (f->held > room) return kBudgetErr;
+    f->font.smpl = nullptr; f->font.smplN = 0;                                      // the view of `bytes`: the caller frees them
+    f->pcm = std::move(pcm); *out = std::move(f);
+  } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  return THUNDER_LIVE_OK;
+}
+
+int LiveHost::fontTake(std::shared_ptr<LiveFont>& f) {
+  if (!f || !f->pcm || f->font.presets.empty()) return THUNDER_LIVE_E_ARG;
+  collect();
+  int id = -1; for (int i = 0; i < THUNDER_LIVE_MAX_FONTS; i++) if (!fonts_[i]) { id = i; break; }
+  if (id < 0) return THUNDER_LIVE_E_LIMIT;
+  if (budgetHeld() + f->held > budget_) return kBudgetErr;
+  fontBytes_ += f->held; fonts_[id] = std::move(f);
   refreshCtl();
   return id;
 }
@@ -516,13 +550,22 @@ int LiveHost::padSf(int pad, int fontId, int bank, int prog, const thunder_rende
   if (keys) for (size_t i = 0; i < nkeys; i++) { if (keys[i] > 127) return THUNDER_LIVE_E_ARG; flags[keys[i]] = 1; }
   collect();
   LiveFont& f = *fonts_[fontId];
-  const sf::Preset* pr = sf::sf_preset(f.font, bank, prog);
+  if (f.pcm) { keys = nullptr; std::memset(flags, 0, sizeof flags); }          // N5: a font of one preset, decoded whole
+  const sf::Preset* pr = f.pcm ? &f.font.presets[0] : sf::sf_preset(f.font, bank, prog);
   if (!pr) return THUNDER_LIVE_E_ARG;   // a font with no preset at all (sf_preset falls back to the font's first preset otherwise, as the JS's sfPreset)
   // THE SAME PRESET AGAIN (a kit.load re-sends every pad): same font, same preset, same key list. Only the parameters are staged (PadsHost::setSfParams: no new buffer, no decode); new notes read them from
   // the next snapshot, sounding voices keep what they started with (SfPool reads P at note()).
   const PadBuf* cur = padsHost_->padBuf(pad, 1);
   if (cur && sfFont_[pad] == fontId && cur->pr == pr && sfKeysAll_[pad] == (keys == nullptr) && std::memcmp(sfKeys_[pad], flags, sizeof flags) == 0) {
     const int rc = padsHost_->setSfParams(pad, P); padsDirty_ = true; return padErr(rc);
+  }
+  if (f.pcm) {   // N5: the samples are the font's (counted there, once): nothing to decode, nothing more to count. The PadBuf's shared_ptr to the font keeps them, as it keeps an added font's bytes
+    std::shared_ptr<const sf::Font> fp(fonts_[fontId], &f.font);
+    const int rc = padsHost_->setSf(pad, std::move(fp), pr, f.pcm, P, 0);
+    if (rc != PadsHost::kOk) return padErr(rc);
+    sfForget(pad); sfFont_[pad] = fontId; sfKeysAll_[pad] = true;               // (sfPcm_ stays null: the font's decode counters are not used)
+    padsDirty_ = true; refreshCtl();
+    return THUNDER_LIVE_OK;
   }
   try {
     // Built first, beside the pad's old preset (still counted): a refusal or a failure changes nothing. The room is what the budget leaves now.
@@ -1135,7 +1178,7 @@ int LiveHost::noteOnDry(const thunder_live_dry_note* n) {
   if (!n || n->size < sizeof(thunder_live_dry_note)) return THUNDER_LIVE_E_ARG;
   const auto in = [](double v, double lo, double hi) { return finite(v) && v >= lo && v <= hi; };
   if (n->voice < 0 || n->voice >= kDryVoices || n->pad < 0 || n->pad >= kRenderPads || !in(n->note, 0, 127) || !in(n->vel, 0, 1) || n->pan < -1 || n->pan > 255
-      || (n->flags & ~(THUNDER_LIVE_DRY_POLY | THUNDER_LIVE_DRY_REV | THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE)) != 0 || !in(n->glide, 0, 60) || !in(n->release, 0, 600)
+      || (n->flags & ~(THUNDER_LIVE_DRY_POLY | THUNDER_LIVE_DRY_REV | THUNDER_LIVE_DRY_NOLIM | THUNDER_LIVE_DRY_TIE | THUNDER_LIVE_DRY_FONT)) != 0 || !in(n->glide, 0, 60) || !in(n->release, 0, 600)
       || !(n->from == -1 || in(n->from, 0, 127))) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::DryOn; c.at = n->at; c.i0 = n->voice; c.i1 = n->pad; c.x = n->note; c.y = n->vel;
   if (n->x && n->x->has) { if (n->flags & THUNDER_LIVE_DRY_TIE) return THUNDER_LIVE_E_ARG; if (const int rc = checkNoteX(n->x, &c.nx)) return rc; }
@@ -2227,7 +2270,7 @@ static void shapeNote(const LiveNoteX& nx, SeqEvent& e) {
 }
 // N1, DRY NOTES (dry_bus.h). AUDIO THREAD, after step 2. The event is a hand-played NoteOn's (applyOne) with the voice for its track; nothing allocates.
 void LiveHost::applyDry(int64_t qStart) {
-  dry_->setTime((double)qStart / sr_);
+  dry_->setTime((double)qStart / sr_, qStart);
   const double bpm = runner_.seq() ? runner_.seq()->bpm() : 120.0;
   for (int i = 0; i < nDryQ_; i++) {
     const LiveCmd& c = dryQ_[i]; cmdsApplied_++;
@@ -2244,7 +2287,7 @@ void LiveHost::applyDry(int64_t qStart) {
     e.rev = (c.i2 & THUNDER_LIVE_DRY_REV) != 0; const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
     if (c.nx.has) shapeNote(c.nx, e);
     if (c.nx.dryFrom >= 0 && c.nx.dryGlide > 0) { e.has |= SH_SLIDE; e.slideFrom = std::pow(2.0, ((double)c.nx.dryFrom - 48) / 12); e.slideDur = c.nx.dryGlide; }
-    DryNote n; n.poly = (c.i2 & THUNDER_LIVE_DRY_POLY) != 0; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
+    DryNote n; n.poly = (c.i2 & THUNDER_LIVE_DRY_POLY) != 0; n.tie = (c.i2 & THUNDER_LIVE_DRY_TIE) != 0; n.font = (c.i2 & THUNDER_LIVE_DRY_FONT) != 0; n.limiter = !(c.i2 & THUNDER_LIVE_DRY_NOLIM); n.lowLat = (c.i2 & 0x100) != 0; n.release = c.nx.dryRel; n.glide = c.nx.dryGlide; n.pad = c.i1;
     const int k = dry_->note(e, n, bpm, players_->pads(), &stAsk_); if (k > 0) dryNotes_++; else if (k == 0) dryNoPad_++;
   }
   nDryQ_ = 0;

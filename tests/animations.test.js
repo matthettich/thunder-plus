@@ -61,10 +61,12 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     // fill off: gone at once, and rows make none
     await A(`anSet('fill', false); 0`); assert.equal(await count('.afl'), 0);
     await A(`anRows(ctx.currentTime); 0`); assert.equal(await count('.afl'), 0);
-    await A(`anSet('fill', true); anRows(ctx.currentTime); 0`); assert.ok(await count('.afl') > 0);
+    // made by the row itself, counted in the SAME evaluation (27 Dec): a rebuilt grid takes the fills with it until the next row, and on a stalled machine that row can be a while
+    const back = (js, what) => A(`(() => { ${js}; draw(); anRows(ctx.currentTime); return document.querySelectorAll('.afl').length; })()`).then(n => assert.ok(n > 0, what));
+    await back(`anSet('fill', true)`, 'fill back on');
 
     // hidden, low power, reduced motion: the next row takes it all down
-    const gone = async (on, off, what) => { await A(on); await A(`anRows(ctx.currentTime); 0`); assert.equal(await count('.afl'), 0, what); await A(off); await A(`anRows(ctx.currentTime); 0`); assert.ok(await count('.afl') > 0, what + ' back'); };
+    const gone = async (on, off, what) => { await A(on); await A(`anRows(ctx.currentTime); 0`); assert.equal(await count('.afl'), 0, what); await back(off.replace(/; 0$/, ''), what + ' back'); };
     await gone(`Object.defineProperty(document, 'hidden', {configurable:true, get:() => true}); document.dispatchEvent(new Event('visibilitychange')); 0`, `delete document.hidden; 0`, 'hidden');
     await gone(`lpOn = true; 0`, `lpOn = false; 0`, 'low power');
     await p.emulateMedia({ reducedMotion: 'reduce' }); await gone(`0`, `0`, 'reduced motion').catch(e => { if (!/back/.test(e.message)) throw e; });
@@ -91,11 +93,13 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     await A(`anSet('loop', false); 0`); assert.equal(await flicks([1, 9], [0, 0]), '0,0'); await A(`anSet('loop', true); tp.loopV = ''; loopArm = null; 0`);
 
     // stopped: nothing left, nothing moving
-    await A(`anSet('fill', true); anRows(ctx.currentTime); 0`); assert.ok(await moving() > 0);
+    assert.ok(await A(`(() => { anSet('fill', true); anRows(ctx.currentTime); return arrGrid.getAnimations({subtree:true}).length; })()`) > 0);
     // outside song mode with no playhead match: no fill
     assert.equal(await A(`(() => { const m = tp.mode, ph = playhead; tp.mode = 'phrase'; playhead = () => null; anRows(ctx.currentTime); const n = document.querySelectorAll('.afl').length; tp.mode = m; playhead = ph; anRows(ctx.currentTime); return n; })()`), 0);
     // the LFO restarts at the note's heard time, not when it is drained
-    assert.equal(await A(`(() => { const t = fxcTL.beats.length ? fxcTL.beats[fxcTL.beats.length - 1][0] : 0; anNote(0, {sc:[[0, 48]]}, t - 0.25); const a = anTrig[0]; anNote(0, {sc:[[0, 48]]}, t); return anTrig[0] - a > 0.3; })()`), true);
+    // (27 Dec: on beats of its own, 2 a second. The song's last ones can have a gap: after a stall the page moves the song on, and 0.25 s across that gap is under 0.3 beat)
+    assert.equal(await A(`(() => { const B = fxcTL.beats, was = B.splice(0), t = ctx.currentTime; B.push([t - 1, 10], [t - 0.5, 11], [t, 12]);
+      try { anNote(0, {sc:[[0, 48]]}, t - 0.25); const a = anTrig[0]; anNote(0, {sc:[[0, 48]]}, t); return [a, anTrig[0]].map(v => +v.toFixed(3)).join(); } finally { B.splice(0, B.length, ...was); } })()`), '11.5,12');
     // STOP and reduced motion end every one-shot at once
     const oneShots = () => A(`(() => { anStop(); S.mix[1].mute = !S.mix[1].mute; arrInvalidate(); draw(); anRows(ctx.currentTime); anBusAt = []; anPulse(0); anFlick(0, 1);
       return ['.abp', '.afk', '.ash'].map(s => document.querySelectorAll(s).length > 0); })()`);

@@ -1300,6 +1300,27 @@ JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativePlayerSt
   const int rc = eng->call([=](thunder_live* L) { return thunder_live_player_stop(L, (uint32_t)voices, fade, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });
   return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
   TPA_JNI_CATCH("nativePlayerStop", THUNDER_LIVE_E_MEMORY) }
+// N5: the owner's own fonts (own_fonts.h). OwnFonts takes its own lock and makes its own control calls. The data's bytes are read where they are (no JNI call while it runs; data() copies them to the font's block).
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontOpen(JNIEnv* env, jobject, jlong key, jbyteArray name, jlong n, jlong pcm) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  auto nm = bytesOf(env, name);
+  return eng->fonts().open((int64_t)key, std::string((const char*)nm->data(), nm->size()), (int64_t)n, (int64_t)pcm);
+  TPA_JNI_CATCH("nativeFontOpen", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontData(JNIEnv* env, jobject, jlong key, jlong off, jbyteArray bytes) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  if (!bytes) return THUNDER_LIVE_E_ARG;
+  const jsize n = env->GetArrayLength(bytes);
+  struct Held { JNIEnv* env; jbyteArray a; jbyte* p; ~Held() { if (p) env->ReleaseByteArrayElements(a, p, JNI_ABORT); } } held{env, bytes, env->GetByteArrayElements(bytes, nullptr)};   // released on a throw too
+  if (!held.p) { env->ExceptionClear(); return THUNDER_LIVE_E_MEMORY; }
+  return eng->fonts().data((int64_t)key, (int64_t)off, reinterpret_cast<const uint8_t*>(held.p), (int64_t)n);
+  TPA_JNI_CATCH("nativeFontData", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontClose(JNIEnv*, jobject, jlong key) { TPA_JNI_TRY
+  auto eng = g.eng.get(); if (!eng) return -2;
+  const int rc = eng->fonts().close((int64_t)key);
+  return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc;
+  TPA_JNI_CATCH("nativeFontClose", THUNDER_LIVE_E_MEMORY) }
+JNIEXPORT jlong JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontRoom(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); return eng ? (jlong)eng->fonts().room() : 0;  TPA_JNI_CATCH("nativeFontRoom", 0) }
+JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeFontReset(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->fonts().reset();  TPA_JNI_CATCH("nativeFontReset", (void)0) }
 // n1/live-pad-note-on: `live.ready {}` (hello caps.livePad): LiveEngine::resendReady (an atomic flag; the control thread sends the `live.ready` event at its next look). No engine: nothing.
 JNIEXPORT void JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeLiveReadyResend(JNIEnv*, jobject) { TPA_JNI_TRY auto eng = g.eng.get(); if (eng) eng->resendReady();  TPA_JNI_CATCH("nativeLiveReadyResend", (void)0) }
 JNIEXPORT jint JNICALL Java_app_thunderplus_nativetest_LiveNative_nativeNoteOff(JNIEnv*, jobject, jint track, jint cols, jlong at) { TPA_JNI_TRY auto eng = g.eng.get(); if (!eng) return -2; return eng->call([=](thunder_live* L) { return thunder_live_note_off(L, track, cols, at < 0 ? THUNDER_LIVE_NOW : (int64_t)at); });  TPA_JNI_CATCH("nativeNoteOff", THUNDER_LIVE_E_MEMORY) }
