@@ -2300,6 +2300,9 @@ html body.mob.synv .main > :is(#fxWrap,#sndWrap){order:0}
 :root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=song]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad:not(.cmini) button[data-c=lpsel]:not([hidden]), :root[data-layout="passport"] .tcmd.cpad.song:not(.cmini) button[data-c=ins]:not([hidden]){display:inline-flex}
 :root[data-layout="passport"] .tcmd:not(.cmini){grid-template-columns:repeat(8,minmax(0,1fr)); gap:8px 6px; padding-inline:10px}
 :root[data-layout="passport"] .tcmd.song.lps:not(.cmini){grid-template-columns:repeat(9,minmax(0,1fr))}
+/* SAVE (owner, 27 Dec): in the empty place after redo, on every screen; only here (elsewhere the bar has no room for it) */
+#tCmd button[data-c=save]:not(#zz){display:none}
+:root[data-layout="passport"] #tCmd.cpad:not(.cmini) button[data-c=save]:not(#zz){display:inline-flex}
 /* LOOP on the pad (owner): lit in its own colour while the pattern loops */
 #kLoop.on, #tPad #kLoop.on:not(#zz){background:#1f9d5c!important; color:#fff!important; border-color:#1f9d5c!important}
 :root[data-skin="idm"] #tPad #kLoop.on:not(#zz):not(#zz){background:#7cd0ff!important; color:#141414!important; border-color:#7cd0ff!important; text-shadow:none!important}   /* IDM (owner): light blue, apart from EDIT's blue */   /* tight: the pad's PLAY and the COMMANDS ▶ play the song */
@@ -33063,7 +33066,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 914;
+const BUILD = 915;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -36832,6 +36835,7 @@ const CMDS = [['b:-16', '−−', 'Change the value down a lot (EDIT+▼)'], ['b
   ['cut', 'CUT', 'Cut the selection, or what is under the cursor (ALT+EDIT)'], ['paste', 'PASTE', 'Paste (SHIFT+EDIT)'],
   ['undo', 'UNDO', 'Undo the last change to the song (' + MODK + '+Z)'], ['redo', 'REDO', 'Redo (' + MODK + '+Y)'], ['song', '▶↻', 'Loop play (12 Nov): turns LOOP on and plays the song from the cursor row, repeating its row; press LOOP while it plays to carry on as normal play, or this again to stop (' + MODK + '+Space). The pad’s PLAY and Space play plain'],
   ['lpsel', 'LOOP SEL', 'Loops the selected rows of the song (every track): select rows on Arrange, then this plays them round and round, and LOOP SEL stays on (every PLAY loops them) until you press this again. Pressed while the song plays it loops the selection (or the cursor’s row) without stopping. With nothing selected it loops the cursor’s row, as loop play does (12 Nov; 5 Dec)'],
+  ['save', 'SAVE', 'Save the project, as File → Save project (' + MODK + '+S). Shown on the folded phone’s Passport layout'],
   ['ins', 'INS', 'Insert an empty row below the cursor’s row; the rows below move down (the whole song row on the Song, the phrase’s row on Phrase and Sect). ' + MODK + '+Alt+Enter'],
   ['mpat', 'MUTE PAT', 'Mute or unmute the pattern block under the cursor, or every block in the selection (as Alt+click, M on the Song). The track’s own MUTE is on the pad and in the Mixer']];   // MUTE PATTERN (owner, 8 Nov): Arrange only
 function cmdAction(a){
@@ -36854,6 +36858,7 @@ function cmdAction(a){
   if (c === 'copy' || c === 'cut') return copyHere(c === 'cut');
   if (c === 'paste') return paste();
   if (c === 'undo' || c === 'redo') return undoStep(c === 'undo' ? -1 : 1);
+  if (c === 'save') return void saveProj(false);
   if (c === 'uniq') return makeUnique();
   if (c === 'clone') return cloneHere();
   if (c === 'cldn') return cloneDown();
@@ -36864,7 +36869,7 @@ function cmdAction(a){
 for (const [a, t, lbl] of CMDS){ const b = el('button'); b.innerHTML = t; b.type = 'button'; b.dataset.c = a; b.setAttribute('aria-label', lbl); b.title = lbl; $('tCmd').append(b); if (a === 'song') b.setAttribute('aria-label', 'Loop play the song, or stop'); }
 // In PAD mode CLEAR moves between PASTE and UNDO, so a thumb can reach it on a phone; KEYS mode keeps
 // the original order. The buttons are moved, not rebuilt, so the tap handlers stay attached.
-const CMD_PAD_ORDER = ['b:-16', 'b:-1', 'b:1', 'b:16', 'prev', 'next', 'sel', 'uniq', 'clone', 'cldn', 'mpat', 'copy', 'cut', 'paste', 'clr', 'ins', 'undo', 'redo', 'lpsel', 'song'];
+const CMD_PAD_ORDER = ['b:-16', 'b:-1', 'b:1', 'b:16', 'prev', 'next', 'sel', 'uniq', 'clone', 'cldn', 'mpat', 'copy', 'cut', 'paste', 'clr', 'ins', 'undo', 'redo', 'save', 'lpsel', 'song'];
 const CMD_PAD_SHORT = {clr:'CLR', sel:'SEL', paste:'PST', undo:'↶', redo:'↷'};
 // CONTROL BAR LABELS (13 Nov, owner): two-line labels with whole words: M.PAT = MUTE / PAT, LP.SEL = LOOP / SEL, CLN↓ = CLN / ↓ (the arrow under CLN). Every other big-bar label is one span that shrinks to fit (CSS .cl).
 const CMD_TWO = {mpat:['MUTE', 'PAT'], lpsel:['LOOP', 'SEL'], cldn:['CLN', '↓']};
@@ -36917,8 +36922,8 @@ function cmdTips(){
 // button (keyboard Enter/Space, accessibility tools), so SELECT, CLN, PASTE… never fire twice.
 let cmdDown = 0;
 $('tCmd').addEventListener('pointerdown', e => { const b = e.target.closest('button[data-c]'); if (!b) return; e.preventDefault(); cmdDown = performance.now();
-  b.classList.add('dn'); setTimeout(() => b.classList.remove('dn'), 110); cmdAction(b.dataset.c); });
-$('tCmd').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b && performance.now() - cmdDown > 800) cmdAction(b.dataset.c); });
+  b.classList.add('dn'); setTimeout(() => b.classList.remove('dn'), 110); if (b.dataset.c !== 'save') cmdAction(b.dataset.c); });   // (SAVE runs on the click: Chrome opens its file picker only from a finished tap)
+$('tCmd').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b && (b.dataset.c === 'save' || performance.now() - cmdDown > 800)) cmdAction(b.dataset.c); });
 /* ---------- EDIT MENU and RIGHT-CLICK: the COMMANDS row as menu items ----------
    cmdItems() is the row's commands (CMDS / cmdAction) in words, with the computer keys that do the same, as
    {a, l, k, f, off} items (null = a rule). Edit ▾ in the top bar (Desktop) and the tracker's right-click menu both
@@ -44737,6 +44742,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [915, '27 Dec', ['Passport layout (folded phone): a SAVE button on the command bar, in the empty place after redo, on every Tracker screen. It is File → Save project: the first time it asks where, after that it saves to the same file.']],
   [914, '27 Dec', ['Native apps: your own SoundFonts (.sf2, .sf3) now play in the native engine, in the song and on the Synth page, so a song that uses one no longer falls back to the old engine. The first time a preset is used it takes a moment to get there; press PLAY meanwhile and it waits for up to two and a half seconds. A preset too big for the engine’s memory still plays the old way, and the message says how big it is.', 'Native apps: every SoundFont pad, General MIDI too, now plays its font on the Synth page: the samples for that key and level, its loops and its own release, as in the song. Before, the page played one note at different speeds.', 'Native apps: a live pump synth with a File sound of its own (Freeze, Zip, Prism, Break) played in a song without that sound. It plays with it now.']],
   [913, '27 Dec', ['Native apps: the preset browser, the sample browser, the sample editor and a recorded take (Play and the note keys) and the test tone now sound through the native engine, like the song. A long sample starts at once, and the line in the sample editor follows the engine. OUTPUT LEVEL no longer changes these sounds in the native apps, as it does not change the song there.']],
   [912, '26 Dec', ['Native apps: the live engines of build 911 now really start: the message that asks for one was not read by the app.']],
