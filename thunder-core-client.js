@@ -338,14 +338,15 @@
   /** The kit's own fonts against what the engine has: what is missing goes, what nothing plays any more is freed. Called with every look at the kit and when the page has loaded or dropped a font. */
   NC.fonts = function (api) {
     if (api) FT.api = api; if (!ftCap() || !FT.api || !FT.api.sfWanted || down()) return;
-    var W = FT.api.sfWanted(), want = {}, i, k, e, t = nowMs(), next = Infinity;
+    var W = FT.api.sfWanted(), want = {}, i, k, e, t = nowMs(), next = Infinity, refit = false;
     for (i = 0; i < W.length; i++) {
       var w = W[i]; want[w.name] = 1; e = FT.m[w.name];
-      if (e && e.font && e.font !== w.font) { ftClose(e); e = null; delete FT.m[w.name]; }   // removed from the device, or loaded again with other contents
+      if (e && e.font && e.font !== w.font) { if (e.st === 2) refit = true; ftClose(e); e = null; delete FT.m[w.name]; }   // removed from the device, or loaded again with other contents
       if (!e) e = FT.m[w.name] = { name: w.name, st: 0, key: -1, tries: 0 };
       e.font = w.font; e.w = w; e.idle = 0;
     }
     for (k in FT.m) { e = FT.m[k]; if (want[k]) continue; if (e.st < 1) { delete FT.m[k]; continue; } if (!e.idle) e.idle = t; if (t - e.idle >= FONT_KEEP_MS) { ftClose(e); delete FT.m[k]; ftRetry(); } else next = Math.min(next, e.idle + FONT_KEEP_MS - t); }
+    if (refit) send({ t: 'fit' });   // (a pad has lost its font: the verdict says so)
     if (next < Infinity && !FT.t) FT.t = setTimeout(function () { FT.t = 0; NC.fonts(); }, next + 20);
     ftPump(); ftWake();
   };
