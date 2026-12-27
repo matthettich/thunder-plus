@@ -310,6 +310,7 @@ class LiveHost {
   int playerClose(int clip);
   int playerPlay(const thunder_live_player_note* n);
   int playerStop(uint32_t voices, double fade, int64_t at);
+  std::vector<std::unique_ptr<PlayerClip>>& playerClipsForTest() { return plClips_; }
   size_t playerBytesForTest() const { size_t b = 0; for (const auto& c : plClips_) b += c->bytes; return b; }
   DryBus& dryForTestMut() { return *dry_; }
   const DryBus& dryForTest() const { return *dry_; }                     // TEST ONLY (no audio thread running)

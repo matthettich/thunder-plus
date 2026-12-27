@@ -81,7 +81,7 @@ class DryBus {
   float render(float* outL, float* outR, int frames, double t0, int64_t frame0) {
     float* L = buf_.get(); float* R = L + max_;
     std::fill(L, L + frames, 0.f); std::fill(R, R + frames, 0.f);
-    tail_ = pool_.active() > 0 || live_.awake() || player_.awake() ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
+    tail_ = pool_.active() > 0 || live_.awake() || player_.sounds() ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
     pool_.render(L, R, frames, t0); live_.render(L, R, frames, frame0); player_.render(L, R, frames, frame0);
     float pk = 0; for (int i = 0; i < frames; i++) pk = std::max(pk, std::fabs(0.5f * (L[i] + R[i])));
     if (!limOn_) for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
@@ -95,7 +95,7 @@ class DryBus {
 
  private:
   void limiter(const DryNote& n) {
-    if (!busy() && lowLat_ != n.lowLat) { lowLat_ = n.lowLat; lim_.setLowLatency(n.lowLat); }   // (clears the delay line: only while nothing is in it)
+    if (!(pool_.active() > 0 || tail_ > 0 || live_.awake() || player_.sounds()) && lowLat_ != n.lowLat) { lowLat_ = n.lowLat; lim_.setLowLatency(n.lowLat); }   // (clears the delay line: only while nothing is in it)
     limOn_ = n.limiter;
   }
   double sr_;

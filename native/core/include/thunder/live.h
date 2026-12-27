@@ -617,14 +617,14 @@ int thunder_live_dry_pads(thunder_live* L, int32_t* pads, int cap);
    editor, a recorded take, the test tone. It plays on the dry bus (DRY NOTES: its limiter, its DRYLVL record), so it needs no song and no play, a stop does not touch it, and it never touches the song.
    player_open    a clip: `ch` 1 or 2 channels of `frames` at `rate` Hz (1000 .. 768000), under the caller's name `clip` (0 .. PLAYER_CLIPS - 1). A clip that had the name goes: what plays it fades in 5 ms. The memory is
                   taken here, once, and is the engine's own; the audio side gives a closed clip back when nothing plays it and a later CONTROL call or collect frees it. All open clips together: PLAYER_BYTES
-                  (E_LIMIT), outside max_pad_bytes. E_BUSY: too many closed clips wait for the audio side; ask again.
-   player_data    frames [off, off + n) of it: `off` a multiple of PLAYER_BLOCK, `n` too unless it ends the clip; little-endian floats, no alignment asked for, copied (a value that is not finite becomes 0). In ANY order: a
+                  (E_LIMIT), outside max_pad_bytes. E_BUSY: closed clips wait for the audio side (16, or twice PLAYER_BYTES); ask again.
+   player_data    frames [off, off + n) of it: `off` a multiple of PLAYER_BLOCK, `n` too unless it ends the clip; little-endian floats, no alignment asked for, copied (a value that is not finite, or beyond 1e4, becomes 0). In ANY order: a
                   sound starts once a tenth of a second from its start is there, and waits, faded out, where data is missing. A block sent twice is taken once. r: only for 2 channels.
    player_close   the clip goes (-1: every one); what plays it fades in 5 ms.
    player_play    plays frames [from, to) of the clip from `pos` on, under the caller's name `voice` (0 .. PLAYER_VOICES - 1). What that voice sounds fades in 5 ms as this one starts (so a play is a seek too). `rate` 0.001 .. 256: 1 plays
                   it at its own pitch. `gain` 0 .. 4, linear; a mono clip is as loud on both sides. flags: PLAYER_LOOP goes round [from, to); PLAYER_NOLIM the limiter is out of the path, as DRY_NOLIM. `tag` comes back in the
                   PLAYER records. `at` a host frame or THUNDER_LIVE_NOW. E_ARG: no such clip, or a range outside it.
-   player_stop    the voices whose bit is set (1 << voice) let go at `at`, over `fade` seconds (0 .. 10). 0: at once (one frame).
+   player_stop    the voices whose bit is set (1 << voice) let go at `at`, over `fade` seconds (0 .. 10; one millisecond at least). A second stop, or a play on the voice, can only make it faster.
    LEVEL: a clip at its own rate and gain 1 is its samples, bit for bit, below the limiter's ceiling. No click where a sound starts inside its clip, stops, jumps or ends (dry_player.h). */
 #define THUNDER_LIVE_PLAYER_CLIPS 8
 #define THUNDER_LIVE_PLAYER_VOICES 16
@@ -1091,7 +1091,7 @@ typedef struct thunder_live_ev_drylvl {
 } thunder_live_ev_drylvl;
 
 /* N4 PLAYER: where a voice of the buffer player is: when it starts, waits for data, goes on, goes round, ends, and ten times a second. h.f is the frame at which this LEAVES the engine (behind the dry bus's limiter); from there on the
-   voice moves `inc` clip frames a frame while it plays. A play that takes a voice over ends the old one without a record. */
+   voice moves `inc` clip frames a frame while it plays. A play that takes a voice over ends the old one without a record. A loop's turns are said at most fifty times a second. */
 #define THUNDER_LIVE_EV_PLAYER 17
 #define THUNDER_LIVE_PLAYER_REFUSED (-1)        /* 48 sounds at once: it does not play */
 #define THUNDER_LIVE_PLAYER_ENDED 0

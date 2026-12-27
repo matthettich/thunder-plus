@@ -1258,6 +1258,7 @@ int LiveHost::playerOpen(int clip, int ch, int64_t frames, double rate) {
   size_t sum = (size_t)frames * (size_t)ch * sizeof(float); for (int i = 0; i < kPlayerClips; i++) if (i != clip && plOpen_[i]) sum += plOpen_[i]->bytes;
   if (sum > THUNDER_LIVE_PLAYER_BYTES) return THUNDER_LIVE_E_LIMIT;   // (a replaced clip fades for 5 ms more: not counted; the new one's memory is only touched as its data comes)
   if (plClips_.size() >= (size_t)kPlayerOut) return THUNDER_LIVE_E_BUSY;   // (the audio side gives them back: it is not running)
+  size_t all = (size_t)frames * (size_t)ch * sizeof(float); for (const auto& c : plClips_) all += c->bytes; if (all > 2 * THUNDER_LIVE_PLAYER_BYTES) return THUNDER_LIVE_E_BUSY;   // (the same, by size)
   try { plClips_.reserve((size_t)kPlayerOut); } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
   std::unique_ptr<PlayerClip> c(PlayerClip::make(ch, frames, rate)); if (!c) return THUNDER_LIVE_E_MEMORY;
   LiveCmd m; m.type = LiveCmdType::PlayerClipSet; m.i0 = clip; m.p = c.get();
@@ -3029,6 +3030,7 @@ void LiveHost::post(void* rec, int bytes) {
   thunder_live_ev_head* h = static_cast<thunder_live_ev_head*>(rec);
   h->bytes = (uint16_t)bytes; h->seq = ++evSeq_; h->f += off_;   // the one place an ENGINE frame becomes a HOST frame
   const bool crit = h->type == THUNDER_LIVE_EV_STATE || h->type == THUNDER_LIVE_EV_HELD || h->type == THUNDER_LIVE_EV_SONG || h->type == THUNDER_LIVE_EV_PADS
+                    || (h->type == THUNDER_LIVE_EV_PLAYER && static_cast<const thunder_live_ev_player*>(rec)->state <= THUNDER_LIVE_PLAYER_ENDED)   // N4: an end the page never hears of leaves its Play button lit
                     || (h->type == THUNDER_LIVE_EV_ERROR && static_cast<const thunder_live_ev_error*>(rec)->fatal != 0);   // non-fatal ERRORs share the ordinary ring (F3)
   LiveEvSlot s; s.bytes = (uint16_t)bytes; std::memcpy(s.data, rec, (size_t)bytes);
   const bool ok = crit ? evCrit_.push(s) : evRing_.push(s);
