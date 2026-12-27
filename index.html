@@ -12421,7 +12421,8 @@ function setEngine(x){
   // 6 dB down (or up). The layers' level is kept aside when the -6 dB start replaces it, and comes back with them (as tuneL).
   // …PUMP SYNTHS render 8-11 dB under the other engines (no peak normalising: the plugin's Volume), so theirs starts 6 dB up, at 0 dB.
   // Only a first pick: a pad that has used the engine, a saved one too, keeps its Level. The loudest factory preset then peaks at about -1 dBFS.
-  if (engFirst){ if (!was) v.levelL = v.level || 0; v.level = ENGINE_LEVEL + (typeof PsynCore !== 'undefined' && PsynCore.isKind(x) ? 6 : 0); }
+  // ... except GLOSS (owner, 27 Dec: "Glossy previews are too loud now"): its factory presets already render as loud as the other engines, so it starts where they do.
+  if (engFirst){ if (!was) v.levelL = v.level || 0; v.level = ENGINE_LEVEL + (typeof PsynCore !== 'undefined' && PsynCore.isKind(x) && x !== 'pgloss' && x !== 'pglossl' ? 6 : 0); }
   changed(cur); refreshAll();
 }
 // …WAVES LIVE picked: a song with no waves patch gets the editor's starter (VCO → VCA with an ADSR → Out 1), so it plays
