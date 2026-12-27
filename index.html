@@ -11210,6 +11210,7 @@ function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk(
 /* A PLAIN SOUND THROUGH THE NATIVE ENGINE (N4, build 913; hello caps.player): the preset and sample browsers, the sample editor and a take, the test tone. natClip(o) sends it to the engine's buffer player (NC.clipPlay: the same bus and limiter
    as the dry notes) and returns a handle with stop() and pos(), or null: the web app, an older shell, the engine down: played below, as always. When the engine refuses it or does not start it in time, `fail` plays it below. */
 function natClip(o){ try { const C = dryC(), b = o.buf; if (!C || !C.clipPlay || (b && b.numberOfChannels > 2)) return null; if (b) o = Object.assign({id:b, L:b.getChannelData(0), R:b.numberOfChannels > 1 ? b.getChannelData(1) : null, sr:b.sampleRate}, o); const h = C.clipPlay(Object.assign({nolim:S.limiter === false}, o)); if (h) dryLast = performance.now(); return h; } catch(e){ tpLog('buffer player', e); return null; } }
+function natClipSoon(){ try { const C = NCON() && NC(); return C && C.clipSoon ? C.clipSoon() : null; } catch(e){ return null; } }   // null: go on at once (always so in the web app)
 function natClipDrop(g){ try { const C = NCON() && NC(); if (C && C.clipDrop) C.clipDrop(g); } catch(e){ tpLog('buffer player', e); } }   // its window closed: the engine's copy goes
 function dryLvl(){ try { const C = NCON() && NC(); return C && C.dryLevel ? C.dryLevel() : 0; } catch(e){ return 0; } }
 /* N3 (build 911, hello caps.dryLive): a live-engine pad (bass, voice, acid, machine, pump, waves live) plays its ENGINE here too, on the Synth page and in the previews, as it does in the song; an edit is heard in the note that
@@ -15294,7 +15295,7 @@ async function previewVoice(v, btn){
     const sr = padSR(), hold = isSyn(cur) ? (v.len || 0) : 0; let data, data2;
     if (v.engine === 'sf'){ toast('SoundFont presets can’t preview. Put one on a pad and play it.'); return; }
     try { const r = await renderAsync(v, sr, hold, false); data = r.data; data2 = r.data2; } catch(e){ data = renderVoice(v, sr, null, hold); data2 = data && data.r; }
-    if (!data || !data.length) return;
+    if (!data || !data.length) return; { const w = natClipSoon(); if (w) await w; }
     stopPreview(); const web = () => { const b = stBuf(ctx, data, data2 || null, sr); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; }; };
     const h = natClip({L:data, R:data2 || null, sr, voice:'pre', group:'pre', ended:() => { if (pbPreview === h) pbPreview = null; }, fail:() => { if (pbPreview === h) web(); }}); if (h) pbPreview = h; else web();   // N4
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
@@ -20858,7 +20859,7 @@ async function smbOpen(row){
 function smbStop(){ if (SMB.prev){ try { SMB.prev.stop(); } catch(e){} SMB.prev = null; } }
 async function smbAudition(i){
   const row = smbRows()[i]; if (!row) return; smbStop();
-  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const web = () => { const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; };
+  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; { const w = natClipSoon(); if (w){ await w; if (SMB.sel !== i || !SMB.ui) return; } } audio(); const web = () => { const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; };
     const h = natClip({buf:o.buf, voice:'smb', group:'smb', ended:() => { if (SMB.prev === h) SMB.prev = null; }, fail:() => { if (SMB.prev === h) web(); }}); if (h) SMB.prev = h; else web(); }   // N4
   catch(e){ toastErr('Couldn’t read ' + row.name); }
 }
