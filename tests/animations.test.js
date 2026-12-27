@@ -38,6 +38,7 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     await A(`S.chainPatch={format:'chains.patch',modules:[{id:'a',type:'trackIn',params:{track:1}},{id:'c',type:'chainOut',params:{track:4}}],cables:[{from:['a','out'],to:['c','in']}]}; S.chainOn=S.chainOn||[]; S.chainOn[0]=S.chainOn[3]=true; go('song'); draw(); 0`);
     await p.mouse.click(2, 2); await wait(4000);
     await A(`tStart('song',{row:0}); 0`);
+    await A(`window.__e=[]; { const n = (k, x) => __e.push(k + '@' + Math.round(performance.now()) + (x ? ' ' + x : '')); const st = tStop, as = anStop; tStop = function(...a){ n('tStop', new Error().stack.split('\\n').slice(2,4).join('<').replace(/http\\S*seqtest=1/g,'')); return st.apply(this,a); }; anStop = function(...a){ n('anStop', new Error().stack.split('\\n').slice(2,3).join('<').replace(/http\\S*seqtest=1/g,'')); return as.apply(this,a); }; new MutationObserver(l => { if (l.some(x => x.target === arrGrid)) n('rebuild', document.querySelectorAll('.afl').length + ' row ' + (tp.pos&&tp.pos[0]?tp.pos[0].row+'.'+tp.pos[0].step:'-')); }).observe(arrGrid, {childList:true}); ctx.addEventListener('statechange', () => n('ctx', ctx.state)); } 0`);
     await p.waitForFunction(() => window.__seqTest.ev('document.querySelectorAll(".afl").length > 0'), null, { timeout: 30000 });
 
     // nothing is written on the Tracker, body or root while playing
@@ -61,7 +62,8 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     // fill off: gone at once, and rows make none
     await A(`anSet('fill', false); 0`); assert.equal(await count('.afl'), 0);
     await A(`anRows(ctx.currentTime); 0`); assert.equal(await count('.afl'), 0);
-    await A(`anSet('fill', true); anRows(ctx.currentTime); 0`); assert.ok(await count('.afl') > 0);
+    const D64 = await A(`(() => { anSet('fill', true); anRows(ctx.currentTime); return JSON.stringify({now:Math.round(performance.now()), n:document.querySelectorAll('.afl').length, on:tp.on, lp:lpOn, hid:document.hidden, rm:anRM.matches, st:tp.st, cur:ctx.currentTime, pos:tp.pos && tp.pos.map((q,i)=>q?q.row+'.'+q.step+'/'+q.phrase+(posLive(i)?'':'!'):'-').join(' '), posAt:tp.posAt, kids:arrGrid.children.length}); })()`);
+    { const n = await count('.afl'); if (!(n > 0)) console.log('D64', D64, await A(`JSON.stringify(__e.slice(-14))`), 'later', await wait(500).then(() => count('.afl')), await A(`JSON.stringify(PB.log.slice(-12))`)); assert.ok(n > 0); }
 
     // hidden, low power, reduced motion: the next row takes it all down
     const gone = async (on, off, what) => { await A(on); await A(`anRows(ctx.currentTime); 0`); assert.equal(await count('.afl'), 0, what); await A(off); await A(`anRows(ctx.currentTime); 0`); assert.ok(await count('.afl') > 0, what + ' back'); };
@@ -95,6 +97,7 @@ test('real page: each animation on and off, fill direction and value, nothing wh
     // outside song mode with no playhead match: no fill
     assert.equal(await A(`(() => { const m = tp.mode, ph = playhead; tp.mode = 'phrase'; playhead = () => null; anRows(ctx.currentTime); const n = document.querySelectorAll('.afl').length; tp.mode = m; playhead = ph; anRows(ctx.currentTime); return n; })()`), 0);
     // the LFO restarts at the note's heard time, not when it is drained
+    console.log('D98', await A(`JSON.stringify({on:tp.on, now:ctx.currentTime, b:fxcTL.beats.slice(-6).map(x => x.map(v => +v.toFixed(3)))})`));
     assert.equal(await A(`(() => { const t = fxcTL.beats.length ? fxcTL.beats[fxcTL.beats.length - 1][0] : 0; anNote(0, {sc:[[0, 48]]}, t - 0.25); const a = anTrig[0]; anNote(0, {sc:[[0, 48]]}, t); return anTrig[0] - a > 0.3; })()`), true);
     // STOP and reduced motion end every one-shot at once
     const oneShots = () => A(`(() => { anStop(); S.mix[1].mute = !S.mix[1].mute; arrInvalidate(); draw(); anRows(ctx.currentTime); anBusAt = []; anPulse(0); anFlick(0, 1);

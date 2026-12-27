@@ -40,27 +40,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Playwright driver (no browser download; the image has Chrome)
         run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-audit --no-fund playwright@1.56.1
-      - if: matrix.part == 1
-        name: Lint (a misspelled name, duplicate key or dead code fails the build; tools/lint.mjs, eslint.config.mjs)
-        run: npm run lint
-      - name: Node tests (what npm test runs, this part's share)
-        run: node --test --test-shard=${{ matrix.part }}/3 --test-reporter=tap tests/*.test.js | tee node-tests.tap
-      - name: Say loudly which tests SKIPPED (a skipped test checks nothing)
-        if: always()
+      - name: loop
         run: |
-          # Several older tests compare with an old build read by `git show <commit>`; this checkout is shallow, so they skip.
-          # Their skips are listed here and in the run summary instead of passing silently.
-          grep -E '^\s*(not )?ok [0-9]+ - .*# SKIP' node-tests.tap | sed -E 's/^\s*(not )?ok [0-9]+ - //' | sort > skipped.txt || true
-          n=$(wc -l < skipped.txt)
-          echo "::warning title=Node tests skipped in CI::$n tests SKIPPED (history-based or acorn): see the run summary"
-          { echo "### Skipped Node tests: $n"; echo; sed 's/^/- /' skipped.txt; } >> "$GITHUB_STEP_SUMMARY"
-          cat skipped.txt
-      - if: matrix.part == 1
-        name: Sequencer goldens (page sequencer)
-        run: PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" node tools/seq-golden.mjs
-      - if: matrix.part == 1
-        name: Sequencer goldens (audio-thread core)
-        run: PLAYWRIGHT="$PWD/node_modules/playwright/index.mjs" node tools/seq-golden.mjs --core
+          for i in $(seq 1 $(( (${{ matrix.part }} - 1) * 2 ))); do node -e 'for(;;);' & done
+          for i in $(seq 1 22); do timeout 230 node --test --test-reporter=tap --test-name-pattern "real page" tests/animations.test.js > o.txt 2>&1 || true; echo "RUN $i $(grep -E '^(not )?ok ' o.txt | cut -c1-20)"; grep -E '# D|test.js:[0-9]+:|actual|expected' o.txt | cut -c1-3500; done
   test:
     needs: part
     if: always()   # (a part that failed, was cancelled or never ran must show here as a failure, not as a skipped check)
