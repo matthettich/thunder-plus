@@ -376,7 +376,7 @@
     var e = FT.cur; if (!e || m.key !== e.key) return;   // (one given up meanwhile)
     if (m.rc) {
       clearTimeout(e.t); FT.cur = null; if (m.o != null || m.st === 2) send({ t: 'font.close', key: e.key });
-      if (m.rc === -8 && ++e.tries < 40) { e.st = 0; e.at = nowMs() + 250; setTimeout(ftPump, 270); return; }   // busy: again
+      if (m.rc === -8 && ++e.tries < 40) { FT.freed = nowMs(); e.st = 0; e.at = nowMs() + 250; setTimeout(ftPump, 270); return; }   // busy: again
       if (m.rc === -2) { e.st = 0; return; }                                                                   // the engine is down: all of it again when it is back
       if (m.rc === -4 && nowMs() - FT.freed < 10000 && ++e.tries < 20) { e.st = 0; e.at = nowMs() + 500; setTimeout(ftPump, 520); return; }   // a font was freed a moment ago: its samples go when its last note has ended
       if (m.rc === -4) ftFail(e, 'needs ' + (e.c && e.c.pcm ? mb(e.c.pcm) : 'more memory') + (e.c && e.c.pcm ? ' and the engine has about ' + mb(+m.room || 0) + ' left for it' : ' than the engine has'), true);
@@ -1381,8 +1381,9 @@
   function drySend(h) {
     var o = h.o, m = h.m, t = nowMs();
     if (typeof o.at === 'function') { var a = o.at(); if (isFinite(a)) m.at = Math.max(0, Math.round(a)); }
-    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + (o.live || m.flags & 16 ? (m.rel > 0 ? (m.rel + (m.flags & 16 ? 8 : 2.6 * m.release)) * 1000 + 200 : o.live || h.held ? 36e5 : Math.max(h.span(m.note), ((o.len > 0 ? o.len : 2) + 8) * 1000)) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t;
     if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
+    h.until = t + (o.live || m.flags & 16 ? (m.rel > 0 ? (m.rel + (m.flags & 16 ? 8 : 2.6 * m.release)) * 1000 + 200 : o.live || h.held ? 36e5 : Math.max(h.span(m.note), ((o.len > 0 ? o.len : 2) + 8) * 1000)) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
     DR.sent++; DR.at = t; send(m); h.watch();
   }
   /* LIVE ENGINES ON DRY NOTES (N3, build 911; hello caps.dryLive; docs/port/NOTE-ON-BRIDGE.md "Live engines on the dry path" on `native`): with o.live a dry note plays the pad's ENGINE (bass, voice, acid, machine, pump, waves live), not
