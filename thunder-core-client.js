@@ -99,6 +99,7 @@
       if (!NC.on || !tc) { D.lastPlay = 'page (client off: ' + NC.why() + ')'; return false; }
       if (o && (o.page || o._nf || o.rz || o._warm)) { lfPage(); return false; }   // the page asked for its own engine (hand-over, the fallback itself): not ours, no message (build 809: but Link follow goes off first)
       if (!wanted()) { D.lastPlay = 'page (Sequencer setting is Page / not wanted)'; plog('PLAY ' + mode + ': page engine, the Sequencer setting does not ask for native'); return false; }
+      NC.fontsAgain();
       var why = refusal(mode, o);
       if (why) { D.lastRefusal = why; D.lastPlay = 'page (' + why + ')'; fallbackNote(why); lfPage(); return false; }
       LF.page = false; LF.pageOn = false;
@@ -330,12 +331,12 @@
      sends it, one at a time: `font.open {key, name, n, pcm}`, then `font.data {key, o, n}` + the bytes in pieces of 1 MB (two on their way at most), each answered by a `font` event; the engine decodes it on a thread of its own and says
      `font {key, rc, st:2}`; `fit {}` then asks for the verdict again. Every pad on the preset shares it. The page frees it (`font.close`): FONT_KEEP_MS after no pad of the kit plays it, or at once when the font was removed or replaced.
      Until it is there the pad is silent in the song and the verdict says no: a PLAY waits for it (NC.start, FONT_WAIT_MS), then the page plays that PLAY. An engine reset: all of them again. No cap: nothing is sent. */
-  var FT = { m: {}, n: 0, cur: null, api: null, w: [], t: 0, sent: 0, bad: {} }, FONT_KEEP_MS = 5000, FONT_WAIT_MS = 2500, FONT_PIECE = 1048576, FONT_LATE_MS = 60000;
+  var FT = { m: {}, n: 0, cur: null, api: null, w: [], t: 0, sent: 0, bad: {}, freed: -1e9 }, FONT_KEEP_MS = 5000, FONT_WAIT_MS = 2500, FONT_PIECE = 1048576, FONT_LATE_MS = 60000;
   function ftCap() { return !!(NC.on && NC.caps && NC.caps.fonts === true && tc && typeof tc.bin === 'function'); }
   function ftReset() { clearTimeout(FT.t); if (FT.cur) clearTimeout(FT.cur.t); FT.m = {}; FT.cur = null; FT.t = 0; FT.bad = {}; ftWake(); }
   function ftBusy() { for (var k in FT.m) { var e = FT.m[k]; if (e.st === 1 || (e.st === 0 && (e.font || (e.w && e.w.loading)))) return true; } return false; }   // st: 0 waiting for its turn (or for the page to load the font), 1 on its way, 2 there, -1 refused
   function ftWake() { if (ftBusy()) return; var w = FT.w; FT.w = []; for (var i = 0; i < w.length; i++) w[i](); }
-  function ftClose(e) { if (e.key >= 0 && (e.st === 1 || e.st === 2)) send({ t: 'font.close', key: e.key }); if (FT.cur === e) { clearTimeout(e.t); FT.cur = null; } e.st = -2; }
+  function ftClose(e) { if (e.key >= 0 && (e.st === 1 || e.st === 2)) { send({ t: 'font.close', key: e.key }); FT.freed = nowMs(); } if (FT.cur === e) { clearTimeout(e.t); FT.cur = null; } e.st = -2; }
   /** The kit's own fonts against what the engine has: what is missing goes, what nothing plays any more is freed. Called with every look at the kit and when the page has loaded or dropped a font. */
   NC.fonts = function (api) {
     if (api) FT.api = api; if (!ftCap() || !FT.api || !FT.api.sfWanted || down()) return;
@@ -351,6 +352,7 @@
     if (next < Infinity && !FT.t) FT.t = setTimeout(function () { FT.t = 0; NC.fonts(); }, next + 20);
     ftPump(); ftWake();
   };
+  NC.fontsAgain = function () { if (!ftCap()) return; ftRetry(); ftPump(); };   // PLAY, a changed kit: there may be room now (big samples taken out)
   function ftRetry() { for (var k in FT.m) if (FT.m[k].st === -1 && FT.m[k].room) { FT.m[k].st = 0; FT.m[k].tries = 0; } }   // room was made: what did not fit is asked for again
   function ftPump() {
     if (FT.cur || !ftCap() || down()) return;
@@ -376,6 +378,7 @@
       clearTimeout(e.t); FT.cur = null; if (m.o != null || m.st === 2) send({ t: 'font.close', key: e.key });
       if (m.rc === -8 && ++e.tries < 40) { e.st = 0; e.at = nowMs() + 250; setTimeout(ftPump, 270); return; }   // busy: again
       if (m.rc === -2) { e.st = 0; return; }                                                                   // the engine is down: all of it again when it is back
+      if (m.rc === -4 && nowMs() - FT.freed < 10000 && ++e.tries < 20) { e.st = 0; e.at = nowMs() + 500; setTimeout(ftPump, 520); return; }   // a font was freed a moment ago: its samples go when its last note has ended
       if (m.rc === -4) ftFail(e, 'needs ' + (e.c && e.c.pcm ? mb(e.c.pcm) : 'more memory') + (e.c && e.c.pcm ? ' and the engine has about ' + mb(+m.room || 0) + ' left for it' : ' than the engine has'), true);
       else ftFail(e, m.rc === -5 ? 'found no memory' : m.rc === -7 ? 'could not be read' : 'was refused (rc ' + m.rc + ')', m.rc === -5);
       ftPump(); return;
@@ -452,7 +455,7 @@
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
-    if (!ok && playSent && v === verdict && !fontWait(reasons[0]) && !fontWhy(reasons[0])) { try { host.toast('That change can’t play live: ' + userWhy(reasonText(v)) + '. The song keeps playing as before.', 4000); } catch (e) { /* ignore */ } }
+    if (!ok && playSent && v === verdict && !fontWait(reasons[0]) && !(fontWhy(reasons[0]) && Object.keys(FT.bad).length)) { try { host.toast('That change can’t play live: ' + userWhy(reasonText(v)) + '. The song keeps playing as before.', 4000); } catch (e) { /* ignore */ } }
     return v;
   }
 
@@ -895,6 +898,7 @@
     // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
     P.kitT = nowMs();
     if (sig !== P.kitSig) {
+      setTimeout(NC.fontsAgain, 0);   // (after this kit has gone)
       var ds = padSetSlots(L);
       if (ds && ds.length) {
         // pad.set per changed slot (the kit's other pads stay as they are in the shell); then forget only THOSE slots' sends, so the page's render of each goes again and wins over the shell's
@@ -1377,7 +1381,7 @@
   function drySend(h) {
     var o = h.o, m = h.m, t = nowMs();
     if (typeof o.at === 'function') { var a = o.at(); if (isFinite(a)) m.at = Math.max(0, Math.round(a)); }
-    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + (o.live || m.flags & 16 ? (m.rel > 0 ? (m.rel + (m.flags & 16 ? 8 : 2.6 * m.release)) * 1000 + 200 : 36e5) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + (o.live || m.flags & 16 ? (m.rel > 0 ? (m.rel + (m.flags & 16 ? 8 : 2.6 * m.release)) * 1000 + 200 : o.live || h.held ? 36e5 : Math.max(h.span(m.note), ((o.len > 0 ? o.len : 2) + 8) * 1000)) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
     if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
     DR.sent++; DR.at = t; send(m); h.watch();
   }
