@@ -14,6 +14,8 @@ Before this a pad on a font of the owner's own sent the whole song back to the p
 6. **What plays while it is on its way.** PLAY waits up to 2.5 s for it. Not there yet: the page's engine plays that PLAY, the next one is native. A preset put on a pad while the song plays: that pad plays the page's own render of it (one note, repitched) until the preset is there (a few MB: well under a second on the test computer; 84 MB of samples: 7 to 9 s there; the Fold is not measured), and the song does not stop. The Synth page: the same render.
 7. **A preset that does not fit** is refused at `font.open`, before a byte is sent (the page says what it decodes to). The song falls back as before and the message names the font, its size and what is left. It is asked for again when another font was freed.
 
+8. **Not done (review, 27 Dec):** stopping the engine (a device change, closing the app) waits for a decode that is running: under 3 s on the test computer for the biggest compressed preset, nothing worth naming for 16-bit fonts. A cancel flag in `prepare_preset` would end it.
+
 ## Messages (page to shell; every `t` is the message's FIRST key)
 
 | message | fields | answer |

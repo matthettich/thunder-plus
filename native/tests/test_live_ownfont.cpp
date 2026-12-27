@@ -97,5 +97,11 @@ int main() {
     std::vector<float> c(96000, 0.5f); H->padSet(5, c.data(), nullptr, 96000, SR); id = made(H.h); setPad(H.h, 3, id); H->padsPublish(); run(480);
     H->noteOnDry(&n); run(4800); auto b = dn(4, 5, 48); H->noteOnDry(&b); run(48000); CHECK(std::fabs(l[47000] - l[47300]) < 1e-5 && l[47000] > 0.2, "a buffer takes a font's voice (%g %g)", l[47000], l[47300]); H->noteOnDry(&n); run(24000); double mean = 0; for (size_t i = 12000; i < 24000; i++) mean += l[i]; CHECK(std::fabs(mean / 12000) < 0.12, "and a font the buffer's (%g)", mean / 12000);
   }
+  // 7. every voice busy with long releases: each new note still sounds (the one letting go the longest makes room)
+  {
+    Host H(opts(0, 4096)); int64_t f = 0; const int id = made(H.h); auto p = params(); p.rel = 50; H->padSf(3, id, 0, 0, &p, nullptr, 0); H->padRoute(3, THUNDER_RENDER_ROUTE_SF); H->padKit(3, 0, 1, 0.3); H->padsPublish(); H.run(128, 128, f); H.poll();
+    int most = 0; thunder_live_ev_drylvl d{}; for (int i = 0; i < 200; i++) { auto n = dn(i % 32, 3, 40 + i % 12); H->noteOnDry(&n); H.run(2400, 480, f); H->noteOffDry(1u << (i % 32), 0, -1); H.run(1440, 480, f); for (auto& e : H.poll()) if (evType(e) == THUNDER_LIVE_EV_DRYLVL) { d = evAs<thunder_live_ev_drylvl>(e); most = std::max(most, (int)d.voices); } }
+    CHECK(d.notes == 200 && d.no_pad == 0 && most == 64, "200 notes, none dropped (%u, %u, at most %d voices)", d.notes, d.no_pad, most);
+  }
   std::printf("live_ownfont: %d checks, %d failed\n", g_checks, g_fail); return g_fail ? 1 : 0;
 }

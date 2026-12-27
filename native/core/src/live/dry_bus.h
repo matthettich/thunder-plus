@@ -34,6 +34,7 @@ namespace thunder {
 
 constexpr int kDryVoices = 32;        // THUNDER_LIVE_DRY_VOICES
 constexpr int kDryPool = 96;          // 64 slices booked ahead on one voice, and 32 keys
+constexpr int kDrySf = 64;            // N5: SoundFont voices (about 40 KB each): 32 keys, and as many in their release
 constexpr double kDryTail = 1.0;      // seconds
 static_assert(kDryVoices <= kVoiceTracks - 1, "a dry voice is one track of the pool");
 
@@ -42,7 +43,7 @@ struct DryNote { bool font = false /* N5: DRY_FONT */; bool poly = false, tie = 
 
 class DryBus {
  public:
-  DryBus(double sr, int maxBlock) : sr_(sr), pool_(sr, kDryPool, false), lim_(sr, maxBlock), buf_(new float[(size_t)maxBlock * 2]()), max_(maxBlock), sf_(sr, kDryVoices), live_(sr), player_(sr) {
+  DryBus(double sr, int maxBlock) : sr_(sr), pool_(sr, kDryPool, false), lim_(sr, maxBlock), buf_(new float[(size_t)maxBlock * 2]()), max_(maxBlock), sf_(sr, kDrySf), live_(sr), player_(sr) {
     lim_.configure(master_chain_fresh(true)); }
   const VoicePool& pool() const { return pool_; }
   const sf::SfPool& fonts() const { return sf_; }   // N5
@@ -65,6 +66,7 @@ class DryBus {
     if (n.tie) return sf_.retune(e.track, e.t, e.rate, n.glide) || pool_.retune(e.track, e.t, e.rate, n.glide) ? 1 : -1;
     if (n.font && pads && n.pad >= 0 && n.pad < kRenderPads && pads->sf[n.pad].font && !(e.has & (SH_ST | SH_CHOP))) {   // N5: the pad's font, by the song's own player
       const sf::SfPad& S = pads->sf[n.pad]; if (!sf_.covers(e, S)) return 0;   // (no zone for this key and level: nothing sounds, nothing is taken over; as a song note)
+      if (!sf_.makeRoom()) return 0;
       limiter(n);
       VoiceKit kit; kit.syn = n.release > 0; kit.rel = n.release;
       pool_.takeTrack(e.track, e.t); live_.let(e.track, e.t); sf_.takeTrack(e.track, e.t);

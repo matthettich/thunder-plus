@@ -191,7 +191,7 @@ uint32_t thunder_live_caps(void);
               bit 8  THUNDER_LIVE_CAP2_PLAYER (N4): thunder_live_player_open / _data / _close / _play / _stop exist, and the PLAYER record (hello `caps.player`; section "BUFFER PLAYER"). Set in every build.
               bit 9  THUNDER_LIVE_CAP2_FONT_MAKE (N5): thunder_live_font_make / _take / _free exist, so a shell can hand in the owner's own fonts (hello `caps.fonts`; section "SOUNDFONTS"). Set in every build.
               bit 10 THUNDER_LIVE_CAP2_DRY_SF (N5): THUNDER_LIVE_DRY_FONT exists (hello `caps.dryFont`; "DRY NOTES", SOUNDFONTS). Set in every build.
-              bits 9 .. 31: free. */
+              bits 11 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */

@@ -261,6 +261,13 @@ bool SfPool::retune(int tr, double t, double rate, double dur) {
   return any;
 }
 
+bool SfPool::makeRoom() {
+  if (nFree_ > 0) return true;
+  int best = -1; for (int ai = 0; ai < nAlive_; ai++) { const Voice& v = V_[(size_t)alive_[ai]]; if (v.hasStop && v.stopAt <= now_ && (best < 0 || v.stopAt < V_[(size_t)alive_[best]].stopAt)) best = ai; }
+  if (best < 0) return false;
+  tRemove(alive_[best]); aliveErase(best); return true;
+}
+
 void SfPool::stopAll(double at) {
   for (int ai = 0; ai < nAlive_; ai++) kill(alive_[ai], at, 0.004, true);
   for (int k = 0; k < kVoiceTracks; k++) nT_[k] = 0;

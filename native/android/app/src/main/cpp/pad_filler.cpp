@@ -603,13 +603,21 @@ void ownFontClose(thunder_live* L, SfHostState& st, int64_t key) {
   bool gone = false;
   for (auto& o : st.own) {
     if (key >= 0 && o.key != key) continue;
-    o.closing = true; if (key < 0) continue;
+    o.closing = true; if (key < 0) { o.key = -1; continue; }   // (the new page counts its keys from 1 again)
     bool newer = false; for (auto& q : st.own) newer = newer || (&q != &o && q.name == o.name && !q.closing);
     if (!newer) for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && st.slot[sp.slot] && ownFontName(sp) == o.name) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); gone = true; }   // the page took it away under a pad (the owner removed the font): the pad has it no more
     o.name.clear();
   }
   if (gone) (void)thunder_live_pads_publish(L);   // (busy: with the next publish)
   sfReapOwn(L, st);
+}
+
+bool ownFontMakeRoom(thunder_live* L, SfHostState& st, const std::string& name) {
+  sfOwner(L, st);
+  bool any = false; for (auto& o : st.own) if (o.closing && o.name == name) { any = true; o.name.clear(); }
+  if (!any) return false;
+  for (const SfPadSpec& sp : st.cur) if (!sp.builtIn && ownFontName(sp) == name) { sfUnset(L, st, sp.slot); setRefused(st, sp.slot, true); }
+  (void)thunder_live_pads_publish(L); sfReapOwn(L, st); return true;
 }
 
 int applySfPads(thunder_live* L, const PadSet& ps, SfHostState& st, const std::vector<uint8_t>* gmFont, std::vector<int>* refusedOut, int onlySlot) {

@@ -103,6 +103,8 @@ std::string ownFontName(const SfPadSpec& sp);
 // N5, control thread. Ready: font `id` is in the handle for `name`; every pad of the kit that names it gets it (staged: publish after). Close: the font the page knows as `key` goes, from the pads that play it too (published here); -1 (a new page): every one, as soon as no pad uses it.
 void ownFontReady(thunder_live* L, SfHostState& st, const std::string& name, int64_t key, int id);
 void ownFontClose(thunder_live* L, SfHostState& st, int64_t key);
+// N5: a page that was loaded again sends its own copy of a preset an earlier page left (closing, still on its pads), and both do not fit: the old one goes now. true: something went (the room comes when its voices have ended: ask again).
+bool ownFontMakeRoom(thunder_live* L, SfHostState& st, const std::string& name);
 // A voice's SoundFont spec (false: not an `sf` voice). Exposed for the JVM-free test.
 bool sfSpecOf(thunder::Json voice, int slot, SfPadSpec* out);
 

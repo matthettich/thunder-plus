@@ -57,6 +57,8 @@ class SfPool {
   void offTrack(int track, double t);
   void cutTrack(int track, double t);
   bool retune(int track, double t, double rate, double dur);
+  // Every voice busy: the one that has been letting go the longest makes room, at once (a font's release can be 8 s: at its end it is far below what covers it). false: none is free and none is letting go.
+  bool makeRoom();
   void stopTrack(int track, double t);
   // TRACKS MOVED (web 884): the voices of the track now numbered t are those that were on from[t] (a permutation of 0..kVoiceTracks-1); they sound on through that number's strip. Audio thread, no allocation.
   void moveTracks(const int* from);   // the reset-track message: VoicePool::stopTrack, same contract

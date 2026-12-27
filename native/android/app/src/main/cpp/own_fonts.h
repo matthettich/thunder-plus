@@ -46,7 +46,9 @@ class OwnFonts {
   int open(int64_t key, const std::string& name, int64_t n, int64_t pcm) {
     if (key < 0 || name.empty() || n < 12 || n > (int64_t)1 << 30 || pcm < 0) return kArg;
     const uint64_t room = room_ ? room_() : 0;
-    if ((uint64_t)pcm > room || (uint64_t)n > room) return kLimit;                         // (a file of PCM decodes to twice its size: `pcm` says so)
+    if ((uint64_t)pcm > room || (uint64_t)n > room) {
+      SfHostState* st = st_; return call_ && call_([st, name](thunder_live* L) { return ownFontMakeRoom(L, *st, name) ? 1 : 0; }, 5000) == 1 ? THUNDER_LIVE_E_BUSY : kLimit;
+    }                         // (a file of PCM decodes to twice its size: `pcm` says so)
     std::lock_guard<std::mutex> g(m_);
     if (stop_) return THUNDER_LIVE_E_STATE;
     uint64_t held = 0; for (auto& e : in_) held += e.second.n; for (auto& j : q_) held += j.in.n;
@@ -88,6 +90,10 @@ class OwnFonts {
     for (;;) {
       Job j;
       { std::unique_lock<std::mutex> g(m_); cv_.wait(g, [this] { return stop_ || !q_.empty(); }); if (stop_) return; j = std::move(q_.front()); q_.pop_front(); now_ = j.key; drop_ = false; }
+      try { one(j); } catch (...) { { std::lock_guard<std::mutex> g(m_); now_ = -1; drop_ = false; } event_("{\"t\":\"font\",\"key\":" + std::to_string((long long)j.key) + ",\"rc\":" + std::to_string(kMemory) + ",\"st\":2,\"held\":0}"); }   // (no memory for one: the next may be smaller)
+    }
+  }
+  void one(Job& j) {
       auto h = std::make_shared<Hold>(); uint64_t held = 0;
       int rc = thunder_live_font_make(j.in.block.get(), (size_t)j.in.n, room_ ? room_() : 0, &h->f, &held);
       j.in.block.reset();
@@ -101,9 +107,8 @@ class OwnFonts {
         if (rc == -1000) rc = THUNDER_LIVE_E_BUSY; else if (rc == -1001) rc = 0;            // (running: it will be in)
       }
       { std::lock_guard<std::mutex> g(m_); now_ = -1; if (drop_) { drop_ = false; if (!drop) drop = true; } }
-      if (drop) { if (h->id >= 0 || rc == 0) { SfHostState* st = st_; const int64_t key = j.key; call_([st, key](thunder_live* L) { ownFontClose(L, *st, key); return 0; }, 5000); } continue; }   // (closed meanwhile: the page does not wait for it)
+      if (drop) { if (h->id >= 0 || rc == 0) { SfHostState* st = st_; const int64_t key = j.key; call_([st, key](thunder_live* L) { ownFontClose(L, *st, key); return 0; }, 5000); } return; }   // (closed meanwhile: the page does not wait for it)
       event_("{\"t\":\"font\",\"key\":" + std::to_string((long long)j.key) + ",\"rc\":" + std::to_string(rc) + ",\"st\":2,\"held\":" + std::to_string((unsigned long long)held) + (rc == kLimit ? ",\"room\":" + std::to_string((unsigned long long)room()) : std::string()) + "}");
-    }
   }
 
   Call call_; Event event_; std::function<uint64_t()> room_; SfHostState* st_ = nullptr;
