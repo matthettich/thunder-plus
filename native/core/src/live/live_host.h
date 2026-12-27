@@ -78,6 +78,9 @@ enum class LiveCmdType : uint8_t {
   LinkCfg,      // n1/link-engine: i0 = 1 on / 0 off (the audio side starts from nothing either way); at = NOW always
   DryOn,        // N1 (DRY NOTES): i0 = voice, i1 = pad, i2 = flags | (pan + 1) << 16, x = note, y = velocity, nx = the shape and the dry members; at = when. Never waits in pend_: played after step 2, booked in the bus's own voices
   DryOff,       // N1: i64a = the voices (bit v), i1 = cut; at = when
+  PlayerClipSet, // N4 (dry_player.h): i0 = the clip's slot, p = PlayerClip* or null (LiveHost owns it all along: the audio side hands it back when nothing plays it); with DryOn / DryOff in the dry commands' order
+  PlayerOn,     // N4: i0 = voice, i1 = clip, i2 = flags, x = rate, y = gain, i64a = the start position (frames), nx.ofsSec / nx.durSec = from / to (FRAMES here, whole numbers), nx.dryFrom .. unused, nx.has = the caller's tag; at = when
+  PlayerOff,    // N4: i64a = the voices (bit v), x = the fade in seconds; at = when
   Lxp,          // i0 = semitones (-128 .. 127); at = NOW always: it never waits in pend_, so no STOP / PLAY clears it. The audio side keeps it in lxA_ and gives it to every Seq it runs (Seq::setLx)
 };
 // n1/note-on-chop (live.h thunder_live_note_on_x): a hand-played note's shape, carried IN the NoteOn command (so a timed note waiting in pend_ keeps it, and a stop that clears pend_ drops it with the note: no
@@ -301,6 +304,13 @@ class LiveHost {
   int dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, double bpm);
   int dryPadClear(int pad);
   int dryPads(int32_t* pads, int cap) const;
+  // N4 (live.h BUFFER PLAYER; dry_player.h). CONTROL.
+  int playerOpen(int clip, int ch, int64_t frames, double rate);
+  int playerData(int clip, int64_t off, const void* l, const void* r, int64_t n);
+  int playerClose(int clip);
+  int playerPlay(const thunder_live_player_note* n);
+  int playerStop(uint32_t voices, double fade, int64_t at);
+  size_t playerBytesForTest() const { size_t b = 0; for (const auto& c : plClips_) b += c->bytes; return b; }
   DryBus& dryForTestMut() { return *dry_; }
   const DryBus& dryForTest() const { return *dry_; }                     // TEST ONLY (no audio thread running)
   int noteOn(int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at);
@@ -657,6 +667,9 @@ class LiveHost {
   // N3, control: what each live slot of the dry bus was last asked to be; how many messages and pools are out (made, not freed yet); the order the pads were asked for in
   struct DryWant { int pad = -1; LiveWant w; double bpm = 120; size_t bytes = 0; uint64_t used = 0; bool stale = false, renewed = false; };
   std::unique_ptr<DryWant> dryWant_[kDryLiveSlots]; int dryMsgs_ = 0, dryPools_ = 0; uint64_t dryUse_ = 0;
+  // N4, control: every clip made and not freed (the open ones and those still fading), and which is open under each name
+  std::vector<std::unique_ptr<PlayerClip>> plClips_; PlayerClip* plOpen_[kPlayerClips] = {};
+  void playerReports(int64_t qStart);   // AUDIO: the PLAYER records
   void dryRenew();   // from collect(): a fresh pool for a slot whose pool is spent
   void dryWavesEdit(const uint8_t* ed, size_t n);
   std::unique_ptr<LiveCmd[]> dryQ_; int nDryQ_ = 0;   // AUDIO: the dry commands popped this quantum (kLiveCmdRing)

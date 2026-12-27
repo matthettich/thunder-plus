@@ -1716,6 +1716,8 @@ thunder_live_test(test_live_dry test_live_dry.cpp)
 add_test(NAME live_dry COMMAND test_live_dry)
 thunder_live_test(test_live_dry_live test_live_dry_live.cpp)   # N3
 add_test(NAME live_dry_live COMMAND test_live_dry_live)
+thunder_live_test(test_live_player test_live_player.cpp)   # N4
+add_test(NAME live_player COMMAND test_live_player)
 # layered pads (thunder_live_pad_layers_set / pad_layer): bit equality with float pads, ramps, filters, replacement, allocation audit
 thunder_live_test(test_live_layers test_live_layers.cpp)
 add_test(NAME live_layers COMMAND test_live_layers)

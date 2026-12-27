@@ -176,6 +176,7 @@ int LiveHost::collect() {
   reapFonts();   // n1/live-soundfont: a removed font whose last retired preset was just freed
   if (LivePool* lp = liveBack_.exchange(nullptr, std::memory_order_acq_rel)) { delete lp; n++; }   // live engines: the pool the audio side replaced (its nodes are freed HERE, never on the audio thread)
   { DryLiveMsg* m; while (dry_->live().takeBack(m)) { delete m; dryMsgs_--; } LivePool* p; while (dry_->live().takePool(p)) { delete p; dryPools_--; n++; } }   // N3
+  { PlayerClip* c; while (dry_->player().takeBack(c)) { for (size_t i = 0; i < plClips_.size(); i++) if (plClips_[i].get() == c) { plClips_.erase(plClips_.begin() + (long)i); n++; break; } } }   // N4: freed here
   dryRenew();
   { LiveParamMsg* m; while (liveParamsBack_.pop(m)) { wavesInflight_ -= std::min(wavesInflight_, m->wbytes); delete m; n++; } }   // n1/live-params: applied parameter updates, freed here (n1/waves-live-edits: and the old runner sets of structural edits)
   PlayPlan* p; while (playBack_.pop(p)) { delete p; n++; playOut_--; }
@@ -1249,6 +1250,45 @@ int LiveHost::wavesEdit(const uint8_t* ed, size_t n, const uint8_t* doc, size_t 
   if (r == THUNDER_LIVE_OK) dryWavesEdit(ed, n);
   return r;
 }
+// N4, THE BUFFER PLAYER (live.h; dry_player.h). CONTROL. Every clip is made, filled and freed here.
+static_assert(kPlayerClips == THUNDER_LIVE_PLAYER_CLIPS && kPlayerVoices == THUNDER_LIVE_PLAYER_VOICES && kPlayerBlock == THUNDER_LIVE_PLAYER_BLOCK, "live.h");
+int LiveHost::playerOpen(int clip, int ch, int64_t frames, double rate) {
+  if (clip < 0 || clip >= kPlayerClips || ch < 1 || ch > 2 || frames < 1 || !(rate >= 1000 && rate <= 768000)) return THUNDER_LIVE_E_ARG;
+  if (frames > (int64_t)(THUNDER_LIVE_PLAYER_BYTES / sizeof(float)) / ch) return THUNDER_LIVE_E_LIMIT;
+  size_t sum = (size_t)frames * (size_t)ch * sizeof(float); for (int i = 0; i < kPlayerClips; i++) if (i != clip && plOpen_[i]) sum += plOpen_[i]->bytes;
+  if (sum > THUNDER_LIVE_PLAYER_BYTES) return THUNDER_LIVE_E_LIMIT;   // (a replaced clip fades for 5 ms more: not counted; the new one's memory is only touched as its data comes)
+  if (plClips_.size() >= (size_t)kPlayerOut) return THUNDER_LIVE_E_BUSY;   // (the audio side gives them back: it is not running)
+  try { plClips_.reserve((size_t)kPlayerOut); } catch (const std::bad_alloc&) { return THUNDER_LIVE_E_MEMORY; }
+  std::unique_ptr<PlayerClip> c(PlayerClip::make(ch, frames, rate)); if (!c) return THUNDER_LIVE_E_MEMORY;
+  LiveCmd m; m.type = LiveCmdType::PlayerClipSet; m.i0 = clip; m.p = c.get();
+  if (const int rc = push(m)) return rc;
+  plOpen_[clip] = c.get(); plClips_.push_back(std::move(c));
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::playerData(int clip, int64_t off, const void* l, const void* r, int64_t n) {
+  if (clip < 0 || clip >= kPlayerClips || !plOpen_[clip] || !l || n < 1 || off < 0) return THUNDER_LIVE_E_ARG;
+  PlayerClip& c = *plOpen_[clip];
+  if ((c.ch > 1 && !r) || off % kPlayerBlock != 0 || off >= c.frames || n > c.frames - off || (n % kPlayerBlock != 0 && off + n != c.frames)) return THUNDER_LIVE_E_ARG;
+  c.put(off, static_cast<const uint8_t*>(l), static_cast<const uint8_t*>(r), n);
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::playerClose(int clip) {
+  if (clip < -1 || clip >= kPlayerClips) return THUNDER_LIVE_E_ARG;
+  for (int i = 0; i < kPlayerClips; i++) if ((clip < 0 || clip == i) && plOpen_[i]) { LiveCmd m; m.type = LiveCmdType::PlayerClipSet; m.i0 = i; if (const int rc = push(m)) return rc; plOpen_[i] = nullptr; }
+  return THUNDER_LIVE_OK;
+}
+int LiveHost::playerPlay(const thunder_live_player_note* n) {
+  if (!n || n->size < sizeof(thunder_live_player_note)) return THUNDER_LIVE_E_ARG;
+  if (n->voice < 0 || n->voice >= kPlayerVoices || n->clip < 0 || n->clip >= kPlayerClips || !plOpen_[n->clip] || (n->flags & ~(THUNDER_LIVE_PLAYER_LOOP | THUNDER_LIVE_PLAYER_NOLIM)) != 0) return THUNDER_LIVE_E_ARG;
+  if (n->from < 0 || n->to <= n->from || n->to > plOpen_[n->clip]->frames || n->pos < n->from || n->pos >= n->to || !(n->rate >= 0.001 && n->rate <= 256) || !(n->gain >= 0 && n->gain <= 4)) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::PlayerOn; c.at = n->at; c.i0 = n->voice; c.i1 = n->clip; c.i2 = (int32_t)n->flags | (lowLat_ ? 0x100 : 0); c.x = n->rate; c.y = n->gain; c.i64a = n->pos;
+  c.nx.ofsSec = (double)n->from; c.nx.durSec = (double)n->to; c.nx.has = n->tag;
+  return push(c);
+}
+int LiveHost::playerStop(uint32_t voices, double fade, int64_t at) {
+  if (!(fade >= 0 && fade <= 10)) return THUNDER_LIVE_E_ARG;
+  LiveCmd c; c.type = LiveCmdType::PlayerOff; c.at = at; c.i64a = voices; c.x = fade; return push(c);
+}
 int LiveHost::noteOffDry(uint32_t voices, int cut, int64_t at) {
   if (cut != 0 && cut != 1) return THUNDER_LIVE_E_ARG;
   LiveCmd c; c.type = LiveCmdType::DryOff; c.at = at; c.i1 = cut; c.i64a = voices; return push(c);
@@ -2148,7 +2188,7 @@ void LiveHost::applyCommands(int64_t qStart, int64_t qEnd) {
   // (b) the ring, in ring order: due now: applied; not due: waits; the list is full (64): applied at once instead and counted
   LiveCmd c;
   while (nDryQ_ < (int)kLiveCmdRing && cmds_.pop(c)) {   // (N1: a quantum takes at most a ring's worth of dry commands; the rest waits for the next)
-    if (c.type == LiveCmdType::DryOn || c.type == LiveCmdType::DryOff) {   // N1: after step 2, so a note finds the pads published before it was sent; a timed one is booked in its voice, not in pend_ (a stop leaves it)
+    if (c.type == LiveCmdType::DryOn || c.type == LiveCmdType::DryOff || c.type == LiveCmdType::PlayerClipSet || c.type == LiveCmdType::PlayerOn || c.type == LiveCmdType::PlayerOff) {   // N1: after step 2, so a note finds the pads published before it was sent; a timed one is booked in its voice, not in pend_ (a stop leaves it)
       dryQ_[nDryQ_++] = c; continue;
     }
     if (c.at < 0 || c.at < qEnd + off_) {   // `at` is a HOST frame, judged against the mapping in force now (a re-anchor in between: a gap's commands are due)
@@ -2192,6 +2232,12 @@ void LiveHost::applyDry(int64_t qStart) {
     const LiveCmd& c = dryQ_[i]; cmdsApplied_++;
     const int64_t atF = c.at < 0 || c.at - off_ < qStart ? qStart : c.at - off_;
     if (c.type == LiveCmdType::DryOff) { dry_->off((uint32_t)c.i64a, c.i1 != 0, (double)atF / sr_); continue; }
+    if (c.type == LiveCmdType::PlayerClipSet) { dry_->player().clip(c.i0, static_cast<PlayerClip*>(c.p)); continue; }   // N4
+    if (c.type == LiveCmdType::PlayerOff) { dry_->player().stop((uint32_t)c.i64a, atF, c.x); continue; }
+    if (c.type == LiveCmdType::PlayerOn) {
+      PlayerPlay p; p.voice = c.i0; p.clip = c.i1; p.tag = c.nx.has; p.loop = (c.i2 & THUNDER_LIVE_PLAYER_LOOP) != 0; p.from = (int64_t)c.nx.ofsSec; p.to = (int64_t)c.nx.durSec; p.pos = (double)c.i64a; p.rate = c.x; p.gain = (float)c.y; p.start = atF;
+      dry_->play(p, !(c.i2 & THUNDER_LIVE_PLAYER_NOLIM), (c.i2 & 0x100) != 0); continue;
+    }
     SeqEvent e; e.type = SEV_NOTE; e.t = ((double)atF - 0.01) / sr_; e.track = c.i0; e.pad = (double)c.i1; e.ii = -1;   // (0.01: as NoteOn)
     e.rate = std::pow(2.0, (c.x - 48) / 12); e.mn = c.x + 12; e.vel = c.y; e.gain = c.y; e.vc = -1; e.poly = false; e.col = -1;
     e.rev = (c.i2 & THUNDER_LIVE_DRY_REV) != 0; const int pn = (c.i2 >> 16) & 511; e.pan = pn ? pn - 1 : 128;
@@ -2201,6 +2247,15 @@ void LiveHost::applyDry(int64_t qStart) {
     const int k = dry_->note(e, n, bpm, players_->pads(), &stAsk_); if (k > 0) dryNotes_++; else if (k == 0) dryNoPad_++;
   }
   nDryQ_ = 0;
+}
+// N4: what the player's voices did in this quantum. The frame is the one the sound LEAVES at: behind the dry bus's limiter.
+void LiveHost::playerReports(int64_t) {
+  DryPlayer& P = dry_->player(); const PlayerReport* r = P.reports();
+  for (int i = 0; i < P.nReports(); i++) {
+    thunder_live_ev_player e; std::memset(&e, 0, sizeof e); e.h.type = THUNDER_LIVE_EV_PLAYER; e.h.f = r[i].f + dry_->latency(); e.voice = r[i].voice; e.tag = r[i].tag; e.state = r[i].state; e.pos = r[i].pos; e.inc = r[i].inc;
+    post(&e, sizeof e);
+  }
+  P.clearReports();
 }
 void LiveHost::dryLevel(float pk, int64_t qEnd) {
   dryPk_ = std::max(dryPk_, pk);
@@ -2262,6 +2317,7 @@ void LiveHost::applyOne(const LiveCmd& c, int64_t qStart) {
       if (c.nx.has) { shapeNote(c.nx, e); handShaped_++; }
       if (players_->handNote(e, bpm, *handSong_)) handNotes_++;
       break; }
+    case LiveCmdType::PlayerClipSet: case LiveCmdType::PlayerOn: case LiveCmdType::PlayerOff:   // N4
     case LiveCmdType::DryOn: case LiveCmdType::DryOff: break;   // N1: never here (applyCommands keeps them for applyDry)
     case LiveCmdType::NoteOff: {
       SeqEvent e; e.type = SEV_OFF; e.t = at; e.track = c.i0;
@@ -2907,7 +2963,7 @@ void LiveHost::render(double t0, int64_t qStart) {
   if (metersOn_ && meterBank_) { meters_feed(*meterBank_, *mix_, qL, qR, kLiveQuantum); meterBank_->advance(kLiveQuantum, t0 + (double)kLiveQuantum / sr_); }   // render.cpp: after the mixer
   PF_LAP(PF_METERS);
   idleApply(qL, qR, kLiveQuantum);   // FADE OUT WHEN IDLE: the gain (1: nothing is touched)
-  if (!dry_->busy()) dry_->idle(kLiveQuantum, qStart); else dryLevel(dry_->render(qL, qR, kLiveQuantum, t0, qStart), qStart + kLiveQuantum);   // N1: the dry bus, past the song's master and its idle fade; quiet: not called (bit-identical)
+  if (!dry_->busy()) dry_->idle(kLiveQuantum, qStart); else { dryLevel(dry_->render(qL, qR, kLiveQuantum, t0, qStart), qStart + kLiveQuantum); if (dry_->player().nReports()) playerReports(qStart); }   // N1: the dry bus, past the song's master and its idle fade; quiet: not called (bit-identical)
   if (click_.busy()) click_.render(qL, qR, kLiveQuantum, qStart);   // NC: after the master chain, the safety limiter and the meters; off and quiet: not called (bit-identical)
   if (tsActive_) trackScopeTaps(qStart);   // n1/track-analysers: the watched tracks' post-pan strips (off: this one branch)
   if (scopeOn_) scopeTap(qL, qR, qStart);   // n1/spectrum-tap: the last thing before the quantum is handed out: what a page master's analyser would hear (off: this one branch)

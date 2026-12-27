@@ -110,6 +110,69 @@ pad takes the slot of the one asked for longest ago. The budget is its own: 64 M
 | …waves | the patch: 1.1 MB for a five-module one | 0.7 % | 0.4 ms |
 | asleep | | not measurable | |
 
+## The buffer player (N4, 27 Dec 2026; hello `caps.player`, caps2 bit 8 `THUNDER_LIVE_CAP2_PLAYER`)
+
+A plain sound with no pad and no song: the page's preset browser, sample browser, sample editor, recorded take and test tone. It is part of the DRY BUS (`live/dry_player.h` inside `live/dry_bus.h`): the same limiter, the same `dry.lvl` event, no
+strip, no effects, no master, nothing of the song. It plays stopped or while a song plays, and for a song that fell back to the page's engine. Without the cap nothing here is sent and the page plays these sounds itself, as before.
+
+**Decided before building:**
+
+1. **How a long file gets in without a copy too many.** Not through `put` / `buf.use`: that store assembles the whole file, then the pad take copies it into the engine (five minutes in stereo: 115 MB twice, and nothing sounds before the last byte).
+   Here `player.open` makes the engine's own block once, and each `player.data` chunk is copied from the message straight into its place. What is there is marked per block of 16384 frames; the audio side reads only marked blocks. So a sound starts
+   as soon as its first tenth of a second is there, and the page sends the blocks in the order they are needed: from the play position on, then the rest.
+2. **What it costs.** `frames x channels x 4` bytes: five minutes in stereo are 115 MB at 48 kHz, 230 MB at 96 kHz. A budget of its own, 256 MiB for all open clips, outside the pads'. Over it: `rc -4`, the page plays the sound itself. In transit: at
+   most two chunks of 1 MB (the page waits for the answers).
+3. **Who frees it and when.** The CONTROL side makes and frees; the audio side only holds a pointer and hands it back when no voice plays it (at most 5 ms after a close). The page closes: a clip that was replaced, the oldest one when it needs room, all of
+   them when their window closes, and any clip half a minute after its last sound. An engine that is rebuilt has none; the page then forgets them.
+4. **The play line follows the engine's clock.** `player.pos` says: at engine frame `f` (the frame the sound LEAVES the engine, behind the dry limiter) the voice is at clip frame `pos` and moves `inc` frames a frame. The page puts `f` on its own clock with the
+   map the song's playhead uses (the `clock` event), without the song's master latency (`fxLat`), which the dry bus does not have. Between two events it draws on along the line; an event that says waiting stops it.
+5. **A new sound while one plays.** On the same voice the old one fades in 5 ms as the new one starts (a seek is the same thing); on another voice they sound together (keys in the editor). The page's rules stay in the page: each browser and the editor's Play have one voice each,
+   and starting one does not stop another, as before.
+
+### Messages (page to shell; sends, no `id`; every `t` is the message's FIRST key)
+
+| message | fields | answer |
+|---|---|---|
+| `player.open` | `clip` 0..7, `key` (integer 0..2^31-1, the page's name for this opening), `ch` 1 or 2, `frames` 1..67108864, `sr` 1000..768000 | `player.clip {clip, key, rc}` |
+| `player.data` | `clip`, `key`, `o` (first frame, a multiple of 16384), `n` (frames, 1..262144; a multiple of 16384 unless it ends the clip). **The bytes follow as the very next binary message** (Android: an ArrayBuffer; desktop: `B:<base64>`): `n` floats of L, then `n` of R when `ch` is 2, little-endian | `player.clip {clip, key, rc, o, n}` |
+| `player.close` | `clip` 0..7, or -1: every one | none (a refusal is an `err`) |
+| `player.play` | `voice` 0..15, `clip`, `tag` (integer 0..2^32-1), `from`, `to`, `pos` (frames, `from <= pos < to`), `rate` 0.001..256 (1), `gain` 0..4 (1), `flags` 0..3 (0): 1 loop [from, to), 2 no limiter; `at?` a host frame | `player.pos` events; refused: ONE `player.pos {voice, tag, st: -1, rc}` |
+| `player.stop` | `voices` a mask 0..65535, `fade?` seconds 0..10 (0.005), `at?` | `player.pos` with `st` 0 |
+
+`rc`: 0, or the core's code (-1 arguments / no such clip, -4 the budget, -5 memory, -8 busy: ask again, -2 the engine is down). A `player.open`, `player.data` or `player.play` is ALWAYS answered, also while the engine is down and when a field is out of range, so the page never waits for
+nothing. The shell keeps the `key` of each open clip and refuses (`rc -1`) data with another one: a chunk of an earlier opening can never land in a newer clip. A binary message belongs to the last header (`put.header` or `player.data`); the wrong number of bytes: `rc -1`.
+The injected bridge object has `thunderCore.bin(msg, arrayBuffer)`: sends the header and the bytes right after it. The page uses the player only when that function exists.
+
+**Events.** `{t:'player.pos', voice, tag, st, f, pos, inc}`: `st` 1 playing, 2 waiting for data, 0 ended, -1 refused. At every change, at every turn of a loop, and ten times a second. A play that takes a voice over ends the old one without an event.
+
+**Level.** Gain 1 is the file's own samples (bit for bit at the engine's rate, a straight line between samples otherwise, as the page's own AudioBufferSourceNode and the song's sampler do), a mono file equally loud on both sides, as on the page. The page's OUTPUT level (`aset.vol`), the master effects and
+mastering do not apply, as for the dry notes.
+
+**No clicks:** `live/dry_player.h`, "NO CLICKS". A whole file is not touched. ctest `live_player`.
+
+### Every sound the page still starts itself in a native app (read from the code at build 912)
+
+| where | what | now |
+|---|---|---|
+| `previewVoice` (preset browser) | the preset's render | **moved (N4)** |
+| `smbAudition` (sample browser) | the file | **moved (N4)** |
+| `rcdPlay`, `rcdKeyOn` (sample editor, recorded take: Play and note keys) | the take, its selection | **moved (N4)** |
+| `audTest` (Settings > Audio, Test tone) | a 0.5 s sine | **moved (N4)**: rendered once into a clip, so the test tone tests the output the song uses |
+| `playNote`, `holdNote`, `play` (Synth page) | the page's fallback when a render does not reach the engine in 600 ms, or the engine is down | stays as the fallback, until N6 |
+| `preview` (no track): SoundFont pads, live engines with SLICES / SYNC / OFFSET, a pump synth with a File sound, a stretched SYNC preview without the song in the engine | | later (N5) |
+| `player.play`, `start` (the page's sequencer), its effects, …chains, live nodes, master | a song that falls back whole | later (N5 shortens the list); goes with N6 |
+| `click` / `metRun` (metronome) | only while the PAGE plays the song: on a native run the engine clicks (`caps.metro`) | **stays with the page's song**: it must share that song's clock and output delay. Moved to the engine it would come out of another stream, early or late by the difference of the two delays. It goes when the fallback goes |
+| `midiLatRun` (Measure) | a click timed against the page's input | never by itself: Measure refuses the native input; it needs a design of its own (timed input) |
+| the recorder's Monitor | the input | natively missing, see below |
+| `bgEl` (the silent clip that keeps Android's media session) | silence | never: it is not a sound |
+| `thunder-cpu`, `thunder-rec`, `thunder-io-in` nodes | meters and inputs with no output | never: they make no sound |
+
+### Native input monitoring: what it takes (not built: not small, not low risk)
+
+The input is its own stream with its own clock (`desktop/shared/input_capture.cpp` on miniaudio; AAudio on Android), often its own device, and the output renders ahead (Android's ring: tens of ms). Needed: (1) a second consumer of the input ring, on the audio thread; (2) a resampler that follows the drift between
+the two clocks and a buffer that survives both callbacks' jitter; (3) on Android a path that joins BEHIND the render-ahead ring, or the monitor is as late as the ring is deep; (4) feedback protection (speakers and an open microphone); (5) gain, fade and the recorder's own switch. Joined
+at the dry bus it would be 15 to 60 ms late, which is worse than the direct monitoring the owner uses today. Its own step, with a design first.
+
 ## Live-engine pads (n1/live-pad-note-on, 11 Dec 2026; hello `caps.livePad`, caps2 bit 1 `THUNDER_LIVE_CAP2_LIVE_PAD`)
 
 A `note.on` for a live-engine pad (bass, vox, acid, mach, a pump synth's live twin, …waves live: the page's `isLivePad`) needs no new field: the core already plays it on the song note's own path
