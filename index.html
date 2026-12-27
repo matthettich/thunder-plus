@@ -15626,7 +15626,7 @@ function sfCut(font, pr){
   const walk = (o, end) => { while (o + 8 <= end){ const k = id(o), n = dv.getUint32(o + 4, true); if (k === 'LIST') walk(o + 12, Math.min(end, o + 8 + n)); else ch[k] = {o:o + 8, n}; o += 8 + n + (n & 1); } };   // (as parseSF)
   walk(12, Math.min(buf.byteLength, 8 + dv.getUint32(4, true)));
   const cnt = (k, sz) => ch[k] ? Math.floor(ch[k].n / sz) : 0, at = (k, sz, i) => ch[k].o + i * sz, u16 = o => dv.getUint16(o, true);
-  const nP = cnt('phdr', 38), nI = cnt('inst', 22), nS = font.samples.length; let p = -1;
+  const nP = cnt('phdr', 38), nI = cnt('inst', 22), nS = font.samples.length; let p = -1, late = false;   // late: the partners are being added (an instrument's zone that the preset's key range leaves out is dropped: its sample is not sent)
   for (let i = 0; i < nP - 1 && p < 0; i++) if (u16(at('phdr', 38, i) + 20) === pr.prog && u16(at('phdr', 38, i) + 22) === pr.bank) p = i;   // (sfPreset only ever names the first preset of its bank and program)
   if (p < 0) return null;
   // the bags [from, to) of one header, their generators and modulators, written after what is there already; ref: the generator that names an instrument (41) or a sample (53), renamed by map()
@@ -15638,10 +15638,10 @@ function sfCut(font, pr){
   const inst = new Map(), smp = new Map(), NONE = 0xffff;
   const P = out(), Q = out(), iAt = [];
   bags(P, 'pbag', 'pgen', 'pmod', u16(at('phdr', 38, p) + 24), u16(at('phdr', 38, p + 1) + 24), 41, i => { if (i >= nI - 1) return NONE; if (!inst.has(i)) inst.set(i, inst.size); return inst.get(i); });
-  const useS = s => { if (s >= nS) return NONE; if (!smp.has(s)) smp.set(s, smp.size); return smp.get(s); };
+  const plays = new Set(pr.zones.map(z => z.s)), useS = s => { if (s >= nS || !(plays.has(s) || late)) return NONE; if (!smp.has(s)) smp.set(s, smp.size); return smp.get(s); };
   for (const i of inst.keys()){ iAt.push(Q.bag.length); bags(Q, 'ibag', 'igen', 'imod', u16(at('inst', 22, i) + 20), u16(at('inst', 22, i + 1) + 20), 53, useS); }
   if (!smp.size) return null;
-  for (const s of [...smp.keys()]){ const h = font.samples[s]; if ((h.type & 6) && h.link < nS) useS(h.link); }
+  late = true; for (const s of [...smp.keys()]){ const h = font.samples[s]; if ((h.type & 6) && h.link < nS) useS(h.link); }
   // the sample data: SF2 counts in 16-bit frames, SF3 in bytes. A gap before each keeps a loop that starts before its sample where it was: outside
   const parts = [], hdr = []; let pos = 0, pcm = 0, known = true;
   const gap = n => { parts.push(new Uint8Array(n)); pos += n; };
