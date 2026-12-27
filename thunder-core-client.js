@@ -1413,6 +1413,11 @@
   var CP = { clips: [], v: [], tag: 0, key: 0, fly: 0, flyT: 0, idleT: 0, retryT: 0, opened: 0, sent: 0, bytes: 0, failed: 0 };
   function clipCap() { return dryCap() && NC.caps.player === true && !!tc && typeof tc.bin === 'function'; }
   NC.clipOk = function () { return clipCap() && NC.dryOk(); };
+  /** Preparing a long sound can block the page for a second; the engine's `clock` events then wait in the queue and it looks gone. A promise that ends at the next clock (half a second at most), or null: nothing to wait for. */
+  NC.clipSoon = function () {
+    if (!clipCap() || !host || !engineUp || !wanted() || NC.clipOk()) return null; var t = nowMs();
+    return new Promise(function (res) { (function look() { if (NC.clipOk() || nowMs() - t > 500) res(); else setTimeout(look, 15); })(); });
+  };
   NC.clipStats = function () { return { open: CP.clips.filter(Boolean).length, opened: CP.opened, chunks: CP.sent, bytes: CP.bytes, fly: CP.fly, playing: CP.v.filter(Boolean).length, failed: CP.failed }; };
   function clipClose(i) { var c = CP.clips[i]; if (!c) return; CP.clips[i] = null; for (var k = 0; k < CP.v.length; k++) if (CP.v[k] && CP.v[k].c === c) CP.v[k].done(); if (clipCap()) send({ t: 'player.close', clip: i }); }
   function clipBusy(c) { return CP.v.some(function (h) { return h && h.c === c; }); }

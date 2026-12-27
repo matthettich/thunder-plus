@@ -21,7 +21,7 @@ test('idle fade: a take playing back, a take on the keys, a browser audition and
 });
 test('the sample browser lets go of an audition when it ends (or the app would never idle)', async () => {
   const src = { connect() {}, start() {} };
-  const c = vm.createContext({ SMB: { prev: null, sel: 0, ui: {} }, smbRows: () => [{ name: 'a' }], smbOpen: async () => ({ buf: {} }), audio() {}, master: {}, ctx: { createBufferSource: () => src }, toastErr() {}, natClip: () => null });
+  const c = vm.createContext({ SMB: { prev: null, sel: 0, ui: {} }, smbRows: () => [{ name: 'a' }], smbOpen: async () => ({ buf: {} }), audio() {}, master: {}, ctx: { createBufferSource: () => src }, toastErr() {}, natClip: () => null, natClipSoon: () => null });
   vm.runInContext(cut(/function smbStop\(\)\{[^\n]*\nasync function smbAudition\(i\)\{[\s\S]*?\n\}/), c);
   await c.smbAudition(0); assert.equal(c.SMB.prev, src);
   src.onended(); assert.equal(c.SMB.prev, null);
@@ -78,7 +78,7 @@ test('clock drift keeps its message and still heals', () => {
 async function preview(renderAsync, renderVoice) {
   const made = [];
   const ctx = { createBuffer: (ch, n) => { const b = { ch: [], numberOfChannels: ch, length: n, copyToChannel: (d, i) => { b.ch[i] = d; } }; made.push(b); return b; }, createBufferSource: () => ({ connect() {}, start() {} }) };
-  const c = vm.createContext({ Float32Array, ctx, audio() {}, padSR: () => 48000, isSyn: () => false, cur: 0, renderAsync, renderVoice, toast() {}, toastErr: m => { throw new Error(m); }, master: {}, natClip: () => null });
+  const c = vm.createContext({ Float32Array, ctx, audio() {}, padSR: () => 48000, isSyn: () => false, cur: 0, renderAsync, renderVoice, toast() {}, toastErr: m => { throw new Error(m); }, master: {}, natClip: () => null, natClipSoon: () => null });
   vm.runInContext(cut(/function stBuf\(ac, d, d2, sr\)\{[^\n]*/) + '\n' + cut(/let pbOpen = null, pbPreview = null;\nfunction stopPreview[\s\S]*?\n\}/), c);
   await c.previewVoice({});
   return made[0];
