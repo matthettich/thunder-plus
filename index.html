@@ -15560,7 +15560,7 @@ function sfDb(){
 const sfTx = async (mode, f) => { const db = await sfDb(); return new Promise((res, rej) => { const t = db.transaction('fonts', mode), st = t.objectStore('fonts'), r = f(st); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
 async function sfList(){ try { const all = await sfTx('readonly', st => st.getAll()); SF.list = (all || []).map(f => ({id:f.id, name:f.name, size:f.bytes ? f.bytes.byteLength : 0})); } catch(e){ SF.list = []; } return SF.list; }
 async function sfPut(id, name, bytes){ SF.miss.delete(id); await sfTx('readwrite', st => st.put({id, name, bytes})); await sfList(); }
-async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); SF.miss.add(id); if (NCON()) try { SF.loading.delete(id); NC().fonts(ncPadApi()); } catch(e){} for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
+async function sfDelete(id){ await sfTx('readwrite', st => st.delete(id)); SF.fonts.delete(id); SF.miss.add(id); if (NCON()) try { SF.loading.delete(id); NC().fonts(ncPadApi()); } catch(e){ tpLog('SoundFont taken from the native engine', e); } for (const M of [SF.smp, SF.dec, SF.bufs]) for (const k of [...M.keys()]) if (k.startsWith(id + ':')) M.delete(k);   // all three: a stale SF.dec promise would stop the same id ever decoding again
   for (const k of [...sfReadyPads]) if (k.includes(':' + id + ':')) sfReadyPads.delete(k); await sfList(); }
 // The GM font: fetched from the app's own folder the first time it is asked for, with progress, then kept.
 async function sfFetchGM(){
