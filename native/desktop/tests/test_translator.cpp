@@ -128,6 +128,41 @@ int main() {
     for (const char* bad : {"", ",\"pad\":256", ",\"pad\":-2", ",\"pad\":1.5", ",\"pad\":\"1\"", ",\"pad\":-1,\"voice\":{}", ",\"pad\":1,\"voice\":5", ",\"pad\":1,\"voice\":[]", ",\"pad\":1,\"waves\":5",
                             ",\"pad\":1,\"bpm\":9", ",\"pad\":1,\"bpm\":1000", ",\"pad\":1,\"bpm\":\"120\""}) {
       const std::string m = std::string("{\"t\":\"dry.live\"") + bad + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "dry.live", "refused: %s", m.c_str()); } }
+  // N4: the buffer player (hello caps.player; the same table as BridgeTranslatorTest.player)
+  { auto t = T("{\"t\":\"player.open\",\"clip\":7,\"key\":2147483647,\"ch\":2,\"frames\":67108864,\"sr\":768000}");
+    CHECK(isCall(t, Op::PlayerOpen) && !t.call.pl.bad && t.call.pl.clip == 7 && t.call.pl.key == 2147483647 && t.call.pl.ch == 2 && t.call.pl.frames == 67108864 && t.call.pl.sr == 768000, "player.open: every field");
+    t = T("{\"t\":\"player.open\",\"clip\":0,\"key\":0,\"ch\":1,\"frames\":1,\"sr\":1000}"); CHECK(isCall(t, Op::PlayerOpen) && !t.call.pl.bad, "player.open: the low ends");
+    const std::vector<std::pair<std::string, std::string>> open = {{"clip", "1"}, {"key", "5"}, {"ch", "1"}, {"frames", "10"}, {"sr", "48000"}};
+    const auto msg = [](const std::string& type, const std::vector<std::pair<std::string, std::string>>& f, const std::string& k, const char* v) {   // the fields, `k` replaced by v (null: left out)
+      std::string m = "{\"t\":\"" + type + "\""; for (auto& kv : f) { if (kv.first == k && !v) continue; m += ",\"" + kv.first + "\":" + (kv.first == k ? std::string(v) : kv.second); }
+      bool has = false; for (auto& kv : f) has = has || kv.first == k; if (!has && !k.empty() && v) m += ",\"" + k + "\":" + v;   // an optional field
+      return m + "}"; };
+    const auto bad = [&](const std::string& m, Op op) { auto r = translate(m); CHECK(isCall(r, op) && r.call.pl.bad, "marked bad: %s", m.c_str()); };
+    for (auto& b : std::vector<std::pair<const char*, const char*>>{{"clip", "8"}, {"clip", "-1"}, {"clip", "1.5"}, {"key", "-1"}, {"key", "2147483648"}, {"ch", "0"}, {"ch", "3"}, {"frames", "0"}, {"frames", "67108865"}, {"sr", "999"}, {"sr", "768001"}, {"sr", "\"48000\""}}) bad(msg("player.open", open, b.first, b.second), Op::PlayerOpen);
+    for (auto& kv : open) bad(msg("player.open", open, kv.first, nullptr), Op::PlayerOpen);
+    t = translate(msg("player.open", open, "ch", "3")); CHECK(t.call.pl.clip == 1 && t.call.pl.key == 5, "a bad open keeps what its answer echoes");
+
+    t = T("{\"t\":\"player.data\",\"clip\":3,\"key\":9,\"o\":32768,\"n\":262144}");
+    CHECK(isCall(t, Op::PlayerData) && !t.call.pl.bad && t.call.pl.clip == 3 && t.call.pl.key == 9 && t.call.pl.off == 32768 && t.call.pl.n == 262144, "player.data: every field");
+    const std::vector<std::pair<std::string, std::string>> data = {{"clip", "1"}, {"key", "5"}, {"o", "0"}, {"n", "16384"}};
+    for (auto& b : std::vector<std::pair<const char*, const char*>>{{"clip", "8"}, {"key", "-1"}, {"o", "-16384"}, {"o", "100"}, {"o", "1.5"}, {"n", "0"}, {"n", "262145"}, {"n", "\"4\""}}) bad(msg("player.data", data, b.first, b.second), Op::PlayerData);
+    for (auto& kv : data) bad(msg("player.data", data, kv.first, nullptr), Op::PlayerData);
+
+    const std::vector<std::pair<std::string, std::string>> play = {{"voice", "2"}, {"clip", "1"}, {"tag", "4294967295"}, {"from", "10"}, {"to", "100"}, {"pos", "10"}};
+    t = translate(msg("player.play", play, "", nullptr));
+    CHECK(isCall(t, Op::PlayerPlay) && !t.call.pl.bad && t.call.pl.voice == 2 && t.call.pl.clip == 1 && t.call.pl.tag == 4294967295u && t.call.pl.from == 10 && t.call.pl.to == 100 && t.call.pl.pos == 10 && t.call.pl.rate == 1 && t.call.pl.gain == 1 && t.call.pl.flags == 0 && t.call.at == kNow, "player.play: defaults");
+    t = T("{\"t\":\"player.play\",\"voice\":15,\"clip\":7,\"tag\":0,\"from\":0,\"to\":67108864,\"pos\":67108863,\"rate\":256,\"gain\":4,\"flags\":3,\"at\":96000}");
+    CHECK(isCall(t, Op::PlayerPlay) && !t.call.pl.bad && t.call.pl.voice == 15 && t.call.pl.pos == 67108863 && t.call.pl.to == 67108864 && t.call.pl.rate == 256 && t.call.pl.gain == 4 && t.call.pl.flags == 3 && t.call.at == 96000, "player.play: every field");
+    for (auto& b : std::vector<std::pair<const char*, const char*>>{{"voice", "16"}, {"clip", "8"}, {"tag", "-1"}, {"tag", "4294967296"}, {"from", "-1"}, {"from", "11"}, {"pos", "100"}, {"to", "10"}, {"pos", "10.5"}, {"rate", "0"}, {"rate", "257"}, {"gain", "-0.1"}, {"gain", "4.1"}, {"flags", "\"1\""}}) bad(msg("player.play", play, b.first, b.second), Op::PlayerPlay);
+    bad("{\"t\":\"player.play\",\"voice\":2,\"clip\":1,\"tag\":1,\"from\":0,\"to\":9,\"pos\":0,\"flags\":4}", Op::PlayerPlay);
+    for (auto& kv : play) bad(msg("player.play", play, kv.first, nullptr), Op::PlayerPlay);
+
+    t = T("{\"t\":\"player.close\",\"clip\":-1}"); CHECK(isCall(t, Op::PlayerClose) && t.call.pl.clip == -1, "player.close: all");
+    t = T("{\"t\":\"player.close\",\"clip\":7}"); CHECK(isCall(t, Op::PlayerClose) && t.call.pl.clip == 7, "player.close: one");
+    for (const char* b : {"", ",\"clip\":8", ",\"clip\":-2", ",\"clip\":\"1\""}) { const std::string m = std::string("{\"t\":\"player.close\"") + b + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "player.close", "refused: %s", m.c_str()); }
+    t = T("{\"t\":\"player.stop\",\"voices\":65535}"); CHECK(isCall(t, Op::PlayerStop) && t.call.pl.voices == 65535 && t.call.pl.fade == 0.005 && t.call.at == kNow, "player.stop: defaults");
+    t = T("{\"t\":\"player.stop\",\"voices\":0,\"fade\":10,\"at\":7}"); CHECK(isCall(t, Op::PlayerStop) && t.call.pl.fade == 10 && t.call.at == 7, "player.stop: every field");
+    for (const char* b : {"", ",\"voices\":65536", ",\"voices\":-1", ",\"voices\":1,\"fade\":11", ",\"voices\":1,\"fade\":-1", ",\"voices\":1,\"fade\":\"0\""}) { const std::string m = std::string("{\"t\":\"player.stop\"") + b + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "player.stop", "refused: %s", m.c_str()); } }
   // N1: note.on / note.off with track -1: a note with no track (NOTE-ON-BRIDGE.md "Dry notes")
   { auto t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":17,\"voice\":0}");
     CHECK(isCall(t, Op::NoteOnDry) && t.call.pad == 17 && t.call.voice == 0 && t.call.v == 48 && t.call.vel == 1 && t.call.n == 128 && t.call.mode == 0 && t.call.from == -1 && t.call.glide == 0 && t.call.release == 0 && t.call.at == kNow && t.call.nx.has == 0, "dry note.on defaults");

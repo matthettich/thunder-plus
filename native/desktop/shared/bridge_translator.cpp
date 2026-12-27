@@ -217,6 +217,47 @@ Translation translate(const std::string& raw) {
     if (v.isObj()) { c.raw = text(v); if (w.isObj()) c.raw2 = text(w); }
     return callOf(std::move(c));
   }
+  if (t.compare(0, 7, "player.") == 0) {   // N4: the buffer player. Open / data / play are ALWAYS answered, so a bad field makes a call marked `bad`; close / stop are refused like any send
+    Call::Player& p = c.pl;
+    const auto whole = [&](const char* k, double lo, double hi, int64_t* out) { Json v = j.get(k); if (!v.isNum()) return false; const double d = v.asNum(); if (!(d >= lo && d <= hi) || d != std::floor(d)) return false; *out = (int64_t)d; return true; };
+    const auto echo = [&](const char* k, int64_t def) { Json v = j.get(k); return v.isNum() ? toI64(v.asNum()) : def; };   // for the answer of a bad message
+    const auto opt = [&](const char* k, double lo, double hi, double* out) { if (!has(j, k)) return true; Json v = j.get(k); if (!v.isNum()) return false; const double d = v.asNum(); if (!(d >= lo && d <= hi)) return false; *out = d; return true; };
+    constexpr double kFrames = 67108864.0, kKey = 2147483647.0, kU32 = 4294967295.0;
+    int64_t x = 0;
+    if (t == "player.open") {
+      c.op = Op::PlayerOpen; p.clip = (int)echo("clip", -1); p.key = echo("key", -1);
+      p.bad = !whole("clip", 0, 7, &x) || !whole("key", 0, kKey, &x) || !whole("frames", 1, kFrames, &p.frames) || !opt("sr", 1000, 768000, &p.sr) || !has(j, "sr");
+      if (whole("ch", 1, 2, &x)) p.ch = (int)x; else p.bad = true;
+      return callOf(std::move(c));
+    }
+    if (t == "player.data") {
+      c.op = Op::PlayerData; p.clip = (int)echo("clip", -1); p.key = echo("key", -1); p.off = echo("o", 0); p.n = echo("n", 0);
+      p.bad = !whole("clip", 0, 7, &x) || !whole("key", 0, kKey, &x) || !whole("o", 0, kFrames, &x) || (x % 16384) != 0 || !whole("n", 1, 262144, &x);
+      return callOf(std::move(c));
+    }
+    if (t == "player.play") {
+      c.op = Op::PlayerPlay; p.voice = (int)echo("voice", -1); p.tag = (uint32_t)echo("tag", 0);
+      p.bad = !whole("voice", 0, 15, &x) || !whole("tag", 0, kU32, &x) || !whole("from", 0, kFrames, &p.from) || !whole("to", 0, kFrames, &p.to) || !whole("pos", 0, kFrames, &p.pos) || !(p.from <= p.pos && p.pos < p.to) ||
+              !opt("rate", 0.001, 256, &p.rate) || !opt("gain", 0, 4, &p.gain);
+      if (whole("clip", 0, 7, &x)) p.clip = (int)x; else p.bad = true;
+      if (has(j, "flags")) { if (whole("flags", 0, 3, &x)) p.flags = (uint32_t)x; else p.bad = true; }
+      c.at = atOf(j);
+      return callOf(std::move(c));
+    }
+    if (t == "player.close") {
+      c.op = Op::PlayerClose;
+      if (!whole("clip", -1, 7, &x)) return refuse("player.close: clip must be 0..7 or -1");
+      p.clip = (int)x; return callOf(std::move(c));
+    }
+    if (t == "player.stop") {
+      c.op = Op::PlayerStop;
+      if (!whole("voices", 0, 65535, &x)) return refuse("player.stop: voices must be a mask 0..65535");
+      p.voices = (uint32_t)x;
+      if (!opt("fade", 0, 10, &p.fade)) return refuse("player.stop: fade must be 0..10 seconds");
+      c.at = atOf(j);
+      return callOf(std::move(c));
+    }
+  }
   if (t == "live.ready") { c.op = Op::LiveReady; return callOf(std::move(c)); }   // n1/live-pad-note-on (caps.livePad): no fields; answered by the `live.ready` event
   if (t == "render.start") {   // n1/native-render (CORE-BRIDGE 7.4): an ask {rid, what:'song'|'stems', stems?, names?, bits, norm, tail, pdc, sr, name, path}; checked here (render_job.cpp renderSpecFromJson), run by the session
     c.op = Op::RenderStart; c.id = id;

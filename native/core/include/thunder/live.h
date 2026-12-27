@@ -188,7 +188,8 @@ uint32_t thunder_live_caps(void);
                      Set in every build.
               bit 6  THUNDER_LIVE_CAP2_DRY (N1): thunder_live_note_on_dry / thunder_live_note_off_dry exist, and the DRYLVL record (hello `caps.noteDry`; section "DRY NOTES"). Set in every build.
               bit 7  THUNDER_LIVE_CAP2_DRY_LIVE (N3): thunder_live_dry_pad_live / _clear / thunder_live_dry_pads and THUNDER_LIVE_DRY_POLY exist (hello `caps.dryLive`; "DRY NOTES", LIVE ENGINES). Set in every build.
-              bits 8 .. 31: free. */
+              bit 8  THUNDER_LIVE_CAP2_PLAYER (N4): thunder_live_player_open / _data / _close / _play / _stop exist, and the PLAYER record (hello `caps.player`; section "BUFFER PLAYER"). Set in every build.
+              bits 9 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
 #define THUNDER_LIVE_CAP2_LIVE_PAD 2u     /* bit 1 (n1/live-pad-note-on): thunder_live_live_ready, which live-engine pads a hand-played note plays on which tracks now (set in every build) */
@@ -198,6 +199,7 @@ uint32_t thunder_live_caps(void);
 #define THUNDER_LIVE_CAP2_STEM 32u        /* bit 5: the STEM track effect (set in every build; hello `caps.stem`) */
 #define THUNDER_LIVE_CAP2_DRY 64u         /* bit 6 (N1): hand-played notes with no track (set in every build; hello `caps.noteDry`) */
 #define THUNDER_LIVE_CAP2_DRY_LIVE 128u   /* bit 7 (N3): live engines play dry notes (set in every build; hello `caps.dryLive`) */
+#define THUNDER_LIVE_CAP2_PLAYER 256u     /* bit 8 (N4): the buffer player on the dry bus (set in every build; hello `caps.player`) */
 uint32_t thunder_live_caps2(void);
 
 /* CONTROL (any thread, once, before anything else). Allocates everything the host will ever need EXCEPT what the calls below add (a song, pads, effect objects): the
@@ -611,6 +613,38 @@ int thunder_live_note_off_dry(thunder_live* L, uint32_t voices, int cut, int64_t
 int thunder_live_dry_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, double bpm);
 int thunder_live_dry_pad_clear(thunder_live* L, int pad);
 int thunder_live_dry_pads(thunder_live* L, int32_t* pads, int cap);
+/* CONTROL. BUFFER PLAYER (N4; THUNDER_LIVE_CAP2_PLAYER, caps2 bit 8; live/dry_player.h; docs/port/NOTE-ON-BRIDGE.md "The buffer player"). A plain sound with no pad and no song: the page's preset and sample browsers, the sample
+   editor, a recorded take, the test tone. It plays on the dry bus (DRY NOTES: its limiter, its DRYLVL record), so it needs no song and no play, a stop does not touch it, and it never touches the song.
+   player_open    a clip: `ch` 1 or 2 channels of `frames` at `rate` Hz (1000 .. 768000), under the caller's name `clip` (0 .. PLAYER_CLIPS - 1). A clip that had the name goes: what plays it fades in 5 ms. The memory is
+                  taken here, once, and is the engine's own; the audio side gives a closed clip back when nothing plays it and a later CONTROL call or collect frees it. All open clips together: PLAYER_BYTES
+                  (E_LIMIT), outside max_pad_bytes. E_BUSY: closed clips wait for the audio side (16, or twice PLAYER_BYTES); ask again.
+   player_data    frames [off, off + n) of it: `off` a multiple of PLAYER_BLOCK, `n` too unless it ends the clip; little-endian floats, no alignment asked for, copied (a value that is not finite, or beyond 1e4, becomes 0). In ANY order: a
+                  sound starts once a tenth of a second from its start is there, and waits, faded out, where data is missing. A block sent twice is taken once. r: only for 2 channels.
+   player_close   the clip goes (-1: every one); what plays it fades in 5 ms.
+   player_play    plays frames [from, to) of the clip from `pos` on, under the caller's name `voice` (0 .. PLAYER_VOICES - 1). What that voice sounds fades in 5 ms as this one starts (so a play is a seek too). `rate` 0.001 .. 256: 1 plays
+                  it at its own pitch. `gain` 0 .. 4, linear; a mono clip is as loud on both sides. flags: PLAYER_LOOP goes round [from, to); PLAYER_NOLIM the limiter is out of the path, as DRY_NOLIM. `tag` comes back in the
+                  PLAYER records. `at` a host frame or THUNDER_LIVE_NOW. E_ARG: no such clip, or a range outside it.
+   player_stop    the voices whose bit is set (1 << voice) let go at `at`, over `fade` seconds (0 .. 10; one millisecond at least). A second stop, or a play on the voice, can only make it faster.
+   LEVEL: a clip at its own rate and gain 1 is its samples, bit for bit, below the limiter's ceiling. No click where a sound starts inside its clip, stops, jumps or ends (dry_player.h). */
+#define THUNDER_LIVE_PLAYER_CLIPS 8
+#define THUNDER_LIVE_PLAYER_VOICES 16
+#define THUNDER_LIVE_PLAYER_BLOCK 16384
+#define THUNDER_LIVE_PLAYER_BYTES ((size_t)256 << 20)   /* five minutes in stereo at 96 kHz are 230.4 million bytes */
+#define THUNDER_LIVE_PLAYER_LOOP 1u
+#define THUNDER_LIVE_PLAYER_NOLIM 2u
+typedef struct thunder_live_player_note {
+  uint32_t size;                    /* sizeof(thunder_live_player_note) */
+  int32_t voice, clip;
+  uint32_t flags, tag, rsv;
+  int64_t from, to, pos;            /* frames of the clip */
+  double rate, gain;
+  int64_t at;
+} thunder_live_player_note;
+int thunder_live_player_open(thunder_live* L, int clip, int ch, int64_t frames, double rate);
+int thunder_live_player_data(thunder_live* L, int clip, int64_t off, const void* l, const void* r, int64_t n);
+int thunder_live_player_close(thunder_live* L, int clip);
+int thunder_live_player_play(thunder_live* L, const thunder_live_player_note* n);
+int thunder_live_player_stop(thunder_live* L, uint32_t voices, double fade, int64_t at);
 /* CONTROL. LIVE-ENGINE PADS BY HAND: WHICH ARE READY (n1/live-pad-note-on; THUNDER_LIVE_CAP2_LIVE_PAD, caps2 bit 1). A hand-played note (note_on / note_on_x) of a live-engine pad (pad_live) goes the song note's
    own way (Players::note): it plays the pad's ENGINE on `track` only where the pad has a node in the pool the AUDIO SIDE HOLDS (the pad's track mask: pad_live params / pad_live_masks; an offered pool is adopted at
    the top of a quantum, later while an earlier swap's tail still sounds); on any other track it is silent (counted: stats notes_live - notes_live_played). This call says where, so a host sends note_on for a live pad
@@ -1055,6 +1089,20 @@ typedef struct thunder_live_ev_drylvl {
   int32_t voices;                               /* dry voices sounding or booked */
   uint32_t notes, no_pad;                       /* cumulative: notes played and ties that moved one / notes with no pad buffer (or that the sampler refused) */
 } thunder_live_ev_drylvl;
+
+/* N4 PLAYER: where a voice of the buffer player is: when it starts, waits for data, goes on, goes round, ends, and ten times a second. h.f is the frame at which this LEAVES the engine (behind the dry bus's limiter); from there on the
+   voice moves `inc` clip frames a frame while it plays. A play that takes a voice over ends the old one without a record. A loop's turns are said at most fifty times a second. */
+#define THUNDER_LIVE_EV_PLAYER 17
+#define THUNDER_LIVE_PLAYER_REFUSED (-1)        /* 48 sounds at once: it does not play */
+#define THUNDER_LIVE_PLAYER_ENDED 0
+#define THUNDER_LIVE_PLAYER_PLAYING 1
+#define THUNDER_LIVE_PLAYER_WAITING 2           /* for data */
+typedef struct thunder_live_ev_player {
+  thunder_live_ev_head h;
+  int32_t voice; uint32_t tag;
+  int32_t state, rsv;
+  double pos, inc;                              /* clip frames */
+} thunder_live_ev_player;
 
 /* ANY thread, once before audio: the host's output latency in frames and its underrun count; the next CLOCK records carry them (core.h thunder_host_stats). */
 void thunder_live_host_stats(thunder_live* L, int out_latency_frames, int underruns);

@@ -110,6 +110,7 @@ uint32_t thunder_live_caps2(void) {
   uint32_t c = 0;
   c |= THUNDER_LIVE_CAP2_DRY;         /* bit 6, N1: thunder_live_note_on_dry */
   c |= THUNDER_LIVE_CAP2_DRY_LIVE;    /* bit 7, N3: thunder_live_dry_pad_live */
+  c |= THUNDER_LIVE_CAP2_PLAYER;      /* bit 8, N4: thunder_live_player_play */
   c |= THUNDER_LIVE_CAP2_NOTE_CHOP;   /* bit 0, n1/note-on-chop: thunder_live_note_on_x (LiveHost::noteOn with a LiveNoteX) */
   c |= THUNDER_LIVE_CAP2_LIVE_PAD;    /* bit 1, n1/live-pad-note-on: thunder_live_live_ready (LiveHost::liveReady) */
   c |= THUNDER_LIVE_CAP2_RENDER;      /* bit 2, n1/native-render: thunder_live_render_snap_* (LiveHost::renderSnap, render_from_snap) */
@@ -225,6 +226,11 @@ int thunder_live_lxp(thunder_live* L, int semitones) { return ctl(L, [&](LiveHos
 int thunder_live_note_on(thunder_live* L, int track, int pad, double note, double vel, int pan, int col, int flags, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOn(track, pad, note, vel, pan, col, flags, at); }); }
 int thunder_live_note_on_dry(thunder_live* L, const thunder_live_dry_note* n) { return ctl(L, [&](LiveHost& h) { return h.noteOnDry(n); }); }
 int thunder_live_dry_pad_live(thunder_live* L, int pad, int kind, const uint8_t* voice_json, size_t n, double bpm) { return ctl(L, [&](LiveHost& h) { return h.dryPadLive(pad, kind, voice_json, n, bpm); }); }
+int thunder_live_player_open(thunder_live* L, int clip, int ch, int64_t frames, double rate) { return ctl(L, [&](LiveHost& h) { return h.playerOpen(clip, ch, frames, rate); }); }
+int thunder_live_player_data(thunder_live* L, int clip, int64_t off, const void* l, const void* r, int64_t n) { return ctl(L, [&](LiveHost& h) { return h.playerData(clip, off, l, r, n); }); }
+int thunder_live_player_close(thunder_live* L, int clip) { return ctl(L, [&](LiveHost& h) { return h.playerClose(clip); }); }
+int thunder_live_player_play(thunder_live* L, const thunder_live_player_note* n) { return ctl(L, [&](LiveHost& h) { return h.playerPlay(n); }); }
+int thunder_live_player_stop(thunder_live* L, uint32_t voices, double fade, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.playerStop(voices, fade, at); }); }
 int thunder_live_dry_pad_clear(thunder_live* L, int pad) { return ctl(L, [&](LiveHost& h) { return h.dryPadClear(pad); }); }
 int thunder_live_dry_pads(thunder_live* L, int32_t* pads, int cap) { return ctl(L, [&](LiveHost& h) { return h.dryPads(pads, cap); }); }
 int thunder_live_note_off_dry(thunder_live* L, uint32_t voices, int cut, int64_t at) { return ctl(L, [&](LiveHost& h) { return h.noteOffDry(voices, cut, at); }); }

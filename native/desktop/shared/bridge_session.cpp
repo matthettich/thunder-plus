@@ -96,6 +96,7 @@ void BridgeSession::check(const std::string& where, int rc) {
 
 void BridgeSession::run(const std::string& raw) {
   try {
+    if (phdr_.armed && raw.size() >= 2 && raw[0] == 'B' && raw[1] == ':') { playerBytes(raw); return; }   // N4: the last header was a player.data
     if (raw.size() >= 2 && raw[0] == 'B' && raw[1] == ':') {   // the bytes of the put chunk whose header came just before
       std::string bytes;
       if (!base64Decode(raw.substr(2), &bytes)) { err("put", "the put chunk is not base64"); emit("{\"t\":\"put.done\",\"pid\":" + std::to_string(puts_.lastPid()) + ",\"ok\":false,\"info\":\"not base64\"}"); return; }
@@ -108,7 +109,7 @@ void BridgeSession::run(const std::string& raw) {
     const std::string type = typeOf(raw);
     if (type == "dev.rebuild") { devRebuild(raw.find("\"wake") != std::string::npos ? "wake" : raw.find("\"stall") != std::string::npos ? "stall" : "default"); return; }   // internal (wake / the default output changed): a page can only cause a rebuild, which engine.reset does anyway
     if (type == "dev.fallback") { devFallback(); return; }   // the hot-plug watcher's request (internal; harmless from a page: it acts only on a device that is really gone)
-    if (type == "put.header") { const std::string e = puts_.header(raw); if (!e.empty()) err("put", e); return; }
+    if (type == "put.header") { playerDrop(); const std::string e = puts_.header(raw); if (!e.empty()) err("put", e); return; }
     Translation tr = translate(raw);
     switch (tr.kind) {
       case Translation::kIgnored: break;
@@ -116,6 +117,37 @@ void BridgeSession::run(const std::string& raw) {
       case Translation::kCall: execute(tr.call, type); break;
     }
   } catch (const std::exception& e) { err(typeOf(raw), std::string("shell error: ") + e.what()); }
+}
+
+// N4 (NOTE-ON-BRIDGE.md "The buffer player"): rc of a dropped or timed-out control task is "busy, ask again"
+static int playerRc(int rc) { return rc <= -1000 ? THUNDER_LIVE_E_BUSY : rc; }
+
+void BridgeSession::playerClipEvent(const Call::Player& p, int rc, bool data) {
+  std::string s = "{\"t\":\"player.clip\",\"clip\":" + std::to_string(p.clip) + ",\"key\":" + std::to_string((long long)p.key) + ",\"rc\":" + std::to_string(rc);
+  if (data) s += ",\"o\":" + std::to_string((long long)p.off) + ",\"n\":" + std::to_string((long long)p.n);
+  emit(s + "}");
+}
+void BridgeSession::playerRefused(const Call::Player& p, int rc) {
+  emit("{\"t\":\"player.pos\",\"voice\":" + std::to_string(p.voice) + ",\"tag\":" + std::to_string(p.tag) + ",\"st\":-1,\"rc\":" + std::to_string(rc) + "}");
+}
+void BridgeSession::playerDrop() {
+  if (!phdr_.armed) return;
+  phdr_.armed = false;
+  playerClipEvent(phdr_.p, THUNDER_LIVE_E_ARG, true);
+}
+void BridgeSession::playerBytes(const std::string& raw) {
+  const Call::Player p = phdr_.p; phdr_.armed = false;
+  int rc = THUNDER_LIVE_E_ARG;
+  if (!p.bad && !host_.active()) rc = THUNDER_LIVE_E_STATE;
+  else if (!p.bad && clips_[p.clip].key == p.key) {
+    auto bytes = std::make_shared<std::string>();   // shared: a task that times out may still run later
+    const int ch = clips_[p.clip].ch;
+    if (base64Decode(raw.substr(2), bytes.get()) && bytes->size() == (size_t)p.n * 4 * (size_t)ch) {
+      const int clip = p.clip; const int64_t off = p.off, n = p.n;
+      rc = playerRc(host_.call([=](thunder_live* L) { const char* l = bytes->data(); return thunder_live_player_data(L, clip, off, l, ch == 2 ? l + n * 4 : nullptr, n); }));
+    }
+  }
+  playerClipEvent(p, rc, true);
 }
 
 // The translator's shape as the core takes it (note_on_x and the dry note's `x`).
@@ -129,7 +161,8 @@ static thunder_live_note_x noteXOf(const Call::NoteX& n) {
 void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
   if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::LinkFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
-      c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree && c.op != Op::RenderCancel && c.op != Op::DryLive) {   // (DryLive answers rc -2 in its own event)
+      c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree && c.op != Op::RenderCancel && c.op != Op::DryLive &&
+      c.op != Op::PlayerOpen && c.op != Op::PlayerData && c.op != Op::PlayerPlay) {   // (DryLive and the player answer rc -2 in their own events)
     const std::string msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}";
     err(type, msg);
     if (c.op == Op::SongLoad) reply(idOfTail(c.raw), "\"ok\":false,\"err\":" + jsonQuote(msg));
@@ -202,6 +235,31 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
       emit(tpa::dryLiveEvent(pd, rc, rc > -1000 ? *res : tpa::DryLiveRes()));   // (-1000 dropped, -1001 timed out: the task may still be writing res)
       break; }
     case Op::NoteOffDry: { const uint32_t vs = c.voices; const int cut = c.cut ? 1 : 0; check(type, host_.call([=](thunder_live* L) { return thunder_live_note_off_dry(L, vs, cut, at); })); break; }
+    case Op::PlayerOpen: {   // N4: always answered by one player.clip
+      const Call::Player& p = c.pl; int rc = THUNDER_LIVE_E_ARG;
+      if (!p.bad) {
+        const int clip = p.clip, ch = p.ch; const int64_t frames = p.frames; const double sr = p.sr;
+        rc = !host_.active() ? THUNDER_LIVE_E_STATE : playerRc(host_.call([=](thunder_live* L) { return thunder_live_player_open(L, clip, ch, frames, sr); }, 10000));
+        clips_[clip] = rc == 0 ? PlayerClip{p.key, ch} : PlayerClip();
+      }
+      playerClipEvent(p, rc, false); break; }
+    case Op::PlayerData: {   // N4: the header only; answered when its binary message comes (playerBytes)
+      playerDrop();
+      if (puts_.disarm()) err("put", "player.data while a put chunk is expected (the put header is dropped)");
+      phdr_.p = c.pl; phdr_.armed = true; break; }
+    case Op::PlayerClose: {
+      const int clip = c.pl.clip; if (clip < 0) playerForget(); else clips_[clip] = PlayerClip();
+      check(type, host_.call([=](thunder_live* L) { return thunder_live_player_close(L, clip); })); break; }
+    case Op::PlayerPlay: {   // N4: the player.pos events come from the core; only a refusal is answered here
+      int rc = THUNDER_LIVE_E_ARG;
+      if (!c.pl.bad) {
+        thunder_live_player_note n; std::memset(&n, 0, sizeof n);
+        n.size = sizeof n; n.voice = c.pl.voice; n.clip = c.pl.clip; n.flags = c.pl.flags; n.tag = c.pl.tag; n.from = c.pl.from; n.to = c.pl.to; n.pos = c.pl.pos; n.rate = c.pl.rate; n.gain = c.pl.gain; n.at = at;
+        rc = !host_.active() ? THUNDER_LIVE_E_STATE : playerRc(host_.call([=](thunder_live* L) { return thunder_live_player_play(L, &n); }));
+      }
+      if (rc != 0) playerRefused(c.pl, rc);
+      break; }
+    case Op::PlayerStop: { const uint32_t vs = c.pl.voices; const double fd = c.pl.fade; check(type, host_.call([=](thunder_live* L) { return thunder_live_player_stop(L, vs, fd, at); })); break; }
     case Op::LiveReady: { if (auto eng = host_.engine()) eng->resendReady(); break; }   // n1/live-pad-note-on: the control thread sends the report within a few ms (the `live.ready` event)
     case Op::NoteOff: { const int tr = c.track, mk = c.n; check(type, host_.call([=](thunder_live* L) { return thunder_live_note_off(L, tr, mk, at); })); break; }
     case Op::Lxp: {   // n1/live-lxp: the engine transposes the KEY FOLLOW instruments (thunder_live_lxp, live.h CAP_LXP); the flag still goes to SongFit (with the cap it gives no `lxp` reason).
@@ -331,6 +389,8 @@ void BridgeSession::hello(const Call& h) {
   const uint32_t caps2 = host_.liveCaps2();   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` below (bit 0 NOTE_CHOP: noteChop, bit 1 LIVE_PAD: livePad, bit 6 DRY: noteDry, bit 7 DRY_LIVE: dryLive); the raw word is `liveCaps2`
   applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (`clock.follow`, kept in followOn_) is given to it again
   applyLinkFollow();    // n1/link-engine: the same for `link.follow`
+  playerForget(); phdr_.armed = false;   // N4: a new page knows no clip: whatever an earlier one left open goes (its sounds fade out, its memory is freed)
+  if (caps2 & THUNDER_LIVE_CAP2_PLAYER) host_.call([](thunder_live* L) { return thunder_live_player_close(L, -1); });
   int outLat = 0; long long padBudget = (long long)128 << 20;
   { thunder::JsonDoc d; const std::string st = host_.statusJson(); if (d.parse(st)) outLat = (int)d.root().num("outLat", 0); }
   { thunder::JsonDoc d; const std::string st = host_.statsJson(); if (d.parse(st)) padBudget = (long long)d.root().num("padBudget", (double)padBudget); }
@@ -338,7 +398,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"noteDry\":" + ((caps2 & 64u) ? "true" : "false") + ",\"dryLive\":" + ((caps2 & THUNDER_LIVE_CAP2_DRY_LIVE) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"noteDry\":" + ((caps2 & 64u) ? "true" : "false") + ",\"dryLive\":" + ((caps2 & THUNDER_LIVE_CAP2_DRY_LIVE) ? "true" : "false") + ",\"player\":" + ((caps2 & THUNDER_LIVE_CAP2_PLAYER) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"stem\":" + ((caps2 & 32) ? "true" : "false") + ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + ",\"liveCaps2\":" + std::to_string(caps2) + "}";
   body += "," + audioBody();
@@ -413,6 +473,7 @@ bool BridgeSession::rebuild(const AudioConfig& cfg, std::string* errOut) {
   lifeGen_.fetch_add(1);   // the watcher's stall rule: the callbacks stop here on purpose
   host_.shutdown();
   puts_.clear();
+  playerForget();   // N4: a new engine has no clips
   host_.setAudioConfig(cfg);
   std::string e;
   if (host_.start(true, &e) < 0) {   // C-2: a definite answer: the engine is down for good until the next reset / hello; the page falls back to its own engine and says so

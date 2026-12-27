@@ -7,6 +7,8 @@
 //
 // LIVE ENGINES (N3): a pad made live here (dry_live.h) plays its engine instead of its buffer, in the same sum; the voices are named the same way.
 //
+// THE BUFFER PLAYER (N4, dry_player.h): sounds with no pad (a sample browser, the sample editor), in the same sum, with voices of its own.
+//
 // THE LIMITER is the song's safety limiter (MasterChain with nothing but SAFE_LIM: 3 ms of look-ahead, 1 ms with LOW LATENCY), in the path unless the note says THUNDER_LIVE_DRY_NOLIM (the song's LIMITER off; a switch
 // while other dry voices sound moves them by the look-ahead at once, as the page's padRoute does).
 //
@@ -19,6 +21,7 @@
 #include <memory>
 
 #include "live/dry_live.h"
+#include "live/dry_player.h"
 #include "master/chain.h"
 #include "render/players.h"
 #include "voice/voice.h"
@@ -35,13 +38,15 @@ struct DryNote { bool poly = false, tie = false, limiter = true, lowLat = false;
 
 class DryBus {
  public:
-  DryBus(double sr, int maxBlock) : sr_(sr), pool_(sr, kDryPool, false), lim_(sr, maxBlock), buf_(new float[(size_t)maxBlock * 2]()), max_(maxBlock), live_(sr) {
+  DryBus(double sr, int maxBlock) : sr_(sr), pool_(sr, kDryPool, false), lim_(sr, maxBlock), buf_(new float[(size_t)maxBlock * 2]()), max_(maxBlock), live_(sr), player_(sr) {
     lim_.configure(master_chain_fresh(true)); }
   const VoicePool& pool() const { return pool_; }
   DryLive& live() { return live_; }
   const DryLive& live() const { return live_; }
-  bool busy() const { return pool_.active() > 0 || tail_ > 0 || live_.awake(); }
-  int voices() const { return pool_.active() + live_.active(); }
+  DryPlayer& player() { return player_; }
+  const DryPlayer& player() const { return player_; }
+  bool busy() const { return pool_.active() > 0 || tail_ > 0 || live_.awake() || player_.awake() || player_.dying(); }
+  int voices() const { return pool_.active() + live_.active() + player_.active(); }
   void setTime(double t) { pool_.setTime(t); }
 
   // AUDIO, after the quantum's pads were adopted. 1: it plays; 0: nothing sounds (no such pad in the core, or a note the sampler refuses); -1: a tie that found nothing to move.
@@ -66,6 +71,8 @@ class DryBus {
     if (VoicePool::playable(e, b)) { pool_.takeTrack(e.track, e.t); live_.let(e.track, e.t); }   // (a note the sampler refuses touches nothing)
     return pool_.note(e, nullptr, b, kit, bpm) ? 1 : 0;
   }
+  // N4: a clip of the buffer player starts. lim: the limiter is in the path (as a note's).
+  void play(const PlayerPlay& p, bool lim, bool lowLat) { DryNote n; n.limiter = lim; n.lowLat = lowLat; limiter(n); player_.play(p); }
   // The voices whose bit is set let go at `t`: over their release, notes booked for later stay (cut false), or in 4 ms, booked notes dropped (cut true).
   void off(uint32_t voices, bool cut, double t) {
     for (int v = 0; v < kDryVoices; v++) if (voices >> v & 1u) { if (cut) pool_.cutTrack(v, t); else pool_.offTrack(v, t); live_.let(v, t, cut); } }
@@ -74,8 +81,9 @@ class DryBus {
   float render(float* outL, float* outR, int frames, double t0, int64_t frame0) {
     float* L = buf_.get(); float* R = L + max_;
     std::fill(L, L + frames, 0.f); std::fill(R, R + frames, 0.f);
-    tail_ = pool_.active() > 0 || live_.awake() ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
-    pool_.render(L, R, frames, t0); live_.render(L, R, frames, frame0);
+    tail_ = pool_.active() > 0 || live_.awake() || player_.sounds() ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
+    pool_.render(L, R, frames, t0); live_.render(L, R, frames, frame0); player_.render(L, R, frames, frame0);
+    if (player_.made()) tail_ = (int64_t)(kDryTail * sr_);
     float pk = 0; for (int i = 0; i < frames; i++) pk = std::max(pk, std::fabs(0.5f * (L[i] + R[i])));
     if (!limOn_) for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
     lim_.process(L, R, frames);   // out of the path it still hears the bus: back in, it has no old sound in its delay line
@@ -88,7 +96,7 @@ class DryBus {
 
  private:
   void limiter(const DryNote& n) {
-    if (!busy() && lowLat_ != n.lowLat) { lowLat_ = n.lowLat; lim_.setLowLatency(n.lowLat); }   // (clears the delay line: only while nothing is in it)
+    if (!(pool_.active() > 0 || tail_ > 0 || live_.awake() || player_.sounds()) && lowLat_ != n.lowLat) { lowLat_ = n.lowLat; lim_.setLowLatency(n.lowLat); }   // (clears the delay line: only while nothing is in it)
     limOn_ = n.limiter;
   }
   double sr_;
@@ -99,6 +107,7 @@ class DryBus {
   int64_t tail_ = 0;                  // frames of silence still to run through the limiter
   bool limOn_ = true, lowLat_ = false;
   DryLive live_;
+  DryPlayer player_;
 };
 
 }  // namespace thunder

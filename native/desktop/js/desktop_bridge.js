@@ -37,6 +37,11 @@
     },
     on: function (t, fn) { (handlers[t] = handlers[t] || []).push(fn); },
     off: function (t, fn) { var hs = handlers[t]; if (hs) handlers[t] = hs.filter(function (h) { return h !== fn; }); },
+    /* N4: a message with bytes (player.data): the JSON, then "B:<base64>", with nothing in between (the shell gives a binary message to the last header). */
+    bin: function (msg, buffer) {
+      var head = JSON.stringify(msg), body = 'B:' + b64(new Uint8Array(buffer), 0, buffer.byteLength);
+      post(head); post(body);
+    },
     /* put(id, {sr, ch, frames}, Float32Array[]): one header + one "B:" message per chunk of at most 1 MB per channel (CORE-BRIDGE 2 / 7 G2). Resolves on the shell's put.done. */
     put: function (id, meta, data, chunkBytes) {
       return new Promise(function (res, rej) {

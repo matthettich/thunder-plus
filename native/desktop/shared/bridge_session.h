@@ -13,6 +13,8 @@
 #include <string>
 #include <thread>
 
+#include "thunder/live.h"
+
 #include "audio_devices.h"
 #include "bridge_translator.h"
 #include "input_capture.h"
@@ -88,6 +90,16 @@ class BridgeSession {
   void check(const std::string& where, int rc);
   void startPump();
   void announce();
+  // N4: the buffer player. `key` / `ch` of each open clip, and the player.data header waiting for its binary message (worker thread only).
+  struct PlayerClip { int64_t key = -1; int ch = 0; };
+  struct PlayerHdr { bool armed = false; Call::Player p; };
+  void playerForget() { for (auto& c : clips_) c = PlayerClip(); }
+  void playerClipEvent(const Call::Player& p, int rc, bool data);
+  void playerRefused(const Call::Player& p, int rc);
+  void playerDrop();                             // another header came: the waiting player.data is answered rc -1
+  void playerBytes(const std::string& raw);      // the "B:" message of the waiting player.data
+  PlayerClip clips_[THUNDER_LIVE_PLAYER_CLIPS];
+  PlayerHdr phdr_;
   void applyClockFollow();   // n1/clock-follow (bridge_session.cpp)
   void applyLinkFollow();    // n1/link-engine (bridge_session.cpp)
   int fitFlags() const { return (lxpActive_ ? 1 : 0) | (clockFollow_ ? 2 : 0) | (followOn_ ? 4 : 0); }

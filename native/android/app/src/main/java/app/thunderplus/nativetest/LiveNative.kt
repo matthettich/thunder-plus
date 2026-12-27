@@ -65,6 +65,13 @@ object LiveNative {
     external fun nativeDryLive(pad: Int, voiceJson: ByteArray?, wavesJson: ByteArray?, bpm: Double): String
     /** N1: thunder_live_note_off_dry: [voices] a mask (bit = voice, the low 32 bits), [cut] in 4 ms. */
     external fun nativeNoteOffDry(voices: Long, cut: Boolean, at: Long): Int
+    /** N4: the buffer player (caps2 THUNDER_LIVE_CAP2_PLAYER). 0 or the core's code; -2 no engine; -8 the call was dropped or timed out (ask again). */
+    external fun nativePlayerOpen(clip: Int, ch: Int, frames: Long, rate: Double): Int
+    /** N4: [bytes] is [n] little-endian floats of L, then [n] of R when [ch] is 2 (copied once; -1 a wrong size). */
+    external fun nativePlayerData(clip: Int, off: Long, ch: Int, n: Int, bytes: ByteArray): Int
+    external fun nativePlayerClose(clip: Int): Int
+    external fun nativePlayerPlay(voice: Int, clip: Int, flags: Int, tag: Long, from: Long, to: Long, pos: Long, rate: Double, gain: Double, at: Long): Int
+    external fun nativePlayerStop(voices: Int, fade: Double, at: Long): Int
     /** n1/live-pad-note-on: LiveEngine::resendReady (the `live.ready` event at the control thread's next look). No engine: nothing. */
     external fun nativeLiveReadyResend()
     /** n1/native-render (CORE-BRIDGE 7.4; render_job.h): the export on the core. [msg] the page's render.start (UTF-8), [outPath] the file the job writes, [tmpDir] its temp folder (the app's cache).

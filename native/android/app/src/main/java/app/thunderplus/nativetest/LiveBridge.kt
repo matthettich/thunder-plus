@@ -18,6 +18,11 @@ object LiveBridge {
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "thunder-live-bridge").also { t -> worker = t } }
     private val timers = Executors.newSingleThreadScheduledExecutor { Thread(it, "thunder-live-timers").also { t -> t.isDaemon = true } }
     private val puts = PutStore()
+    // N4: the buffer player. The key and channel count of each open clip, and the player.data header waiting for its ArrayBuffer. Bridge worker only.
+    private val clipKeys = LongArray(8) { -1L }
+    private val clipCh = IntArray(8)
+    private var playerHdr: BridgeTranslator.LiveCall.PlayerData? = null
+    private fun playerForget() { clipKeys.fill(-1L); clipCh.fill(0) }
     private val ingress = IngressBudget()
     @Volatile private var flag = false
     /** True from the page's hello {live:true} until a hello without live (verify-n2 F16): it survives engine.reset and a failed stream reopen, so a page that talks to the live host never falls through to the N0 test core while the engine is down. */
@@ -67,13 +72,15 @@ object LiveBridge {
         val n = bytes.size.toLong()
         if (!ingress.tryAcquire(n)) {
             // the chunk is gone, so the header waiting for it must not take the next one: a reserved task drops it and tells the page
-            if (ingress.tryAcquire(0, control = true)) exec.execute { try { val pid = puts.abandonCurrent(); err("put", "bridge busy: chunk refused, transfer dropped"); if (pid >= 0) emit(JSONObject().put("t", "put.done").put("pid", pid).put("ok", false).put("info", "bridge busy").toString()) } finally { ingress.release(0) } }
+            if (ingress.tryAcquire(0, control = true)) exec.execute { try { val h = playerHdr; if (h != null) { playerHdr = null; emit(playerClipEvent(h.clip, h.key, -8, h.off, h.n)); return@execute }; val pid = puts.abandonCurrent(); err("put", "bridge busy: chunk refused, transfer dropped"); if (pid >= 0) emit(JSONObject().put("t", "put.done").put("pid", pid).put("ok", false).put("info", "bridge busy").toString()) } finally { ingress.release(0) } }
             return
         }
         exec.execute { try { onChunk(bytes) } catch (e: Exception) { Log.i(TAG, "bytes: $e") } finally { ingress.release(n) } }
     }
 
     private fun onChunk(bytes: ByteArray) {
+        val h = playerHdr
+        if (h != null) { playerHdr = null; playerBytes(h, bytes); return }   // N4: the last header was a player.data
         val (e, done) = puts.chunk(bytes)
         val pid = puts.lastPid
         if (e != null) { err("put", e); emit(JSONObject().put("t", "put.done").put("pid", pid).put("ok", false).put("info", e).toString()); return }
@@ -82,7 +89,7 @@ object LiveBridge {
 
     private fun runMessage(ctx: Context, raw: String) {
         val type = BridgeTranslator.typeOf(raw)
-        if (type == "put.header") { puts.header(raw)?.let { err("put", it) }; return }
+        if (type == "put.header") { playerDrop(); puts.header(raw)?.let { err("put", it) }; return }
         when (val tr = BridgeTranslator.translate(raw)) {
             is BridgeTranslator.Translation.Ignored -> if (tr.type.isNotEmpty()) Log.i(TAG, "ignored ${tr.type}")
             is BridgeTranslator.Translation.Refused -> { err(tr.where, tr.msg); reply(tr.replyId, JSONObject().put("err", tr.msg).put("ok", false).put("error", tr.msg)) }
@@ -90,11 +97,41 @@ object LiveBridge {
         }
     }
 
+    // ---- N4: the buffer player (NOTE-ON-BRIDGE.md "The buffer player"): open / data / play are always answered ----------------------------------------------------------------------
+    private fun playerClipEvent(clip: Int, key: Long, rc: Int, off: Long? = null, n: Long? = null): String =
+        "{\"t\":\"player.clip\",\"clip\":$clip,\"key\":$key,\"rc\":$rc" + (if (off != null) ",\"o\":$off,\"n\":$n" else "") + "}"
+    private fun playerRefused(c: BridgeTranslator.LiveCall.PlayerPlay, rc: Int) = emit("{\"t\":\"player.pos\",\"voice\":${c.voice},\"tag\":${c.tag},\"st\":-1,\"rc\":$rc}")
+    /** Another header came: the waiting player.data is answered rc -1. */
+    private fun playerDrop() { val h = playerHdr ?: return; playerHdr = null; emit(playerClipEvent(h.clip, h.key, -1, h.off, h.n)) }
+    private fun playerBytes(h: BridgeTranslator.LiveCall.PlayerData, bytes: ByteArray) {
+        var rc = -1
+        if (!h.bad && !LiveEngine.active) rc = -2
+        else if (!h.bad && clipKeys[h.clip] == h.key && bytes.size.toLong() == h.n * 4 * clipCh[h.clip]) rc = LiveNative.nativePlayerData(h.clip, h.off, clipCh[h.clip], h.n.toInt(), bytes)
+        emit(playerClipEvent(h.clip, h.key, rc, h.off, h.n))
+    }
+    private fun playerOpen(c: BridgeTranslator.LiveCall.PlayerOpen) {
+        var rc = -1
+        if (!c.bad) {
+            rc = if (!LiveEngine.active) -2 else LiveNative.nativePlayerOpen(c.clip, c.ch, c.frames, c.sr)
+            clipKeys[c.clip] = if (rc == 0) c.key else -1L
+            clipCh[c.clip] = if (rc == 0) c.ch else 0
+        }
+        emit(playerClipEvent(c.clip, c.key, rc))
+    }
+    private fun playerPlay(c: BridgeTranslator.LiveCall.PlayerPlay) {
+        val rc = if (c.bad) -1 else if (!LiveEngine.active) -2 else LiveNative.nativePlayerPlay(c.voice, c.clip, c.flags, c.tag, c.from, c.to, c.pos, c.rate, c.gain, c.at)
+        if (rc != 0) playerRefused(c, rc)   // else the core's player.pos events answer
+    }
+
     private fun dryLiveFail(pad: Int, rc: Int) = JSONObject().put("t", "dry.live").put("pad", pad).put("rc", rc).put("pads", org.json.JSONArray()).toString()
 
     private fun check(where: String, rc: Int) { if (rc != 0) err(where, "rc $rc" + (if (rc == -9) " (not supported by this build)" else if (rc == -2) " (not allowed now: " + (if (!LiveEngine.active) "engine off" else "state") + ")" else "")) }
 
     private fun execute(ctx: Context, c: BridgeTranslator.LiveCall, type: String) {
+        // N4: the player's open / data / play are answered in their own events, engine up or down
+        if (c is BridgeTranslator.LiveCall.PlayerOpen) { playerOpen(c); return }
+        if (c is BridgeTranslator.LiveCall.PlayerData) { playerDrop(); if (puts.disarm()) err("put", "player.data while a put chunk is expected (the put header is dropped)"); playerHdr = c; return }
+        if (c is BridgeTranslator.LiveCall.PlayerPlay) { playerPlay(c); return }
         // The engine is down (engine.reset in progress, or a stream reopen failed and the page was told engine up:false): nothing goes to the N0 test core; the page gets an error and, for an ask, an error reply (F16)
         if (!LiveEngine.active && c is BridgeTranslator.LiveCall.DryLive) { emit(dryLiveFail(c.pad, -2)); return }   // N3: dry.live is answered in its own event only
         if (!LiveEngine.active && c !is BridgeTranslator.LiveCall.Hello && c !is BridgeTranslator.LiveCall.EngineReset && c !is BridgeTranslator.LiveCall.RenderCancel) {
@@ -147,6 +184,11 @@ object LiveBridge {
             is BridgeTranslator.LiveCall.NoteOnDry -> check(type, LiveNative.nativeNoteOnDry(c.voice, c.pad, c.note, c.vel, c.pan, c.flags, c.from, c.glide, c.release, c.at, c.x?.toDoubleArray()))   // N1: a hand-played note with no track (caps.noteDry)
             is BridgeTranslator.LiveCall.DryLive -> emit(LiveNative.nativeDryLive(c.pad, c.voiceJson, c.wavesJson, c.bpm).ifEmpty { dryLiveFail(c.pad, -5) })   // N3 (caps.dryLive): one `dry.live` event, never an err
             is BridgeTranslator.LiveCall.NoteOffDry -> check(type, LiveNative.nativeNoteOffDry(c.voices, c.cut, c.at))
+            is BridgeTranslator.LiveCall.PlayerOpen -> playerOpen(c)
+            is BridgeTranslator.LiveCall.PlayerData -> Unit   // handled above
+            is BridgeTranslator.LiveCall.PlayerPlay -> playerPlay(c)
+            is BridgeTranslator.LiveCall.PlayerClose -> { if (c.clip < 0) playerForget() else { clipKeys[c.clip] = -1L; clipCh[c.clip] = 0 }; check(type, LiveNative.nativePlayerClose(c.clip)) }
+            is BridgeTranslator.LiveCall.PlayerStop -> check(type, LiveNative.nativePlayerStop(c.voices, c.fade, c.at))
             is BridgeTranslator.LiveCall.LiveReady -> try { LiveNative.nativeLiveReadyResend() } catch (e: UnsatisfiedLinkError) { }   // n1/live-pad-note-on: the control thread sends the `live.ready` event within a few ms (no engine: nothing)
             is BridgeTranslator.LiveCall.RenderStart -> renderStart(ctx, c)   // n1/native-render
             is BridgeTranslator.LiveCall.RenderCancel -> { val ok = try { LiveNative.nativeRenderCancel(c.rid) } catch (e: UnsatisfiedLinkError) { false }; reply(c.id, if (ok) JSONObject().put("ok", true) else JSONObject().put("ok", false).put("error", "no such render")) }
@@ -277,6 +319,8 @@ object LiveBridge {
         OutDevices.resetSession(); OutDevices.afterStart(ctx, ::emit)   // n1/android-devices: a saved output that was not there (the default plays) is said once, as the desktop's devEvents
         val caps = LiveNative.nativeCaps()
         val caps2 = LiveNative.caps2()   // n1/caps2 (live.h CAPS2): each bit becomes a named boolean in `caps` (bit 0 NOTE_CHOP: noteChop, bit 1 LIVE_PAD: livePad, bit 6 DRY: noteDry, bit 7 DRY_LIVE: dryLive); the raw word is `liveCaps2`
+        playerForget(); playerHdr = null   // N4: a new page knows no clip: whatever an earlier one left open goes (its sounds fade out, its memory is freed)
+        if ((caps2 and 0x100) != 0) LiveNative.nativePlayerClose(-1)
         val engines = org.json.JSONArray(); BridgeTranslator.engineList(LiveNative.nativeHasLxr()).forEach { engines.put(it) }
         val stats = LiveNative.nativeStats()
         val body = JSONObject().put("v", 1).put("core", "n2-live").put("sampleRate", LiveEngine.sampleRate)
@@ -284,7 +328,7 @@ object LiveBridge {
             .put("maxPadBytes", (FlatJson.num(stats, "padBudget") ?: (128.0 * 1048576)).toLong()).put("maxSongBytes", 16L * 1048576)
             // REC (c): `inDevs`, not `devices`: the page reads caps.devices as "the desktop shell" (its MIDI path, Settings > Audio outputs); inDevs = dev.list / dev.open for the INPUT only (page client NC.inOn).
             .put("caps", JSONObject().put("nativeAudio", true).put("midi", LiveNative.nativeMidiOn()).put("link", false).put("plugins", false).put("inputs", true).put("inDevs", true).put("outDevs", true).put("render", false).put("files", true).put("quickSave", true)
-                .put("live", true).put("trackMove", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("idleFade", true).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("noteChop", (caps2 and 1) != 0).put("livePad", (caps2 and 2) != 0).put("noteDry", (caps2 and 64) != 0).put("dryLive", (caps2 and 128) != 0).put("nativeRender", (caps2 and 4) != 0).put("renderSeed", (caps2 and 8) != 0).put("stem", (caps2 and 32) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
+                .put("live", true).put("trackMove", true).put("meters2", (caps and 0x400) != 0).put("notes", (caps and 0x1000) != 0).put("metro", (caps and 0x2000) != 0).put("countIn", (caps and 0x8000) != 0).put("clockFollow", (caps and 0x4000000) != 0).put("scope", (caps and 0x8000000) != 0).put("scopeTracks", if ((caps and 0x8000000) != 0) 4 else 0).put("lowLat", (caps and 0x100000) != 0).put("idleFade", true).put("fxValues", (caps and 0x800) != 0).put("fxHold", (caps and 0x4000) != 0).put("fxState", (caps and 0x10000) != 0).put("padSet", (caps and 0x40000) != 0).put("noteOn", (caps and 0x2000000) != 0).put("noteChop", (caps2 and 1) != 0).put("livePad", (caps2 and 2) != 0).put("noteDry", (caps2 and 64) != 0).put("dryLive", (caps2 and 128) != 0).put("player", (caps2 and 0x100) != 0).put("nativeRender", (caps2 and 4) != 0).put("renderSeed", (caps2 and 8) != 0).put("stem", (caps2 and 32) != 0).put("wavesEdit", (caps and 0x40000000) != 0).put("chainsTel", (caps and 0x20000000) != 0).put("recoveryPut", true).put("chains", LiveNative.nativeChainsOn()).put("sf", (caps and 8) != 0).put("engines", engines)
                 .put("fx", org.json.JSONArray(listOf("tfx", "pump", "modfx", "master"))).put("abi", 1).put("liveCaps", caps.toLong() and 0xFFFFFFFFL).put("liveCaps2", caps2.toLong() and 0xFFFFFFFFL))   // n1/link-engine: bit 31 (LINK_FOLLOW) is set: unsigned, as the desktop sends it
         reply(h.id, body)
         LiveMidi.publish(ctx)   // H2: the page learns the ports (midi.ports) right after the hello
@@ -337,7 +381,7 @@ object LiveBridge {
         emit("{\"t\":\"engine\",\"up\":false}")
         val was = flag
         LiveEngine.shutdown("engine.reset from the page")   // restarts itself below: never an automatic resume
-        puts.clear()
+        puts.clear(); playerForget()   // N4: a new engine has no clips
         if (!bringUp(ctx, was)) { err("engine.reset", "the live engine did not restart"); return false }
         emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + LiveEngine.sampleRate + "}")
         return true
@@ -347,6 +391,6 @@ object LiveBridge {
     fun reset() {
         flag = false; pump.stop()
         // NAT-026: PutStore is touched ONLY on the bridge worker. Called from the worker (engine.reset) the clear is inline; from any other thread (service shutdown) it is queued, so it runs after the work already queued and before anything the page sends next.
-        if (Thread.currentThread() === worker) puts.clear() else exec.execute { try { puts.clear() } catch (e: Exception) { Log.i(TAG, "reset clear: $e") } }
+        if (Thread.currentThread() === worker) { puts.clear(); playerForget() } else exec.execute { try { puts.clear(); playerForget() } catch (e: Exception) { Log.i(TAG, "reset clear: $e") } }
     }
 }
