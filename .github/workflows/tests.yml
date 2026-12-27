@@ -42,8 +42,8 @@ jobs:
         run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-audit --no-fund playwright@1.56.1
       - name: loop
         run: |
-          for i in $(seq 1 $(( (${{ matrix.part }} - 1) * 2 ))); do node -e 'for(;;);' & done
-          for i in $(seq 1 22); do timeout 230 node --test --test-reporter=tap --test-name-pattern "real page" tests/animations.test.js > o.txt 2>&1 || true; echo "RUN $i $(grep -E '^(not )?ok ' o.txt | cut -c1-20)"; grep -E '# D|test.js:[0-9]+:|actual|expected' o.txt | cut -c1-3500; done
+          F=$(ls tests/*.test.js | head -14); echo $F
+          for i in $(seq 1 22); do timeout 400 node --test --test-reporter=tap $F > o.txt 2>&1 || true; echo "RUN $i $(grep -E '^(not )?ok .*real page: each animation on' o.txt | cut -c1-20)"; grep -E '# D|animations.test.js:[0-9]+:[0-9]+\)' o.txt | cut -c1-3500; done
   test:
     needs: part
     if: always()   # (a part that failed, was cancelled or never ran must show here as a failure, not as a skipped check)
