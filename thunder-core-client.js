@@ -99,6 +99,7 @@
       if (!NC.on || !tc) { D.lastPlay = 'page (client off: ' + NC.why() + ')'; return false; }
       if (o && (o.page || o._nf || o.rz || o._warm)) { lfPage(); return false; }   // the page asked for its own engine (hand-over, the fallback itself): not ours, no message (build 809: but Link follow goes off first)
       if (!wanted()) { D.lastPlay = 'page (Sequencer setting is Page / not wanted)'; plog('PLAY ' + mode + ': page engine, the Sequencer setting does not ask for native'); return false; }
+      NC.fontsAgain();
       var why = refusal(mode, o);
       if (why) { D.lastRefusal = why; D.lastPlay = 'page (' + why + ')'; fallbackNote(why); lfPage(); return false; }
       LF.page = false; LF.pageOn = false;
@@ -122,7 +123,7 @@
       try { if (typeof NC.chopAll === 'function') NC.chopAll(host.padApi ? host.padApi() : undefined); } catch (e) { log('native core client: chop hook failed', e); }
       try { if (typeof NC.whenPads === 'function') tasks.push(NC.whenPads(1500)); } catch (e) { log('native core client: pads hook failed', e); }
       try { host.prep && host.prep(); } catch (e) { log('native core client: prep failed', e); }
-      tasks.push(verdictNow());
+      tasks.push(ftBusy() && ftCap() ? NC.whenFonts(FONT_WAIT_MS).then(function () { return tok === playTok ? verdictNow() : null; }) : verdictNow());
       Promise.all(tasks).then(function (r) {
         if (tok !== playTok) return;   // stopped, or another PLAY, meanwhile
         var v = r[r.length - 1];
@@ -292,7 +293,7 @@
     if (NC.padProblem) return NC.padProblem;   // PC2: a pad could not go to the engine (memory limit, ...)
     var why = host.blocked ? host.blocked() : '';
     if (why) return why;
-    if (current() && !verdict.ok) return reasonText(verdict);
+    if (current() && !verdict.ok && !fontWait(verdict.reasons[0])) return reasonText(verdict);   // (an own font on its way: start() waits for it)
     return '';
   }
 
@@ -301,7 +302,7 @@
   function stale() { return sentRef !== host.S() || sentVer !== host.songVer() || (host.lxp ? host.lxp() | 0 : 0) !== lxpSent; }
 
   var TEXT = { 'no-verdict': 'the native engine did not answer', 'no-kit': 'the kit has not reached the native engine yet', 'notes-from': 'a pump effect takes its notes from a track' };
-  function reasonText(v) { var r = v && v.reasons && v.reasons[0]; return r ? (TEXT[r] || String(r)) : 'the native engine cannot play this song'; }
+  function reasonText(v) { var r = v && v.reasons && v.reasons[0]; return r ? (TEXT[r] || fontWhy(r) || String(r)) : 'the native engine cannot play this song'; }
 
   // The reason as the toasts word it (B2 #12-#17): the playback report keeps the technical text above.
   function userWhy(w) {
@@ -315,6 +316,7 @@
 
   // The message, once per song (the S object: a new song is a new object), always in the playback report.
   function fallbackNote(why) {
+    D.lastRefusal = why;
     try { if (host.pbLog) host.pbLog('native engine: old engine plays this song: ' + why); } catch (e) { /* ignore */ }
     var ref = host.S(); if (toasted === ref) return; toasted = ref;
     host.toast('Not using Native (beta) for this song: ' + userWhy(why) + '.', 4000);
@@ -324,6 +326,79 @@
     var ref = host.S(); if (warned === ref) return; warned = ref;
     host.toast('Heads up: ' + w.join('; ') + '.', 4000);
   }
+
+  /* OWN FONTS (N5, build 914; hello caps.fonts; docs/port/OWN-FONTS.md on `native`). A SoundFont pad of the user's own font plays in the native engine once the engine has the preset: the page cuts it out of the font (index.html sfCut) and
+     sends it, one at a time: `font.open {key, name, n, pcm}`, then `font.data {key, o, n}` + the bytes in pieces of 1 MB (two on their way at most), each answered by a `font` event; the engine decodes it on a thread of its own and says
+     `font {key, rc, st:2}`; `fit {}` then asks for the verdict again. Every pad on the preset shares it. The page frees it (`font.close`): FONT_KEEP_MS after no pad of the kit plays it, or at once when the font was removed or replaced.
+     Until it is there the pad is silent in the song and the verdict says no: a PLAY waits for it (NC.start, FONT_WAIT_MS), then the page plays that PLAY. An engine reset: all of them again. No cap: nothing is sent. */
+  var FT = { m: {}, n: 0, cur: null, api: null, w: [], t: 0, sent: 0, bad: {}, freed: -1e9 }, FONT_KEEP_MS = 5000, FONT_WAIT_MS = 2500, FONT_PIECE = 1048576, FONT_LATE_MS = 60000;
+  function ftCap() { return !!(NC.on && NC.caps && NC.caps.fonts === true && tc && typeof tc.bin === 'function'); }
+  function ftReset() { clearTimeout(FT.t); if (FT.cur) clearTimeout(FT.cur.t); FT.m = {}; FT.cur = null; FT.t = 0; FT.bad = {}; ftWake(); }
+  function ftBusy() { for (var k in FT.m) { var e = FT.m[k]; if (e.st === 1 || (e.st === 0 && (e.font || (e.w && e.w.loading)))) return true; } return false; }   // st: 0 waiting for its turn (or for the page to load the font), 1 on its way, 2 there, -1 refused
+  function ftWake() { if (ftBusy()) return; var w = FT.w; FT.w = []; for (var i = 0; i < w.length; i++) w[i](); }
+  function ftClose(e) { if (e.key >= 0 && (e.st === 1 || e.st === 2)) { send({ t: 'font.close', key: e.key }); FT.freed = nowMs(); } if (FT.cur === e) { clearTimeout(e.t); FT.cur = null; } e.st = -2; }
+  /** The kit's own fonts against what the engine has: what is missing goes, what nothing plays any more is freed. Called with every look at the kit and when the page has loaded or dropped a font. */
+  NC.fonts = function (api) {
+    if (api) FT.api = api; if (!ftCap() || !FT.api || !FT.api.sfWanted || down()) return;
+    var W = FT.api.sfWanted(), want = {}, i, k, e, t = nowMs(), next = Infinity, refit = false;
+    for (i = 0; i < W.length; i++) {
+      var w = W[i]; want[w.name] = 1; e = FT.m[w.name];
+      if (e && e.font && e.font !== w.font) { if (e.st === 2) refit = true; ftClose(e); e = null; delete FT.m[w.name]; }   // removed from the device, or loaded again with other contents
+      if (!e) e = FT.m[w.name] = { name: w.name, st: 0, key: -1, tries: 0 };
+      e.font = w.font; e.w = w; e.idle = 0;
+    }
+    for (k in FT.m) { e = FT.m[k]; if (want[k]) continue; if (e.st < 1) { delete FT.m[k]; continue; } if (!e.idle) e.idle = t; if (t - e.idle >= FONT_KEEP_MS) { ftClose(e); delete FT.m[k]; ftRetry(); } else next = Math.min(next, e.idle + FONT_KEEP_MS - t); }
+    if (refit) { send({ t: 'fit' }); ftRetry(); }   // (a pad has lost its font: the verdict says so)
+    if (next < Infinity && !FT.t) FT.t = setTimeout(function () { FT.t = 0; NC.fonts(); }, next + 20);
+    ftPump(); ftWake();
+  };
+  NC.fontsAgain = function () { if (!ftCap()) return; ftRetry(); ftPump(); };   // PLAY, a changed kit: there may be room now (big samples taken out)
+  function ftRetry() { for (var k in FT.m) if (FT.m[k].st === -1 && FT.m[k].room) { FT.m[k].st = 0; FT.m[k].tries = 0; } }   // room was made: what did not fit is asked for again
+  function ftPump() {
+    if (FT.cur || !ftCap() || down()) return;
+    for (var k in FT.m) {
+      var e = FT.m[k]; if (e.st !== 0 || !e.font) continue;
+      if (e.at > nowMs()) continue;
+      var c = null; try { c = e.w.cut(); } catch (x) { log('native core client: SoundFont', x); }
+      if (!c) { ftFail(e, 'it has no sound for that preset'); continue; }
+      e.st = 1; e.c = c; e.key = ++FT.n; e.o = 0; e.fly = 0; FT.cur = e; FT.sent++; ftLate(e);
+      send({ t: 'font.open', key: e.key, name: e.name, n: c.n, pcm: c.pcm }); return;
+    }
+  }
+  function ftLate(e) { clearTimeout(e.t); e.t = setTimeout(function () { if (FT.cur === e) { ftClose(e); ftFail(e, 'the engine did not answer'); ftPump(); } }, FONT_LATE_MS); }
+  function mb(b) { return b < 1e6 ? 'under 1 MB' : Math.round(b / 1048576) + ' MB'; }
+  function ftFail(e, why, room) {
+    e.st = -1; e.why = 'the SoundFont \u201c' + (e.w && e.w.label || 'SoundFont') + '\u201d ' + why; e.room = !!room; e.c = null; log('native core client: ' + e.name + ': ' + why);
+    if (playSent && !FT.bad[e.name]) { FT.bad[e.name] = 1; try { host.toast('A pad can\u2019t play live: ' + e.why + '.', 4500); } catch (x) { /* ignore */ } }
+    ftWake();
+  }
+  function onFont(m) {
+    var e = FT.cur; if (!e || m.key !== e.key) return;   // (one given up meanwhile)
+    if (m.rc) {
+      clearTimeout(e.t); FT.cur = null; if (m.o != null || m.st === 2) send({ t: 'font.close', key: e.key });
+      if (m.rc === -8 && ++e.tries < 40) { FT.freed = nowMs(); e.st = 0; e.at = nowMs() + 250; setTimeout(ftPump, 270); return; }   // busy: again
+      if (m.rc === -2) { e.st = 0; return; }                                                                   // the engine is down: all of it again when it is back
+      if (m.rc === -4 && nowMs() - FT.freed < 10000 && ++e.tries < 20) { e.st = 0; e.at = nowMs() + 500; setTimeout(ftPump, 520); return; }   // a font was freed a moment ago: its samples go when its last note has ended
+      if (m.rc === -4) ftFail(e, 'needs ' + (e.c && e.c.pcm ? mb(e.c.pcm) : 'more memory') + (e.c && e.c.pcm ? ' and the engine has about ' + mb(+m.room || 0) + ' left for it' : ' than the engine has'), true);
+      else ftFail(e, m.rc === -5 ? 'found no memory' : m.rc === -7 ? 'could not be read' : 'was refused (rc ' + m.rc + ')', m.rc === -5);
+      ftPump(); return;
+    }
+    if (m.st === 2) { clearTimeout(e.t); FT.cur = null; e.st = 2; e.c = null; e.held = +m.held || 0; delete FT.bad[e.name]; send({ t: 'fit' }); ftPump(); if (!ftBusy()) setTimeout(ftWake, 400); return; }   // (the waiters go on with the `fit` event; without one, a moment later)
+    if (m.o != null) e.fly--;
+    ftLate(e); ftData(e);
+  }
+  function ftData(e) {
+    while (e.fly < 2 && e.o < e.c.n) {
+      var o = e.o, b = e.c.read(o, FONT_PIECE); e.o += b.length; e.fly++;
+      try { tc.bin({ t: 'font.data', key: e.key, o: o, n: b.length }, b.buffer); } catch (x) { ftClose(e); ftFail(e, 'could not be sent'); ftPump(); return; }
+    }
+  }
+  /** Resolves when no own font is on its way any more, or after `ms`. */
+  NC.whenFonts = function (ms) { if (!ftCap() || !ftBusy()) return Promise.resolve(); return new Promise(function (res) { var d = false, f = function () { if (!d) { d = true; clearTimeout(t); res(); } }, t = setTimeout(f, ms); FT.w.push(f); }); };
+  NC.fontStats = function () { var o = { sent: FT.sent, ready: 0, busy: 0, bad: [], held: 0 }; for (var k in FT.m) { var e = FT.m[k]; if (e.st === 2) { o.ready++; o.held += e.held; } else if (e.st === -1) o.bad.push(e.why); else o.busy++; } return o; };
+  var FONT_RE = /SoundFont file of your own/;
+  function fontWait(r) { return FONT_RE.test(String(r)) && ftCap() && ftBusy(); }
+  function fontWhy(r) { if (!FONT_RE.test(String(r)) || !ftCap()) return ''; var late = ''; for (var k in FT.m) { var e = FT.m[k]; if (e.st === -1) return e.why; if (e.st === 1 || e.st === 0) late = e.font ? 'the SoundFont \u201c' + e.w.label + '\u201d is still on its way to it' : 'the SoundFont \u201c' + e.w.label + '\u201d is not on this device'; } return late; }
 
   // A verdict that is not ok: the old engine plays this PLAY. The page's own code runs from the top of tStart (host.fallback stops the stand-in first).
   function handBack(mode, o, tok) { if (tok === playTok) { playTok++; playSent = false; active = false; watch(false); lfPage(); host.fallback(mode, o); } }   // (build 809: Link follow off before the page's engine starts)
@@ -380,7 +455,7 @@
     if (ok && v === verdict) liveAccepted(v);   // PC4: the core now holds exactly this song: the diff baseline
     var rest = []; for (var i = 0; i < waiters.length; i++) { if (waiters[i].v === v) waiters[i].res(v); else rest.push(waiters[i]); } waiters = rest;
     // an edit that the shell refused while the old version plays on
-    if (!ok && playSent && v === verdict) { try { host.toast('That change can’t play live: ' + userWhy(reasonText(v)) + '. The song keeps playing as before.', 4000); } catch (e) { /* ignore */ } }
+    if (!ok && playSent && v === verdict && !fontWait(reasons[0]) && !(fontWhy(reasons[0]) && Object.keys(FT.bad).length)) { try { host.toast('That change can’t play live: ' + userWhy(reasonText(v)) + '. The song keeps playing as before.', 4000); } catch (e) { /* ignore */ } }
     return v;
   }
 
@@ -465,7 +540,10 @@
       if (m.pending) return;
       var reasons = m.reasonTexts && m.reasonTexts.length ? m.reasonTexts.slice() : [];
       settleV(verdict, !!m.ok, m.ok ? [] : (reasons.length ? reasons : ['the native engine cannot play this song']), m.warn ? m.warn.slice() : []);
+      FT.refused = {}; if (m.reasons) for (var fi = 0; fi < m.reasons.length; fi++) { var fr = m.reasons[fi], fp = fr && fr.code === 'font' && /^pad (\d+)/.exec(fr.text || ''); if (fp) FT.refused[fp[1]] = 1; }
+      ftWake();   // N5: the verdict with the font that just arrived
     });
+    on('font', onFont);   // N5: only a shell with caps.fonts sends it
     on('err', function (m) {
       if (!m) return;
       if (m.where === 'note.on' || m.where === 'note.off') { onNoteErr(m); return; }
@@ -813,12 +891,14 @@
   // The kit's voice list {choke, syn, rel, live, lk, sf} per slot, then the pads. Sent only when it changed (or after a reset).
   NC.kit = function (api, look) {
     wire(api); if (!NC.on || !P.api) return;
+    try { NC.fonts(P.api); } catch (e) { log('native core client: SoundFonts', e); }   // N5: before the kit, so the shell knows them soonest
     var L = look; if (!L) { try { L = kitLook(P.api); } catch (e) { log('native core client: kit list failed', e); return; } }
     var kit = L.kit, sig = L.sig;
     // The signature is the slot list AND the voice definitions (30 Nov, the owner: "pad 8 (pmono) cannot be rendered" on a song whose pad 8 is acid: the slot list alone stayed the same when a pad's
     // engine or values changed, or another song with the same slot shape was opened, so the shell kept judging and rendering the OLD kit).
     P.kitT = nowMs();
     if (sig !== P.kitSig) {
+      setTimeout(NC.fontsAgain, 0);   // (after this kit has gone)
       var ds = padSetSlots(L);
       if (ds && ds.length) {
         // pad.set per changed slot (the kit's other pads stay as they are in the shell); then forget only THOSE slots' sends, so the page's render of each goes again and wins over the shell's
@@ -1280,6 +1360,13 @@
   };
   /** The engine's frame `ms` from now (for a note's `at`); null before the first clock. From the last clock event's ARRIVAL: the engine renders ahead of what is heard, and this is where it has rendered to. */
   NC.frameIn = function (ms) { return PH.have ? Math.round(PH.f0 + (nowMs() - PH.offT + ms) * PH.sr / 1000) : null; };
+  /** N5 (hello caps.dryFont): SoundFont pads play their font on the dry path. With a pad: only where the engine is known to have the pad's preset (a preview stays on the page otherwise). */
+  NC.dryFontOk = function (pad) {
+    if (!(dryCap() && NC.caps.dryFont === true && NC.dryOk())) return false; if (pad == null) return true;
+    if (!P.kitVs || (FT.refused && FT.refused[pad]) || !FT.api || !FT.api.sfWanted) return false;
+    var v = null; try { v = JSON.parse(P.kitVs[pad]); } catch (e) { return false; } if (!v || v.engine !== 'sf') return false; if (!v.sfFont || v.sfFont === 'gm-fluidr3') return true;
+    var q = v.sf || {}, nm = v.sfFont + '|' + Math.round(numIn(q.bank, 0, 16383, 0)) + '|' + Math.round(numIn(q.prog, 0, 127, 0)); return !!FT.m[nm] && FT.m[nm].st === 2;
+  };
   NC.dryLevel = function () { return DR.pk > 0 && nowMs() - DR.pkT < 150 ? DR.pk : 0; };
   NC.dryStats = function () { return { at: DR.at, sent: DR.sent, waited: DR.waited, failed: DR.failed, waiting: DW.length, notes: DR.notes, noPad: DR.noPad, pk: DR.pk }; };
   function onDryLvl(m) { DR.pk = +m.pk || 0; DR.pkT = nowMs(); DR.notes = m.notes | 0; DR.noPad = m.noPad | 0; }
@@ -1294,8 +1381,9 @@
   function drySend(h) {
     var o = h.o, m = h.m, t = nowMs();
     if (typeof o.at === 'function') { var a = o.at(); if (isFinite(a)) m.at = Math.max(0, Math.round(a)); }
-    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t; h.until = t + (o.live ? (m.rel > 0 ? (m.rel + 2.6 * m.release) * 1000 + 200 : 36e5) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
+    h.voice = dryVoice(h); m.voice = h.voice; var was = DR.v[h.voice]; DR.v[h.voice] = h; if (was && was !== h) was.done(); h.state = 1; h.t0 = t;
     if (h.offT != null) { var g = Math.max(0.01, (h.offT - h.asked) / 1000); if (!(m.rel < g)) m.rel = g; h.held = false; }   // let go while it waited: it sounds for as long as it was held
+    h.until = t + (o.live || m.flags & 16 ? (m.rel > 0 ? (m.rel + (m.flags & 16 ? 8 : 2.6 * m.release)) * 1000 + 200 : o.live || h.held ? 36e5 : Math.max(h.span(m.note), ((o.len > 0 ? o.len : 2) + 8) * 1000)) : h.span(Math.min(m.note, m.from >= 0 ? m.from : 127))) + (m.at != null && PH.have ? Math.max(0, (m.at - NC.frameIn(0)) / PH.sr * 1000) : 0);
     DR.sent++; DR.at = t; send(m); h.watch();
   }
   /* LIVE ENGINES ON DRY NOTES (N3, build 911; hello caps.dryLive; docs/port/NOTE-ON-BRIDGE.md "Live engines on the dry path" on `native`): with o.live a dry note plays the pad's ENGINE (bass, voice, acid, machine, pump, waves live), not
@@ -1359,7 +1447,7 @@
     var h = this; if (ms > 0) { setTimeout(function () { h.off(); }, ms); return; }
     if (h.state === 0) { if (h.offT == null) h.offT = nowMs(); return; }
     h.held = false; if (!h.own()) return;
-    h.until = Math.min(h.until, nowMs() + (h.m.release || 0) * 2600 + 200);
+    h.until = Math.min(h.until, nowMs() + (h.m.flags & 16 ? 8000 : (h.m.release || 0) * 2600) + 200);   // (16: the font's own release, 8 s at most)
     send({ t: 'note.off', track: -1, voices: Math.pow(2, h.voice) }); h.watch();
   };
   DryH.prototype.cut = function () {
@@ -1378,7 +1466,7 @@
     wire(api);
     var pad = o.pad | 0, c = P.api && P.api.cache ? P.api.cache(pad) : null;
     if (!(o.pad >= 0 && pad <= 255) || !(o.note >= 0 && o.note <= 127) || (o.live ? !dlCap() : !c || !c.data || !c.data.length)) return null;
-    var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.live && o.poly ? 1 : 0) | (o.rev ? 2 : 0) | (o.nolim ? 4 : 0), release: numIn(o.release, 0, 600, 0) };
+    var m = { t: 'note.on', track: -1, voice: 0, pad: pad, note: +o.note, vel: numIn(o.vel, 0, 1, 1), pan: o.pan == null || !isFinite(+o.pan) ? -1 : Math.round(numIn(o.pan, 0, 255, 128)), flags: (o.live && o.poly ? 1 : 0) | (o.rev ? 2 : 0) | (o.nolim ? 4 : 0) | (o.font && NC.caps.dryFont === true ? 16 : 0), release: numIn(o.release, 0, 600, 0) };
     if (o.glide > 0 && o.from >= 0 && o.from <= 127) { m.from = +o.from; m.glide = numIn(o.glide, 0, 60, 0); }
     if (o.at != null && typeof o.at !== 'function') { if (!isFinite(o.at)) return null; m.at = Math.max(0, Math.round(o.at)); }
     if (o.x) { var x = noteShape(o.x); if (!x) return null; for (var k in x) m[k] = x[k]; }
@@ -1390,6 +1478,7 @@
       return lh;
     }
     if (DL.pads[pad] && DL.pads[pad].ok !== false) dlDrop(pad);   // N3: this pad's render from now on: its engine goes first
+    if (m.flags & 16) { var kv = P.api.kitVoice ? P.api.kitVoice(pad) : null; if (!P.kitVs || (kv && P.kitVs[pad] !== kv)) NC.kit(P.api); }   // N5: the font plays by the kit's numbers: an edit goes before the note
     var h = new DryH(o, m), e = dryHave(pad);
     if (e && (e.cm || !P.running)) { if (!e.cm) dryCommit(); drySend(h); return h; }   // (a commit while another pad's transfer is open would drop that transfer: then it waits for it)
     if (!e) {
@@ -1500,7 +1589,7 @@
     if (CP.idleT) return; CP.idleT = setTimeout(function () { CP.idleT = 0; var t = nowMs(), more = false; for (var i = 0; i < CLIP_N; i++) { var c = CP.clips[i]; if (!c) continue; if (!clipBusy(c) && t - c.at >= CLIP_IDLE_MS - 50) clipClose(i); else more = true; } if (more) clipIdle(); }, CLIP_IDLE_MS);
   }
   function clipReset() { var v = CP.v; CP.v = []; CP.clips = []; CP.fly = 0; clearTimeout(CP.retryT); clearTimeout(CP.idleT); CP.idleT = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); clearTimeout(CP.idleT); CP.idleT = 0; }   // a rebuilt engine has none of them; what sounded is over
-  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); dryReset(); clipReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
+  function noteReset() { NO.cols = {}; NO.epoch++; lpReset(); dryReset(); clipReset(); ftReset(); }   // an engine down / rebuilt, a detach: nothing is held any more (nor any live pad ready)
   /* LIVE-ENGINE PADS BY HAND (build 807; hello caps.livePad, native caps2 bit 1 THUNDER_LIVE_CAP2_LIVE_PAD, live.h thunder_live_live_ready): a live-engine pad (bass, voice, x engines: the page's isLivePad) sounds in the
      core only on the tracks its node is on in the pool the engine HOLDS (the song's pad masks), so the shell REPORTS them: the `live.ready` event {gen, pads:[[pad, mask], ...]} (mask: bit t = track t, 0..31),
      sent by itself whenever the report changes and once more on `live.ready {}` (sent after hello and engine up). NC.livePadOk(pad, track) says whether a note.on for that pad on that track plays its engine

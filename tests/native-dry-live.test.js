@@ -59,9 +59,9 @@ test('Synth page: an older shell, or an engine that is refused: the pad\'s rende
   let { r, P } = await synth({}, { noteDry: true, noteOn: true, noteChop: true }); P.holdNote(3, 0); assert.equal(lives(r).length, 0); assert.equal(notes(r)[0].flags, 0);
   ({ r, P } = await synth()); P.holdNote(3, 0); answer(r, 3, [], -4); P.holdNote(3, 2); assert.equal(notes(r).length, 1); assert.equal(notes(r)[0].note, 50);
 });
-test('review: a pump pad with a File sound of its own keeps its render (Synth page) and the page (previews)', async () => {
+test('review: a pump pad with a File sound of its own keeps its render, on the Synth page and (build 914) in the previews: never a live engine without the sound', async () => {
   const { r, P } = await synth({ engine: 'pfreezel', file: { data: 1 } }); P.holdNote(3, 0); assert.equal(lives(r).length, 0); assert.equal(notes(r).length, 1);
-  assert.equal(P.dryPreview(0, { pad: 3, vol: 255, pan: 128, ofs: 0, tsp: 0, slc: 0, sync: 0, rev: 0, mo: 0 }, { type: 'note', rate: 1, gain: 1, rel: null }, 48, true, 0, false), null);
+  assert.equal(P.dryPreview(0, { pad: 3, vol: 255, pan: 128, ofs: 0, tsp: 0, slc: 0, sync: 0, rev: 0, mo: 0 }, { type: 'note', rate: 1, gain: 1, rel: null }, 48, true, 0, false).dry, true); assert.equal(lives(r).length, 0); assert.equal(notes(r).length, 2);
 });
 test('previews: a live pad with no track plays its engine; SLICES and SYNC, and an older shell, stay on the page; OFFSET is nothing to a live engine', async () => {
   const I = o => Object.assign({ pad: 3, vol: 255, pan: 128, ofs: 0, tsp: 0, slc: 0, sync: 0, rev: 0, mo: 0 }, o), E = { type: 'note', rate: 1, gain: 0.8, rel: null };

@@ -4,13 +4,13 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (27 Dec 2026, N4 session): N1 to N4 are built; beta = build 913; native = 913; main = 856
+## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 914; native = 914; main = 856
 
-- **Next: the owner tests N1 to N4** (27 Dec: "I haven't tested anything, I will tomorrow", on a flight): the lists under "Build 909", "910", "911" and "913". Fix what failed, then **N5** (his start prompt is in "NEXT, PLANNED" below). Do not start N5 before he says so.
-- **Waiting to go into `native`:** branch `n4-e2e` (tests only: the end-to-end script checks that a song really plays, and a song that falls back). Take it along in the next native PR; it is not worth a CI run and a rebuild of the test apps by itself.
-- **Not tested by anyone yet:** N4 on a real phone (how fast a five-minute file starts there) and an output device changed in the middle of a sample (an engine reset is tested).
+- **Next: the owner tests N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed, then **N6** (his start prompt is in "NEXT, PLANNED" below). Do not start N6 before he says so.
+- **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
+- **Waits for his word** (from the N5 audit, `docs/port/OWN-FONTS.md` on `native`): a bigger pad budget on phones that have the memory (128 MB now); NOTES FROM natively (150 to 200 lines of audio-thread code; BOUNCE with NOTES FROM hears no notes natively today, with no message).
 - **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
-- **Branches:** `beta` = build 913. `native` = page build 913 + the buffer player (hello `caps.player`). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 914. `native` = page build 914 + own fonts (hello `caps.fonts`, `caps.dryFont`). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
@@ -35,9 +35,9 @@ His words: "we should make everything in the native app work through the native 
 **What still plays through web audio in a native app (read from the code at build 907):**
 
 1. ~~The Synth page~~ and ~~dry previews of rendered pads~~: on the engine since build 909, when the shell says `caps.noteDry`.
-2. **Previews with no track** of SoundFont pads, and of a live engine with SLICES or SYNC (the live engines themselves: on the engine since build 911, when the shell says `caps.dryLive`); a stretched SYNC preview when the engine does not hold the song. On a track: live-engine keys with SLICES, SYNC or an OFFSET, or where the engine is not ready. Live chips play as their render on the engine.
+2. **Previews with no track** ~~of SoundFont pads~~ (N5) of a live engine or a SoundFont pad with SLICES or SYNC (the live engines themselves: on the engine since build 911, when the shell says `caps.dryLive`); a stretched SYNC preview when the engine does not hold the song. On a track: live-engine keys with SLICES, SYNC or an OFFSET, or where the engine is not ready. Live chips play as their render on the engine.
 3. **Players straight into `master`:** the preset browser, sample browser, sample editor and recorder playback, the recorder's Monitor (natively: missing), the test tone, the metronome when the page plays it.
-4. **Songs that fall back whole:** the owner's own SoundFonts (and a General MIDI preset too big for the pad budget); the blocks left in `host.blocked()` and `songFit`, most of them only on an older shell.
+4. **Songs that fall back whole:** ~~the owner's own SoundFonts~~ (N5); a preset too big for the pad budget (128 MB on a phone); NOTES FROM; the blocks left in `host.blocked()` and `songFit`, most of them only on an older shell.
 
 **Suggested order, each step its own PR behind a hello cap, so an older shell keeps today's path:**
 
@@ -45,41 +45,41 @@ His words: "we should make everything in the native app work through the native 
 - [x] N2. (#1045, build 909) **The page client:** Synth page and dry previews use N1. The pad's newest render must be in the core before the note (an Audition plays right after an edit). Keep glide, Mono + Legato, choke, gate and release; the Synth page meter and scope read the core.
 - [x] N3. (build 911) **Live engines on the dry path** (Bass, Voice, Acid, Machine, pump twins, waves live), the Synth page too. Live chips: planned only, `docs/LIVE-CHIPS-NATIVE-PLAN.md` (N3b, waits for the owner's word).
 - [x] N4. (build 913) **A plain buffer player in the core** for the browsers, the editor, recorder playback and the test tone. The metronome stays with the page where the PAGE plays the song, and native input monitoring is written up, not built: see "Build 913".
-- [ ] N5. **The owner's own SoundFonts** sent to the core, and the rest of the fallback list from a fresh audit.
+- [x] N5. (build 914) **The owner's own SoundFonts** in the core, SoundFont pads on the dry path, and the rest of the fallback list from a fresh audit: the table at the end of `docs/port/OWN-FONTS.md` (`native`) says what is left and when.
 - [ ] N6. **No web audio output in a native app:** once nothing needs it, do not start the page's AudioContext there. Until then log each sound that still uses it, so a gap shows in the playback report.
 
 **Check on every step:** the same pad on the Synth page and dry in a song match in level and sound; tap-to-sound delay on the Fold is no worse than now; the web app is unchanged.
 
-**The owner's start prompt for N5** (written 27 Dec; he pastes it into a new chat after testing N1 to N4):
+**The owner's start prompt for N6** (written 27 Dec; he pastes it into a new chat after testing N1 to N5):
 
 ```
-Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine", "Build 913" and "Build 911".
+Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine", "Build 914" and "Mac app silence". On `native`: docs/port/OWN-FONTS.md (the audit table at its end) and docs/port/NOTE-ON-BRIDGE.md ("Every sound the page still starts itself").
 
-My results from testing N1 to N4 (Fold, desktop): [write them here, or "all passed", or "not tested yet"]. Fix what failed before starting N5.
+My results from testing N1 to N5 (Fold, desktop): [write them here, or "all passed", or "not tested yet"]. Fix what failed before starting N6.
 
-Build N5 only: my own SoundFonts play in the native engine, in the song and on the Synth page; then the rest of what still makes a song fall back to the web engine, from a fresh audit, smallest risk first.
+Build N6 only: no web audio output in a native app. Two steps, each its own PR:
+1. LOG FIRST. Every sound that still comes out of the page's AudioContext in a native app writes one line in the playback report: what it was and why (which fallback). No change in sound. I use the app for a few days with this.
+2. Then, only for what the log and the audit show is safe: do not start the page's AudioContext in a native app until something needs it, and suspend it again after. The fallback stays for songs that need it (a preset over the budget, NOTES FROM, an engine that failed).
 
 Before building:
-- Fresh audit first: read host.blocked(), songFit and every reason the client gives for a fallback, against docs/port/PARITY-AUDIT.md on `native`, and the previews NEXT, PLANNED item 2 still lists. Write the list down: what, how often my songs would hit it, what it takes, now / later / never. Update the audit's rows.
-- Decide and write down before coding: how a large SoundFont (hundreds of MB) gets into the engine (N4's player.open / player.data fills the engine's own memory block by block: say whether that way fits), what it may cost in memory on the phone, whether only the presets and zones a song uses are sent, who frees it and when, and what plays while it is still on its way. Check open PRs for overlap.
-- Take branch `n4-e2e` (tests only) along in the native PR.
+- List every place that creates, resumes or needs the page's AudioContext in a native app: sound, but also meters, decoding, the recorder, MIDI timing, the clock, media session. Say for each: keep, move, or stop. Write it in docs/port/NOTE-ON-BRIDGE.md.
+- The previews still on the page (a live engine or a SoundFont pad with SLICES or SYNC; a stretched SYNC preview while the engine does not hold the song): decide which to move now, smallest risk first.
+- Say what a fallback costs once the context is not running: how long until the old engine sounds after PLAY on the Fold.
+- Check open PRs for overlap.
 
 Rules:
-- Each step behind a hello cap; older apps keep working; today's path stays as the fallback. The web app must not change. Song files keep opening everywhere.
-- Engine work into native, page work into beta, then sync beta into native. Stack native work that ships together in one PR (the CI runners take one at a time). Run the full ctest locally first.
-- Run every new bridge message end to end with native/desktop/tests/e2e (the real page on the real desktop session) before opening a PR.
-- If tests/golden/engines.json changes on beta, run `node native/tools/song-golden.mjs` in the sync.
+- Each step behind a hello cap or a native-app check; older apps keep working; the web app must not change. Song files keep opening everywhere.
+- Engine work into native, page work into beta, then sync beta into native. Stack native work that ships together in one PR. Run the full ctest locally first.
+- Run every new bridge message end to end with native/desktop/tests/e2e before opening a PR.
 - Every page change bumps BUILD, the changelog, sw.js and, when thunder-core-client.js changes, its ?v= (tests pin it).
 - Low-cost agents where possible, verified. A separate Opus 5.6 or Fable session reviews all audio-thread code before merge.
 - If a step turns out riskier than planned, stop at the last good step, leave the old path on, and tell me.
-
-Tests: the same SoundFont notes through the page and through the engine match in level, pitch, envelope and loop; key and velocity zones; stereo zones; a font over the budget falls back and says why; a font changed or removed while the song plays; the engine reset in the middle; memory on the phone; stopped and while a song plays.
 
 You have permission to create branches, commit, push, open PRs, comment, run, re-run and cancel workflows, and merge into beta and native when the review is done and checks pass (native: every non-Mac Core job + `test`; Mac jobs too if you touch Mac code). Never touch main. Never force-push another session's branch.
 
 Make decisions yourself and tell me what you chose. Keep updates short, about every two hours. Set timers so you don't stall on CI or usage limits.
 
-When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N6.
+When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the next prompt.
 ```
 
 ## Mac app silence (24 and 25 Dec 2026): most likely System EQ, not this app
@@ -87,6 +87,28 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 914 (27 Dec 2026): N5, your own SoundFonts in the native engine (native half: `own_fonts.h`, `thunder_live_font_make`, `DRY_FONT`, in `native`)
+
+- **What moved:** in a native app whose shell says hello `caps.fonts`, a pad on a font of the owner's own plays in the engine, in the song, by hand, in previews and in exports: such a song no longer falls back. With `caps.dryFont` every SoundFont pad (General MIDI too) plays its FONT on the Synth page and in previews
+  (the zones of that key and level, loops, its release), not one render at different speeds. Contract, costs, decisions and **the audit of everything that can still fall back**: `docs/port/OWN-FONTS.md` on `native`.
+- **How:** the page cuts the one preset out of the font (`sfCut`), sends it in 1 MB pieces, the engine decodes it on a thread of its own, once for all pads on it. Fits: about 55 MB of 16-bit samples on the phone, about 230 MB on a computer, beside an ordinary kit.
+- **Choices made without the owner:**
+  1. The whole preset goes, not only the keys the song uses: a key played by hand never finds a hole.
+  2. PLAY waits up to 2.5 s for a preset on its way; later than that the old engine plays that PLAY.
+  3. A preset stays in the engine for 5 s after the last pad on it changed, so stepping through presets does not send it again.
+  4. On the Synth page a SoundFont pad is now as loud as in the song: its render was made as loud as every other pad's, so some presets are louder or softer there than before.
+  5. A font over the budget still falls back; the message says its size and what is left.
+- **Found by the audit and fixed:** a song with a LIVE pump synth that has a File sound of its own (Freeze, Zip, Prism, Break) played natively without that sound, with no message. It now plays the pad's render, which has it; its knobs are heard after a render, not in the sounding note.
+- **Not made smaller:** the page still keeps the whole font and the preset's decoded samples in its own memory, as before.
+- The web app: unchanged. Tests: `tests/native-own-fonts.test.js`; core ctest `live_ownfont`, `desktop_note_on_session`, `android_sf_pads`; end to end `native/desktop/tests/e2e/fonts.mjs`.
+- Owner's punch list:
+  - [ ] Fold and computer, a song with one of your own SoundFonts: PLAY. Pass: no "Not using Native" message; it sounds as in the web app. (914)
+  - [ ] Synth page, that pad: play low, middle and high keys, hold one. Pass: the right samples for each key, it holds and loops, lets go with its own release, as loud as in the song. (914)
+  - [ ] Your biggest font: put a preset on a pad and press PLAY at once. Pass: it plays (the first PLAY may still use the old engine), and the app does not run out of memory. Tell me the font's size and how long it took. (914)
+  - [ ] While the song plays: step through presets of the font. Pass: each is heard within a moment, the song does not stop. (914)
+  - [ ] Fold: a General MIDI piano. If it says it does not fit, tell me: that is the next thing worth making smaller. (914)
+  - [ ] A pump Freeze or Break LIVE pad with a File sound, in a song. Pass: you hear the sound. (914)
 
 ## Build 913 (27 Dec 2026): N4, the browsers, the sample editor, takes and the test tone through the native engine (native half: `player.*`, in `native`)
 
