@@ -35314,7 +35314,10 @@ function newBlock(c, src){
     }
     if (!S.chains[cid].some(r => r[0] >= 0)) ensureSectPhrase(cid);
   }
-  setCell('song', c.x, c.y, cid); after('sect', 'song', c.x, c.y, cid);
+  setCell('song', c.x, c.y, cid);
+  /* IN A BULK EDIT (owner, 27 Dec: "Cln down caused a freeze … 32 patterns"): after() saves and draws, which inside CLN↓ / Duplicate / clone paste / UNIQ
+     ran once per block (about 100 ms each on a phone-sized screen: 40 s for 32 rows of 8 tracks). The outer songEdit saves and draws once, so only the current block number is kept here. */
+  if (songEdN) last.sect = cid; else after('sect', 'song', c.x, c.y, cid);
   const ph = firstPhrase(cid);
   return toast((src < 0 ? 'New phrase ' : 'Unique copy: phrase ') + hp(ph) + (ph !== cid ? ' (block ' + hp(cid) + ')' : '') + ' · SHIFT+▶ opens it');
 }
