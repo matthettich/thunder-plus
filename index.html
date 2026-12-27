@@ -10794,7 +10794,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=57';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=58';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -11207,6 +11207,10 @@ function stopVoice(i){
    The level is the pad's in a song on a flat track, which is what "match" asks: a MONO render is 3 dB lower than on padOut() (the song's player pans it), and the app's OUTPUT level does not apply, as for the native song. */
 let dryLast = 0;
 function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk() && !((RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) ? C : null; } catch(e){ return null; } }
+/* A PLAIN SOUND THROUGH THE NATIVE ENGINE (N4, build 913; hello caps.player): the preset and sample browsers, the sample editor and a take, the test tone. natClip(o) sends it to the engine's buffer player (NC.clipPlay: the same bus and limiter
+   as the dry notes) and returns a handle with stop() and pos(), or null: the web app, an older shell, the engine down: played below, as always. When the engine refuses it or does not start it in time, `fail` plays it below. */
+function natClip(o){ try { const C = dryC(), b = o.buf; if (!C || !C.clipPlay || (b && b.numberOfChannels > 2)) return null; if (b) o = Object.assign({id:b, L:b.getChannelData(0), R:b.numberOfChannels > 1 ? b.getChannelData(1) : null, sr:b.sampleRate}, o); const h = C.clipPlay(Object.assign({nolim:S.limiter === false}, o)); if (h) dryLast = performance.now(); return h; } catch(e){ tpLog('buffer player', e); return null; } }
+function natClipDrop(g){ try { const C = NCON() && NC(); if (C && C.clipDrop) C.clipDrop(g); } catch(e){ tpLog('buffer player', e); } }   // its window closed: the engine's copy goes
 function dryLvl(){ try { const C = NCON() && NC(); return C && C.dryLevel ? C.dryLevel() : 0; } catch(e){ return 0; } }
 /* N3 (build 911, hello caps.dryLive): a live-engine pad (bass, voice, acid, machine, pump, waves live) plays its ENGINE here too, on the Synth page and in the previews, as it does in the song; an edit is heard in the note that
    sounds (livePush). dryLive(i): what the engine is told about the pad, or null (no such pad, an older shell: its render plays, and the previews stay on the page; so does a pump synth with a File sound of its own, which is not in the voice text the engine gets). Live chips have no engine there yet: their render plays. */
@@ -15291,7 +15295,8 @@ async function previewVoice(v, btn){
     if (v.engine === 'sf'){ toast('SoundFont presets can’t preview. Put one on a pad and play it.'); return; }
     try { const r = await renderAsync(v, sr, hold, false); data = r.data; data2 = r.data2; } catch(e){ data = renderVoice(v, sr, null, hold); data2 = data && data.r; }
     if (!data || !data.length) return;
-    stopPreview(); const b = stBuf(ctx, data, data2 || null, sr); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; };
+    stopPreview(); const web = () => { const b = stBuf(ctx, data, data2 || null, sr); const src = ctx.createBufferSource(); src.buffer = b; src.connect(master); src.start(); pbPreview = src; src.onended = () => { if (pbPreview === src) pbPreview = null; }; };
+    const h = natClip({L:data, R:data2 || null, sr, voice:'pre', group:'pre', ended:() => { if (pbPreview === h) pbPreview = null; }, fail:() => { if (pbPreview === h) web(); }}); if (h) pbPreview = h; else web();   // N4
   } catch(e){ toastErr('Couldn’t preview that preset'); } finally { if (btn) btn.classList.remove('busy'); }
 }
 /* ENGINE-AWARE PRESETS (owner, 19 Dec: "too easy to accidentally change pad presets to the wrong engine"): the engine a Pad preset puts on the pad
@@ -15355,7 +15360,7 @@ function presetSheet(kind0, follow){
     q.placeholder = `Search ${total} presets…`;
     save.textContent = scope === 'pad' ? '＋ Save this pad' : scope === 'layer' ? '＋ Save this layer' : scope === 'kit' ? '＋ Save this kit' : '＋ Save this engine'; save.disabled = scope === 'engine' && !!a.engine;
     fnote.hidden = true; };
-  const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); clearInterval(poll); wrap.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); };
+  const done = () => { if (pbOpen !== done) return; pbOpen = null; stopPreview(); natClipDrop('pre'); clearInterval(poll); wrap.remove(); document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', outside, true); };
   // A tap that lands in the first moments after the sheet opens is the tap that opened it (or a double tap): ignore it,
   // so the sheet stays open until a preset is chosen on purpose.
   const born = performance.now(), early = () => performance.now() - born < 350;
@@ -19868,11 +19873,18 @@ $('audNames').addEventListener('click', async () => {
   catch(e){ toast('Allow microphone access to see device names. Until then, devices stay numbered.'); }
   audRefresh();
 });
-$('audTest').addEventListener('click', () => {
+let audToneBuf = null;
+function audTone(sr){   // the same tone as samples, for the native engine (N4)
+  if (audToneBuf && audToneBuf.sr === sr) return audToneBuf; const L = new Float32Array(Math.round(sr * 0.5));
+  for (let i = 0; i < L.length; i++){ const t = i / sr, g = t < 0.01 ? 35 * t : 0.35 * Math.pow(0.0005 / 0.35, Math.min(1, (t - 0.01) / 0.44)); L[i] = g * Math.sin(2 * Math.PI * 523.25 * t); }
+  return audToneBuf = {L, sr}; }
+$('audTest').addEventListener('click', () => audTestTone());
+function audTestTone(web){
+  if (!web){ const C = dryC(), T = C && C.clipPlay && C.sr > 0 ? audTone(C.sr) : null; if (T && natClip({L:T.L, sr:T.sr, voice:'tone', group:'tone', fail:() => audTestTone(true)})){ setTimeout(audStatus, 250); return; } }
   audio(); const t = ctx.currentTime + 0.02, o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.value = 523.25; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.45);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5); setTimeout(audStatus, 250);
-});
+}
 $('audLvl').addEventListener('input', e => {
   aset.vol = clamp(+e.target.value, 0, 100); audLvlShow();
   if (master) master.gain.setTargetAtTime(aset.vol / 100, ctx.currentTime, 0.02);
@@ -20846,7 +20858,8 @@ async function smbOpen(row){
 function smbStop(){ if (SMB.prev){ try { SMB.prev.stop(); } catch(e){} SMB.prev = null; } }
 async function smbAudition(i){
   const row = smbRows()[i]; if (!row) return; smbStop();
-  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; }
+  try { const o = await smbOpen(row); if (!o || SMB.sel !== i || !SMB.ui) return; audio(); const web = () => { const src = ctx.createBufferSource(); src.buffer = o.buf; src.connect(master); src.onended = () => { if (SMB.prev === src) SMB.prev = null; }; src.start(); SMB.prev = src; };
+    const h = natClip({buf:o.buf, voice:'smb', group:'smb', ended:() => { if (SMB.prev === h) SMB.prev = null; }, fail:() => { if (SMB.prev === h) web(); }}); if (h) SMB.prev = h; else web(); }   // N4
   catch(e){ toastErr('Couldn’t read ' + row.name); }
 }
 async function smbLoad(i){
@@ -20903,7 +20916,7 @@ async function smbPanel(pad){
   loadB.addEventListener('click', () => smbLoad(SMB.sel));
   foot.append(audB, el('span', null, 'Pad'), padS, loadB, close); box.append(foot);
   SMB.ui = {tabs, setB, recB, info, list, padS};
-  const done = () => { if (askOpen !== done) return; askOpen = null; smbStop(); SMB.ui = null; wrap.remove(); document.removeEventListener('keydown', key, true); };
+  const done = () => { if (askOpen !== done) return; askOpen = null; smbStop(); natClipDrop('smb'); SMB.ui = null; wrap.remove(); document.removeEventListener('keydown', key, true); };
   close.addEventListener('click', done);
   // Keys: ▲▼ walk (and play), Enter loads, Esc closes; typing goes to the search box
   const key = e => { const tag = e.target && e.target.tagName, n = smbRows().length;
@@ -21322,8 +21335,10 @@ function rcdApply(E){
 let rcdPrev = null;
 function rcdPlay(){ if (rcdPrev){ try { rcdPrev.stop(); } catch(e){} rcdPrev = null; rcdUi(); return; }
   const T = RCD.take; if (!T) return; const [a, b] = RCD.sel ? rcdRange() : [Math.min(RCD.cursor || 0, T.data.length - 1), T.data.length]; audio();
-  const src = ctx.createBufferSource(); src.buffer = stBuf(ctx, T.data.subarray(a, b), T.data2 ? T.data2.subarray(a, b) : null, T.sr); src.connect(master); src.start();
-  src.onended = () => { if (rcdPrev === src){ rcdPrev = null; rcdUi(); } }; rcdPrev = src; rcdPrev.t0 = ctx.currentTime; rcdPrev.a = a; rcdPrev.b = b; rcdUi(); rcdAnim(); }
+  const web = () => { const src = ctx.createBufferSource(); src.buffer = stBuf(ctx, T.data.subarray(a, b), T.data2 ? T.data2.subarray(a, b) : null, T.sr); src.connect(master); src.start();
+  src.onended = () => { if (rcdPrev === src){ rcdPrev = null; rcdUi(); } }; rcdPrev = src; rcdPrev.t0 = ctx.currentTime; rcdPrev.a = a; rcdPrev.b = b; rcdUi(); rcdAnim(); };
+  const h = natClip({L:T.data, R:T.data2 || null, sr:T.sr, from:a, to:b, voice:'rcd', group:'rcd', ended:() => { if (rcdPrev === h){ rcdPrev = null; rcdUi(); } }, fail:() => { if (rcdPrev === h) web(); }}); if (!h) return web();   // N4: the whole take is in the engine once; its line follows the engine's clock (h.pos)
+  rcdPrev = h; rcdUi(); rcdAnim(); }
 function rcdAnim(){ if (!rcdPrev || !RCD.ui) return; rcdDrawWave(); requestAnimationFrame(rcdAnim); }
 function rcdMeter(){
   const U = RCD.ui; if (!U) return;
@@ -21394,7 +21409,7 @@ function rcdDrawWave(){
     if (T.mk){ g.fillStyle = mut; const mark = (f, t) => { if (f < va || f > vb) return; const x = X(f); g.fillRect(x, RH, 1, H - RH); g.fillText(t, Math.min(W - 10, x + 3), RH + 9); };
       if (T.mk[0] > 0) mark(T.mk[0], 'S'); if (T.lp){ mark(T.mk[1], 'L'); mark(T.mk[2], 'E'); } }   // EDIT SAMPLE: Start, Loop start, Loop end
     if (RCD.cursor != null && !RCD.sel && RCD.cursor >= va && RCD.cursor <= vb){ g.fillStyle = hotE; g.fillRect(X(RCD.cursor) - 1, 0, 2, H); }
-    if (rcdPrev){ const f = rcdPrev.a + (ctx.currentTime - rcdPrev.t0) * T.sr; if (f >= va && f <= vb){ g.fillStyle = ink; g.fillRect(X(f) - 1, 0, 2, H); } } }
+    if (rcdPrev){ const f = rcdPrev.clip ? rcdPrev.pos() : rcdPrev.a + (ctx.currentTime - rcdPrev.t0) * T.sr; if (f >= va && f <= vb){ g.fillStyle = ink; g.fillRect(X(f) - 1, 0, 2, H); } } }
   // the overview: the whole take, the part in view boxed
   const O = rcdFit(U.ov); if (O){ const {g, W, H} = O; g.fillStyle = acc; g.globalAlpha = 0.7; rcdWave(g, T._ov || (T._ov = T.data2 ? T.data.map((x, i) => (x + T.data2[i]) / 2) : T.data), 0, n, W, 0, H); g.globalAlpha = 1;
     if (RCD.sel){ g.fillStyle = hot; g.globalAlpha = 0.3; g.fillRect(RCD.sel[0] / n * W, 0, (RCD.sel[1] - RCD.sel[0]) / n * W, H); g.globalAlpha = 1; }
@@ -21446,9 +21461,11 @@ function rcdClk(){
 }
 // NOTE KEYS IN THE EDITOR (6 Nov): one voice per held key; C-4 (note 48) plays the take as recorded. A short fade in and
 // out so neither end clicks. What plays is the selection, or the take from its Start marker (an edited sample) or the top.
-function rcdKeyOn(k, note){
+function rcdKeyOn(k, note, web){
   const T = RCD.take; if (!T) return; audio(); rcdKeyOff(k);
   const n = T.data.length, a = RCD.sel ? RCD.sel[0] : Math.max(0, Math.min(n - 32, T.mk ? T.mk[0] : 0)), b = RCD.sel ? RCD.sel[1] : n; if (b - a < 32) return;
+  if (!web){ const v = {nc:null}; v.nc = natClip({L:T.data, R:T.data2 || null, sr:T.sr, from:a, to:b, rate:Math.pow(2, (note - 48) / 12), voice:'key', group:'rcd', ended:() => { if (RCD.kv && RCD.kv.get(k) === v) RCD.kv.delete(k); }, fail:() => { if (RCD.kv && RCD.kv.get(k) === v){ RCD.kv.delete(k); rcdKeyOn(k, note, true); } }});   // N4
+    if (v.nc){ (RCD.kv || (RCD.kv = new Map())).set(k, v); return; } }
   const src = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime;
   // REVIEW (6 Nov): one buffer per take and range, not a copy per key press (a 5-minute stereo take is ~110 MB a copy)
   const K = RCD.kb; if (!K || K.T !== T || K.d !== T.data || K.a !== a || K.b !== b) RCD.kb = {T, d:T.data, a, b, buf:stBuf(ctx, T.data.subarray(a, b), T.data2 ? T.data2.subarray(a, b) : null, T.sr)};
@@ -21456,7 +21473,7 @@ function rcdKeyOn(k, note){
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.003); src.connect(g); g.connect(master); src.start(t);
   const v = {src, g}; src.onended = () => { if (RCD.kv && RCD.kv.get(k) === v) RCD.kv.delete(k); try { g.disconnect(); } catch(e){} };
   (RCD.kv || (RCD.kv = new Map())).set(k, v); }
-function rcdKeyOff(k){ const v = RCD.kv && RCD.kv.get(k); if (!v) return; RCD.kv.delete(k); const t = ctx.currentTime;
+function rcdKeyOff(k){ const v = RCD.kv && RCD.kv.get(k); if (!v) return; RCD.kv.delete(k); if (v.nc) return v.nc.stop(0.03); const t = ctx.currentTime;
   try { v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(v.g.gain.value, t); v.g.gain.linearRampToValueAtTime(0, t + 0.03); v.src.stop(t + 0.035); } catch(e){} }
 function rcdKeysOff(){ if (RCD.kv) for (const k of [...RCD.kv.keys()]) rcdKeyOff(k); }
 const rcdOct = d => { kOct = clamp(kOct + d, 0, 8); try { $('tOctN').textContent = kOct; } catch(e){} kpSig = ''; };   // (the tracker's OCT readout too)
@@ -21654,7 +21671,7 @@ async function rcdPanel(pad, opts){
   row.append(songB, el('span', 'recsp'), rtime, rec, close); box.append(conf, row); if (E){ rec.hidden = true; keepRow.append(close); row.hidden = true; }   // EDIT SAMPLE: Close beside Apply / Revert
   Object.assign(RCD.ui, {time:rtime, rec, state, edit, wave, ov, rd, playB, undoB, lock, E, songB, win, whn, whi, fillCh, latSay});
   const songT = setInterval(() => { if (!RCD.ui){ clearInterval(songT); return; } const on = !!tp.on; if (songB._on !== on){ songB._on = on; songB.textContent = on ? '■ Song' : '▶ Song'; songB.classList.toggle('on', on); } }, 150);   // follows the song, however it was started
-  const done = () => { if (askOpen !== done) return; askOpen = null; rcdKeysOff(); RCD.kb = null; document.removeEventListener('keyup', keyUp, true); window.removeEventListener('blur', blurOff); rcdAbort(); if (rcdPrev){ try { rcdPrev.stop(); } catch(e){} rcdPrev = null; } rcdClose(); RCD.ui = null; rcdClk(); if (E){ RCD.take = null; RCD.undo = []; RCD.sel = null; } wrap.remove(); document.removeEventListener('keydown', key, true); };
+  const done = () => { if (askOpen !== done) return; askOpen = null; rcdKeysOff(); RCD.kb = null; document.removeEventListener('keyup', keyUp, true); window.removeEventListener('blur', blurOff); rcdAbort(); if (rcdPrev){ try { rcdPrev.stop(); } catch(e){} rcdPrev = null; } natClipDrop('rcd'); rcdClose(); RCD.ui = null; rcdClk(); if (E){ RCD.take = null; RCD.undo = []; RCD.sel = null; } wrap.remove(); document.removeEventListener('keydown', key, true); };
   close.addEventListener('click', done);
   // Keys stay in the panel: R records / stops, Space plays the song, Esc closes (a take not kept is let go); the piano keys play the take (R stays Record in Record a sample…), numpad / * the octave
   const key = e => { const tag = e.target && e.target.tagName;
@@ -29933,7 +29950,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=912', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=913', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32989,7 +33006,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 912;
+const BUILD = 913;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44663,6 +44680,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [913, '27 Dec', ['Native apps: the preset browser, the sample browser, the sample editor and a recorded take (Play and the note keys) and the test tone now sound through the native engine, like the song. A long sample starts at once, and the line in the sample editor follows the engine. OUTPUT LEVEL no longer changes these sounds in the native apps, as it does not change the song there.']],
   [912, '26 Dec', ['Native apps: the live engines of build 911 now really start: the message that asks for one was not read by the app.']],
   [911, '26 Dec', ['Native apps: Bass, Voice, Acid, Machine, the pump synths and waves live now play their live engine on the Synth page and in the previews that use no track, as they do in the song. Turning a knob is heard in the note that is sounding.']],
   [910, '26 Dec', ['Native apps: a drum pad played from a key or MIDI on a track now rings out when you let the key go, as in the web app. It used to be cut off.']],
