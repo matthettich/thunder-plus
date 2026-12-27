@@ -95,6 +95,7 @@ bool LiveEngine::create(const Config& c, std::string* err) {
 bool LiveEngine::startThreads() {
   if (!L_) return false;
   if (run_.exchange(true)) return true;   // already running
+  fonts_.bind([this](std::function<int(thunder_live*)> f, int ms) { return call(std::move(f), ms); }, [this](std::string e) { pushEvent(std::move(e), true); }, [this] { return padRoom(); }, &sf_);   // N5
   try {   // NAT-045: all or nothing. A thread that cannot be created takes back the ones already made, so the engine is stopped (run_ false, nothing joinable) and can be started again
     // NAT-006: each body runs through guardedRun (thread_guard.h): an exception ends that thread and is recorded, never std::terminate
     threadFaultPoint(); control_ = std::thread([this] { if (!guardedRun("live control", &fault_, [this] { controlLoop(); })) { { std::lock_guard<std::mutex> g(qm_); controlDead_ = true; } drainQueue(); } });   // waiters are let go, call() answers -1000
@@ -121,6 +122,7 @@ void LiveEngine::stopThreads() {
   { std::lock_guard<std::mutex> g(pm_); }
   pcv_.notify_all();
   if (renderer_.joinable()) renderer_.join();
+  fonts_.stop();   // N5: its worker's call() answers -1000 by now; a decode in progress is waited for
 }
 
 void LiveEngine::drainQueue() {
@@ -612,6 +614,13 @@ int64_t LiveEngine::engineOffset() {
   int64_t o = 0;
   if (L_) thunder_live_engine_offset(L_, &o);
   return o;
+}
+
+uint64_t LiveEngine::padRoom() {
+  std::shared_lock<std::shared_mutex> rd(lifeM_);
+  thunder_live_stats s; std::memset(&s, 0, sizeof s); s.size = (uint32_t)sizeof s;
+  if (!L_ || thunder_live_stats_get(L_, &s) != 0) return 0;
+  return cfg_.padBytes > s.pad_bytes_held ? cfg_.padBytes - s.pad_bytes_held : 0;
 }
 
 std::string LiveEngine::statsJson() {

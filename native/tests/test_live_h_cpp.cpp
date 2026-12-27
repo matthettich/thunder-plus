@@ -13,7 +13,7 @@ static_assert(THUNDER_LIVE_PADS == kRenderPads, "pads 0..255");
 static_assert(THUNDER_LIVE_METER_FLOATS == kMeterFloats, "the meters record carries MeterEvent::a");
 static_assert(THUNDER_LIVE_CMD_RING == kLiveCmdRing && THUNDER_LIVE_CMD_WAIT == kLiveCmdWait && THUNDER_LIVE_FXPARAM_RING == kLiveFxParamRing, "ring sizes of the contract");
 static_assert(sizeof(thunder_live_ev_meters) - sizeof(thunder_live_ev_head) >= sizeof(MeterEvent::a), "a METERS record holds a MeterEvent's floats");
-static_assert(THUNDER_LIVE_MAX_FONTS == THUNDER_RENDER_MAX_FONTS, "");
+static_assert(THUNDER_LIVE_MAX_FONTS >= THUNDER_RENDER_MAX_FONTS, "");   // (64 since N5: one per preset of the owner's own fonts)
 static_assert(sizeof(LiveEvSlot) >= THUNDER_LIVE_EV_MAX, "an event slot holds the longest record");
 static_assert(sizeof(void*) != 8 || sizeof(LiveCmd) == 144, "LiveCmd (144 since N1, dry notes)");
 static_assert(sizeof(thunder_live_stats) == 368 && sizeof(thunder_live_opts) == 64 && sizeof(thunder_live_play_opts) == 96, "the sizes live.h documents");

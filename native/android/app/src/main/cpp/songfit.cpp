@@ -124,7 +124,7 @@ FitResult songFit(std::string_view songJson, std::string_view kitJson, uint32_t 
         if (eng == "sf") {   // n1/live-soundfont: the live host plays it (applySfPads) when all of these hold
           SfPadSpec sp; sfSpecOf(v, (int)i, &sp);
           if (!(caps & THUNDER_LIVE_CAP_SF)) add(r, "font", std::string(tag) + " uses a SoundFont");
-          else if (!sp.builtIn) add(r, "font", std::string(tag) + " uses a SoundFont file of your own (the new engine has only the built-in General MIDI font)");
+          else if (!sp.builtIn) { if (!ctx.sf || ctx.sf->isRefused((int)i)) add(r, "font", std::string(tag) + " uses a SoundFont file of your own, which is not in the new engine"); }   // N5: the page sends it (own_fonts.h)
           else if (!ctx.sfGmFont) add(r, "font", std::string(tag) + " uses a SoundFont and this app has no General MIDI font file");
           else if (ctx.sf && ctx.sf->isRefused((int)i)) add(r, "font", std::string(tag) + "'s SoundFont preset does not fit the new engine's memory");
           continue;

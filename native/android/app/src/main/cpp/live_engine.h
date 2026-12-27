@@ -25,6 +25,7 @@
 #include "short_read_fade.h"
 #include "thread_guard.h"
 #include "live_events.h"
+#include "own_fonts.h"
 #include "pad_filler.h"   // SfHostState (n1/live-soundfont)
 #include "thunder/live.h"
 
@@ -212,6 +213,9 @@ class LiveEngine {
   // n1/live-soundfont: this engine's SoundFont state (pad_filler.h applySfPads): written inside call() tasks (the control thread), its refused bits read by SongFit from any thread (atomics).
   SfHostState& sfState() { return sf_; }
   const SfHostState& sfState() const { return sf_; }
+  // N5: the owner's own fonts on their way to this engine (own_fonts.h). The bridges' worker threads.
+  uint64_t padRoom();   // what max_pad_bytes leaves now. Any thread
+  OwnFonts& fonts() { return fonts_; }
   // n1/live-pad-masks: this engine's live-pad track masks (pad_filler.h LiveMaskState): CONTROL THREAD only (inside call() tasks), its counters any thread.
   LiveMaskState& maskState() { return masks_; }
   const LiveMaskState& maskState() const { return masks_; }
@@ -226,6 +230,7 @@ class LiveEngine {
 
  private:
   SfHostState sf_;
+  OwnFonts fonts_;
   LiveMaskState masks_;
   KitSlotState kitSlots_;
   struct Task {

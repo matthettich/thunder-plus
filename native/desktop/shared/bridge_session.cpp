@@ -96,7 +96,7 @@ void BridgeSession::check(const std::string& where, int rc) {
 
 void BridgeSession::run(const std::string& raw) {
   try {
-    if (phdr_.armed && raw.size() >= 2 && raw[0] == 'B' && raw[1] == ':') { playerBytes(raw); return; }   // N4: the last header was a player.data
+    if (phdr_.armed && raw.size() >= 2 && raw[0] == 'B' && raw[1] == ':') { if (phdr_.font) fontBytes(raw); else playerBytes(raw); return; }   // N4: the last header was a player.data
     if (raw.size() >= 2 && raw[0] == 'B' && raw[1] == ':') {   // the bytes of the put chunk whose header came just before
       std::string bytes;
       if (!base64Decode(raw.substr(2), &bytes)) { err("put", "the put chunk is not base64"); emit("{\"t\":\"put.done\",\"pid\":" + std::to_string(puts_.lastPid()) + ",\"ok\":false,\"info\":\"not base64\"}"); return; }
@@ -133,7 +133,20 @@ void BridgeSession::playerRefused(const Call::Player& p, int rc) {
 void BridgeSession::playerDrop() {
   if (!phdr_.armed) return;
   phdr_.armed = false;
-  playerClipEvent(phdr_.p, THUNDER_LIVE_E_ARG, true);
+  if (phdr_.font) fontEvent(phdr_.p, THUNDER_LIVE_E_ARG, true); else playerClipEvent(phdr_.p, THUNDER_LIVE_E_ARG, true);
+}
+// N5: THE OWNER'S OWN FONTS (own_fonts.h; docs/port/OWN-FONTS.md)
+void BridgeSession::fontEvent(const Call::Player& p, int rc, bool data) {
+  std::string s = "{\"t\":\"font\",\"key\":" + std::to_string((long long)p.key) + ",\"rc\":" + std::to_string(rc);
+  if (data) s += ",\"o\":" + std::to_string((long long)p.off) + ",\"n\":" + std::to_string((long long)p.n);
+  emit(s + "}");
+}
+void BridgeSession::fontBytes(const std::string& raw) {
+  const Call::Player p = phdr_.p; phdr_.armed = false;
+  int rc = THUNDER_LIVE_E_ARG; std::string bytes; auto eng = host_.engine();
+  if (!p.bad && !eng) rc = THUNDER_LIVE_E_STATE;
+  else if (!p.bad && base64Decode(raw.substr(2), &bytes) && bytes.size() == (size_t)p.n) rc = eng->fonts().data(p.key, p.off, (const uint8_t*)bytes.data(), p.n);
+  fontEvent(p, rc, true);
 }
 void BridgeSession::playerBytes(const std::string& raw) {
   const Call::Player p = phdr_.p; phdr_.armed = false;
@@ -162,7 +175,7 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
   // The engine is down (engine.reset in progress): the page gets an error and, for an ask, an error reply
   if (!host_.active() && c.op != Op::RecoveryPut && c.op != Op::RecoveryGet && c.op != Op::RecoveryDrop && c.op != Op::ClockFollow && c.op != Op::LinkFollow && c.op != Op::Hello && c.op != Op::EngineReset && c.op != Op::BufFree && c.op != Op::Lxp && c.op != Op::MidiCfg && c.op != Op::DevList && c.op != Op::DevOpen && c.op != Op::RtReset && c.op != Op::RtSnapshot &&
       c.op != Op::RecArm && c.op != Op::RecStart && c.op != Op::RecStop && c.op != Op::Take && c.op != Op::TakeFree && c.op != Op::RenderCancel && c.op != Op::DryLive &&
-      c.op != Op::PlayerOpen && c.op != Op::PlayerData && c.op != Op::PlayerPlay) {   // (DryLive and the player answer rc -2 in their own events)
+      c.op != Op::PlayerOpen && c.op != Op::PlayerData && c.op != Op::PlayerPlay && c.op != Op::FontOpen && c.op != Op::FontData && c.op != Op::FontClose) {   // (DryLive and the player answer rc -2 in their own events)
     const std::string msg = "the live engine is down; the page re-sends its state after {t:'engine',up:true}";
     err(type, msg);
     if (c.op == Op::SongLoad) reply(idOfTail(c.raw), "\"ok\":false,\"err\":" + jsonQuote(msg));
@@ -246,7 +259,14 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
     case Op::PlayerData: {   // N4: the header only; answered when its binary message comes (playerBytes)
       playerDrop();
       if (puts_.disarm()) err("put", "player.data while a put chunk is expected (the put header is dropped)");
-      phdr_.p = c.pl; phdr_.armed = true; break; }
+      phdr_.p = c.pl; phdr_.armed = true; phdr_.font = false; break; }
+    case Op::FontOpen: { auto eng = host_.engine(); fontEvent(c.pl, c.pl.bad ? THUNDER_LIVE_E_ARG : !eng ? THUNDER_LIVE_E_STATE : eng->fonts().open(c.pl.key, c.raw, c.pl.n, c.pl.frames), false); break; }   // N5
+    case Op::FontData: {   // N5: the header only; answered when its binary message comes (fontBytes)
+      playerDrop();
+      if (puts_.disarm()) err("put", "font.data while a put chunk is expected (the put header is dropped)");
+      phdr_.p = c.pl; phdr_.armed = true; phdr_.font = true; break; }
+    case Op::FontClose: { if (auto eng = host_.engine()) check(type, eng->fonts().close(c.pl.key)); break; }
+    case Op::Fit: { tpa::FitResult fr; std::string j; host_.fit(lastRev_, fitFlags(), &fr, &j); emit(j); break; }
     case Op::PlayerClose: {
       const int clip = c.pl.clip; if (clip < 0) playerForget(); else clips_[clip] = PlayerClip();
       check(type, host_.call([=](thunder_live* L) { return thunder_live_player_close(L, clip); })); break; }
@@ -390,6 +410,7 @@ void BridgeSession::hello(const Call& h) {
   applyClockFollow();   // a rebuilt engine starts with follow off: the page's setting (`clock.follow`, kept in followOn_) is given to it again
   applyLinkFollow();    // n1/link-engine: the same for `link.follow`
   playerForget(); phdr_.armed = false;   // N4: a new page knows no clip: whatever an earlier one left open goes (its sounds fade out, its memory is freed)
+  if (auto eng = host_.engine()) eng->fonts().reset();   // N5: nor any font: they go once the new page's kit plays none of them
   if (caps2 & THUNDER_LIVE_CAP2_PLAYER) host_.call([](thunder_live* L) { return thunder_live_player_close(L, -1); });
   int outLat = 0; long long padBudget = (long long)128 << 20;
   { thunder::JsonDoc d; const std::string st = host_.statusJson(); if (d.parse(st)) outLat = (int)d.root().num("outLat", 0); }
@@ -398,7 +419,7 @@ void BridgeSession::hello(const Call& h) {
   char b[512];
   std::snprintf(b, sizeof b, "\"v\":1,\"core\":\"h6-live\",\"sampleRate\":%.0f,\"sr\":%.0f,\"outLat\":%d,\"host\":\"desktop\",\"maxPadBytes\":%lld,\"maxSongBytes\":%lld,\"live\":true,", sr, sr, outLat, padBudget, (long long)16 << 20);
   std::string body = b;
-  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"noteDry\":" + ((caps2 & 64u) ? "true" : "false") + ",\"dryLive\":" + ((caps2 & THUNDER_LIVE_CAP2_DRY_LIVE) ? "true" : "false") + ",\"player\":" + ((caps2 & THUNDER_LIVE_CAP2_PLAYER) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
+  body += std::string("\"caps\":{\"nativeAudio\":true,\"midi\":") + ((io_.midi && io_.midi->running()) ? "true" : "false") + ",\"link\":false,\"plugins\":false,\"inputs\":" + (io_.input ? "true" : "false") + ",\"devices\":true,\"trackMove\":true,\"rt\":true,\"render\":false,\"files\":false,\"live\":true,\"meters2\":" + ((caps & 0x400) ? "true" : "false") + ",\"notes\":" + ((caps & 0x1000) ? "true" : "false") + ",\"metro\":" + ((caps & 0x2000) ? "true" : "false") + ",\"countIn\":" + ((caps & 0x8000) ? "true" : "false") + ",\"idleFade\":true,\"lowLat\":" + ((caps & 0x100000) ? "true" : "false") + ",\"fxValues\":" + ((caps & 0x800) ? "true" : "false") + ",\"fxHold\":" + ((caps & 0x4000) ? "true" : "false") + ",\"fxState\":" + ((caps & 0x10000) ? "true" : "false") + ",\"clockFollow\":" + ((caps & THUNDER_LIVE_CAP_CLOCK_FOLLOW) ? "true" : "false") + ",\"scope\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? "true" : "false") + ",\"scopeTracks\":" + ((caps & THUNDER_LIVE_CAP_SCOPE) ? std::to_string(THUNDER_LIVE_TSCOPE_SLOTS) : std::string("0")) + ",\"padSet\":" + ((caps & THUNDER_LIVE_CAP_PADSET) ? "true" : "false") + ",\"noteOn\":" + ((caps & THUNDER_LIVE_CAP_NOTE_ON) ? "true" : "false") + ",\"noteChop\":" + ((caps2 & 1u) ? "true" : "false") + ",\"livePad\":" + ((caps2 & 2u) ? "true" : "false") + ",\"noteDry\":" + ((caps2 & 64u) ? "true" : "false") + ",\"dryLive\":" + ((caps2 & THUNDER_LIVE_CAP2_DRY_LIVE) ? "true" : "false") + ",\"player\":" + ((caps2 & THUNDER_LIVE_CAP2_PLAYER) ? "true" : "false") + ",\"fonts\":" + ((caps2 & THUNDER_LIVE_CAP2_FONT_MAKE) ? "true" : "false") + ",\"dryFont\":" + ((caps2 & THUNDER_LIVE_CAP2_DRY_SF) ? "true" : "false") + ",\"nativeRender\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER) ? "true" : "false") + ",\"renderSeed\":" + ((caps2 & THUNDER_LIVE_CAP2_RENDER_SEED) ? "true" : "false") + ",\"wavesEdit\":" + ((caps & THUNDER_LIVE_CAP_WAVES_EDIT) ? "true" : "false") + ",\"chainsTel\":" + ((caps & THUNDER_LIVE_CAP_CHAINS_TEL) ? "true" : "false") + ",\"linkFollow\":" + (((caps & THUNDER_LIVE_CAP_LINK_FOLLOW) && host_.hasLink()) ? "true" : "false") +
           ",\"recoveryPut\":" + (rec_ && rec_->enabled() ? "true" : "false") + ",\"chains\":" + (host_.chainsOn() ? "true" : "false") +
           ",\"stem\":" + ((caps2 & 32) ? "true" : "false") + ",\"sf\":" + ((caps & 8) ? "true" : "false") + ",\"engines\":" + strList(engineList(LiveHost::hasLxr())) + ",\"fx\":[\"tfx\",\"pump\",\"modfx\",\"master\"],\"abi\":1,\"liveCaps\":" + std::to_string(caps) + ",\"liveCaps2\":" + std::to_string(caps2) + "}";
   body += "," + audioBody();

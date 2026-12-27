@@ -24,6 +24,8 @@ enum class Op {
   NoteOnDry, NoteOffDry,   // N1: note.on / note.off with track -1 (no track; hello caps.noteDry; NOTE-ON-BRIDGE.md "Dry notes")
   LiveReady,   // n1/live-pad-note-on: `live.ready {}`: the shell sends the `live.ready` event (the live-engine pads a note.on plays, per track) at once, even if nothing changed (LiveEngine::resendReady)
   PlayerOpen, PlayerData, PlayerClose, PlayerPlay, PlayerStop,   // N4: the buffer player on the dry bus (hello caps.player; NOTE-ON-BRIDGE.md "The buffer player")
+  FontOpen, FontData, FontClose,   // N5: the owner's own fonts (hello caps.fonts; docs/port/OWN-FONTS.md): pl.key, pl.n (bytes), pl.off, pl.frames (FontOpen: the decoded bytes, 0 not known), raw = the name
+  Fit,         // N5: `fit {}`: the verdict again, as a `fit` event (a font arrived)
   RenderStart, RenderCancel,   // n1/native-render
   ScopeWant   // n1/spectrum-tap: scope.want {on, hz?, frames?, tr?}: hz, frames, st (1 on / 0 off), scopeTr (n1/track-analysers: -1 the master, 0..31 a track's tap) (docs/port/SCOPE-TAP.md)
 };

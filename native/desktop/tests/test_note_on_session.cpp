@@ -109,6 +109,35 @@ int main() {
     CHECK(count("\"t\":\"dry.live\",\"pad\":-1,\"rc\":0,\"pads\":[]}") == 1, "dry.live pad -1: no pad is live");
     CHECK(quiet(), "the cleared engine's note ends");
     CHECK(count("\"t\":\"err\"") == errs2, "dry.live gives no err event"); }
+  // N5: THE OWNER'S OWN FONTS (hello caps.fonts, caps.dryFont): a kit whose pad names one falls back until the font is here; sent in pieces it is decoded on its own thread, the pad plays it, `fit {}` says so; closed it goes
+  CHECK(count("\"fonts\":true,\"dryFont\":true") >= 1, "hello caps say fonts and dryFont");
+  { auto quiet = [&] { for (int i = 0; i < 100; i++) { peak.store(0.f); std::this_thread::sleep_for(std::chrono::milliseconds(100)); if (peak.load() < 1e-4f) return true; } return false; };
+    auto wait = [&](const char* a, const char* b, int n) { for (int i = 0; i < 500 && count(a, b) < n; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); return count(a, b) >= n; };
+    std::ifstream ff(std::string(TPD_REPO) + "/native/tests/golden/sf_test.sf2", std::ios::binary); const std::string sf((std::istreambuf_iterator<char>(ff)), std::istreambuf_iterator<char>()); CHECK(sf.size() > 10000, "the test font");
+    const std::string N = std::to_string(sf.size()); const char* own = "SoundFont file of your own";
+    auto piece = [&](int key, size_t o, size_t n) { s.post("{\"t\":\"font.data\",\"key\":" + std::to_string(key) + ",\"o\":" + std::to_string(o) + ",\"n\":" + std::to_string(n) + "}"); s.post("B:" + tpd::base64Encode((const uint8_t*)sf.data() + o, n)); };
+    const std::string kit = "{\"t\":\"kit.load\",\"rev\":50,\"kit\":{\"app\":\"thunder\",\"v\":1,\"slots\":16,\"voices\":[{\"name\":\"own\",\"engine\":\"sf\",\"sfFont\":\"mine\",\"sf\":{\"bank\":0,\"prog\":0},\"layers\":[],\"fx\":[]}]}}";
+    s.post("{\"t\":\"song.load\",\"id\":901,\"rev\":50,\"S\":{\"v\":6,\"bpm\":120,\"lpb\":4,\"ntr\":8,\"song\":[[0]],\"chains\":[[[0,0]]],\"plen\":[16],\"insts\":[{\"pad\":0}],\"phrases\":[[]]}}");
+    CHECK(quiet(), "silence before the fonts"); const int errs = count("\"t\":\"err\""), f0 = count("\"t\":\"fit\"", own);
+    s.post(kit); s.drain(); CHECK(count("\"t\":\"fit\"", own) == f0 + 1, "without the font: the song falls back and says why");
+    s.post("{\"t\":\"font.open\",\"key\":1,\"name\":\"mine|0|0\",\"n\":" + N + ",\"pcm\":40000}"); piece(1, 0, 8192); piece(1, 8192, sf.size() - 8192); s.drain();
+    CHECK(count("{\"t\":\"font\",\"key\":1,\"rc\":0}") == 1 && count("\"key\":1,\"rc\":0,\"o\":0,\"n\":8192}") == 1 && count("\"key\":1,\"rc\":0,\"o\":8192,") == 1, "open and both pieces answered rc 0");
+    CHECK(wait("{\"t\":\"font\",\"key\":1,\"rc\":0,\"st\":2,\"held\":", "", 1), "and the font is ready");
+    s.post("{\"t\":\"fit\"}"); s.drain(); CHECK(count("\"t\":\"fit\"", own) == f0 + 1, "fit {}: no such reason any more");
+    peak.store(0.f); s.post("{\"t\":\"note.on\",\"track\":-1,\"voice\":0,\"pad\":0,\"note\":40,\"vel\":1,\"flags\":16,\"release\":0.3}"); s.drain(); for (int i = 0; i < 200 && !(peak.load() > 0.02f); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(peak.load() > 0.02f, "a dry note plays the font (peak %g)", peak.load());
+    // a newer copy of the same name while it sounds; the old one closed; the kit again (nothing decoded); a pad.set of the voice's numbers
+    s.post("{\"t\":\"font.open\",\"key\":2,\"name\":\"mine|0|0\",\"n\":" + N + "}"); piece(2, 0, sf.size()); s.drain(); CHECK(wait("\"key\":2,\"rc\":0,\"st\":2", "", 1), "a second copy"); s.post("{\"t\":\"font.close\",\"key\":1}"); s.post(kit); s.drain();
+    CHECK(count("\"t\":\"fit\"", own) == f0 + 1, "the pad plays it"); s.post("{\"t\":\"note.off\",\"track\":-1,\"voices\":1,\"cut\":true}"); CHECK(quiet(), "cut");
+    s.post("{\"t\":\"pad.set\",\"slot\":0,\"rev\":51,\"voice\":{\"name\":\"own\",\"engine\":\"sf\",\"sfFont\":\"mine\",\"sf\":{\"bank\":0,\"prog\":5},\"layers\":[],\"fx\":[]}}"); s.drain(); CHECK(count("\"t\":\"fit\"", own) == f0 + 2, "another preset of the font: not here, a reason again");
+    // refusals, each answered
+    s.post("{\"t\":\"font.open\",\"key\":3,\"name\":\"big|0|0\",\"n\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":3,\"rc\":-4}") == 1, "over the budget: rc -4 before anything is sent");
+    s.post("{\"t\":\"font.open\",\"key\":4,\"name\":\"big|0|0\",\"n\":5000,\"pcm\":900000000}"); s.drain(); CHECK(count("{\"t\":\"font\",\"key\":4,\"rc\":-4}") == 1, "what it decodes to counts");
+    s.post("{\"t\":\"font.open\",\"key\":5,\"name\":\"junk|0|0\",\"n\":8192}"); { std::string z(8192, 'x'); s.post("{\"t\":\"font.data\",\"key\":5,\"o\":0,\"n\":8192}"); s.post("B:" + tpd::base64Encode((const uint8_t*)z.data(), z.size())); } s.drain(); CHECK(wait("\"key\":5,\"rc\":-7,\"st\":2", "", 1), "not a font: rc -7");
+    piece(77, 0, 100); s.drain(); CHECK(count("\"key\":77,\"rc\":-1,\"o\":0,\"n\":100}") == 1, "no such font: rc -1");
+    s.post("{\"t\":\"font.open\",\"key\":6,\"name\":\"mine|1|1\",\"n\":" + N + "}"); piece(6, 4096, 100); s.drain(); CHECK(count("\"key\":6,\"rc\":-1,\"o\":4096,") == 1, "out of order: rc -1"); s.post("{\"t\":\"font.close\",\"key\":6}");
+    s.post("{\"t\":\"font.data\",\"key\":6,\"o\":0,\"n\":10}"); s.post("{\"t\":\"fit\"}"); s.drain(); s.post("{\"t\":\"font.data\",\"key\":6,\"o\":0,\"n\":11}"); s.post("{\"t\":\"font.data\",\"key\":6,\"o\":0,\"n\":12}"); s.drain(); CHECK(count("\"key\":6,\"rc\":-1,\"o\":0,\"n\":11}") == 1, "a header without its bytes is answered when the next comes"); s.post("B:AAAA"); s.drain();
+    s.post("{\"t\":\"font.close\",\"key\":2}"); s.post("{\"t\":\"dry.live\",\"pad\":-1}"); s.drain(); CHECK(count("\"t\":\"err\"") == errs, "none of it was an err event"); }
   // N4: THE BUFFER PLAYER (hello caps.player): open, data in two chunks (header, then the "B:" bytes), play; what is refused is still answered
   CHECK(count("\"player\":true") >= 1, "hello caps say player");
   { auto quiet = [&] { for (int i = 0; i < 100; i++) { peak.store(0.f); std::this_thread::sleep_for(std::chrono::milliseconds(100)); if (peak.load() < 1e-4f) return true; } return false; };

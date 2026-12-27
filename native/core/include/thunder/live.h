@@ -113,7 +113,7 @@ extern "C" {
 #define THUNDER_LIVE_PADS THUNDER_RENDER_PADS            /* 256 */
 #define THUNDER_LIVE_TRACKS 32            /* tracks 0 .. 31; the master column / master effects / master strip is index 32 (kSongNT) in the calls that say so */
 #define THUNDER_LIVE_MASTER 32
-#define THUNDER_LIVE_MAX_FONTS THUNDER_RENDER_MAX_FONTS
+#define THUNDER_LIVE_MAX_FONTS 64   /* fonts a live host holds: the General MIDI font and one per preset of the owner's own fonts (N5; the offline renderer keeps its 16) */
 #define THUNDER_LIVE_MAX_SONG_BYTES THUNDER_RENDER_MAX_SONG_BYTES   /* the ceiling of opts.max_song_bytes (16 MiB) */
 #define THUNDER_LIVE_MAX_VARS_BYTES THUNDER_RENDER_MAX_VARS_BYTES   /* 4 MiB */
 #define THUNDER_LIVE_MAX_PAD_FRAMES THUNDER_RENDER_MAX_PAD_FRAMES   /* one pad (or variation) at most 2^28 frames */
@@ -189,6 +189,8 @@ uint32_t thunder_live_caps(void);
               bit 6  THUNDER_LIVE_CAP2_DRY (N1): thunder_live_note_on_dry / thunder_live_note_off_dry exist, and the DRYLVL record (hello `caps.noteDry`; section "DRY NOTES"). Set in every build.
               bit 7  THUNDER_LIVE_CAP2_DRY_LIVE (N3): thunder_live_dry_pad_live / _clear / thunder_live_dry_pads and THUNDER_LIVE_DRY_POLY exist (hello `caps.dryLive`; "DRY NOTES", LIVE ENGINES). Set in every build.
               bit 8  THUNDER_LIVE_CAP2_PLAYER (N4): thunder_live_player_open / _data / _close / _play / _stop exist, and the PLAYER record (hello `caps.player`; section "BUFFER PLAYER"). Set in every build.
+              bit 9  THUNDER_LIVE_CAP2_FONT_MAKE (N5): thunder_live_font_make / _take / _free exist, so a shell can hand in the owner's own fonts (hello `caps.fonts`; section "SOUNDFONTS"). Set in every build.
+              bit 10 THUNDER_LIVE_CAP2_DRY_SF (N5): THUNDER_LIVE_DRY_FONT exists (hello `caps.dryFont`; "DRY NOTES", SOUNDFONTS). Set in every build.
               bits 9 .. 31: free. */
 #define THUNDER_LIVE_CAPS2 1
 #define THUNDER_LIVE_CAP2_NOTE_CHOP 1u    /* bit 0 (n1/note-on-chop): thunder_live_note_on_x, a hand-played note with a slice / sync / start offset / gate (set in every build) */
@@ -199,6 +201,8 @@ uint32_t thunder_live_caps(void);
 #define THUNDER_LIVE_CAP2_STEM 32u        /* bit 5: the STEM track effect (set in every build; hello `caps.stem`) */
 #define THUNDER_LIVE_CAP2_DRY 64u         /* bit 6 (N1): hand-played notes with no track (set in every build; hello `caps.noteDry`) */
 #define THUNDER_LIVE_CAP2_DRY_LIVE 128u   /* bit 7 (N3): live engines play dry notes (set in every build; hello `caps.dryLive`) */
+#define THUNDER_LIVE_CAP2_FONT_MAKE 512u  /* bit 9 (N5): thunder_live_font_make / _take / _free, a font made ready off the control thread (set in every build; hello `caps.fonts`) */
+#define THUNDER_LIVE_CAP2_DRY_SF 1024u    /* bit 10 (N5): SoundFont pads play their font on the dry path, THUNDER_LIVE_DRY_FONT (set in every build; hello `caps.dryFont`) */
 #define THUNDER_LIVE_CAP2_PLAYER 256u     /* bit 8 (N4): the buffer player on the dry bus (set in every build; hello `caps.player`) */
 uint32_t thunder_live_caps2(void);
 
@@ -417,7 +421,7 @@ int thunder_live_pad_chop(thunder_live* L, int pad, double loop_secs);
 int thunder_live_pad_hits(thunder_live* L, int pad, int n_slices, const double* pts, int count);
 
 /* CONTROL. SOUNDFONTS (render.h SOUNDFONT PADS: all its rules, limits and the preset fall-back hold; it needs THUNDER_LIVE_CAP_SF, else E_UNSUPPORTED). font_add: the file's bytes (SF2 / SF3) are COPIED and
-   parsed: returns the font id 0 .. 15 or a negative code (E_ARG, E_LIMIT, E_FONT, E_MEMORY). font_remove: E_ARG for an unknown id or a font a pad still uses. pad_sf: pad plays font_id preset
+   parsed: returns the font id 0 .. 63 or a negative code (E_ARG, E_LIMIT, E_FONT, E_MEMORY). font_remove: E_ARG for an unknown id or a font a pad still uses. pad_sf: pad plays font_id preset
    (bank, prog) with `params` (NULL: defaults) and the `keys` list (NULL: every zone); the preset's samples are decoded here, off the audio path, into float32: ON THE WEB THIS IS A LONG STALL
    OF THE AUDIO THREAD (ruling D9: the first release falls back to the JS core for SoundFont songs; the API exists so that the shells and the later Worker route have it). pad_sf does not
    change the route: set THUNDER_RENDER_ROUTE_SF too. pad_sf_clear frees the pad's preset (0 if none). Staged; audible after pads_publish. The decoded PCM and the font count against the budget.
@@ -429,6 +433,18 @@ int thunder_live_font_add(thunder_live* L, const uint8_t* bytes, size_t n);
 int thunder_live_font_remove(thunder_live* L, int font_id);
 int thunder_live_pad_sf(thunder_live* L, int pad, int font_id, int bank, int prog, const thunder_render_sf_params* params, const uint8_t* keys, size_t nkeys);
 int thunder_live_pad_sf_clear(thunder_live* L, int pad);
+/* A FONT MADE READY OFF THE CONTROL THREAD (N5; THUNDER_LIVE_CAP2_FONT_MAKE, caps2 bit 9; docs/port/OWN-FONTS.md). font_add + pad_sf parse and decode on the control thread and decode once per PAD; this is for a font cut down to ONE
+   preset (what the page sends of the owner's own files), decoded once for every pad that plays it.
+   font_make  ANY THREAD, no handle: parses `bytes` (SF2 / SF3) and decodes the file's FIRST preset, every zone. `room`: the most the result may hold (tables and PCM), else E_LIMIT with nothing kept. The bytes are only read: free them after.
+              *out: the font; *held (may be NULL): what it holds. E_ARG, E_FONT (not a SoundFont, or one without a preset), E_LIMIT, E_MEMORY: *out is NULL. It can take seconds for a big compressed font: never on a thread that must answer.
+   font_take  CONTROL: the font becomes one of the handle's, counted against max_pad_bytes. Returns its id; from then on it is the handle's (font_remove, pad_sf as above). Negative (E_ARG, E_LIMIT, E_MEMORY): it stays the caller's.
+              pad_sf with such an id plays its one preset whatever bank and prog say (the page has already resolved them), needs no `keys` (given: ignored), decodes nothing and costs nothing more: every pad shares the samples.
+              They are freed once the font is removed and no voice, pad or render snapshot reads them (font_remove above).
+   font_free  ANY THREAD: a font that was not taken. NULL is fine. */
+typedef struct thunder_live_font thunder_live_font;
+int thunder_live_font_make(const uint8_t* bytes, size_t n, uint64_t room, thunder_live_font** out, uint64_t* held);
+int thunder_live_font_take(thunder_live* L, thunder_live_font* f);
+void thunder_live_font_free(thunder_live_font* f);
 
 /* CONTROL. LIVE-ENGINE PADS (render.h LIVE-ENGINE PADS: kinds BASS 1, VOX 2, ACID 3, MACH 4, PSYN 5, WAVES 6 (n1/waves-live: the voice with the kit's patch as "waves"); the voice JSON is copied and parsed as thunder_render_set_pad_live parses it; params->track_mask). The pad
    plays its live engine whatever its route (the pad's buffer, e.g. the rendered twin, stays its sound while it has no node). Every change rebuilds the whole live pool on THIS thread (a vox pad: 235 KB a
@@ -583,12 +599,16 @@ int thunder_live_note_on_x(thunder_live* L, int track, int pad, double note, dou
    release  seconds (0 .. 600): > 0 a synth pad: note_off_dry, NX_REL fade over it (time constant release / 4.6). 0: a drum pad (NX_REL: 50 ms, note_off_dry: 4 ms). The caller gives it: the kit's own value is not looked up.
    at       a host frame or THUNDER_LIVE_NOW. A future one is booked in the voice at once (sample-exact, not in the waiting list): several may wait on one voice, sent in time order, each ending the one before it as it starts.
             Booked in engine frames: after a re-anchor (a gap in the host's timeline) a booked note comes later by the gap, unlike a command in the waiting list.
+   SOUNDFONTS (N5; THUNDER_LIVE_CAP2_DRY_SF): with DRY_FONT a pad that has a SoundFont preset in the adopted pads plays the preset as a song note does: the zones of this key and level, its loops, envelopes and filter, the pad's own level.
+           `release` only says whether it is a synth pad (> 0: it holds; 0: a looping zone lets go after the pad's Max len); the let-go is the font's release. TIE moves the pitch in the zones that sound. A key with no zone is silent (counted
+           in DRYLVL no_pad). x: NX_REL and NX_OFS are taken (OFS has no effect, as in a song); NX_CHOP and NX_ST play the buffer. No preset for the pad: the buffer, as without the flag.
    note_off_dry: what the voices whose bit is set (1 << voice) sound at `at` lets go: over its release, notes booked for later stay; or with cut 1 in 4 ms, booked notes dropped. Errors: E_ARG, E_BUSY (ring full, nothing changed). */
 #define THUNDER_LIVE_DRY_VOICES 32
 #define THUNDER_LIVE_DRY_POLY 1u    /* N3: with a pad live here: one of its engine's lanes (a chord); any other pad: no effect */
 #define THUNDER_LIVE_DRY_REV 2u
 #define THUNDER_LIVE_DRY_NOLIM 4u
 #define THUNDER_LIVE_DRY_TIE 8u
+#define THUNDER_LIVE_DRY_FONT 16u   /* N5: a pad with a SoundFont preset (pad_sf, published) plays its FONT, not its buffer */
 typedef struct thunder_live_dry_note {
   uint32_t size;                    /* sizeof(thunder_live_dry_note) */
   int32_t voice, pad, pan;          /* pan -1: centre */

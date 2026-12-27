@@ -6,7 +6,7 @@
 //   (2) THE SAME PRESET AGAIN stages only the params (no new buffer, no decode); new params are heard by later notes.
 //   (3) REPLACE / CLEAR / REMOVE WHILE PLAYING: the old preset is retired, not freed, while its voices sound; a removed font a retired preset holds waits (its bytes counted) and is freed by collect once the
 //       voices are gone; the budget comes back to the sampler pad alone.
-//   (4) BUDGET and ARGUMENTS: font_add and pad_sf judged against max_pad_bytes before they change anything (E_LIMIT: pad_bytes_held unchanged); bad arguments; 16 fonts then E_LIMIT. Prints what a pad costs.
+//   (4) BUDGET and ARGUMENTS: font_add and pad_sf judged against max_pad_bytes before they change anything (E_LIMIT: pad_bytes_held unchanged); bad arguments; 64 fonts then E_LIMIT. Prints what a pad costs.
 //   (5) NO ALLOCATION on the audio path (glibc, no sanitizer; else that part is skipped): the quantum that adopts a SoundFont snapshot and the playing quanta with SoundFont voices.
 #include <algorithm>
 #include <chrono>
@@ -239,8 +239,8 @@ int main() {
     CHECK(H->padSfClear(-1) == THUNDER_LIVE_E_ARG && H->padSfClear(256) == THUNDER_LIVE_E_ARG && H->fontRemove(16) == THUNDER_LIVE_E_ARG && H->fontRemove(3) == THUNDER_LIVE_E_ARG, "clear / remove: bad ids"); }
   { // 16 fonts (the 15 KB test font), then E_LIMIT
     const std::vector<uint8_t> small = readBytes(std::string(THUNDER_ROOT) + "/native/tests/golden/sf_test.sf2");
-    Host H(opts(0, 4096)); int ok = 0; for (int i = 0; i < 16; i++) if (H->fontAdd(small.data(), small.size()) == i) ok++;
-    CHECK(ok == 16 && H->fontAdd(small.data(), small.size()) == THUNDER_LIVE_E_LIMIT, "16 fonts, the 17th E_LIMIT");
+    Host H(opts(0, 4096)); int ok = 0; for (int i = 0; i < THUNDER_LIVE_MAX_FONTS; i++) if (H->fontAdd(small.data(), small.size()) == i) ok++;
+    CHECK(ok == THUNDER_LIVE_MAX_FONTS && H->fontAdd(small.data(), small.size()) == THUNDER_LIVE_E_LIMIT, "64 fonts, the next E_LIMIT");
     CHECK(H->fontRemove(7) == 0 && H->fontAdd(small.data(), small.size()) == 7, "a removed id is reused"); }
 
   // ---- (5) no allocation on the audio path

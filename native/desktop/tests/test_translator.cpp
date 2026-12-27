@@ -128,6 +128,17 @@ int main() {
     for (const char* bad : {"", ",\"pad\":256", ",\"pad\":-2", ",\"pad\":1.5", ",\"pad\":\"1\"", ",\"pad\":-1,\"voice\":{}", ",\"pad\":1,\"voice\":5", ",\"pad\":1,\"voice\":[]", ",\"pad\":1,\"waves\":5",
                             ",\"pad\":1,\"bpm\":9", ",\"pad\":1,\"bpm\":1000", ",\"pad\":1,\"bpm\":\"120\""}) {
       const std::string m = std::string("{\"t\":\"dry.live\"") + bad + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "dry.live", "refused: %s", m.c_str()); } }
+  // N5: the owner's own fonts (hello caps.fonts; the same table as BridgeTranslatorTest.fonts)
+  { auto t = T("{\"t\":\"font.open\",\"key\":2147483647,\"name\":\"f1|0|19\",\"n\":1073741824,\"pcm\":4294967296}");
+    CHECK(isCall(t, Op::FontOpen) && !t.call.pl.bad && t.call.pl.key == 2147483647 && t.call.raw == "f1|0|19" && t.call.pl.n == 1073741824 && t.call.pl.frames == 4294967296ll, "font.open: every field");
+    t = T("{\"t\":\"font.open\",\"key\":0,\"name\":\"a\",\"n\":12}"); CHECK(isCall(t, Op::FontOpen) && !t.call.pl.bad && t.call.pl.frames == 0, "font.open: the low ends, no pcm");
+    for (const char* b : {"\"name\":\"a\",\"n\":12", "\"key\":-1,\"name\":\"a\",\"n\":12", "\"key\":1.5,\"name\":\"a\",\"n\":12", "\"key\":1,\"n\":12", "\"key\":1,\"name\":\"\",\"n\":12", "\"key\":1,\"name\":5,\"n\":12", "\"key\":1,\"name\":\"a\"", "\"key\":1,\"name\":\"a\",\"n\":11", "\"key\":1,\"name\":\"a\",\"n\":1073741825", "\"key\":1,\"name\":\"a\",\"n\":12,\"pcm\":-1"}) {
+      t = translate(std::string("{\"t\":\"font.open\",") + b + "}"); CHECK(isCall(t, Op::FontOpen) && t.call.pl.bad, "font.open marked bad: %s", b); }
+    t = T("{\"t\":\"font.data\",\"key\":3,\"o\":1048576,\"n\":4194304}"); CHECK(isCall(t, Op::FontData) && !t.call.pl.bad && t.call.pl.key == 3 && t.call.pl.off == 1048576 && t.call.pl.n == 4194304, "font.data: every field");
+    for (const char* b : {"\"key\":3,\"o\":0", "\"key\":3,\"n\":5", "\"o\":0,\"n\":5", "\"key\":3,\"o\":-1,\"n\":5", "\"key\":3,\"o\":0,\"n\":0", "\"key\":3,\"o\":0,\"n\":4194305"}) { t = translate(std::string("{\"t\":\"font.data\",") + b + "}"); CHECK(isCall(t, Op::FontData) && t.call.pl.bad, "font.data marked bad: %s", b); }
+    t = T("{\"t\":\"font.close\",\"key\":3}"); CHECK(isCall(t, Op::FontClose) && t.call.pl.key == 3, "font.close");
+    CHECK(translate("{\"t\":\"font.close\"}").kind == Translation::kRefused && translate("{\"t\":\"font.close\",\"key\":-1}").kind == Translation::kRefused, "font.close without a key: refused");
+    CHECK(isCall(T("{\"t\":\"fit\"}"), Op::Fit), "fit"); }
   // N4: the buffer player (hello caps.player; the same table as BridgeTranslatorTest.player)
   { auto t = T("{\"t\":\"player.open\",\"clip\":7,\"key\":2147483647,\"ch\":2,\"frames\":67108864,\"sr\":768000}");
     CHECK(isCall(t, Op::PlayerOpen) && !t.call.pl.bad && t.call.pl.clip == 7 && t.call.pl.key == 2147483647 && t.call.pl.ch == 2 && t.call.pl.frames == 67108864 && t.call.pl.sr == 768000, "player.open: every field");
@@ -172,7 +183,7 @@ int main() {
     t = T("{\"t\":\"note.on\",\"track\":-1,\"pad\":2,\"voice\":1,\"flags\":6,\"ofs\":64,\"ofsSec\":0.25,\"durSec\":0.125,\"rel\":0.45,\"st\":{\"mode\":2,\"bpm\":100,\"beats\":2}}");
     CHECK(isCall(t, Op::NoteOnDry) && t.call.nx.has == 15 && t.call.nx.ofs == 64 && t.call.nx.ofsSec == 0.25 && t.call.nx.durSec == 0.125 && t.call.nx.rel == 0.45 && t.call.nx.stMode == 2, "dry note.on with a shape");
     for (const char* bad : {"\"pad\":1", "\"pad\":1,\"voice\":32", "\"pad\":1,\"voice\":-1", "\"pad\":1,\"voice\":1.5", "\"pad\":1,\"voice\":\"1\"", "\"voice\":0", "\"pad\":256,\"voice\":0", "\"pad\":0,\"voice\":0,\"note\":128", "\"pad\":0,\"voice\":0,\"vel\":1.5",
-                            "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":16", "\"pad\":0,\"voice\":0,\"flags\":-2", "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128",
+                            "\"pad\":0,\"voice\":0,\"pan\":256", "\"pad\":0,\"voice\":0,\"flags\":32", "\"pad\":0,\"voice\":0,\"flags\":-2", "\"pad\":0,\"voice\":0,\"from\":-0.5", "\"pad\":0,\"voice\":0,\"from\":128",
                             "\"pad\":0,\"voice\":0,\"from\":\"3\"", "\"pad\":0,\"voice\":0,\"glide\":61", "\"pad\":0,\"voice\":0,\"glide\":-1", "\"pad\":0,\"voice\":0,\"release\":601", "\"pad\":0,\"voice\":0,\"release\":-1", "\"pad\":0,\"voice\":0,\"flags\":8,\"ofs\":1", "\"pad\":0,\"voice\":0,\"ofsSec\":1"}) {
       const std::string m = std::string("{\"t\":\"note.on\",\"track\":-1,") + bad + "}"; CHECK(translate(m).kind == Translation::kRefused && translate(m).where == "note.on", "refused: %s", m.c_str()); }
     CHECK(T("{\"t\":\"note.on\",\"track\":-2,\"pad\":1,\"voice\":0}").msg == "note.on: track must be 0..31" && T("{\"t\":\"note.on\",\"track\":32,\"pad\":1}").msg == "note.on: track must be 0..31", "track outside -1..31: the old text");

@@ -151,7 +151,7 @@ bool SfPool::note(const SeqEvent& e, const double* arp, const SfPad& pad, const 
   if (!v.nz) { free_[nFree_++] = vi; return false; }
   const double g0 = e.gain * js_pow(10, (orv(P.level, 0) + 6) / 20);
   v.st = stAny; v.r.reset(base); v.g.reset(g0); v.f.reset(1); v.pn.reset(jclamp((e.pan - 128) / 127, -1, 1));
-  v.base = base; v.rate = base; v.choke = ck; v.col = e.col; v.ended = false; v.hasStop = false; v.stopAt = 0; v.rel = relMax * 0.4; v.track = tr; v.ser = stamp_; v.end = INFINITY; v.t0 = st0; v.ep = pad.epoch;
+  v.base = base; v.rate = base; v.nr = e.rate; v.choke = ck; v.col = e.col; v.ended = false; v.hasStop = false; v.stopAt = 0; v.rel = relMax * 0.4; v.track = tr; v.ser = stamp_; v.end = INFINITY; v.t0 = st0; v.ep = pad.epoch;
   if (!(e.has & SH_SLIDE)) pitchMods(v, e.t, base, e, arp);
   alive_[nAlive_++] = vi;
   if (e.has & SH_CUT) kill(vi, e.cut);
@@ -223,6 +223,42 @@ void SfPool::stopTrack(int track, double t) {
   const double at = jmax(now_, t == t ? t : 0.0);
   for (int q = 0; q < nT_[track]; q++) kill(T_[track][q], at, 0.004, true);
   nT_[track] = 0;
+}
+
+// N5: the dry path. (These may name any track of the pool, the spare one too.)
+void SfPool::takeTrack(int tr, double t) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int k = 0; k < nT_[tr]; k++) { const int vi = T_[tr][k]; kill(vi, t, std::min(relTc(V_[(size_t)vi]), 0.05), true); }
+  nT_[tr] = 0;
+}
+void SfPool::offTrack(int tr, double t) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int k = nT_[tr] - 1; k >= 0; k--) { const int vi = T_[tr][k]; const Voice& v = V_[(size_t)vi]; if (v.t0 > t) continue; kill(vi, t, relTc(v)); tErase(tr, k); }
+}
+void SfPool::cutTrack(int tr, double t) {
+  if (tr < 0 || tr >= kVoiceTracks || !std::isfinite(t)) return;
+  t = std::max(t, now_);
+  for (int ai = 0; ai < nAlive_; ai++) {   // every voice that still sounds there, one in its release too (it has left the track's list)
+    Voice& v = V_[(size_t)alive_[ai]]; if (v.track != tr || v.ended) continue;
+    if (v.t0 >= t - 1e-6) { v.hasStop = true; v.stopAt = t; v.end = std::min(v.end, v.t0); continue; }
+    v.f.prune(now_); const double cur = v.f.at(t); v.f.cancel(t); v.f.lin(cur, t); v.f.target(0, t, 0.004);
+    v.stopAt = v.hasStop ? std::min(v.stopAt, t) : t; v.hasStop = true; v.end = std::min(v.end, t + 0.004 * 12);
+  }
+  nT_[tr] = 0;
+}
+bool SfPool::retune(int tr, double t, double rate, double dur) {
+  if (tr < 0 || tr >= kVoiceTracks || !(rate > 0) || !std::isfinite(rate) || !std::isfinite(t)) return false;
+  t = std::max(t, now_); bool any = false;
+  for (int k = 0; k < nT_[tr]; k++) {
+    Voice& v = V_[(size_t)T_[tr][k]]; if (v.t0 > t || !live1(v, t)) continue;
+    const double to = v.base * (rate / v.nr); if (!(to > 0) || !std::isfinite(to)) continue;
+    v.r.prune(now_); const double cur = v.r.at(t); v.r.cancel(t); v.r.lin(cur, t);   // (VoicePool::retune)
+    if (dur > 0) v.r.lin(to, t + dur); else v.r.set(to, t);
+    v.rate = to; any = true;
+  }
+  return any;
 }
 
 void SfPool::stopAll(double at) {
