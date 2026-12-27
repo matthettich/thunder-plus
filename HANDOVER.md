@@ -4,11 +4,13 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (26 Dec 2026, N3 session): N1, N2 and N3 are done; beta = build 912; native = 912; main = 856
+## PICK UP HERE (27 Dec 2026, N4 session): N1 to N4 are built; beta = build 913; native = 913; main = 856
 
-- **Next: the owner tests N3 on the Fold and the desktop** (the list under "Build 911"; the lists of 909 and 910 are still open: his N3 prompt left the place for their results empty), then **N4** (his start prompt is in "NEXT, PLANNED" below). Do not start N4 before he says so.
+- **Next: the owner tests N1 to N4** (27 Dec: "I haven't tested anything, I will tomorrow", on a flight): the lists under "Build 909", "910", "911" and "913". Fix what failed, then **N5** (his start prompt is in "NEXT, PLANNED" below). Do not start N5 before he says so.
+- **Waiting to go into `native`:** branch `n4-e2e` (tests only: the end-to-end script checks that a song really plays, and a song that falls back). Take it along in the next native PR; it is not worth a CI run and a rebuild of the test apps by itself.
+- **Not tested by anyone yet:** N4 on a real phone (how fast a five-minute file starts there) and an output device changed in the middle of a sample (an engine reset is tested).
 - **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
-- **Branches:** `beta` = build 912. `native` = page build 912 + live engines on the dry path (hello `caps.dryLive`). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 913. `native` = page build 913 + the buffer player (hello `caps.player`). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
@@ -48,35 +50,36 @@ His words: "we should make everything in the native app work through the native 
 
 **Check on every step:** the same pad on the Synth page and dry in a song match in level and sound; tap-to-sound delay on the Fold is no worse than now; the web app is unchanged.
 
-**The owner's start prompt for N4** (written 26 Dec; he pastes it into a new chat after testing N3):
+**The owner's start prompt for N5** (written 27 Dec; he pastes it into a new chat after testing N1 to N4):
 
-```text
-Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine", "Build 911", "Build 910" and "Build 909".
+```
+Pull matthettich/thunder-plus. Read CLAUDE.md, then in HANDOVER.md on `beta`: "PICK UP HERE", "NEXT, PLANNED: in the native apps, everything plays through the native engine", "Build 913" and "Build 911".
 
-My results from testing N1 to N3 (Fold, desktop): [write them here, or "all passed"]. Fix what failed before starting N4.
+My results from testing N1 to N4 (Fold, desktop): [write them here, or "all passed", or "not tested yet"]. Fix what failed before starting N5.
 
-Build N4 only: a plain buffer player in the native engine (put, play, stop, loop, position), and use it in the native apps for the preset browser, the sample browser, the sample editor, recorder playback and the test tone. Then the metronome where the page still plays it. Native input monitoring only if it is small and low risk; otherwise write down what it takes.
+Build N5 only: my own SoundFonts play in the native engine, in the song and on the Synth page; then the rest of what still makes a song fall back to the web engine, from a fresh audit, smallest risk first.
 
 Before building:
-- Read docs/port/NOTE-ON-BRIDGE.md (the dry notes and "Live engines on the dry path") and native/core/src/live/dry_bus.h on `native`. The player goes into the dry bus (its limiter, its level event), not beside it, and never touches the song.
-- List every place where the page still starts a sound of its own in a native app (NEXT, PLANNED, items 2 and 3, against the code), and say for each: moved now, later, or never.
-- Decide and write down before coding: how a long file (5 minutes, stereo) gets into the engine without a copy too many and what it may cost in memory; who frees it and when; how the editor's play line follows the engine's clock; what happens when a new sound starts while one plays. Check open PRs for overlap.
+- Fresh audit first: read host.blocked(), songFit and every reason the client gives for a fallback, against docs/port/PARITY-AUDIT.md on `native`, and the previews NEXT, PLANNED item 2 still lists. Write the list down: what, how often my songs would hit it, what it takes, now / later / never. Update the audit's rows.
+- Decide and write down before coding: how a large SoundFont (hundreds of MB) gets into the engine (N4's player.open / player.data fills the engine's own memory block by block: say whether that way fits), what it may cost in memory on the phone, whether only the presets and zones a song uses are sent, who frees it and when, and what plays while it is still on its way. Check open PRs for overlap.
+- Take branch `n4-e2e` (tests only) along in the native PR.
 
 Rules:
-- Each step behind a hello cap; older apps keep working; today's path stays as the fallback. The web app must not change.
+- Each step behind a hello cap; older apps keep working; today's path stays as the fallback. The web app must not change. Song files keep opening everywhere.
 - Engine work into native, page work into beta, then sync beta into native. Stack native work that ships together in one PR (the CI runners take one at a time). Run the full ctest locally first.
+- Run every new bridge message end to end with native/desktop/tests/e2e (the real page on the real desktop session) before opening a PR.
 - If tests/golden/engines.json changes on beta, run `node native/tools/song-golden.mjs` in the sync.
 - Every page change bumps BUILD, the changelog, sw.js and, when thunder-core-client.js changes, its ?v= (tests pin it).
 - Low-cost agents where possible, verified. A separate Opus 5.6 or Fable session reviews all audio-thread code before merge.
 - If a step turns out riskier than planned, stop at the last good step, leave the old path on, and tell me.
 
-Tests: the same file through the page and through the engine match in level, pitch and length (44.1, 48 and 96 kHz files); start, stop, loop and seek with no clicks; the play line; a new sound while one plays; a five-minute file on the phone; stopped and while a song plays; a song that falls back to the web engine; the engine reset or the output device changed in the middle.
+Tests: the same SoundFont notes through the page and through the engine match in level, pitch, envelope and loop; key and velocity zones; stereo zones; a font over the budget falls back and says why; a font changed or removed while the song plays; the engine reset in the middle; memory on the phone; stopped and while a song plays.
 
 You have permission to create branches, commit, push, open PRs, comment, run, re-run and cancel workflows, and merge into beta and native when the review is done and checks pass (native: every non-Mac Core job + `test`; Mac jobs too if you touch Mac code). Never touch main. Never force-push another session's branch.
 
 Make decisions yourself and tell me what you chose. Keep updates short, about every two hours. Set timers so you don't stall on CI or usage limits.
 
-When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N5.
+When done, build Android and desktop, send me the rolling links android-beta-test and desktop-native-test with a short test list, update HANDOVER.md, and give me the prompt for N6.
 ```
 
 ## Mac app silence (24 and 25 Dec 2026): most likely System EQ, not this app
