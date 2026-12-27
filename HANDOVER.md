@@ -26,6 +26,32 @@ Keep this file up to date at the end of a work session.
   - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, waves live, live chip layers, pump Acid, Prism, Fold and Break. The owner then said yes (25 Dec) to a picker for the engines with an envelope per drum or operator: build 907 draws Strike, Boing (four of its eight drums), X0X, Life, Kit, pump Phase and LXR.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
 
+## Owner's flight list (27 Dec 2026, 13:17): bugs and improvements
+
+His words, shortened. Tick when merged; what was decided goes beside it.
+
+**Bugs**
+- [ ] F1 Turning AUTO MASTER on shrank the mixer (phone).
+- [ ] F2 A line change in Arrange during playback seems to shrink the Arrange panel slightly.
+- [ ] F3 CLN↓ of a large selection (32 patterns) on the Song page froze the screen.
+- [ ] F4 Undo on the Song page moved the cursor to the playhead.
+- [ ] F5 The Acid generator opens scrolled to the bottom.
+- [ ] F6 Gloss previews are too loud now.
+- [ ] F7 Because of UNIQUE PER TRACK, EDIT + arrows cannot scroll a block to a pattern wanted more than once in a track (0E to 07 stopped at 08).
+- [ ] F8 Tapping SONG once goes to Phrase. (He asked for that on 14 Dec where Arrange shows beside Phrase: check which layout he means before changing it.)
+
+**Improvements**
+- [ ] F9 GEN: set how long it runs (4 patterns, 7 patterns, the whole song).
+- [ ] F10 GEN: a single chord from the song's key.
+- [ ] F11 Acid generator: a button that resets it to its defaults.
+- [ ] F12 Arrange panel: the mixer always sits in the same place; effects are added in the empty space under it.
+- [ ] F13 Resizing panes on the unfolded phone is not smooth, nor is changing screens with EDIT + arrows.
+- [ ] F14 Send the song's key to the FM-1 running the pump firmware, so its generators play in key. Needs both repos (pump: the firmware reads it; here: MIDI out sends it).
+
+**Questions**
+- [ ] F15 "When I turn loop on the playback jumps the cursor to the pattern playing and loops, is that expected?"
+- [ ] F16 "Is there a way to add live pattern mutation to a sequence?"
+
 ## NEXT, PLANNED (owner, 25 Dec 2026, 21:48): in the native apps, everything plays through the native engine
 
 His words: "we should make everything in the native app work through the native engine, so they all match". **The direction is decided; N1 and N2 are built (26 Dec, build 909).** The web app keeps its own engine. PARITY-AUDIT (branch `native`) is the source for what falls back: read it again before starting, its last large refresh was 11 Dec.
@@ -87,6 +113,12 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 915 (27 Dec 2026): SAVE on the Passport layout's command bar
+
+Owner: "Let's add a save button to the folded passport. There is an empty spot on the command bar." It sits after redo on every Tracker screen and is File → Save project (`saveProj(false)`). It acts on the finished tap, not on touch-down like the rest of the bar: Chrome opens its file picker only then. Other layouts do not show it. Tests: `tests/passport-save.test.js`.
+
+- [ ] **Fold 8, folded, Passport on:** SAVE sits between redo and loop play on every screen. The first tap asks where; after an edit, the next tap saves to the same file with no question.
 
 ## Build 914 (27 Dec 2026): N5, your own SoundFonts in the native engine (native half: `own_fonts.h`, `thunder_live_font_make`, `DRY_FONT`, in `native`)
 
