@@ -83,6 +83,7 @@ class DryBus {
     std::fill(L, L + frames, 0.f); std::fill(R, R + frames, 0.f);
     tail_ = pool_.active() > 0 || live_.awake() || player_.sounds() ? (int64_t)(kDryTail * sr_) : std::max<int64_t>(0, tail_ - frames);
     pool_.render(L, R, frames, t0); live_.render(L, R, frames, frame0); player_.render(L, R, frames, frame0);
+    if (player_.made()) tail_ = (int64_t)(kDryTail * sr_);
     float pk = 0; for (int i = 0; i < frames; i++) pk = std::max(pk, std::fabs(0.5f * (L[i] + R[i])));
     if (!limOn_) for (int i = 0; i < frames; i++) { outL[i] += L[i]; outR[i] += R[i]; }
     lim_.process(L, R, frames);   // out of the path it still hears the bus: back in, it has no old sound in its delay line

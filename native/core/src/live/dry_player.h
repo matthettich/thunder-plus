@@ -99,12 +99,14 @@ class DryPlayer {
   // AUDIO, once a quantum while awake() (frames <= kMax): adds into L / R
   static constexpr int kMax = 128;
   void render(float* L, float* R, int frames, int64_t f0) {
+    made_ = false;
     float imp[2][kMax + 1] = {}; imp[0][0] = imp0_[0]; imp[1][0] = imp0_[1];
     for (int i = 0; i < nRuns_;) { if (one(runs_[i], L, R, imp, frames, f0)) i++; else runs_[i] = runs_[--nRuns_]; }
     imp0_[0] = imp[0][frames]; imp0_[1] = imp[1][frames];
     for (int c = 0; c < 2; c++) { float s = res_[c], *o = c ? R : L; for (int i = 0; i < frames; i++) { s = s * resK_ + imp[c][i]; o[i] += s; } res_[c] = std::fabs(s) >= 1e-6f && std::isfinite(s) ? s : 0; }
     for (int i = 0; i < nDying_;) { bool used = false; for (int k = 0; k < nRuns_; k++) used |= runs_[k].c == dying_[i]; if (used) i++; else { back_.push(dying_[i]); dying_[i] = dying_[--nDying_]; } }
   }
+  bool made() const { return made_; }   // the last render() made sound: a click can start and end inside one quantum, and the limiter still holds it
   bool dying() const { return nDying_ > 0; }   // clips to hand back: render() is to be called although nothing sounds
 
   // AUDIO: what the voices did in the quantum (cleared by the reader)
@@ -131,6 +133,7 @@ class DryPlayer {
   }
   // A loop whose end is the clip's end: does it go round without a step? No, when the jump from the last frame to the first is more than half as big again as the biggest step near either.
   static bool seamless(const Run& r) {
+    if (!r.c->has(r.from, std::min(r.from + 9, r.to)) || !r.c->has(std::max(r.from, r.to - 9), r.to)) return false;   // (it looks further than ready() vouches for)
     for (int c = 0; c < r.c->ch; c++) {
       const float* D = c ? r.c->r() : r.c->l(); float m = 0; for (int64_t k = 1; k < 9 && r.from + k < r.to; k++) m = std::max(m, std::max(std::fabs(D[r.from + k] - D[r.from + k - 1]), std::fabs(D[r.to - k] - D[r.to - k - 1])));
       if (std::fabs(D[r.from] - D[r.to - 1]) > 1.5f * m) return false; }
@@ -154,6 +157,7 @@ class DryPlayer {
       else if (r.g == 0) return true;
     } else if (!ready(r, 2 * kMax + fadeN_ + 2)) { r.wait = true; say(r, kPlayerWaiting, f0 + i); }   // (seen a quantum before the fade would run out of sound)
     else if (f0 + i >= r.next) say(r, kPlayerPlaying, f0 + i);
+    made_ = true;
     const double k = r.gain, len = (double)(r.to - r.from), edge = edgeN_ * r.inc;
     if (r.g == 1 && !r.wait && r.off >= f0 + n && r.pos + r.inc * (n - i) + (r.edge ? edge : 0) + (r.loop ? 1 : 0) < (double)r.to) {   // the usual case: nothing moves in this quantum
       const float *D = r.c->l(), *E = r.c->r(); double p = r.pos; const int64_t last = r.to - 1;
@@ -187,6 +191,7 @@ class DryPlayer {
   double sr_, fadeN_, edgeN_; float resK_;
   PlayerClip* clips_[kPlayerClips] = {}; PlayerClip* dying_[kPlayerOut] = {}; int nDying_ = 0;
   Run runs_[kPlayerRuns]; int nRuns_ = 0;
+  bool made_ = false;
   float res_[2] = {0, 0}, imp0_[2] = {0, 0};   // the residual, and a step that falls on the next quantum's first frame
   PlayerReport rep_[kReps]; int nRep_ = 0;
   Spsc<PlayerClip*, 32> back_;
