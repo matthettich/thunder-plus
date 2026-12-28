@@ -7,6 +7,7 @@ Keep this file up to date at the end of a work session.
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 921 (the log is kept across restarts); native = 920 until its sync; main = 856
 
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
+- **From build 921 one report covers every app start since the first with it, so he can test in short sessions.**
 - **Next: the owner uses the apps for a few days and sends a playback report** (Settings › Sound › Fix problems › Copy playback report): its `page audio` lines are the list of what the page still plays itself. Then the switch's default is decided. See "Builds 919 and 920".
 - **The owner ticks his tests on a page** (28 Dec): https://claude.ai/artifact/CaWhDiM4xgcApd9Y9XCv7z, 13 to do first, 210 for builds 857 to 920, 989 older. His results are in its database, collection `results` (one document per test: `r` = pass or fail, `note`, `at`); the id is the first 12 characters of the SHA-1 of the item's text in this file, after `- [ ] `. When he says he has tested, read them there, then tick or write up the items here.
 - **The owner still has to test N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed. (N6 was started on his word, 27 Dec, 22:43, before he had tested.)
@@ -84,6 +85,15 @@ His words: "we should make everything in the native app work through the native 
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## GUI audit (28 Dec 2026): review and mockups only, NOTHING built, waits for his picks
+
+Owner: "let's have impeccable run another audit of the gui across all platforms and layouts", then "I don't want changes based on the feedback, but I would like mockups of the suggestions". Do not build any of it until he names the pairs he wants.
+
+- **Mockups, 13 before / after pairs, each with what it costs:** https://claude.ai/artifact/NaLRc91FUvPFoxuEvjL8ZP (pages Computers, Folded, Unfolded and half open). The after pictures are the real page restyled at run time; no code was kept. The full findings (76, none critical) went to him as a file, "Thunder Plus GUI audit.md": ask him for it before building.
+- **Strongest findings, checked in the code and the live page:** at 1920 x 1080 the pattern text grows to 16 px, so 26 rows show against all 32 at 1440 x 900; the Edit menu holds 1397 px in a 638 px box at 1280 x 720, with no sign that it scrolls; `smallScr()` turns the stage (spectrum, waveform, dogs) off on any computer screen under 900 px tall; `phRule()` gives the 11 px text floor to Flat grip only, so the plain unfolded Phrase is 8.4 px.
+- **Decisions only he can take:** 8 tracks at a time in the folded song strip (he approved every track on one row on 24 Dec); taller Inst rows (7 on screen, not 15); 6 whole tracks at 11 px on a laptop, not 7.
+- Not covered: a real phone, the real Mac and Windows windows, touch, canvas text.
 
 ## Build 921 (28 Dec 2026): the page audio log is kept across restarts
 
