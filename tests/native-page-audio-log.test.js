@@ -89,7 +89,7 @@ test('kept: one write for many sounds, ten seconds later; the web app never touc
 });
 test('kept: unreadable, full or blocked storage never costs a sound or this start\'s report; old pairs go, and the list is capped', () => {
   for (const bad of ['{', '[]', '{"v":2,"m":[]}', '{"v":1,"m":[null,["a"],["b","x"],[1,2]],"starts":"7","t0":-1}']) { const L = start(store(bad), T0); L.env.webNote('a', 'b'); assert.ok(L.env.webReport().includes('kept since 2026-12-28 11:20 (build 921), 1 app start, this one included:\n  a · b ×1, in 1 of 1 start,'), bad); }
-  const L = start({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } }, T0); L.env.webNote('a', 'b'); assert.doesNotThrow(() => L.env.webKeep()); assert.deepEqual(L.errs, []); assert.match(L.env.webReport(), /a · b ×1/);
+  const L = start({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } }, T0); L.env.webNote('a', 'b'); assert.doesNotThrow(() => { L.env.webKeep(); L.env.webKeep(); }); assert.deepEqual(L.errs, ['page audio counts not saved: full'], 'said once'); assert.match(L.env.webReport(), /a · b ×1/);
   const ls = store(); let A = start(ls, T0); A.env.webNote('old', 'w'); A.env.webKeep(); A = start(ls, T0 + 31 * DAY); assert.ok(!A.env.webReport().includes('old'));
   const big = store(); for (let d = 0; d < 3; d++) { const B = start(big, T0 + d * DAY); for (let i = 0; i < 40; i++) B.env.webNote('s' + d + '-' + i, 'w'); B.env.webKeep(); } const m = JSON.parse(big.m.get('thunderplus-page-audio')).m; assert.equal(m.length, 61); assert.equal(m.reduce((a, r) => a + r[1], 0), 120, 'no count is lost');
 });

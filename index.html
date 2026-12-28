@@ -11260,7 +11260,7 @@ function webFail(where, e){ try { tpLog(where, e); } catch(e2){} }
 /* KEPT ACROSS RESTARTS (build 921; owner, 28 Dec: "it'll be useful if i need to test intermittently"): the counts, not the log's lines, in localStorage (WEB_KEY), so one report covers days of short sessions. W.past is what earlier starts
    left, read once; what is stored is always past + this start, so saving twice counts nothing twice. Saved at most every 10 s after a page sound, when the context is made, and when the app is hidden or closed: a crash loses the last seconds.
    A pair not heard for 30 days is dropped. Native apps only. Without storage (or with something unreadable in it) this start alone is reported, as before. */
-const WEB_KEY = 'thunderplus-page-audio', WEB_MAX = 60, WEB_DAYS = 30; var webKeepT = 0;
+const WEB_KEY = 'thunderplus-page-audio', WEB_MAX = 60, WEB_DAYS = 30; var webKeepT = 0, webKeepBad = false;
 function webPast(){
   const n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0, P = {t0:Date.now(), starts:0, b0:0, run:0, up:0, wakes:0, m:new Map()};
   try {
@@ -11277,7 +11277,7 @@ function webAll(){   // earlier starts + this one
   return {v:1, t0:P.t0, starts:P.starts + 1, b0:P.b0 || b, run:P.run + W.run + (W.since != null ? now - W.since : 0), up:P.up + (W.born == null ? 0 : now - W.born), wakes:P.wakes + W.starts, m};
 }
 function webKeep(){   // save now
-  try { clearTimeout(webKeepT); webKeepT = 0; if (!webOn() || !WEBN) return; const A = webAll(); localStorage.setItem(WEB_KEY, JSON.stringify({...A, m:[...A.m].map(([k, p]) => [k, p.n, p.s, Math.round(p.t), p.b])})); } catch(e){}   // (storage full or missing: this start's report still works)
+  try { clearTimeout(webKeepT); webKeepT = 0; if (!webOn() || !WEBN) return; const A = webAll(); localStorage.setItem(WEB_KEY, JSON.stringify({...A, m:[...A.m].map(([k, p]) => [k, p.n, p.s, Math.round(p.t), p.b])})); } catch(e){ if (!webKeepBad){ webKeepBad = true; webFail('page audio counts not saved', e); } }   // (storage full or missing: said once, and this start's report still works)
 }
 function webKeepSoon(){ try { if (!webKeepT) webKeepT = setTimeout(webKeep, 10000); } catch(e){} }
 function webKept(){   // the report's lines over every start ('' where nothing can be stored)
