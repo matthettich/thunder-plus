@@ -8,7 +8,7 @@ const src = H.read('index.html');
 test('source: the SONG tab (and only it) goes through songTabClick; the other tabs and the keys still call go()', () => {
   assert.ok(src.includes("b.addEventListener('click', () => v === 'song' ? songTabClick() : go(v))"));
   const f = src.match(/function songTabClick\(\)\{[\s\S]*?\n\}\n/)[0];
-  for (const bit of ["if (tv === 'song') return go('song')", "if (shown()) return go('song')", "arrMode > 0 && !ppActive()", "go('phrase'); if (shown()) return;"]) assert.ok(f.includes(bit), bit);
+  for (const bit of ["if (tv === 'song' || apF === 'arr') return go('song')", "apFocus('arr', true)", "if (shown()){ if (!take()) go('song'); return; }", "arrMode > 0 && !ppActive()", "go('phrase'); if (shown()){ take(); return; }"]) assert.ok(f.includes(bit), bit);
   assert.ok(f.trim().endsWith("go('song');\n}".trim()) || /go\('song'\);\s*\n\}/.test(f), 'ends on Song when Arrange cannot show');
   assert.ok(src.includes("$('tMap').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));"), 'the phone map is unchanged');
 });
@@ -31,9 +31,19 @@ for (const [name, opts, expect] of [['computer 1400x900', { width: 1400, height:
       await app(B.page, `setView('tracker'); go('mixer'); draw(); 0`); await B.page.waitForTimeout(300);
       const click = async () => { await B.page.evaluate(() => document.querySelector('#tTabs button[data-v="song"]').click()); await B.page.waitForTimeout(300); };
       await click(); assert.equal(await app(B.page, 'tv'), expect[0]);
-      if (expect[0] === 'phrase') assert.equal(await app(B.page, 'arrEl.offsetWidth > 0'), true, 'Arrange is showing beside the phrase');
+      if (expect[0] === 'phrase') {
+        assert.equal(await app(B.page, 'arrEl.offsetWidth > 0'), true, 'Arrange is showing beside the phrase');
+        assert.equal(await app(B.page, 'apF'), 'arr', 'the first click gives Arrange the keys (27 Dec)');
+        await B.page.keyboard.press('ArrowDown'); await B.page.waitForTimeout(150); assert.equal(await app(B.page, 'apF'), 'arr');
+      }
       await click(); assert.equal(await app(B.page, 'tv'), expect[1]);
       await click(); assert.equal(await app(B.page, 'tv'), 'song', 'on Song a click stays on Song');
+      if (expect[0] === 'phrase') {   // on Phrase with the phrase holding the keys: again Arrange first, then Song; on another screen with Arrange holding the keys: one click to Song
+        await app(B.page, `go('phrase'); 0`); await B.page.waitForTimeout(200); assert.equal(await app(B.page, 'apF'), null);
+        await click(); assert.equal(await app(B.page, `tv + ' ' + apF`), 'phrase arr');
+        await app(B.page, `go('mixer'); apFocus('arr', true); draw(); 0`); await B.page.waitForTimeout(200);
+        await click(); assert.equal(await app(B.page, `tv + ' ' + apF`), 'song null');
+      }
       await app(B.page, `go('mixer'); 0`); await B.page.keyboard.press('Shift+ArrowUp'); await B.page.waitForTimeout(200);   // keys keep their own routes: no assertion on where, only that nothing throws
       assert.equal(B.errors.filter(e => /pageerror/.test(e)).length, 0, B.errors.join('\n'));
     } finally { await B.close(); }

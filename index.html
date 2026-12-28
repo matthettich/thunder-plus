@@ -4577,7 +4577,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <button type="button" class="tlen" id="tLen" title="Song length. LEFT: time from the playhead to the end (or from the cursor, when stopped). Tap to show TO instead: the time up to the playhead.">LEFT 0:00</button>
       <span class="trows" id="tRecBar" role="group" aria-label="Record and metronome"><button type="button" id="tRec" class="rv rec" aria-pressed="false" aria-label="Record" title="REC: a MIDI keyboard, or the computer keys while playing, writes notes into the phrase. Stopped: notes go at the cursor, which moves down on release. Playing: notes land on the step they were played on, in the track under the cursor (F9 or Alt+R)."><small>REC</small><b id="tRecN">OFF</b></button><button type="button" id="tMet" class="rv" aria-pressed="false" aria-label="Metronome" title="Metronome: a click on every beat, higher on the bar. Set when it plays, its level and the count-in in Settings → Editing → Recording (Alt+M)"><small>CLICK</small><b id="tMetN">REC</b></button></span>
       <span class="trows toct" id="tOct" role="group" aria-label="Octave for note entry" hidden><button type="button" id="tOctDn" aria-label="Octave down">−</button><button type="button" id="tOctV" class="rv" aria-label="Octave, tap to reset to 4" title="Octave for typed and keypad notes (− and = on a keyboard). Tap to reset to 4."><small>OCT</small><b id="tOctN">4</b></button><button type="button" id="tOctUp" aria-label="Octave up">+</button></span>
-      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
+      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. Pressed while the song plays, it locks to the row your cursor is on and loops it when the song gets there; press it again to cancel. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
     </div></div>
   <div class="tbody">
     <div class="tscr" id="tScr">
@@ -27381,6 +27381,7 @@ function kitSnap(i){
 }
 function kitFlush(){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i); } }); }
 function undoStep(dir){
+  workT = performance.now();   // (27 Dec, owner) undo / redo is your hand on the song, from any route: FOLLOW's 4 s wait starts again, so it never pulls the cursor to the playhead right after
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
   if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; }
   try { recEndTake(); } catch(e){}   // REC: the take so far is a step of its own (recording goes on as a new take)
@@ -30032,7 +30033,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=917', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=918', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33090,7 +33091,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 917;
+const BUILD = 918;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -35720,17 +35721,18 @@ let loopSel = false, loopArm = null, xposeArm = false;
 let loopPat = false, patRow = -1, patCur = -1;
 // QUEUED LOOP (owner, 19 Dec: "I'd like loop to take effect once the playhead hits the currently playing pattern"; Elektron-style): LOOP pressed while the song plays does not loop the row that is playing
 // (that jumped the playhead and, through FOLLOW, the cursor). It queues the pattern under the cursor: the song plays on until a track's playhead is on that song row, then that row loops (syncLoop). Already on it: it loops at its end.
-let loopQ = false;
-function loopQTarget(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
+// LOCKED AT THE PRESS (27 Dec, owner: "Lock to that row"): the row is taken once (loopQY); the cursor may move afterwards (you, or FOLLOW dragging it to the playing row) without moving the target. LOOP again cancels.
+let loopQ = false, loopQY = -1;
+function loopQPick(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
 function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
 function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
   loopPat = !loopPat;
   loopQ = false;
-  if (loopPat){ patRow = -1; patCur = cs.song.y; loopQ = tp.on && tp.mode === 'song' && tp.loopV !== 'bus' && tp.loopV !== 'song'; }
+  if (loopPat){ patRow = -1; patCur = cs.song.y; loopQ = tp.on && tp.mode === 'song' && tp.loopV !== 'bus' && tp.loopV !== 'song'; if (loopQ) loopQY = loopQPick(); }
   draw();
-  toast(loopPat ? (loopQ ? (loopQReached(loopQTarget()) ? `Looping row ${rS(loopQTarget(), 3)} at its end` : `Loop queued: row ${rS(loopQTarget(), 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on') : 'Loop off');
+  toast(loopPat ? (loopQ ? (loopQReached(loopQY) ? `Looping row ${rS(loopQY, 3)} at its end` : `Loop queued: row ${rS(loopQY, 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on') : 'Loop off');
 }
 // Ctrl/⌘+Space (owner, 20 Oct): play just this pattern, round and round. LOOP goes on (if it was off) and the song plays
 // from the cursor's row, every track, repeating that row; pressed again it stops, like Space. LOOP stays on (Alt+L turns it off).
@@ -35842,8 +35844,8 @@ function syncLoop(){
   if (tp.loopV === 'bus') return;   // BUS PLAY: its row loops until stopped
   // LOOP (the pattern): on a song play without a selection loop, the row it is on (and the row you move to)
   if (loopQ && (!loopPat || !tp.on || tp.mode !== 'song' || tp.loopV)) loopQ = false;
-  if (loopQ){   // queued: nothing loops until the playhead is on the cursor's song row (the cursor may move meanwhile: the target follows it)
-    const y = loopQTarget(); if (!loopQReached(y)) return;
+  if (loopQ){   // queued: nothing loops until the playhead is on the row locked at the press (moving the cursor meanwhile does not move it)
+    const y = loopQY; if (!loopQReached(y)) return;
     loopQ = false; patRow = y; patCur = cs.song.y; tp.loopV = 'pat'; tp.seq.setLoop({v:'pat', y0:y, y1:y}); keyVis(); return;
   }
   if (tp.mode === 'song' && (tp.loopV === 'pat' || (!tp.loopV && loopPat))){
@@ -36872,6 +36874,7 @@ function cmdAction(a){
   fxpClose();
   takeLatch();
   const [c, n] = a.split(':');
+  if (c !== 'song' && c !== 'lpsel' && c !== 'save') workT = performance.now();   // (27 Dec) an edit from the command bar holds FOLLOW's 4 s wait like a key or a press on the grid (the transport keys don't)
   if (c === 'b') return bump(Math.sign(+n), Math.abs(+n) > 1);
   if (c === 'prev' || c === 'next'){
     const d = c === 'next' ? 1 : -1;
@@ -38571,7 +38574,7 @@ function draw(){
   syncLoop();   // before the labels below, so they show the range that is actually looping
   const tLoopTop = $('tLoopTop'); if (tLoopTop) tLoopTop.classList.toggle('on', loopSel);
   topSelVis();
-  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); tLoop.classList.toggle('lq', loopQ); const n = $('tLoopN'); if (n) setText(n, loopPat ? (loopQ ? 'Q' + rS(loopQTarget(), 3) : tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
+  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); tLoop.classList.toggle('lq', loopQ); const n = $('tLoopN'); if (n) setText(n, loopPat ? (loopQ ? 'Q' + rS(loopQY, 3) : tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
   const tLs = $('tLoopSel'); if (tLs){ tLs.classList.toggle('on', loopSel); const n = $('tLoopSelN'); if (n) setText(n, loopSel ? (loopArm ? hx(loopArm.y0) + '–' + hx(loopArm.y1) : 'ARM') : 'OFF'); }
   // KEYS mode with the COMMAND BAR on: the thin bar; otherwise the COMMANDS row (both modes) as before.
   { const mini = cmdMini(), show = mini || cmdOn; if ($('tCmd').classList.contains('cmini') !== mini) applyCmdOrder();
@@ -43303,12 +43306,14 @@ function frame(){
 }
 
 /* SONG TAB (14 Dec, owner; the Phone setup too from build 823): one click on SONG opens the Phrase screen with Arrange beside it (where Arrange can show: a computer / wide window, the unfolded phone incl. Flat grip and Flex with Arrange; ARRANGE not off); a second click, while it is there, opens the Song screen.
+   THE FIRST CLICK GIVES ARRANGE THE KEYS (27 Dec, owner: "Go to arrange with the first tap and song on the second"): the cursor is in Arrange, not in the phrase; already there (from any screen), one click opens Song.
    Where Arrange cannot show (the folded phone, the passport layout, ARRANGE off) one click opens Song, as before. Only this button: SHIFT+▲▼, Alt+A and the rest go through go() as they did. */
 function songTabClick(){
-  if (tv === 'song') return go('song');
+  if (tv === 'song' || apF === 'arr') return go('song');   // Arrange has the keys: the second click
   const shown = () => view === 'tracker' && tv === 'phrase' && arrMode > 0 && arrEl.offsetWidth > 0;
-  if (shown()) return go('song');   // already on Phrase with Arrange showing: the second click
-  if (arrMode > 0 && !ppActive()){ go('phrase'); if (shown()) return; }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
+  const take = () => { if (!apArrOk()) return false; apFocus('arr', true); draw(); return true; };   // as SHIFT+◀: the Arrange cursor starts on the block being edited
+  if (shown()){ if (!take()) go('song'); return; }   // Phrase with Arrange, the phrase has the keys (Arrange keys off in Settings: Song, as before)
+  if (arrMode > 0 && !ppActive()){ go('phrase'); if (shown()){ take(); return; } }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
   go('song');
 }
 /* ---------- building the screen ---------- */
@@ -44352,6 +44357,7 @@ function drawKeypad(){
 }
 function kpAction(a){
   const [cmd, arg] = a.split(':'), n = +arg;
+  if (cmd !== 'play') workT = performance.now();   // (27 Dec) as the command bar: a keypad key holds FOLLOW's wait
   if (fxp.open){
     if (cmd === 'mv'){ if (arg === 'up' || arg === 'down') fxpMove(arg === 'down' ? 1 : -1); else fxpMove(arg === 'right' ? 8 : -8); return; }
     if (cmd === 'ent') return fxpChoose();
@@ -44930,6 +44936,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [918, '28 Dec', ['LOOP pressed while the song plays locks to the row your cursor is on: the song plays on to it, then loops it. Moving the cursor, or FOLLOW moving it, no longer changes the row.', 'Undo, redo and edits from the command bar or the keypad hold FOLLOW’s 4-second wait, so the cursor is not pulled to the playhead right after them.', 'Where Arrange shows beside Phrase, the first tap on SONG puts you in Arrange; the second opens the Song screen.']],
   [917, '28 Dec', ['New engine, Pump drums: the 16 synthesised drum kits from the pump firmware for the FM-1, with all their knobs, and its tuned bass. In the engine picker under Drums & percussion, and in the pad’s Presets: 64 single sounds by type, six basses, and 16 Pump kits that load four pads.']],
   [916, '27 Dec', ['Generators have OVER: 1, 2, 4, 7, 8 or 16 patterns, a number you type, or the whole song from this row down. A pattern used elsewhere gets its own copy, and one UNDO takes the whole run back.', 'New generator: One chord, from the song’s key: degree, type, inversion and octave, at the cursor’s row (poly tracks).', 'EDIT + arrows on a Song block steps through every pattern number. With unique patterns per track on, it made a copy at each number another track uses and got stuck there.', 'CLN↓ on a large selection no longer freezes the screen; Duplicate, UNIQ and pasting clones too.', 'Acid line opens at its top and has a Reset button.', 'Arrange’s panel: the mixer stays in one place, with the effects under it, and choosing the master does not change its size.', 'GLOSS picked on a pad starts at the other engines’ level; it was about 6 dB louder. Pads you already have are as they were.', 'Dragging the edge of Arrange, or the split in its panel, is a little smoother.']],
   [915, '27 Dec', ['Passport layout (folded phone): a SAVE button on the command bar, in the empty place after redo, on every Tracker screen. It is File → Save project: the first time it asks where, after that it saves to the same file.']],
