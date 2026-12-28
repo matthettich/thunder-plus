@@ -1660,6 +1660,24 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-flex="arrange"] .tflexms button{min-width:0; min-height:0; padding:0; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font-size:var(--fs-2); font-weight:700; letter-spacing:0; box-shadow:none}
 :root[data-flex="arrange"] .tflexms button.fm.on{background:var(--rec); color:var(--inv); border-color:var(--rec)}
 :root[data-flex="arrange"] .tflexms button.fs.on{background:var(--pl); color:var(--inv); border-color:var(--pl)}
+/* FLEX WITH ARRANGE, SYNTH (GUI audit, 28 Dec; owner-approved mockup: controls lay on the crease). The dock is everything below the hinge and holds only the pads; .main ends at the hinge's top edge and scrolls there
+   (header, waveform, Level, Tune, the engine's card in two columns, then effects and the Pad fold). Heights come from --hinge-top / --hinge-h alone, so half open and flat again need nothing measured. */
+:root[data-flex="arrange"] body.mob.synv .main{margin-bottom:var(--hinge-h, 0px)}
+:root[data-flex="arrange"] body.mob.synv .dock{box-sizing:border-box; flex:none; height:max(120px, calc(100dvh - var(--hinge-top, 50dvh) - var(--hinge-h, 0px))); padding-block:8px; grid-template-rows:minmax(0, 1fr)}
+:root[data-flex="arrange"] body.mob.synv .dock .pads{height:100%; max-height:none; min-height:0; overflow-y:auto; grid-auto-rows:minmax(calc((100% - 20px) / 3), 1fr); padding:0 5px 0 0}   /* three rows fill it; a bigger kit scrolls */
+:root[data-flex="arrange"] body.mob.synv .dock .pad{height:auto; min-height:0}
+:root[data-flex="arrange"] body.mob.synv .dock .pad .pn{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; white-space:normal; overflow:hidden; overflow-wrap:anywhere; line-height:1.25; text-align:left}
+:root[data-flex="arrange"] body.mob.synv .main > section.band.voice.synhdr{gap:4px; padding-top:3px}
+:root[data-flex="arrange"] body.mob.synv .vright .screen{height:44px}
+:root[data-flex="arrange"] body.mob.synv .vright .row.vcell{height:44px; min-height:44px}
+:root[data-flex="arrange"] body.mob.synv .main > :is(#bassWrap,#blipWrap,#xWrap,#voxWrap){padding-block:4px}
+:root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs{grid-template-columns:repeat(auto-fill, minmax(min(100%, 296px), 1fr)); column-gap:14px; align-items:start}
+:root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs:not(.tabbed) .row{grid-template-columns:minmax(66px, 28%) minmax(0, 1fr) minmax(52px, max-content); gap:6px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .sec > .acts > button{position:relative; z-index:2; height:28px; min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .sec > .acts > button::after{content:""; position:absolute; inset:-6px -3px}   /* 28 px to see, 40 to touch */
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .secs:not(.tabbed) .sec > .acts + h3{min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .secs > .sec > h3{min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main #seqBox{grid-column:1 / -1; min-width:0}   /* a drum machine's step grid keeps the card's width */
 /* FLAT GRIP (owner, 14 Dec: "Unfolded layout: Current / Flat grip"; the Z Fold 8 unfolded, landscape as it opens, ~4:3). The switch and the condition are `ufActive()`: setting on, Mobile setup, 600 px or wider, landscape.
    Every rule is under :root[data-unfold="flatgrip"], so CURRENT, a computer, folded and upright change nothing. Only the skin's own variables, no colours, no rounded corners. The pad's keys and the command bar's buttons are
    the SAME elements with the same handlers, only moved: the tracker becomes one grid, 3 key columns | Arrange + screen | 3 key columns, and the bars between (.tcmd, .tctl, .tpad, .dpad, .keys) stop being boxes
@@ -10654,7 +10672,7 @@ function flxApply(){
 }
 // The tracker body (Arrange + the screen) ends at the hinge's top edge: its height is that edge minus where the body starts.
 function flxBodyH(){ const b = document.querySelector('.tbody'), k = flxBand(); if (!b || !k || !b.offsetParent) return; const R = document.documentElement; R.style.removeProperty('--flex-body-h'); const y = b.getBoundingClientRect().top; R.style.setProperty('--flex-body-h', Math.max(120, Math.round(k.top - y)) + 'px'); }
-function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); } }
+function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); if (view === 'synth') requestAnimationFrame(() => { try { drawWave(); } catch(e){ tpLog('waveform after a fold', e); } }); } }   // (the Synth header's height changes with the posture)
 function setFlexArr(on){ flxOn = !!on; try { localStorage.setItem(FLXK, flxOn ? '1' : '0'); } catch(e){ tpLog('flex setting not saved', e); } flxRelayout(); }
 window.tpSetFold = st => { flxNative = st && typeof st === 'object' ? st : null; flxRelayout(); };   // the native side's hook (see above)
 const flxSyncWeb = () => { flxWeb = flxReadWeb(); flxRelayout(); };
@@ -33302,6 +33320,7 @@ const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head
 /* (GUI audit, 28 Dec) the unfolded phone's CURRENT layout in landscape: 16 rows (the pane is short), the columns spread by CSS (body.ucph), so no `cols`. ucHeld: while a box is typed in (the keyboard shrinks the window), the layout there was. */
 const PH_UNFOLDC = {id:'uc', rows:16, min:11, max:13, lh:12 / 11, chrome:64};
 let ucWas = false;
+var mxStrips = false;   // the unfolded Mixer's strips are up (body.ucmx, set by phRuleSync)
 const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
@@ -33309,7 +33328,7 @@ function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH
   // (GUI audit, 28 Dec) the unfolded Mixer's strips (over 16 tracks: as before), and the larger PHRASE | PATTERN on every unfolded layout but Flat grip
   const mx = view === 'tracker' && tv === 'mixer' && ntr() <= 16 && ucActive(), sw = view === 'tracker' && tv === 'phrase' && isMobile() && mqUnfolded.matches && !ufActive();
   if (B.contains('foldph') === fold && B.contains('ufph') === uf && B.contains('ucph') === uc && B.contains('ucmx') === mx && B.contains('unsw') === sw) return false; B.toggle('foldph', fold); B.toggle('ufph', uf); B.toggle('ucph', uc); B.toggle('ucmx', mx); B.toggle('unsw', sw);
-  if (!mx) grid.style.removeProperty('--mxs'), grid.style.removeProperty('--mxn');
+  mxStrips = mx; if (!mx) grid.style.removeProperty('--mxs'), grid.style.removeProperty('--mxn');
   if (!r){ fpRH = 0; grid.style.removeProperty('--fprh'); }
   if (!fold){ const h = $('fpHelp'), q = $('fpQ'); if (h) h.hidden = true; if (q) q.setAttribute('aria-expanded', 'false'); }
   if (apReady) apStrip(apStripOk());   // the strip is one row or three: drawn so before anything is measured (else PATTERN was sized under the one-row strip)
@@ -38338,7 +38357,7 @@ function fit(){
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
-  if (document.body.classList.contains('ucmx')){ phraseFitBase = null; phraseFitScale = -1; const k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; const k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
@@ -38392,7 +38411,7 @@ let fitTries = 0;
 function fitCheck(){
   // The Mixer is never exempt from this check: it must show all 20 of its rows (TRIM to MASTER), so a size that does not fit
   // is brought back to one that does. TEXT SIZE is allowed to scroll or run past on purpose; a clipped Mixer row would be a bug.
-  const bypass = tv === 'mixer' ? document.body.classList.contains('ucmx') : tv === 'phrase' || tScale !== 100;
+  const bypass = tv === 'mixer' ? mxStrips : tv === 'phrase' || tScale !== 100;
   if (bypass || fitTries >= 3 || !(tv === 'song' || tv === 'phrase' || tv === 'mixer' || tv === 'sect') || asongOn()) return false;   // Arrange as Song: no text grid to fit
   const g = grid.getBoundingClientRect(), bottom = g.top + grid.clientTop + grid.clientHeight;
   let end = 0; const lns = grid.querySelectorAll(':scope > .ln'); if (lns.length) end = lns[lns.length - 1].getBoundingClientRect().bottom;
@@ -38655,7 +38674,7 @@ function draw(){
       L.push(ln);
     }
   } else if (tv === 'mixer'){
-    const ucm = document.body.classList.contains('ucmx');
+    const ucm = typeof mxStrips !== 'undefined' && mxStrips;
     const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? {lab:30 * mixScale / 100 + 10, col:22 * mixScale / 100} : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
     if (ucm && grid.style.getPropertyValue('--mxn') !== String(mixN)) grid.style.setProperty('--mxn', mixN);
     const hd = [ucm ? {t:'    ', cls:'lb'} : '    ']; for (let t = T0; t < T1; t++) hd.push({t:d2(t + 1), cls:'th' + mc(t) + tkm(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' '); L.push(hd);
@@ -38903,7 +38922,7 @@ function mixFaders(){
   if (tv !== 'mixer' || !meterEls.length || !mixN){ if (host) host.remove(); mixOutBar(); return; }
   if (!host){ host = el('div', 'mfhost'); host.setAttribute('aria-hidden', 'true'); grid.append(host); }
   const g = grid.getBoundingClientRect(), ox = grid.scrollLeft - g.left - grid.clientLeft, oy = grid.scrollTop - g.top - grid.clientTop;
-  const side = document.body.classList.contains('ucmx') ? -4 : 2;   // the bar past the meter's cell each side (a wide strip: inside it)
+  const side = typeof mxStrips !== 'undefined' && mxStrips ? -4 : 2;   // the bar past the meter's cell each side (a wide strip: inside it)
   if (host.children.length !== mixN){ host.replaceChildren(); for (let i = 0; i < mixN; i++){ const b = el('i', 'mfbar'); b.dataset.i = i;
     // WHEEL FOCUS (3 Nov): rest on a fader and the wheel moves it (4 a notch, Shift: 1, Ctrl/⌘: 16)
     b.dataset.wheel = ''; b._wheel = (d, e) => { const t = +b.dataset.t; if (!S.mix[t]) return; mfSet(t, S.mix[t].vol + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4)); mixChanged(); draw(); mfToast(t); };
@@ -39020,7 +39039,7 @@ function paintMeters(){
     const sig = lit.join(''); if (sig !== trimLit){ trimLit = sig; trimEls.forEach((e, i) => { e.classList.toggle('tlh', lit[i] === 1); e.classList.toggle('tlc', lit[i] === 2); }); } }   // GAIN STAGING: the TRIM light
   document.querySelectorAll('#tMeters .mtr i, #fgMeters .mtr i').forEach((e, k) => { const t = e._t != null ? e._t : k, h = Math.round(bs ? lvl(lv(bs[t])) * 100 : 0) + '%'; if (e._h !== h){ e._h = h; e.style.height = h; } });   // BATTERY: only a changed height is written (METERS: whole per cent, finer than the bar's pixels)
   // Track meters: element k * mixN + i is line k (from the top) of the i-th track on screen.
-  const wide = document.body.classList.contains('ucmx');   // (the unfolded Mixer's strips are wider: a wider meter)
+  const wide = typeof mxStrips !== 'undefined' && mxStrips;   // (the unfolded Mixer's strips are wider: a wider meter)
   meterEls.forEach((e, i) => { const k = Math.floor(i / mixN), t = mixL + i % mixN, f = (bs ? lvl(lv(bs[t])) : 0) * MH * 8 - (MH - 1 - k) * 8;
     const ch = BLK[clamp(Math.round(f), 0, 8)], tx = wide ? ch + ch + ch + ch : ch + ch; if (e.textContent !== tx) e.textContent = tx; });
   // Master: a horizontal bar per side, −48 to 0 dB in MW cells, plus the peak in dB.
