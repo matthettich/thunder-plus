@@ -12,7 +12,7 @@ function rig(o = {}) {
   const clock = { now: 1000 }, log = [], calls = [], timers = [];
   const ctx = { state: 'running', suspend() { calls.push('suspend@' + Math.round(clock.now / 1000)); this.state = 'suspended'; return Promise.resolve(); } };
   const analyser = { fftSize: 2048, level: 0, getFloatTimeDomainData(b) { b.fill(0); if (this.level) b[10] = this.level; } };
-  const sb = vm.createContext({ Float32Array, Math, Promise, console, performance: { now: () => clock.now },
+  const sb = vm.createContext({ pgRest: () => false /* PAGE AUDIO SLEEPS off (build 920): tests/native-page-sleep.test.js has it on */, Float32Array, Math, Promise, console, performance: { now: () => clock.now },
     setTimeout: (f, ms) => { const t = { f, at: clock.now + ms, id: timers.length + 1 }; timers.push(t); return t.id; },
     clearTimeout: id => { const t = timers.find(x => x.id === id); if (t) t.dead = true; },
     document: { hidden: !!o.hidden }, lpOn: !!o.lp, ctx, bgSus: false, lastSnd: 0, audioWake: 0, bgSusT: 0,

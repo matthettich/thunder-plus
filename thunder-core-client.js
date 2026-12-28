@@ -86,6 +86,15 @@
     },
 
     // ---- PC3: the song -------------------------------------------------------------------------------------------------------------------
+    /** For the playback report only (build 919): why the page's engine plays this PLAY. */
+    pageWhy: function (o) {
+      if (!NC.on || !tc) return NC.why();
+      if (o && o._nf) return D.lastRefusal;   // the native engine could not: the fallback itself
+      if (o && o.page) return 'handed over to the page engine';
+      if (o && o.rz) return 'resuming on the page engine';
+      return wanted() ? D.lastRefusal : 'Classic picked (the Sequencer setting)';
+    },
+
     /** Called from saveSong(): the whole song goes 250 ms after the last edit (never song.patch: the live host takes whole text only). */
     edit: function () {
       if (!NC.on) return;
@@ -1338,6 +1347,7 @@
     send(m);
     return { track: track, col: col, epoch: NO.epoch };
   };
+  NC.noteFull = function (track) { return (NO.cols[track] | 0) === 255; };   // (the playback report: all eight held keys of the track are taken)
   NC.noteOff = function (h) {
     if (!h || h.epoch !== NO.epoch) return;   // a handle from before a reset: its voices went with the engine
     if (h.col >= 0) NO.cols[h.track] = (NO.cols[h.track] | 0) & ~(1 << h.col);
@@ -1433,7 +1443,7 @@
   }
   function dryGive(h, why) {   // the page plays it
     clearTimeout(h.w); h.state = 2; h.held = false; DR.failed++; log('native core client: dry note, pad ' + h.m.pad + ': ' + why + '; the page plays it');
-    try { if (h.o.fail) h.o.fail(); } catch (e) { log('native core client: dry note', e); }
+    try { if (h.o.fail) h.o.fail(why); } catch (e) { log('native core client: dry note', e); }
   }
   function dryFail() { var w = DW; DW = []; for (var i = 0; i < w.length; i++) dryGive(w[i], 'the engine lost its pads'); }
   function dryReset() { var v = DR.v; DR.v = []; DL.pads = {}; DL.q = {}; DR.pk = 0; for (var k = 0; k < v.length; k++) if (v[k]) v[k].done(); dryFail(); }
@@ -1568,7 +1578,7 @@
   ClipH.prototype.done = function () { if (this.over) return; this.out(); try { if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: buffer player', e); } };
   ClipH.prototype.give = function (why) {   // the page plays it
     if (this.over) return; this.out(); CP.failed++; var s = 'buffer player: ' + why + '; the page plays it'; log('native core client: ' + s); try { if (host && host.pbLog) host.pbLog(s); } catch (e) { /* ignore */ }
-    try { if (this.o.fail) this.o.fail(); else if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: buffer player', e); }
+    try { if (this.o.fail) this.o.fail(why); else if (this.o.ended) this.o.ended(); } catch (e) { log('native core client: buffer player', e); }
   };
   ClipH.prototype.watch = function () { var h = this; clearTimeout(h.w); if (h.over) return; if (h.st !== 1) { h.w = setTimeout(function () { clipFeed(); h.watch(); }, 1000); return; } h.w = setTimeout(function () { h.done(); }, h.o.loop ? 10000 : (h.to - h.p0) / Math.max(1e-9, h.inc) / NC.sr * 1000 + 3000); };   // its end was never said (the engine speaks ten times a second)
   ClipH.prototype.stop = function (fade) { if (this.over) return; if (NC.on && tc) send({ t: 'player.stop', voices: Math.pow(2, this.voice), fade: numIn(fade, 0, 10, 0.005) }); this.done(); };
