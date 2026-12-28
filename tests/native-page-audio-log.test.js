@@ -16,7 +16,7 @@ const CLIP = new Function('require', '__dirname', part(PL, "const test = require
 // A logger on its own: the block in a vm, with what it asks of the page
 function log({ native = true, over = {} } = {}) {
   let now = 1000; const lines = [], errs = [];
-  const env = Object.assign({ window: native ? { thunderCore: {} } : {}, performance: { now: () => now }, pbLog: s => lines.push(s), tpLog: (w, e) => errs.push(w + ': ' + e.message), tp: { on: false }, hx: n => (n & 255).toString(16).toUpperCase().padStart(2, '0'), NT: 8, ROOT: 48,
+  const env = Object.assign({ pgWake() {}, window: native ? { thunderCore: {} } : {}, performance: { now: () => now }, pbLog: s => lines.push(s), tpLog: (w, e) => errs.push(w + ': ' + e.message), tp: { on: false }, hx: n => (n & 255).toString(16).toUpperCase().padStart(2, '0'), NT: 8, ROOT: 48,
     NC: () => env.N, NCON: () => !!(env.N && env.N.on), N: null, RCD: {}, pvBase: null, cache: [{ data: [1] }], slotAt: (a, i) => a[i], kit: { voices: [{}] }, isLivePad: () => false, isClV: () => false, isSyn: () => false, dryLiveC: () => null, Error }, over);
   vm.createContext(env); vm.runInContext(BLOCK, env);
   return { env, lines, errs, go: ms => { now += ms; }, run: c => vm.runInContext(c, env) };
