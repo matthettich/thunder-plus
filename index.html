@@ -123,6 +123,7 @@ body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow)>span:not(.lb){flex:1}
 body.fmob .tscr[data-v=fx] .tgrid .fxcue:empty{display:none}
 :root:root body.fmob .tscr .tgrid .fxpane, :root:root body.fmob .tscr .tgrid .ln.fxact{max-width:none}
 body.fmob .tscr.fxbare{padding-bottom:0}
+body.fmob .tscr[data-v=mixer] .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* rows too low for every dB figure */
 body.fmob .tscr.fxbare .tgrid{padding-top:0}
 body.fmob .tscr.fxbare .tgrid .ln:empty:not(.fxcue){display:none}
 body.fmob .tscr.fxbare #tInfo, body.fmob.nohints .tscr.fxbare .tinfo{display:none}
@@ -34483,7 +34484,7 @@ const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODF
 let fxPaneTop = 0;
 // FOLDED INST (GUI audit, 28 Dec): the list is cut to whole rows and a line under it names the groups further down; at the end of the list the line empties (it keeps its place).
 let instCueEl = null;
-function instFit(relayout){
+function instRowsFit(relayout){
   if (!(fmRH && tv === 'inst' && foldMob())){ if (instCueEl) instCueEl.hidden = true; if (grid.style.maxHeight) grid.style.maxHeight = ''; return; }
   if (!instCueEl){ instCueEl = el('div', 'mcue'); instCueEl.id = 'tInstMore'; grid.after(instCueEl); grid.addEventListener('scroll', () => { if (fmRH && tv === 'inst') instCue(); }); relayout = true; }
   if (relayout){
@@ -34492,7 +34493,7 @@ function instFit(relayout){
     const cu = grid.querySelector('.cur'), ln = cu && cu.closest('.ln');   // (the cut can hide the cursor's row: a row of margin, whole rows)
     if (ln){ const t = ln.offsetTop, h = grid.clientHeight; if (t - fmRH < grid.scrollTop) grid.scrollTop = t - fmRH; else if (t + 2 * fmRH > grid.scrollTop + h) grid.scrollTop = t + 2 * fmRH - h; }
   }
-  instCue();
+  if (relayout) instCue();   // (scrolling has its own listener: no layout reads on a redraw that changed nothing)
 }
 function instCue(){
   if (!instCueEl || instCueEl.hidden) return;
@@ -34500,17 +34501,20 @@ function instCue(){
   const names = more ? [...grid.querySelectorAll('.ln[data-g]')].filter(l => l.offsetTop >= end - 1).map(l => l.dataset.g) : [];
   setText(instCueEl, more ? ['▼ more below', ...names.slice(0, 3)].join(' · ') : '');
 }
-function fxPaneFit(rebuilt){
+let fxCapK = '', fxCapN = 0;   // the slots that fit, kept until the slot, the screen's text or its size changes
+function fxPaneFit(rebuilt, again = rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
   const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
   const slotLn = n => { const q = pane.querySelector('span[data-y="' + n + '"][data-x="0"]'); return q && q.closest('.ln'); };
   let last = all ? FXSLOTS : Math.min(4, FXSLOTS);
   // PHONE (GUI audit, 28 Dec): the cap is the room's, not the platform's. Empty slot: as many as fit with the row(s) under them (folded: EQ WINDOW; unfolded: ADD TO SLOT and EQ WINDOW), never under four.
-  if (isMobile() && !(A && A[cFxS])){
+  const capK = [cFxT, cFxS, fmRH, grid.clientHeight].join(':'); if (isMobile() && !(A && A[cFxS]) && !again && capK === fxCapK) last = fxCapN;
+  else if (isMobile() && !(A && A[cFxS])){
     let tail = 0, need = document.body.classList.contains('fmob') ? 1 : 2;
     for (let e = pane.nextElementSibling; e && need; e = e.nextElementSibling){ if (e.classList.contains('fxcue')) continue; tail += e.offsetHeight; if (e.firstChild) need--; }
     for (let n = FXSLOTS; n > last; n--){ const l = slotLn(n); if (l && pane.offsetTop + l.offsetTop + l.offsetHeight + tail <= grid.clientHeight + 1){ last = n; break; } }
-  }
+    fxCapK = capK; fxCapN = last;
+  } else fxCapK = '';
   const ln4 = slotLn(last);
   if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
   if (rebuilt) pane.scrollTop = fxPaneTop;
@@ -38650,7 +38654,7 @@ function fit(){
   // (GUI audit, 28 Dec) a computer's Pattern view: the automatic 11-13 px is what the default TEXT SIZE shows (80 % there used to make it 9); other sizes keep their proportion to it
   const of100 = phraseView && typeof tScaleDef === 'function' && !isMobile() && pvActive() ? tScaleDef() : 100;
     let px = fs * sc / of100;
-  if (fm && tv === 'mixer' && sc > 100) px = Math.min(px, Math.max(fs, grid.clientHeight / 21.3));   // (FOLDED MIXER: 20 rows take 21.3em at their tightest; fitCheck's three tries did not get there from 200 %)
+  if (fm && tv === 'mixer' && sc > 100) px = Math.min(px, ntr() > 16 ? fs : Math.max(fs, grid.clientHeight / 21.3));   // (FOLDED MIXER: 20 rows take 21.3em at their tightest; fitCheck's three tries did not get there from 200 %)
   scr.style.fontSize = Math.max(5, px).toFixed(2) + 'px';
   if (rule){ fpRH = Math.round(Math.max(5, fs * sc / 100) * rule.lh); grid.style.setProperty('--fprh', fpRH + 'px'); }
 }
@@ -38947,7 +38951,7 @@ function draw(){
     }
   } else if (tv === 'mixer'){
     const ucm = typeof mxStrips !== 'undefined' && mxStrips;
-    const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? {lab:30 * mixScale / 100 + 10, col:22 * mixScale / 100} : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
+    const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? (k => ({lab:30 * k + 10, col:22 * k}))(parseFloat(grid.style.getPropertyValue('--mxs')) || 1) : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
     if (ucm && grid.style.getPropertyValue('--mxn') !== String(mixN)) grid.style.setProperty('--mxn', mixN);
     const hd = [ucm ? {t:'    ', cls:'lb'} : '    ']; for (let t = T0; t < T1; t++) hd.push({t:d2(t + 1), cls:'th' + mc(t) + tkm(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' '); L.push(hd);
     // GAIN STAGING (27 Oct): the first row is TRIM (the track's input gain, before chains and its FX); VOL is the fader bar
@@ -39110,8 +39114,8 @@ function draw(){
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
   const relayout = rebuilt || lsig !== layoutSig; layoutSig = lsig;
   if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } mixSettle(); }
-  if (relayout && tv === 'fx' && isMobile()) fxPaneFit(false);   // (again: the title and info lines above now have this screen's height)
-  instFit(relayout);
+  instRowsFit(relayout);   // (first: leaving INST gives the list its full height back, which FX's slots are counted in)
+  if (relayout && tv === 'fx' && isMobile()) fxPaneFit(false, true);   // (again: the title and info lines above now have this screen's height)
   if (ufActive()){ const f = (tv === 'phrase' && pvActive() ? 'p' : 'n'); if (f !== fgPvWas){ fgPvWas = f; requestAnimationFrame(() => arrLayout(false)); } }   // Pattern view <-> the plain phrase: another default split
   if (relayout) fgPhMeasure();
   drawArr(PH);
@@ -39203,7 +39207,7 @@ let mixSetQ = 0, mixRO = null;
 function mixSettle(){
   if (tv !== 'mixer' || !(mxStrips || foldMob()) || mixSetQ || typeof requestAnimationFrame !== 'function') return;
   if (!mixRO && typeof ResizeObserver === 'function'){ mixRO = new ResizeObserver(() => mixSettle()); mixRO.observe(grid); }
-  mixSetQ = requestAnimationFrame(() => { mixSetQ = 0; if (view === 'tracker' && tv === 'mixer' && meterEls.length){ groupBoxes(); mixFaders(); } });
+  mixSetQ = requestAnimationFrame(() => { mixSetQ = 0; if (view === 'tracker' && tv === 'mixer' && meterEls.length){ groupBoxes(); mixFaders(); if (!mxStrips) grid.classList.toggle('mxtight', meterEls[0].offsetHeight < 0.78 * (parseFloat(scr.style.fontSize) || 11)); } });
 }
 function mixFaders(){
   let host = grid.querySelector('.mfhost:not(.mohost)');
@@ -40265,6 +40269,18 @@ $('dkSolo').addEventListener('click', () => { S.mix.forEach(m => m.solo = false)
 const DKFK = 'thunderplus-deckfold-v1';
 var dkPref = (() => { try { const v = localStorage.getItem(DKFK); return v === 'open' || v === 'fold' ? v : ''; } catch(e){ return ''; } })();
 var dkStay = false, dkAdded = false, dkSeen = null, dkMiniOn = false;
+// The panel never opens under the pointer: a click that lands on a track with effects waits for its release and the time a double-click may take, or the second click would hit the panel
+var dkDown = false, dkPressT = -1e9, dkOpenTm = 0;
+if (typeof document !== 'undefined' && document.addEventListener){ document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !isMobile()){ dkDown = true; dkPressT = performance.now(); } }, {capture:true, passive:true});
+  document.addEventListener('click', () => { dkPressT = performance.now(); }, {capture:true, passive:true});   // (a slow redraw between the press and its click counts too)
+  for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { if (dkDown){ dkDown = false; dkPressT = performance.now(); } }, {capture:true, passive:true}); }
+function deckOpenWait(){   // true: not now, and look again when the click is over
+  const left = dkDown ? 450 : 450 - (performance.now() - dkPressT); if (!dkMiniOn || !(left > 0)) return false;
+  if (!dkOpenTm) dkOpenTm = setTimeout(() => { dkOpenTm = 0; if (view === 'tracker') draw(); }, left + 10); return true;
+}
+// It opened over Arrange's lower rows: the cursor's row comes back into view
+function deckOpened(){ requestAnimationFrame(() => { try { if (view !== 'tracker' || dkMiniOn) return; draw();   // (Arrange takes its new height in this draw)
+  const VR = Math.max(2, arrRows()), y = cs.song.y; if (y > (arrV.top || 0) + VR - 1){ arrV.top = Math.min(255, y - VR + 1); draw(); } } catch(e){ tpLog('panel opened', e); } }); }
 function deckFoldReset(){ dkStay = dkAdded = false; dkSeen = null; }
 function deckFoldSet(v){ dkPref = v; dkStay = dkAdded = false; try { localStorage.setItem(DKFK, v); } catch(e){ tpLog('panel fold', e); } }
 function deckMiniWant(){
@@ -40274,7 +40290,7 @@ function deckMiniWant(){
   dkSeen = {s:S, t, n};
   if (dkAdded || dkPref === 'open') return false;
   if (dkPref === 'fold') return true;
-  if (n || deck.perfOn || dkModList().a.length) dkStay = true;   // PERFORM part: turned on by hand, so it is not folded away
+  if (!dkStay && (n || deck.perfOn || dkModList().a.length) && !deckOpenWait()) dkStay = true;   // PERFORM part: turned on by hand, so it is not folded away
   return !dkStay;
 }
 function deckMiniSet(on){
@@ -40282,7 +40298,7 @@ function deckMiniSet(on){
   dkMiniOn = on; $('tDeck').classList.toggle('mini', on);
   // the keys stay with the same control: the fader, M or S in the panel hand them to the bar's, and back
   const a = document.activeElement, pair = [['stVol', 'dkmVol'], ['stMute', 'dkmMute'], ['stSolo', 'dkmSolo']].find(p => a && a.id === p[on ? 0 : 1]);
-  $('dkMini').hidden = !on; $('dkBody').hidden = on;
+  $('dkMini').hidden = !on; $('dkBody').hidden = on; if (!on) deckOpened();
   if (pair) $(pair[on ? 1 : 0]).focus({preventScroll:true});
 }
 function deckMiniDraw(){
@@ -42721,11 +42737,11 @@ function drawArr0(PH){
     else { const pitch = (arrRowH() || arRH + 2) * 1.04, rows = Math.max(2, Math.floor((avail - 3) / pitch)); hg = Math.min(avail, Math.round(3 + rows * pitch)) + 'px'; }   // (×1.04: the gap every 4 rows)
     if (arrGrid.style.height !== hg) arrGrid.style.height = hg; }
   else if (!isMobile()) arrWholeRows();
-  else if (arrGrid.style.height) arrGrid.style.height = arrGrid.style.flex = '';
+  else if (arrGrid.style.height) arrGrid.style.height = arrGrid.style.flex = arrGrid.style.paddingBottom = '';
   arrSbw(); arrAlign(); arrFollowX(); arrBoxes();
   sxAfterArr();   // SONG EXTRAS: the loop's row numbers and the section lane
 }
-// (GUI audit, 28 Dec) a computer's side panel holds whole rows too: what is left under the last one stays empty. Measured only when the room or the row height changes.
+// (GUI audit, 28 Dec) a computer's side panel holds whole rows too: what is left under the last one stays empty. The rows are measured only when the room or the row height changes; the room itself is read each time.
 let arrWholeKey = '', arrWholeH = null;
 function arrWholeRows(){
   const f = arrEl.querySelector('.tafoot'), foot = f && f.offsetHeight || 0, avail = arrEl.clientHeight - arrGrid.offsetTop - foot, r = arrGrid.children, key = avail + '|' + arrGrid.style.getPropertyValue('--arh') + '|' + arrZoom + '|' + r.length;
@@ -45418,7 +45434,7 @@ function setView(v){
   if (v !== was) try { releaseKeys(); } catch(e){}   // KEYS PLAY: keys held on one screen don't hang on the next
   if (noEdFor(v)) v = 'synth';   // Mobile: no waves / chains editor unless Settings → App shows it (they still play)
   view = v === 'tracker' || v === 'waves' || v === 'chains' ? v : 'synth';
-  if (view !== was){ try { deckFoldReset(); } catch(e){} }   // (GUI audit, 28 Dec) the bottom panel's "stays open" ends with the view
+  if (view !== was){ try { deckFoldReset(); } catch(e){} const h = $('fpHelp'), q = $('fpQ'); if (h) h.hidden = true; if (q) q.setAttribute('aria-expanded', 'false'); }   // (GUI audit, 28 Dec) the bottom panel's "stays open" ends with the view
   if (view !== was) lastView = was;   // VIEW KEYS: Alt+` goes back there
   const tr = view === 'tracker', wv = view === 'waves', ch = view === 'chains';
   $('main').hidden = $('dock').hidden = tr || wv || ch; $('trk').hidden = !tr; $('wvView').hidden = !wv; $('chView').hidden = !ch;
