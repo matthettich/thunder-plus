@@ -4,9 +4,9 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = require('./helpers').read('index.html');
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const opt = { skip: !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 150000 };
-test('source: the rows are the computer\'s only, and the button runs the row\'s own tap', () => {
-  assert.match(src, /const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && !isMobile\(\)/);
-  for (const [, sel] of src.matchAll(/^(.*\.ln\.fxrow[^{]*)\{/gm)) assert.match(sel, /body:not\(\.mob\)/, sel);
+test('source: the rows are the computer\'s and the folded phone\'s, and the button runs the row\'s own tap', () => {
+  assert.match(src, /const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && \(!isMobile\(\) \|\| FXR\)/);
+  for (const [, sel] of src.matchAll(/^(.*\.ln\.fxrow[^{]*)\{/gm)) assert.match(sel, /body:is\(:not\(\.mob\), \.fmob\)|body\.fmob/, sel);   // the computer and the folded phone (GUI audit, 28 Dec)
   assert.match(src, /closest\('\.fxadd'\); if \(!b \|\| tv !== 'fx'\) return;.*rowsOf\('fx'\)\[k \+ 1\]\.tap\(\);/);
 });
 async function open(width, height, mobile) {
@@ -54,8 +54,8 @@ test('dragging a slot row with the mouse moves the slot and never changes an eff
     assert.deepEqual(takeErrors(B.errors), []);
   } finally { await B.close(); }
 });
-test('a phone keeps its rows', opt, async () => {
-  const { B, ev } = await open(390, 844, true);
+test('an unfolded phone keeps its rows (folded has the ruled ones: tests/folded-lists.test.js)', opt, async () => {
+  const { B, ev } = await open(690, 960, true);
   try { assert.deepEqual(await ev("[isMobile(), grid.querySelectorAll('.fxrow, .fxadd').length]"), [true, 0]); } finally { await B.close(); }
 });
 // The signal chain beside the list stays whole: nothing in the grid that paints (a background or a line) reaches under the stage.
