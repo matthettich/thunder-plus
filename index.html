@@ -27381,6 +27381,7 @@ function kitSnap(i){
 }
 function kitFlush(){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i); } }); }
 function undoStep(dir){
+  workT = performance.now();   // (27 Dec, owner) undo / redo is your hand on the song, from any route: FOLLOW's 4 s wait starts again, so it never pulls the cursor to the playhead right after
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
   if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; }
   try { recEndTake(); } catch(e){}   // REC: the take so far is a step of its own (recording goes on as a new take)
@@ -36873,6 +36874,7 @@ function cmdAction(a){
   fxpClose();
   takeLatch();
   const [c, n] = a.split(':');
+  if (c !== 'song' && c !== 'lpsel' && c !== 'save') workT = performance.now();   // (27 Dec) an edit from the command bar holds FOLLOW's 4 s wait like a key or a press on the grid (the transport keys don't)
   if (c === 'b') return bump(Math.sign(+n), Math.abs(+n) > 1);
   if (c === 'prev' || c === 'next'){
     const d = c === 'next' ? 1 : -1;
@@ -44353,6 +44355,7 @@ function drawKeypad(){
 }
 function kpAction(a){
   const [cmd, arg] = a.split(':'), n = +arg;
+  if (cmd !== 'play') workT = performance.now();   // (27 Dec) as the command bar: a keypad key holds FOLLOW's wait
   if (fxp.open){
     if (cmd === 'mv'){ if (arg === 'up' || arg === 'down') fxpMove(arg === 'down' ? 1 : -1); else fxpMove(arg === 'right' ? 8 : -8); return; }
     if (cmd === 'ent') return fxpChoose();
