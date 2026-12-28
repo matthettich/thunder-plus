@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 916; native = 916; main = 856
+## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 917; native = 916; main = 856
 
 - **Next: the owner tests N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed, then **N6** (his start prompt is in "NEXT, PLANNED" below). Do not start N6 before he says so.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
@@ -113,6 +113,24 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 917 (27 Dec 2026): Pump drums, the FM-1 firmware's kits as an engine
+
+Owner: "Can we add the drum sounds from the pump fm-1 firmware?" Engines `pmdrum` and `pmbass`, all in `core/pump-drums.js` (removable; without the file the app has no Pump drums). Ported from `fm1/app/drums.h` in the pump repo, same owner: 922 renders are bit-exact against that file built with gcc. It renders at 44.1 kHz, then `resample()`. Built by a Sonnet agent, checked by the lead.
+
+- **Choices:** Variation 0 is the kit with no random offset, and n is the nth hit since power-on, so a render is repeatable; MUT moves it. Preset levels are set near the neighbouring drum engines (kick +1, snare +4, hat +6, perc +4 dB). Not ported: PUMP ducking, the kit's VOLUME (fixed at 75), a retrigger cutting its own lane.
+- **Native apps:** nothing to do. The page renders these pads and sends them as audio, like LXR (read from the code, not yet run there).
+- **Selling:** `core/pump-drums.js` is the owner's own. Its sine and power-of-two constants are the ones in fm1-base (MPL-2.0): see THIRD_PARTY_NOTICES.
+- **Possible next:** the FM-1 presets page could send a kit straight to this engine, knob for knob (today it builds an approximation). That is a change to `fm1/presets/drums.js` in the pump repo.
+- [ ] **Fold 8:** pad Presets, Pump kit · FAULT: four pads load and sound like the FM-1's own. Turn Variation, or play one with MUT 20.
+- [ ] **Fold 8:** a hat with Hit on Accent rings longer. Hats and snares are about as loud as in other kits.
+
+## Mac app: a rare freeze inside WebKit's audio (found 27 Dec 2026), for N6
+
+The macOS layout sweep hung twice on 27 Dec (PR #1060's first run; the native build of 32a2797e) and passed in the runs between. Both hang samples show the same thing. The page's main thread is in `AudioWorkletGlobalScope::registerProcessor` → `DefaultAudioDestinationNode::restartRendering` → `SharedAudioDestination::stop` → `AudioDestinationResampler::stop`, waiting on a lock that never comes. The shell itself is idle. So when the first worklet of a context registers while that context is already running, WebKit restarts its output and can deadlock: the whole page freezes. It can happen to the owner too, at start or when a song first needs a worklet; nobody has reported it.
+
+- **Not yet tried (inferred from the stacks):** in the Mac app, add the page's worklet modules before the context first runs, or suspend it round `addModule`. N6 (no page audio in a native app) removes most of the cause: do this with it.
+- **Until then:** a failed "WKWebView sweep: layout.mjs" with "the shell did not answer in 60000 ms" is this. Read the hang sample to be sure, then re-run the job. A failed Mac job also holds back the rolling desktop link.
 
 ## To fix when next in native: a race in `desktop_drive_auth` (27 Dec 2026)
 
