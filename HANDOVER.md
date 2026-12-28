@@ -125,6 +125,13 @@ Owner: "Can we add the drum sounds from the pump fm-1 firmware?" Engines `pmdrum
 - [ ] **Fold 8:** pad Presets, Pump kit · FAULT: four pads load and sound like the FM-1's own. Turn Variation, or play one with MUT 20.
 - [ ] **Fold 8:** a hat with Hit on Accent rings longer. Hats and snares are about as loud as in other kits.
 
+## Mac app: a rare freeze inside WebKit's audio (found 27 Dec 2026), for N6
+
+The macOS layout sweep hung twice on 27 Dec (PR #1060's first run; the native build of 32a2797e) and passed in the runs between. Both hang samples show the same thing. The page's main thread is in `AudioWorkletGlobalScope::registerProcessor` → `DefaultAudioDestinationNode::restartRendering` → `SharedAudioDestination::stop` → `AudioDestinationResampler::stop`, waiting on a lock that never comes. The shell itself is idle. So when the first worklet of a context registers while that context is already running, WebKit restarts its output and can deadlock: the whole page freezes. It can happen to the owner too, at start or when a song first needs a worklet; nobody has reported it.
+
+- **Not yet tried (inferred from the stacks):** in the Mac app, add the page's worklet modules before the context first runs, or suspend it round `addModule`. N6 (no page audio in a native app) removes most of the cause: do this with it.
+- **Until then:** a failed "WKWebView sweep: layout.mjs" with "the shell did not answer in 60000 ms" is this. Read the hang sample to be sure, then re-run the job. A failed Mac job also holds back the rolling desktop link.
+
 ## To fix when next in native: a race in `desktop_drive_auth` (27 Dec 2026)
 
 `native/desktop/tests/test_drive_auth.cpp:129` failed once on the macOS runner (PR #1063, web files only; merged under the non-Mac rule). The test waits for `tokenJson` but not for `browserAnswer`, which the pretend browser's own thread sets: wait for both. The test, not the app.
