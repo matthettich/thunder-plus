@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 917; native = 916; main = 856
+## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 918; native = 917; main = 856
 
 - **Next: the owner tests N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed, then **N6** (his start prompt is in "NEXT, PLANNED" below). Do not start N6 before he says so.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
@@ -32,13 +32,13 @@ His words, shortened. Tick when merged; what was decided goes beside it.
 
 **Bugs**
 - [x] F1 Turning AUTO MASTER on shrank the mixer (phone). **Build 916, cause inferred: choosing the master row switched the panel to a shorter card. The Mixer screen itself never shrank in tests.**
-- [ ] F2 A line change in Arrange during playback seems to shrink the Arrange panel slightly. **Not reproduced in several layouts. Ask him: which layout, which tab of the panel.**
+- [ ] F2 A line change in Arrange during playback seems to shrink the Arrange panel slightly. **Not reproduced in several layouts. Ask him: which layout, which tab of the panel.** **His answer: unfolded, Passport on. Still not reproduced at 960x690 and 1010x870 (FOLLOW = PATTERN, long names, every row): the panel stays the same to the pixel. Needs a screen recording.**
 - [x] F3 CLN↓ of a large selection (32 patterns) on the Song page froze the screen. **Build 916: saved and drew once per block (about 40 s for 32 rows of 8 tracks), now once.**
-- [ ] F4 Undo on the Song page moved the cursor to the playhead. **Not reproduced as a jump on undo. With FOLLOW = PATTERN the cursor goes to the playing row after 4 s untouched (31 Oct design). Ask him: which FOLLOW.**
+- [x] F4 Undo on the Song page moved the cursor to the playhead. **Not reproduced as a jump on undo. With FOLLOW = PATTERN the cursor goes to the playing row after 4 s untouched (31 Oct design). Ask him: which FOLLOW.** **Build 918. He uses FOLLOW = PATTERN: undo, redo and off-grid edits now restart its 4 s wait.**
 - [x] F5 The Acid generator opens scrolled to the bottom. **Build 916.**
 - [x] F6 Gloss previews are too loud now. **Build 916: a pump synth starts 6 dB up since 23 Dec, and GLOSS was already 6 dB louder. Pads saved since then keep their level.**
 - [x] F7 Because of UNIQUE PER TRACK, EDIT + arrows cannot scroll a block to a pattern wanted more than once in a track (0E to 07 stopped at 08). **Build 916: stepping never copies on a track.**
-- [ ] F8 Tapping SONG once goes to Phrase. (He asked for that on 14 Dec where Arrange shows beside Phrase: check which layout he means before changing it.) **One tap goes to Phrase only where Arrange shows beside it (unfolded, computer), as he asked on 14 Dec. Folded goes straight to Song. Ask him if he wants that changed.**
+- [x] F8 Tapping SONG once goes to Phrase. (He asked for that on 14 Dec where Arrange shows beside Phrase: check which layout he means before changing it.) **One tap goes to Phrase only where Arrange shows beside it (unfolded, computer), as he asked on 14 Dec. Folded goes straight to Song. Ask him if he wants that changed.** **Build 918. His answer: Arrange with the first tap, Song with the second.**
 
 **Improvements**
 - [x] F9 GEN: set how long it runs (4 patterns, 7 patterns, the whole song). **Build 916: OVER, on every generator.**
@@ -49,7 +49,7 @@ His words, shortened. Tick when merged; what was decided goes beside it.
 - [ ] F14 Send the song's key to the FM-1 running the pump firmware, so its generators play in key. Needs both repos (pump: the firmware reads it; here: MIDI out sends it).
 
 **Questions**
-- [ ] F15 "When I turn loop on the playback jumps the cursor to the pattern playing and loops, is that expected?" **LOOP queues the row under the cursor, but the target moves with the cursor, so with FOLLOW = PATTERN the playing row loops. Not what 19 Dec decided. Ask him: fix the target at the press?**
+- [x] F15 "When I turn loop on the playback jumps the cursor to the pattern playing and loops, is that expected?" **LOOP queues the row under the cursor, but the target moves with the cursor, so with FOLLOW = PATTERN the playing row loops. Not what 19 Dec decided. Ask him: fix the target at the press?** **Build 918. His answer: lock to the row the cursor was on at the press.**
 - [x] F16 "Is there a way to add live pattern mutation to a sequence?" **Answered: per note, MUT / RNL / RND / PRB / NTH. Missing: one command that evolves a whole pattern or track, and a way to keep a pass.**
 
 ## NEXT, PLANNED (owner, 25 Dec 2026, 21:48): in the native apps, everything plays through the native engine
@@ -113,6 +113,14 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 918 (27 Dec 2026): the flight list's answers
+
+LOOP locks its row at the press (`loopQY`), undo / redo / off-grid edits restart FOLLOW's wait (`workT`), and SONG's first tap gives Arrange the keys. Built by a Sonnet agent, reviewed by the lead. Page only. Known limit: rows inserted or deleted while a loop is queued do not move the locked row number.
+
+- [ ] **Fold 8, FOLLOW on PATTERN:** while the song plays, put the cursor on a later row and press LOOP: it shows Q and that row, and that row loops when the song gets there.
+- [ ] **Fold 8, FOLLOW on PATTERN:** undo while playing, on Song and in Arrange: the cursor stays where it is.
+- [ ] **Fold 8, unfolded:** from the Mixer, tap SONG: the cursor is in Arrange. Tap again: the Song screen.
 
 ## Build 917 (27 Dec 2026): Pump drums, the FM-1 firmware's kits as an engine
 

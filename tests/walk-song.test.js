@@ -199,7 +199,7 @@ const sceneS = () => ({ song: [[0]], chainPatch: null, bpm: 120 });
 test('undo / redo and RELOAD: the chains patch, effects, route, mix and mastering, in that order', () => {
   for (const fn of ['undoStep', 'perfSongIn']) {
     const { log, g } = liveRig(), S = sceneS(), was = JSON.stringify(S); S.bpm = 99;
-    const f = take(Object.assign(g, { S, JSON, undoHeld: false, undoWant: false, undoQuiet: false, recTake: null, recEndTake: NOP, kitFlush: NOP, undo: { past: [{ k: 'S', j: was }], future: [], cur: JSON.stringify(S), busy: false, pend: false }, normSong: x => x, CH: {}, chApi: () => null, chainsDropFrame: NOP, saveSong: NOP, draw: NOP, toast: NOP, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+    const f = take(Object.assign(g, { performance, S, JSON, undoHeld: false, undoWant: false, undoQuiet: false, recTake: null, recEndTake: NOP, kitFlush: NOP, undo: { past: [{ k: 'S', j: was }], future: [], cur: JSON.stringify(S), busy: false, pend: false }, normSong: x => x, CH: {}, chApi: () => null, chainsDropFrame: NOP, saveSong: NOP, draw: NOP, toast: NOP, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
       cs: { song: { top: 0 } }, arrGrid: {}, arrRowAt: () => 0, arrRows: () => 4, arrKeepOff: 0, PumpFX: { _notifyAll: NOP }, clearTimeout: NOP, setTimeout: NOP, flushSong: NOP, kitUndoReset: NOP, console }), [fn]);
     if (fn === 'undoStep') f.undoStep(-1); else f.perfSongIn(was);
     assert.equal(S.bpm, 120); assert.deepEqual(log, [...SENT, 'rtAllFx', 'rtRoute', 'applyMix', 'mstSync'], fn);
