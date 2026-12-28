@@ -121,6 +121,8 @@ body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow.fxtrk{height:calc(var(--fmrh) - 4px)
 body.fmob .tscr[data-v=fx] .tgrid .ln.fxtrk>span.lb{width:7em; padding-left:10px; white-space:pre; overflow:hidden; flex:none}
 body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow)>span:not(.lb){flex:1}
 body.fmob .tscr[data-v=fx] .tgrid .fxcue:empty{display:none}
+body.fmob .tscr[data-v=fx] .tgrid .fxpane>.ln:empty{display:none}   /* (no blank line between TRACK and the slots, filled or not: they must not move) */
+:root:root body.fmob .tscr .tgrid .fxpane, :root:root body.fmob .tscr .tgrid .ln.fxact{max-width:none}
 body.fmob .tscr.fxbare{padding-bottom:0}
 body.fmob .tscr.fxbare .tgrid{padding-top:0}
 body.fmob .tscr.fxbare .tgrid .ln:empty:not(.fxcue){display:none}
@@ -4125,7 +4127,7 @@ body.fmob .tscr[data-v=mixer] .tgrid{display:flex; flex-direction:column}
 body.fmob .tscr:is([data-v=mixer], [data-v=inst]) .tinfo{margin-top:0; padding-top:1px}
 body.fmob .tscr:is([data-v=mixer], [data-v=fx], [data-v=inst]) .thd{font-size:.92em}   /* the title is not what grew */
 body.fmob .tscr:is([data-v=mixer], [data-v=inst]) #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
-body.fmob .tscr[data-v=mixer] .tgrid>.ln{display:flex; box-sizing:border-box; padding-right:4px; line-height:1; flex-shrink:1}
+body.fmob .tscr[data-v=mixer] .tgrid>.ln{display:flex; box-sizing:border-box; padding-right:6px; line-height:1; flex-shrink:1}   /* (6 px: the POLY frame stands just right of the last column, and fitCheck keeps 2 px clear) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span{flex:1 1 0; min-width:0; height:auto; display:flex; align-items:center; justify-content:center}
 body.fmob .tscr[data-v=mixer] .tgrid>.ln:not(.mxo)>span.lb:first-child{flex:0 0 2.9em; justify-content:flex-start}
 body.fmob .tscr[data-v=mixer] .tgrid>.mxh{flex:1 1 1.27em; min-height:1.2em; max-height:1.5em; margin-top:.9em}   /* room over it for MONO / POLY */
@@ -38368,7 +38370,9 @@ function fit(){
     fs = phraseFitBase;
     if (pvZoomed() && pvActive()){ pvApplyRH(); return; }   // PATTERN ZOOM: its own size, whole pixels a row (TEXT SIZE does not multiply it)
   } else { phraseFitBase = null; phraseFitScale = -1; }
-  scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
+  let px = fs * sc / 100;
+  if (fm && tv === 'mixer' && sc > 100) px = Math.min(px, Math.max(fs, grid.clientHeight / 21.3));   // (FOLDED MIXER: 20 rows take 21.3em at their tightest; fitCheck's three tries did not get there from 200 %)
+  scr.style.fontSize = Math.max(5, px).toFixed(2) + 'px';
   if (rule){ fpRH = Math.round(Math.max(5, fs * sc / 100) * rule.lh); grid.style.setProperty('--fprh', fpRH + 'px'); }
 }
 // (24 Dec) While the bottom panel is folded to its bar, the text is measured with it open (swapped back before anything paints): no jump when the first effect lands, and none on
@@ -38405,7 +38409,7 @@ function fitCheck(){
   const fs = parseFloat(scr.style.fontSize) || 14, over = end - bottom;
   // Too wide: Song and Mixer have 16 tracks (more than the 52 columns fit() allows for), and some fonts run
   // wider than measured, so the last tracks (or ARRANGE beside them) cut them off. Shrink to the widest line.
-  let right = 0; const rg = document.createRange(); lns.forEach(l => { rg.selectNodeContents(l); right = Math.max(right, rg.getBoundingClientRect().right); });
+  let right = 0; const rg = document.createRange(); lns.forEach(l => { if (l.classList.contains('mxlr')) return; rg.selectNodeContents(l); right = Math.max(right, rg.getBoundingClientRect().right); });   // (folded L / R lines clip to the width: old dots are not overflow)
   grid.querySelectorAll('.tgbox').forEach(b => { right = Math.max(right, b.getBoundingClientRect().right); });
   // Where the lines end in the CONTENT, not on screen: scrolled sideways to show the cursor (OUT, the Mixer's rightmost
   // cell, 27 Oct) the widest line ended right at the edge, at any size, so every try shrank a little and the last one
@@ -38570,6 +38574,7 @@ function draw(){
   if (tv === 'phrase' || tv === 'sect' || tv === 'song'){ cFxT = focusT(); }   // FOCUS TRACK: Arrange's cursor while it has the keys
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
   const FM = foldSync();   // FOLDED MIXER / FX / INST (GUI audit, 28 Dec)
+  if ((FM && (tv === 'fx' || tv === 'inst')) !== !!fmRH) fit();   // (their size is their own, and not every way here goes through a fit: the first visit must be the size of the second)
   scr.classList.toggle('fxbare', FM && tv === 'fx' && !(cFxT >= MT ? S.mfx : S.tfx[cFxT])[cs.fx.y >= 1 && cs.fx.y <= FXSLOTS ? cs.fx.y - 1 : cFxS]);
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
@@ -38890,7 +38895,7 @@ function chwSet(){
   const w = s.getBoundingClientRect().width / 10; s.remove();
   if (w > 0){ grid.style.setProperty('--chw', w.toFixed(3) + 'px'); chwKey = k;
     // (the folded line: the 2.9em label, the cells, six characters of peak, 4 px at the end)
-    mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 6 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w)) : MW; }
+    mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 8 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w)) : MW; }
 }
 try { document.fonts.addEventListener('loadingdone', () => { chwKey = ''; if (tv === 'mixer') chwSet(); }); } catch(e){}
 /* MIXER FADERS (owner, 24 Oct): a little bar over each track's meter at its fader level, on the meter's own scale (the
