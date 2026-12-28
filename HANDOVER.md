@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 916; native = 914; main = 856
+## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 916; native = 916; main = 856
 
 - **Next: the owner tests N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed, then **N6** (his start prompt is in "NEXT, PLANNED" below). Do not start N6 before he says so.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
@@ -113,6 +113,10 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## To fix when next in native: a race in `desktop_drive_auth` (27 Dec 2026)
+
+`native/desktop/tests/test_drive_auth.cpp:129` failed once on the macOS runner (PR #1063, web files only; merged under the non-Mac rule). The test waits for `tokenJson` but not for `browserAnswer`, which the pretend browser's own thread sets: wait for both. The test, not the app.
 
 ## Build 916 (27 Dec 2026): the owner's flight list, first part
 
