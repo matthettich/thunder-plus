@@ -7,7 +7,7 @@ test('source: the elements are moved, not copied, from applyUnfold and setView',
   assert.match(src, /function ufSynBar\(\)\{/);
   assert.match(src, /applyUnfold\(\)\{[^\n]*ufSynBar\(\); \}/);
   assert.match(src, /classList\.toggle\('synv', view === 'synth'\);[^\n]*\n  ufSynBar\(\);/);
-  assert.match(src, /cp\.after\(nm, pl, au, more\)/);
+  assert.match(src, /\(top\.querySelector\(':scope > \.setwrap:has\(#bFile\)'\) \|\| cp\)\.before\(nm, pl, au, more\)/);   // (left of folder / settings / play / CPU since 28 Dec)
   const css = src.match(/\/\* UNFOLDED SYNTH \(design step 3[\s\S]*?\/\* END UNFOLDED SYNTH \*\//);
   assert.ok(css);
   assert.doesNotMatch(css[0], /#[0-9a-fA-F]{6}\b|border-radius/, 'skin variables only, square');

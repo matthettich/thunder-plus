@@ -5,7 +5,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = require('./helpers').read('index.html');
 test('source: the rule is the plain Phrase view on the Mobile setup under 600 px; 16 rows, 11 px floor', () => {
   assert.match(src, /const PH_FOLDED = \{id:'fp', rows:16, min:11, max:13, /);
-  assert.ok(src.includes("const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;"));
+  assert.ok(src.includes("const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;"));
 });
 test('source: KEY HINTS starts off only on a new install on the Mobile setup, and a saved choice wins', () => {
   assert.match(src, /window\.tpFresh = !Object\.keys\(localStorage\)\.some/);
@@ -58,7 +58,7 @@ test('the size holds through PHRASE | PATTERN, other screens, the synth, unfold 
     await t.p.click('.pvseg button[data-pv="ph"]'); await t.wait(); await same('after PATTERN');
     for (const v of ['mixer', 'song', 'inst', 'fx']) { await t.go(v); assert.equal((await read(t.p)).fold, false, v); await t.go('phrase'); await same('after ' + v); }
     await t.go('synth'); await t.go('phrase'); await same('after the synth');
-    await t.p.setViewportSize({ width: 843, height: 700 }); await t.wait(900); const u = await read(t.p); assert.ok(!u.fold && !u.fprh, 'unfolded: the old sizing');
+    await t.p.setViewportSize({ width: 843, height: 700 }); await t.wait(900); const u = await read(t.p); assert.ok(!u.fold, 'unfolded: not the folded rule (the unfolded phone has its own since 28 Dec)');
     await t.p.setViewportSize({ width: 475, height: 694 }); await t.wait(900); await same('folded again');
     for (const [v, k] of [[60, 0.6], [150, 1.5], [200, 2]]) { await t.app(`setTScale(${v}); 0`); await t.wait(); const r = await read(t.p); assert.ok(Math.abs(r.fs - a.fs * k) < 0.05, v + ' % ' + r.fs); }
     await t.app('setTScale(100); 0'); await t.wait(); await same('100 % again');

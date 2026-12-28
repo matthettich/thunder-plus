@@ -1,13 +1,14 @@
-// DESKTOP FX SCREEN (24 Dec, design step 6): a track with no effects folds the bottom panel to a 36 px bar; it opens with the first effect by any route. Source pins always; real page opt-in: TP_BROWSER_TESTS=1.
+// DESKTOP FX SCREEN (24 Dec, design step 6): a track with no effects folds the bottom panel to a 36 px bar; it opens with the first effect by any route.
+// GUI AUDIT (28 Dec): the same bar on every tracker screen; once open it stays until FOLD, another view or another song; FOLD / EXPAND are remembered. Source pins always; real page opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
 const src = require('./helpers').read('index.html');
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const opt = { skip: !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 150000 };
-test('source: the fold is worked out on redraw and never saved', () => {
+test('source: the fold is worked out on redraw; only FOLD / EXPAND are saved, never into the panel\'s settings', () => {
   const f = src.slice(src.indexOf('function deckMiniWant(){'), src.indexOf('function deckLayout(){'));
-  assert.match(f, /tv !== 'fx' \|\| isMobile\(\)/); assert.doesNotMatch(f, /deckSave|setDeck|localStorage|deck\.\w+ =/);
-  assert.match(src, /function resetCursors\(\)\{ dkHold = null;/, 'another song drops EXPAND');
+  assert.match(f, /isMobile\(\) \|\| view !== 'tracker'/); assert.doesNotMatch(f, /deckSave|setDeck|localStorage|deck\.\w+ =/);
+  assert.match(src, /function resetCursors\(\)\{ deckFoldReset\(\);/, 'another song folds it again');
 });
 async function open(width, height, storage) {
   process.env.PLAYWRIGHT = PW;
@@ -21,7 +22,7 @@ async function open(width, height, storage) {
 const STATE = `(() => { const h = e => e && e.getBoundingClientRect().height | 0, p = grid.querySelector('.fxpane'), n = p ? [...p.querySelectorAll('span.lb[data-x="0"]')].filter(l => { const r = l.getBoundingClientRect(), q = p.getBoundingClientRect(); return +l.dataset.y >= 1 && +l.dataset.y <= 8 && r.top >= q.top - 3 && r.bottom <= q.bottom + 3; }).length : -1;
   return JSON.stringify({ mini: !$('dkMini').hidden, body: !$('dkBody').hidden, bar: h($('dkMini')), deck: h($('tDeck')), slots: n, dogs: !$('tStage').hidden && !$('tStageDogs').hidden, saved: localStorage.getItem('thunderplus-deck-v1'), y: cs.fx.y, font: scr.style.fontSize }); })()`;
 const DECK = JSON.stringify({ on: true, scope: true, inst: true, chn: false, fx: true, strip: true, h: 230, ws: 300, wf: 320, fxbar: true, perf: true, perfOn: false, mod: true });
-test('1440x900: empty track folds to the bar, every route opens it, the last effect folds it, EXPAND holds until the track changes, nothing saved', opt, async () => {
+test('1440x900: empty track folds to the bar, every route opens it, the last effect folds it, it stays open, EXPAND / FOLD are remembered, the panel\'s settings untouched', opt, async () => {
   const { B, ev, wait } = await open(1440, 900, { 'thunderplus-deck-v1': DECK });
   const st = async () => JSON.parse(await ev(STATE)), after = async s => { await ev(s + '; 0'); await wait(); return st(); };
   try {
@@ -41,25 +42,27 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
     r = await after("cs.fx.y = 3; draw()"); assert.equal(r.slots, 4, 'controls open: four'); assert.equal(r.dogs, false, 'no dogs with controls'); assert.equal(r.y, 3, 'the cursor stays');
     r = await after("S.tfx[0][2].on = false; draw()"); assert.equal(r.mini, false, 'switched off still counts');
     r = await after("S.tfx[0][2] = {type:'from-a-newer-build', on:true}; draw()"); assert.equal(r.mini, false, 'unknown type counts');
-    r = await after("S.tfx[0][2] = null; cs.fx.y = 1; draw()"); assert.equal(r.mini, true, 'folds again'); assert.equal(r.saved, DECK);
+    r = await after("S.tfx[0][2] = null; cs.fx.y = 1; draw()"); assert.equal(r.mini, false, 'stays open: it does not jump about'); assert.equal(r.saved, DECK);
+    r = await after("setView('synth'); setView('tracker'); go('fx')"); assert.equal(r.mini, true, 'another view: folded again');
     // undo brings an effect back
     await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); draw(); 0"); await B.page.waitForTimeout(1200);
     r = await after("S.tfx[0][0] = null; fxChanged(0); draw()"); await B.page.waitForTimeout(1200); r = await after("undoStep(-1)"); assert.equal(r.mini, false, 'undo opens it');
-    r = await after("S.tfx[0].fill(null); draw()"); assert.equal(r.mini, true);
-    // EXPAND holds on this track, through another screen; another track drops it
-    await B.page.click('#dkmOpen'); await wait(); r = await st(); assert.equal(r.mini, false); assert.equal(r.saved, DECK);
-    r = await after("go('mixer')"); r = await after("go('fx')"); assert.equal(r.mini, false, 'still held');
-    r = await after("cFxT = 1; draw()"); assert.equal(r.mini, true); r = await after("cFxT = 0; draw()"); assert.equal(r.mini, true, 'the hold is gone');
-    // master: the same rule, no M, S or CHAINS
+    r = await after("S.tfx[0].fill(null); resetCursors(); cFxT = 0; cs.fx.y = 1; draw()"); assert.equal(r.mini, true, 'another song: folded');
+    // the master: the same rule, no M, S or CHAINS
     r = await after("cFxT = MT; draw()"); assert.equal(r.mini, true);
     assert.deepEqual(await ev("[$('dkmT').textContent, $('dkmMS').hidden, $('dkmChn').hidden]"), ['MASTER OUT', true, true]);
-    r = await after("S.mfx[0] = freshTfx('eq'); draw()"); assert.equal(r.mini, false); await after("S.mfx[0] = null; cFxT = 0; draw()");
-    // the other screens never fold, and the panel and grid don't move stepping through tracks
+    r = await after("S.mfx[0] = freshTfx('eq'); draw()"); assert.equal(r.mini, false); await after("S.mfx[0] = null; cFxT = 0; resetCursors(); draw()");
+    // every tracker screen folds, and the panel and grid don't move stepping through empty tracks
     for (const v of ['song', 'phrase', 'mixer', 'mod']) {
-      await ev(`go('${v}'); 0`); await wait(); const boxes = [];
+      await ev(`go('fx'); S.tfx.forEach(c => c.fill(null)); S.perf && (S.perf.lfo = {}); deckFoldReset(); go('${v}'); 0`); await wait(); const boxes = [];
       for (const t of [0, 1, 3]) { await ev(`cTrack = cFxT = cs.song.x = cs.mixer.x = ${t}; draw(); 0`); await wait(); boxes.push(await ev("JSON.stringify([$('tDeck').getBoundingClientRect(), grid.getBoundingClientRect(), $('dkMini').hidden])")); }
-      assert.equal(new Set(boxes).size, 1, v); assert.match(boxes[0], /true\]$/, v);
+      assert.equal(new Set(boxes).size, 1, v); assert.match(boxes[0], /false\]$/, v);
     }
+    // EXPAND and FOLD are remembered and win over the rule
+    await ev("go('fx'); cFxT = 0; draw(); 0"); await wait();
+    await B.page.click('#dkmOpen'); await wait(); r = await st(); assert.equal(r.mini, false); assert.equal(r.saved, DECK);
+    r = await after("cFxT = 1; draw()"); assert.equal(r.mini, false, 'still open on another track');
+    await B.page.click('#dkFold'); await wait(); assert.equal((await st()).mini, true);
     assert.equal((await st()).saved, DECK);
     assert.deepEqual((await import('./sweep/ui-lib.mjs')).takeErrors(B.errors), []);
   } finally { await B.close(); }
@@ -87,15 +90,18 @@ for (const [w, h] of [[1024, 700], [1440, 900]]) test(`${w}x${h}, panel 500 px: 
   const { B, ev, wait } = await open(w, h, { 'thunderplus-deck-v1': JSON.stringify({ h: 500 }) });
   try {
     // (the same empty track both ways, open by EXPAND: with an effect the FX screen's own hint lines differ, and go() measures with the lines of the screen it leaves)
-    const size = async (open, v) => { await ev(`go('fx'); dkHold = ${open} ? 0 : null; cFxT = 0; cTrack = 0; cs.song.x = 0; draw(); 0`); await wait();
+    const size = async (open, v) => { await ev(`go('fx'); dkPref = ${open} ? 'open' : 'fold'; cFxT = 0; cTrack = 0; cs.song.x = 0; draw(); 0`); await wait();
       assert.equal(await ev('dkMiniOn'), !open); await ev(`go('${v}'); 0`); await wait(); await ev('fit(); draw(); 0'); await wait(); return ev('scr.style.fontSize'); };   // (one settling refit both ways: Phrase keeps the size go() gave it)
-    for (const v of ['song', 'phrase', 'sect', 'inst', 'mixer', 'mod', 'project']) await size(false, v);   // (a screen's first visit settles its own size)
-    for (const v of ['song', 'phrase', 'sect', 'inst', 'mixer', 'mod', 'project']) assert.equal(await size(false, v), await size(true, v), v);
+    for (const v of ['song', 'phrase', 'inst', 'mixer', 'mod', 'project']) await size(false, v);   // (a screen's first visit settles its own size)
+    for (const v of ['song', 'inst', 'mixer', 'mod', 'project']) assert.equal(await size(false, v), await size(true, v), v);
+    // (GUI audit, 28 Dec) Pattern view takes the room it really has, so 32 rows fit: between 11 and about 13 px either way
+    const f = parseFloat(await size(false, 'phrase')), o = parseFloat(await size(true, 'phrase'));
+    assert.ok(o >= 11 && f >= o && f <= 13.1, `${o} open, ${f} folded`);
   } finally { await B.close(); }
 });
 test('the dogs give way to a long chain; SOLO · CLEAR on the bar; a duplicated track, a mixer step, a song put back, master effects, a bus track and FOLLOW', opt, async () => {
   const { B, ev, wait } = await open(1440, 900, {});
-  const after = async s => { await ev(s + '; 0'); await wait(); return ev('dkMiniOn'); };
+  const after = async s => { await ev((/fill\(null\)/.test(s) ? 'deckFoldReset(); ' : '') + s + '; 0'); await wait(); return ev('dkMiniOn'); };
   try {
     assert.equal(await ev('stgFxDogs'), true);
     await after("for (let k = 0; k < 7; k++) S.tfx[0][k] = freshTfx(k === 3 ? 'compressor' : 'eq'); cs.fx.y = 8; draw()");

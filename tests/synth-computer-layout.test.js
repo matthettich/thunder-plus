@@ -40,8 +40,10 @@ for (const [w, h, cols, names] of [[1024, 768, 2, true], [1100, 800, 1, false], 
       assert.equal(m.steps.length, 2); assert.deepEqual(m.steps.map(q => Math.round(q.h)), [40, 40]); assert.equal(Math.round(m.steps[0].t), Math.round(m.steps[1].t)); assert.ok(m.steps[0].t >= nm.b);
       assert.ok(Math.abs(m.steps[0].w - m.steps[1].w) <= 1, 'Engine and Preset equal: ' + m.steps.map(q => q.w));
       assert.ok(Math.abs(m.steps[1].r - aud.r) <= 1 && Math.abs(m.steps[0].l - nm.l) <= 1, 'row two spans row one');
-      assert.ok(m.screen.t >= m.steps[0].b && Math.abs(m.screen.l - nm.l) <= 1 && Math.abs(m.screen.r - aud.r) <= 1, 'waveform across the column');
-      assert.ok(Math.abs(m.level.top - m.tune.top) < 1 && m.level.right < m.tune.left && m.level.top >= m.screen.b, 'Level beside Tune, under the waveform');
+      const low = h < 800;   // (GUI audit, 28 Dec) a short computer window: the waveform is drawn behind the Shape curves, its own box is gone
+      assert.equal(await t.p.evaluate(() => document.getElementById('vRight').classList.contains('shwave')), low);
+      if (!low) assert.ok(m.screen.t >= m.steps[0].b && Math.abs(m.screen.l - nm.l) <= 1 && Math.abs(m.screen.r - aud.r) <= 1, 'waveform across the column');
+      assert.ok(Math.abs(m.level.top - m.tune.top) < 1 && m.level.right < m.tune.left && m.level.top >= (low ? m.steps[0].b : m.screen.b), 'Level beside Tune, under the waveform');
       assert.ok(m.cardTop >= m.level.bottom && m.fold.t >= m.cardBot, 'then the engine card, then the Pad line');
       assert.ok(m.oneLine, 'the Pad summary is one line');
       assert.equal(m.cols, cols, 'slider columns');
