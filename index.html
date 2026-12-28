@@ -130,6 +130,9 @@ body.mob .deskmenu{display:none}
 @media (min-width:900px) and (max-width:1440px){ body .top{gap:6px} #bFile, #bEdit, #bView, #bAud, .top #bSet, #bUpd, .top #tKeyTrans{padding:0 8px}
   /* SYNTH UX C (13 Nov): one row at 1280: the level meter and the kit name give up width first (the buttons keep theirs) */
   body:not(.mob) .top .hmeter{flex:1 1 100px; min-width:80px} body:not(.mob) .top .kitname{width:92px} }
+/* (GUI audit, 28 Dec) computers from 1280 px: one line, always. The meter and the kit name give up width first. */
+@media (min-width:1280px){ body:not(.mob) .top{flex-wrap:nowrap} body:not(.mob) .top > *{flex-shrink:0} body:not(.mob) .top .hmeter{flex-shrink:1; min-width:40px} body:not(.mob) .top .kitname{flex-shrink:1; min-width:56px} }
+@media (min-width:1280px) and (max-width:1365px){ body:not(.mob) .top{padding-inline:8px} body:not(.mob) .ttabbar .ttabs button{padding-inline:11px} }   /* (the tabs give KEY's width, so tabs and transport stay on one line) */
 #bFile.on, #bEdit.on, #bView.on, #bAud.on, .top #bSet.on{background:var(--ink); color:var(--inv); border-color:var(--ink)}
 .top #bSet .setg{width:18px; height:18px}
 .top #bSet .setx{font-size:var(--fs-3)}
@@ -2389,6 +2392,7 @@ body.arrvis.arrnarrow .tside{display:none}
 body.arrsmall .tarr{width:240px} body.arrsmall .tath, body.arrsmall .tagrid .ar{grid-template-columns:18px var(--arcols, repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))); gap:1px; padding:0 6px}
 body.arrtiny .tarr{width:200px} body.arrtiny:not(.asong) .tagrid b{color:transparent}
 .tarr.arnolab .tagrid b{color:transparent !important}   /* blocks too narrow for a three-digit number */
+.tarr.arsmallnum .tagrid b{font-size:0}
 /* ARRANGE as the Song screen (CLASSIC SONG off): the panel sits in the screen in the text grid's place, full width at any
    size, without its grip, its ARRANGE label or its tips (the screen's own title, info and hint lines do those jobs). */
 body.asong .tarr{display:flex; width:auto !important; flex:1 1 auto; min-height:0; border-left:0; margin-top:.3em; font-size:14px}
@@ -2797,6 +2801,13 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 .tscr .pvseg button,.tscr .pvbar button{min-height:0; padding:.32em .6em; border:1px solid var(--ts-ink); border-radius:0; background:transparent;
   color:var(--ts-ink); font:inherit; letter-spacing:inherit; gap:0}
 .tscr .pvseg button + button{border-left:0}
+/* (GUI audit, 28 Dec) computers, Pattern view: its title-line buttons 24 px high, 11 px words */
+body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])){gap:6px}
+body:not(.mob) #tStagePhT{font-size:11px}
+body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) :is(.pvbar, .pvbar > *){font-size:11px}
+body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) .pvbar{gap:.2em}
+body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) :is(.pvbar, .pvseg) button{min-height:24px; padding:0 4px; font-size:11px}
+body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) .pvseg{font-size:11px}
 /* DANCE · DRUM · KEYS · HIDE: the Phrase stage's switch, at the right of the title line, in PHRASE | PATTERN's look */
 .thd > .tsub{margin-left:auto}
 /* TITLE LINE FIT (owner, 20 Oct: with the side panel open, PHRASE | PATTERN ran over the track name). The left group
@@ -2937,7 +2948,7 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 #tDeck.fxbar .stms{grid-column:5; gap:6px}
 #tDeck.fxbar .stms button{height:26px; font-size:var(--fs-2)}
 #tDeck.fxbar .stpan{grid-column:1 / 6}
-/* FOLDED TO A BAR (24 Dec, design step 6): on the computer's FX screen a track with no effects needs no panel, so one 36 px line stands in for it (deckLayout) */
+/* FOLDED TO A BAR (24 Dec, design step 6): a track with no effects (and, GUI audit 28 Dec, no LFOs; every tracker screen) needs no panel on a computer, so one 36 px line stands in for it (deckLayout) */
 .tdeck.mini .dkgrip{display:none}
 .dkmini{display:flex; align-items:stretch; height:36px; min-width:0; overflow:hidden; font-family:var(--mono); font-size:var(--fs-2); white-space:nowrap}
 .dkmini[hidden]{display:none}
@@ -3118,6 +3129,8 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 .dkh .dki{font-size:var(--fs-2); color:var(--ttl-mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; flex:1 1 auto}
 .dkh .dksp{flex:1 1 0}
 .dkoffs{display:none}   /* the old + buttons for hidden parts: parts fold now instead */
+.dkh .dkfold{min-height:0; height:17px; padding:0 7px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; border:1px solid var(--line); background:var(--panel); color:var(--ink); flex:none; position:relative; z-index:5}   /* FOLD (GUI audit, 28 Dec; over the resize grip that reaches into the header) */
+body.mob .dkh .dkfold{display:none}
 .dkh .dkx{min-height:0; height:17px; width:22px; padding:0; font-size:var(--fs-2); border:1px solid var(--line); background:var(--panel); flex:none}
 .dkh .dksolo{min-height:0; height:17px; padding:0 6px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; border:0; background:var(--meter-hot); color:#1b2130; flex:none}
 .dkb{flex:1; min-height:0; display:flex; flex-direction:column; padding:6px 10px 8px}
@@ -4156,6 +4169,12 @@ body.foldph .tscr #tHint{grid-column:1 / -1; font-size:9.6px; line-height:1.35; 
 body.foldph .tscr #tHint.open{height:auto}
 body.foldph.nohints #fpQ{display:block; position:relative; min-width:24px; min-height:0; height:18px; padding:0 7px; font:700 11.5px/1 var(--mono); border:1px solid var(--ts-ink); border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; cursor:pointer}
 body.foldph.nohints #fpHelp:not([hidden]){display:flex; position:absolute; left:6px; right:6px; bottom:25px; max-height:calc(100% - 31px); z-index:6; flex-direction:column; background:var(--ts-bg); color:var(--ts-ink); border:2px solid var(--ts-ink); font:400 12px/1.5 var(--mono)}
+/* (GUI audit, 28 Dec) computers, KEY HINTS off: one status line with "?" at its right; the hints open over the screen */
+body.nohints:not(.mob) .tscr .tinfo{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:8px}
+body.nohints:not(.mob) .tscr #tInfo{height:24px; line-height:12px; overflow:hidden; align-content:center; margin:0}
+body.nohints:not(.mob) #fpQ{display:block; min-width:28px; min-height:0; height:24px; padding:0 7px; font:700 12px/1 var(--mono); border:1px solid var(--ts-ink); border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; cursor:pointer}
+body.nohints:not(.mob) #fpHelp:not([hidden]){display:flex; position:absolute; right:12px; width:min(520px, calc(100% - 24px)); bottom:36px; max-height:calc(100% - 44px); z-index:6; flex-direction:column; background:var(--ts-bg); color:var(--ts-ink); border:2px solid var(--ts-ink); font:400 12px/1.5 var(--mono); touch-action:auto}
+body.nohints:not(.mob) #fpHelp .fphh button{min-width:32px; min-height:28px}
 #fpHelp .fphh{display:flex; align-items:center; justify-content:space-between; flex:none; padding-left:10px; font-weight:700; border-bottom:1px solid var(--ts-ink)}
 #fpHelp .fphh button{min-width:40px; min-height:40px; border:0; border-radius:0; background:transparent; color:var(--ts-ink); box-shadow:none; font:700 18px/1 var(--mono)}
 #fpHelp .fphl{overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain; padding:4px 10px}
@@ -4763,14 +4782,14 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     <div class="tdeck" id="tDeck" hidden>
       <div class="dkgrip" id="dkGrip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the panel" title="Drag to resize · double-click: default height"></div>
       <span class="dkoffs" id="dkOffs"></span>
-      <span class="dktail" id="dkTail"><button type="button" class="dksolo" id="dkSolo" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><button type="button" class="dkx" id="dkHide" title="Hide the panel (Settings → Screen → Bottom of the screen brings it back)" aria-label="Hide the panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button></span>
-      <div class="dkmini" id="dkMini" role="group" aria-label="Bottom panel, folded: no effects on this track" hidden>
+      <span class="dktail" id="dkTail"><button type="button" class="dksolo" id="dkSolo" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><button type="button" class="dkfold" id="dkFold" title="Fold the panel to one line (EXPAND opens it again; your choice is remembered)">FOLD</button><button type="button" class="dkx" id="dkHide" title="Hide the panel (Settings → Screen → Bottom of the screen brings it back)" aria-label="Hide the panel"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button></span>
+      <div class="dkmini" id="dkMini" role="group" aria-label="Bottom panel, folded" hidden>
         <div class="dkm"><b>FX</b><span id="dkmFxV">none</span><button type="button" id="dkmFxAdd" title="Add an effect">+ ADD</button></div>
         <div class="dkm"><b>MOD</b><button type="button" class="dkmtx" id="dkmModV" title="Open MOD for this track"></button><button type="button" id="dkmModAdd" title="Add an LFO">+ ADD</button></div>
         <div class="dkm dkmchn" id="dkmChn"><b>CHAINS</b><button type="button" class="dkmtx" id="dkmChnV" title="Open chains"></button></div>
         <i class="dkmsp"></i>
         <div class="dkm dkmst"><b id="dkmT">TRACK</b><div class="dkmfad" id="dkmVol" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="255"><i class="dkmtr"></i><i class="dkmfill"></i><u></u><b></b></div><output id="dkmVolV"></output><button type="button" class="dkmsc" id="dkmSoloClr" hidden title="A track is soloed, so the others are silent. Tap to clear every solo">SOLO · CLEAR</button><span class="stms" id="dkmMS"><button type="button" class="mu" id="dkmMute" aria-pressed="false" title="Mute this track">M</button><button type="button" class="so" id="dkmSolo" aria-pressed="false" title="Solo this track (the others go silent)">S</button></span></div>
-        <div class="dkm"><button type="button" id="dkmOpen" title="Open the whole panel until the track changes">EXPAND</button></div>
+        <div class="dkm"><button type="button" id="dkmOpen" title="Open the whole panel (your choice is remembered; FOLD on the panel folds it)">EXPAND</button></div>
       </div>
       <div class="dkbody" id="dkBody">
         <section class="dks" id="dkScope" data-s="scope"><div class="dkh"><button type="button" class="dkt" data-k="scope">SCOPE</button><span class="dki">master · 20 Hz – 20 kHz</span></div>
@@ -10518,7 +10537,7 @@ setTimeout(() => { const b = document.getElementById('appBuild'); if (b) b.textC
    line under the screens (NOW inst … · EDIT … · PLAY …) and the tips under Arrange. The info line above it stays (what the
    command under the cursor is and what its value does). */
 const KHK = 'thunderplus-keyhints-v1';
-let keyHints = (() => { try { return localStorage.getItem(KHK) !== '0'; } catch(e){ return true; } })();
+let keyHints = (() => { try { const v = localStorage.getItem(KHK); return v == null ? isMobile() : v !== '0'; } catch(e){ return true; } })();   // (GUI audit, 28 Dec) a computer that never chose starts with them off, behind "?"; a choice made either way is kept
 function keyHintsApply(){ document.body.classList.toggle('nohints', !keyHints); }
 function setKeyHints(on){ keyHints = !!on; try { localStorage.setItem(KHK, on ? '1' : '0'); } catch(e){} keyHintsApply(); try { scheduleRefit(true); draw(); } catch(e){} }
 // (24 Dec, folded Phrase) a new install on a phone starts with KEY HINTS off (the folded Phrase view has "?" for them); a saved choice, or an install that never chose, keeps what it shows now
@@ -33135,7 +33154,7 @@ function phraseToCursor(){
   if (x >= MT || (typeof isBusT === 'function' && isBusT(x))) return;
   if (cid >= 0){ const p = firstPhrase(cid); cSect = cid; if (p >= 0) cPhrase = p; return; }
   const fp = freePhrase(); if (fp < 0) return; cPhrase = fp; cs.phrase.y = 0; pendPlace = {x, y, p:fp}; }
-function resetCursors(){ dkHold = null; fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
+function resetCursors(){ deckFoldReset(); fxOpenedOnce = false; cSect = cPhrase = cInst = cTrack = cFxT = cFxS = 0; for (const k in cs) Object.assign(cs[k], {x:0, y:0, top:0}); selA = null; }
 // A song's pattern numbering starts at 00. last.sect/last.phrase are the last sect/phrase NUMBER placed, and
 // they seed the first empty cell you type into — so a new song used to inherit the old song's number (a new
 // song began at 06 after the last one ended at 05). They are song-scoped, so reset them with the song.
@@ -36076,7 +36095,17 @@ function topSelVis(){
   const on = view === 'tracker' && inMode === 'keys';
   { const b = $('tKeyTrans'); if (b) b.hidden = !on; } { const b = $('tLoopTop'); if (b) b.hidden = true; }
   if (!on && xposeArm){ xposeArm = false; keyVis(); }
+  keyTransPlace();
 }
+// (GUI audit, 28 Dec) on a computer 1280 px wide or more the top bar keeps one line: TRANSPOSE ▲▼ sits beside TRANSP − / + as KEY ▲▼. The same element moves, so its click, MIDI learn and tooltip go with it.
+var mqKeyWide = matchMedia('(min-width:1280px)');
+function keyTransPlace(){
+  const b = $('tKeyTrans'), up = $('tXposeUp'); if (!b || !up) return;
+  const wide = !isMobile() && mqKeyWide.matches; if (wide === (b.parentNode === up.parentNode)) return;
+  if (wide){ up.after(b); b.classList.replace('tsong', 'rv'); const t = document.createElement('small'), v = document.createElement('b'); t.textContent = 'KEY'; v.textContent = '▲▼'; b.replaceChildren(t, v); }
+  else { $('tSong').before(b); b.classList.replace('rv', 'tsong'); b.textContent = 'Transpose ▲▼'; }
+}
+mqKeyWide.addEventListener('change', () => { keyTransPlace(); try { patFit(); } catch(e){} });
 function loopFor(view){
   if (!loopSel || !GRIDV.has(view)) return null;
   if (!lsLock && selA && selA.v === view && !onPset()){ const r = selRect(); loopArm = {v:view, y0:r.y0, y1:r.y1}; }   // (LOCK: LP.SEL's rows hold)
@@ -38252,7 +38281,7 @@ function measure(force){
 let phraseFitBase = null, phraseFitScale = -1;
 function fit(){
   if (view !== 'tracker') return;
-  if (typeof dkMiniOn !== 'undefined' && dkMiniOn) return fitAsOpen();
+  if (typeof dkMiniOn !== 'undefined' && dkMiniOn && !(pvActive() && !isMobile())) return fitAsOpen();   // (GUI audit, 28 Dec) Pattern view on a computer: the room the folded panel frees is for rows
   fitTries = 0; layoutSig = ''; grid.classList.remove('pvrh');   // (PATTERN ZOOM sets it again below, when it is on)
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
@@ -38281,7 +38310,9 @@ function fit(){
     fs = phraseFitBase;
     if (pvZoomed() && pvActive()){ pvApplyRH(); return; }   // PATTERN ZOOM: its own size, whole pixels a row (TEXT SIZE does not multiply it)
   } else { phraseFitBase = null; phraseFitScale = -1; }
-  scr.style.fontSize = Math.max(5, fs * sc / 100).toFixed(2) + 'px';
+  // (GUI audit, 28 Dec) a computer's Pattern view: the automatic 11-13 px is what the default TEXT SIZE shows (80 % there used to make it 9); other sizes keep their proportion to it
+  const of100 = phraseView && typeof tScaleDef === 'function' && !isMobile() && pvActive() ? tScaleDef() : 100;
+  scr.style.fontSize = Math.max(5, fs * sc / of100).toFixed(2) + 'px';
   if (rule){ fpRH = Math.round(Math.max(5, fs * sc / 100) * rule.lh); grid.style.setProperty('--fprh', fpRH + 'px'); }
 }
 // (24 Dec) While the bottom panel is folded to its bar, the text is measured with it open (swapped back before anything paints): no jump when the first effect lands, and none on
@@ -39863,14 +39894,23 @@ $('dkHide').addEventListener('click', () => { setDeck('on', false); toast('Panel
 $('dkSolo').addEventListener('click', () => { S.mix.forEach(m => m.solo = false); mixChanged(); draw(); toast('Solo cleared: every track plays'); });
 // Shown in KEYS mode when the keypad is off and the panel is on. The shown-sections' buttons sit in their own
 // headers; hidden sections wait as dashed "+" buttons in the first header, and ✕ (and SOLO) in the last.
-/* FOLDED TO A BAR (24 Dec, design step 6): worked out from the song on every redraw, never saved (deck and thunderplus-deck-v1 are as the user left them), so an effect from any route (+ ADD, the slot list, a command,
-   paste, undo, a song load, a preset) opens the panel. Only the FX screen, only on the computer; the master and bus tracks by the same rule. A slot holding anything counts: switched off, or a newer version's type.
-   EXPAND (dkHold: the track it was pressed on) holds until the track the panel follows changes, or another song is loaded. */
-var dkHold = null, dkMiniOn = false;
+/* FOLDED TO A BAR (24 Dec, design step 6; GUI audit, 28 Dec: every tracker screen, computer only). A track with no effects and no LFOs leaves the panel folded to one line. It must not
+   jump about as the cursor moves: reaching a track that has some opens it, and it stays open until FOLD, another view or another song (deckFoldReset). FOLD and EXPAND are remembered
+   (DKFK) and win over that rule; an effect added (any route: + ADD, the slot list, paste, undo, a preset) opens it all the same. deck and thunderplus-deck-v1 are not touched. */
+const DKFK = 'thunderplus-deckfold-v1';
+var dkPref = (() => { try { const v = localStorage.getItem(DKFK); return v === 'open' || v === 'fold' ? v : ''; } catch(e){ return ''; } })();
+var dkStay = false, dkAdded = false, dkSeen = null, dkMiniOn = false;
+function deckFoldReset(){ dkStay = dkAdded = false; dkSeen = null; }
+function deckFoldSet(v){ dkPref = v; dkStay = dkAdded = false; try { localStorage.setItem(DKFK, v); } catch(e){ tpLog('panel fold', e); } }
 function deckMiniWant(){
-  const t = focusT(); if (dkHold !== null && dkHold !== t) dkHold = null;
-  if (tv !== 'fx' || isMobile() || dkHold !== null) return false;
-  const A = t === MT ? S.mfx : S.tfx[dkTrack()]; return !(A && A.some(Boolean));
+  if (isMobile() || view !== 'tracker') return false;
+  const t = focusT(), A = t === MT ? S.mfx : S.tfx[dkTrack()], n = A ? A.filter(Boolean).length : 0;
+  if (dkSeen && dkSeen.s === S && dkSeen.t === t && n > dkSeen.n) dkAdded = true;
+  dkSeen = {s:S, t, n};
+  if (dkAdded || dkPref === 'open') return false;
+  if (dkPref === 'fold') return true;
+  if (n || deck.perfOn || dkModList().a.length) dkStay = true;   // PERFORM part: turned on by hand, so it is not folded away
+  return !dkStay;
 }
 function deckMiniSet(on){
   if (on === dkMiniOn) return;
@@ -40116,7 +40156,8 @@ stPan.addEventListener('dblclick', panType);
   $('dkmModAdd').addEventListener('click', () => { const n = dkModList().a.length; if (n >= PLFO_MAX){ toast((dkMaster() ? 'The master' : 'Track ' + d2(dkTrack() + 1)) + ' has all ' + PLFO_MAX + ' LFOs: remove one on MOD first'); return; } cFxT = focusT(); modPick(n); });
   $('dkmModV').addEventListener('click', () => dkModGo(focusT()));
   $('dkmChnV').addEventListener('click', () => openChains());
-  $('dkmOpen').addEventListener('click', () => { dkHold = focusT(); $('dkmOpen').blur(); draw(); });
+  $('dkmOpen').addEventListener('click', () => { deckFoldSet('open'); $('dkmOpen').blur(); draw(); });
+  $('dkFold').addEventListener('click', () => { deckFoldSet('fold'); $('dkFold').blur(); draw(); });
 }
 stPan.addEventListener('contextmenu', e => valMenu(e, dkMaster() ? 'Master' : 'Track ' + d2(dkTrack() + 1) + ' PAN', {reset:dkMaster() ? null : panReset, type:dkMaster() ? null : panType}));
 $('stMute').addEventListener('click', () => { if (dkMaster()) return; const m = S.mix[dkTrack()]; setMute(m, !m.mute); mixChanged(); draw(); });
@@ -42314,9 +42355,19 @@ function drawArr0(PH){
       hg = Math.min(avail, Math.round(arrRowTop(n - 1) - t0 + rowH + 3)) + 'px'; }
     else { const pitch = (arrRowH() || arRH + 2) * 1.04, rows = Math.max(2, Math.floor((avail - 3) / pitch)); hg = Math.min(avail, Math.round(3 + rows * pitch)) + 'px'; }   // (×1.04: the gap every 4 rows)
     if (arrGrid.style.height !== hg) arrGrid.style.height = hg; }
-  else if (arrGrid.style.height) arrGrid.style.height = '';
+  else if (!isMobile()) arrWholeRows();
+  else if (arrGrid.style.height) arrGrid.style.height = arrGrid.style.flex = '';
   arrSbw(); arrAlign(); arrFollowX(); arrBoxes();
   sxAfterArr();   // SONG EXTRAS: the loop's row numbers and the section lane
+}
+// (GUI audit, 28 Dec) a computer's side panel holds whole rows too: what is left under the last one stays empty. Measured only when the room or the row height changes.
+let arrWholeKey = '';
+function arrWholeRows(){
+  const f = arrEl.querySelector('.tafoot'), foot = f && f.offsetHeight || 0, avail = arrEl.clientHeight - arrGrid.offsetTop - foot, key = avail + '|' + arrGrid.style.getPropertyValue('--arh') + '|' + arrZoom;
+  if (key === arrWholeKey && arrGrid.style.height) return;
+  const r = arrGrid.children; if (r.length < 9 || avail < 60) { arrGrid.style.height = arrGrid.style.flex = ''; arrWholeKey = ''; return; }
+  const t0 = r[0].offsetTop, h = r[0].offsetHeight; let n = 1; while (n < r.length - 1 && r[n].offsetTop - t0 + h + 4 <= avail) n++; if (!h) return;
+  arrWholeKey = key; arrGrid.style.flex = 'none'; arrGrid.style.paddingBottom = '0px'; arrGrid.style.height = (r[n - 1].offsetTop - t0 + h + 4) + 'px';
 }
 // The block grid's vertical scrollbar width (Windows draws a real one; Mac and phones overlay theirs, 0 px): the headers
 // leave the same space on their right (--arsb), or their columns come out wider than the blocks and the boxes drift.
@@ -42468,6 +42519,7 @@ function arrSize(){
   let lf = Math.min(clamp(Math.round(rh1 * 0.5), 8, 16), Math.floor(cwFit * z / 2));
   if (arrZoom < 1) lf = Math.min(lf, Math.round(rh * 0.7));   // a number needs about 7 px: under that the block shows its colour only (arnolab)
   arrGrid.style.setProperty('--arh', rh + 'px'); arrGrid.style.setProperty('--arf', Math.max(arrZoom < 1 ? 5 : 7, lf) + 'px'); arrEl.classList.toggle('arnolab', lf < 7);
+  arrEl.classList.toggle('arsmallnum', !isMobile() && lf >= 7 && lf < 9);   // (GUI audit, 28 Dec) a computer: under 9 px the hex is specks, so none (size 0, not clear: the block's ticks and playing fill keep their ink)
   arrGrid.style.setProperty('--arn', clamp(rh - 2, 5, 11) + 'px'); arrEl.classList.toggle('arout', arrZoom < 1); arrEl.classList.toggle('arlow', arrZoom < 1 && rh < 10);
   // Where the MONO | POLY break sits when every track fits (track PF's column starts after a spacer every 8 tracks):
   // the header's ○ is centred over it, and stays there while zoomed so it is always in the same place.
@@ -44995,6 +45047,7 @@ function setView(v){
   if (v !== was) try { releaseKeys(); } catch(e){}   // KEYS PLAY: keys held on one screen don't hang on the next
   if (noEdFor(v)) v = 'synth';   // Mobile: no waves / chains editor unless Settings → App shows it (they still play)
   view = v === 'tracker' || v === 'waves' || v === 'chains' ? v : 'synth';
+  if (view !== was){ try { deckFoldReset(); } catch(e){} }   // (GUI audit, 28 Dec) the bottom panel's "stays open" ends with the view
   if (view !== was) lastView = was;   // VIEW KEYS: Alt+` goes back there
   const tr = view === 'tracker', wv = view === 'waves', ch = view === 'chains';
   $('main').hidden = $('dock').hidden = tr || wv || ch; $('trk').hidden = !tr; $('wvView').hidden = !wv; $('chView').hidden = !ch;
@@ -45801,18 +45854,21 @@ $('helpNew').addEventListener('click', () => { hideHelp(); whatsNew(true); });
   let on0 = false; try { on0 = localStorage.getItem('thunderplus-legon') === '1'; } catch(e){}
   set(on0); B.addEventListener('click', () => { const on = !document.body.classList.contains('legon'); set(on); try { localStorage.setItem('thunderplus-legon', on ? '1' : '0'); } catch(e){} }); }
 $('tHint').addEventListener('click', () => { const h = $('tHint'); if (h.classList.contains('more') || h.classList.contains('open')){ const op = h.classList.toggle('open'); if (op) h.textContent = h.dataset.full || h.textContent; else { const t = h.dataset.full; h.dataset.full = ''; hintFit(h, t); } scheduleRefit(false); } });
-/* FOLDED PHRASE "?" (24 Dec): with KEY HINTS off, the same hint text one gesture a line, over the rows; "?" again or × closes it. (Hidden everywhere else: CSS.) */
+/* FOLDED PHRASE "?" (24 Dec): with KEY HINTS off, the same hint text one gesture a line, over the rows; "?" again, × or Esc closes it. (GUI audit, 28 Dec: computers too, with Arrange's tips under them. Hidden elsewhere: CSS.) */
 const fpQ = el('button', null, '?'); fpQ.type = 'button'; fpQ.id = 'fpQ'; fpQ.title = 'Key hints'; fpQ.setAttribute('aria-label', 'Key hints'); fpQ.setAttribute('aria-expanded', 'false'); $('tInfo').after(fpQ);
 const fpHelp = el('div'); fpHelp.id = 'fpHelp'; fpHelp.hidden = true; fpHelp.setAttribute('role', 'dialog'); fpHelp.setAttribute('aria-label', 'Key hints');
 { const top = el('div', 'fphh'), x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => fpHelpSet(false)); top.append(el('span', null, 'KEYS'), x); fpHelp.append(top, el('div', 'fphl')); }
 $('tScr').append(fpHelp);
 for (const e of [fpQ, fpHelp]){ e.addEventListener('pointerdown', v => v.stopPropagation()); e.addEventListener('wheel', v => v.stopPropagation()); }   // not a swipe of the rows
 function fpHelpFill(){
-  const P = $('fpHelp'); if (!P || P.hidden) return; const h = $('tHint'), txt = h.dataset.full || h.textContent, L = P.lastChild;   // ($: draw() can run before this block has)
+  const P = $('fpHelp'); if (!P || P.hidden) return; const h = $('tHint'), L = P.lastChild;   // ($: draw() can run before this block has)
+  let txt = h.dataset.full || h.textContent;
+  if (!isMobile() && apFootEl && document.body.classList.contains('arrvis') && !asongOn()) txt += ' · ARRANGE: ' + apFootEl.textContent;   // (the tips under Arrange are hidden with the rest)
   if (L._t !== txt){ L._t = txt; L.replaceChildren(...txt.split(' · ').map(t => el('div', null, t))); }
 }
 function fpHelpSet(on){ fpHelp.hidden = !on; fpQ.setAttribute('aria-expanded', String(on)); fpHelpFill(); }
 fpQ.addEventListener('click', () => { fpQ.blur(); fpHelpSet(fpHelp.hidden); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !fpHelp.offsetParent || askOpen || helpOpen()) return; e.preventDefault(); e.stopImmediatePropagation(); fpHelpSet(false); }, true);
 $('helpX').addEventListener('click', hideHelp);
 // Runs before the synth and tracker key handlers: ? or F1 toggles help, and while it is open the keys
 // only scroll it (Esc closes).
@@ -46248,16 +46304,18 @@ const pvRoom = () => (vpW >= 600 || ppActive() || flxActive()) && !spOn;   // (o
 const pvActive = () => pvOn && pvMode && view === 'tracker' && tv === 'phrase' && pvRoom() && (cTrack < ntr() || cTrack === MT);
 // Text size: sized to show about PVW characters across (the phrase is sized for 52), but no smaller than 11px, and tall
 // enough for its three header lines and 16 rows.
-const PVW = 112, PVLINES = 19;
+const PVW = 112, PVLINES = 19, PV_DESK_MIN = 11, PV_DESK_MAX = 17 / 1.3;   // (the cap: 17 px rows)
 let pvFitWas = false;
 function pvFit(fs, W){
   pvFitWas = pvActive(); if (!pvFitWas) return fs;
-  let f = Math.min(fs, Math.max(ufActive() ? 9 : 11, W / (PVW * CW)));   // (owner, 14 Dec) flat grip: the middle is narrow between the key panels, so down to 9 px (four tracks)
+  // (GUI audit, 28 Dec) a computer: between PV_DESK_MIN and PV_DESK_MAX, smaller only as far as 32 rows need; past the cap the window's room is rows and tracks
+  const desk = !isMobile(), low = desk ? PV_DESK_MIN : 7, lines = desk ? 32 + 3.25 : PVLINES;
+  let f = desk ? Math.max(PV_DESK_MIN, Math.min(PV_DESK_MAX, W / (PVW * CW))) : Math.min(fs, Math.max(ufActive() ? 9 : 11, W / (PVW * CW)));   // (owner, 14 Dec) flat grip: the middle is narrow between the key panels, so down to 9 px (four tracks)
   for (let i = 0; i < 6; i++){
     scr.style.fontSize = f.toFixed(2) + 'px';
     const gh = grid.clientHeight, n = gh / (f * 1.3);
-    if (!gh || n >= PVLINES + 0.4 || f <= 7) break;
-    f = Math.max(7, f * n / (PVLINES + 0.5));
+    if (!gh || n >= lines + (desk ? 0 : 0.4) || f <= low) break;
+    f = Math.max(low, f * n / (lines + (desk ? 0.1 : 0.5)));
   }
   return f;
 }
