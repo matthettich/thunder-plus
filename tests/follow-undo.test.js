@@ -30,14 +30,20 @@ test('in a real page: undo / redo by command bar, keyboard and call never lets F
       ['keyboard', async () => { await B.page.keyboard.press('Control+KeyZ'); await B.page.keyboard.press('Control+Shift+KeyZ'); }],
       ['undoStep (menus, pop-up windows)', async () => { await app(B.page, `undoStep(-1), undoStep(1), 1`); }],
     ];
+    // the page's own follow tick is held, and asked by hand below: with hands off it may (rightly) move the cursor before the route has run
+    await app(B.page, `(window.__follow = followPlay, followPlay = () => {}, 1)`);
     for (const where of ['song', 'arrange']) {
       await app(B.page, where === 'song' ? `go('song'), 1` : `go('phrase'), apFocus('arr', true), draw(), 1`); await B.page.waitForTimeout(200);
-      const follow = `(cs.song.y = ${b}, arrHandT = -1e9, fpMem = null, followPlay(), cs.song.y)`;
+      // a running loop goes to the row you move to, so by now it may be on b: back to row a before asking
+      await app(B.page, `(tStop(), cs.song.y = ${a}, tStart('song', {row:${a}}), 1)`);
+      for (let i = 0; i < 80 && !(await J(`!!(tp.pos && tp.pos.some(q => q && q.row === ${a}))`)); i++) await B.page.waitForTimeout(100);
+      const follow = `(cs.song.y = ${b}, arrHandT = -1e9, fpMem = null, __follow(), cs.song.y)`;
       assert.equal(await J(`(workT = -1e9, ${follow})`), a, where + ': control, with hands off FOLLOW does move the cursor');
       for (const [name, run] of routes) {
-        await app(B.page, `(cs.song.y = ${b}, workT = -1e9, arrHandT = -1e9, 1)`);
+        await app(B.page, `(S.song[${b}][0] = S.song[${b}][0] === 0 ? 1 : 0, songEdit(), cs.song.y = ${b}, workT = -1e9, arrHandT = -1e9, 1)`);
         await run();
-        assert.equal(await J(`(fpMem = null, followPlay(), cs.song.y)`), b, where + ' / ' + name + ': the cursor stays put');
+        assert.equal(await J(`(fpMem = null, __follow(), cs.song.y)`), b, where + ' / ' + name + ': the cursor stays put');
+        await app(B.page, `(undoStep(-1), 1)`);   // the edit is taken back: the next check starts from the same song
       }
     }
   } finally { await B.close(); }
