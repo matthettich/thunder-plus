@@ -43306,12 +43306,14 @@ function frame(){
 }
 
 /* SONG TAB (14 Dec, owner; the Phone setup too from build 823): one click on SONG opens the Phrase screen with Arrange beside it (where Arrange can show: a computer / wide window, the unfolded phone incl. Flat grip and Flex with Arrange; ARRANGE not off); a second click, while it is there, opens the Song screen.
+   THE FIRST CLICK GIVES ARRANGE THE KEYS (27 Dec, owner: "Go to arrange with the first tap and song on the second"): the cursor is in Arrange, not in the phrase; already there (from any screen), one click opens Song.
    Where Arrange cannot show (the folded phone, the passport layout, ARRANGE off) one click opens Song, as before. Only this button: SHIFT+▲▼, Alt+A and the rest go through go() as they did. */
 function songTabClick(){
-  if (tv === 'song') return go('song');
+  if (tv === 'song' || apF === 'arr') return go('song');   // Arrange has the keys: the second click
   const shown = () => view === 'tracker' && tv === 'phrase' && arrMode > 0 && arrEl.offsetWidth > 0;
-  if (shown()) return go('song');   // already on Phrase with Arrange showing: the second click
-  if (arrMode > 0 && !ppActive()){ go('phrase'); if (shown()) return; }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
+  const take = () => { if (!apArrOk()) return false; apFocus('arr', true); draw(); return true; };   // as SHIFT+◀: the Arrange cursor starts on the block being edited
+  if (shown()){ if (!take()) go('song'); return; }   // Phrase with Arrange, the phrase has the keys (Arrange keys off in Settings: Song, as before)
+  if (arrMode > 0 && !ppActive()){ go('phrase'); if (shown()){ take(); return; } }   // Phrase with Arrange; if Arrange did not appear (a narrow window), fall through to Song
   go('song');
 }
 /* ---------- building the screen ---------- */
