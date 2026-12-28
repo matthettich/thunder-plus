@@ -790,7 +790,7 @@ body:not(.mob) .fxcard.fxnone :is(#fxAfter, #fxEmpty){display:none}
 .sndcard .lbl{font-size:var(--fs-3); color:var(--muted)}
 .sndspec, .sndscope{position:relative; background:var(--screen)}
 .sndspec{height:clamp(170px, 30vh, 300px); cursor:pointer}
-@media (max-height:799px){ body.sdesk:not(.mob):has(#fxCard.fxnone) .sndspec{height:max(170px, calc(100vh - 298px))} }   /* (GUI audit, 28 Dec) a short window and no effects: the Sound view takes the height */
+@media (max-height:799px){ body.sdesk.fxno:not(.mob) .sndspec{height:max(170px, calc(100vh - 298px))} }   /* (GUI audit, 28 Dec) a short window and no effects: the Sound view takes the height */
 .sndscope{height:92px; border-top:2px solid var(--fam)}
 .sndspec canvas, .sndscope canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
 .sndtag{position:absolute; left:8px; top:5px; font:var(--fs-2)/1.2 var(--mono, monospace); letter-spacing:.06em; text-transform:uppercase; color:var(--screen-ink); opacity:.7; pointer-events:none}
@@ -2878,12 +2878,12 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
   color:var(--ts-ink); font:inherit; letter-spacing:inherit; gap:0}
 .tscr .pvseg button + button{border-left:0}
 /* (GUI audit, 28 Dec) computers, Pattern view: its title-line buttons 24 px high, 11 px words */
-body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])){gap:6px}
+body:not(.mob) .tscr .thl.haspv{gap:6px}
 body:not(.mob) #tStagePhT{font-size:11px}
-body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) :is(.pvbar, .pvbar > *){font-size:11px}
-body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) .pvbar{gap:.2em}
-body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) :is(.pvbar, .pvseg) button{min-height:24px; padding:0 4px; font-size:11px}
-body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) .pvseg{font-size:11px}
+body:not(.mob) .tscr .thl.haspv :is(.pvbar, .pvbar > *){font-size:11px}
+body:not(.mob) .tscr .thl.haspv .pvbar{gap:.2em}
+body:not(.mob) .tscr .thl.haspv :is(.pvbar, .pvseg) button{min-height:24px; padding:0 4px; font-size:11px}
+body:not(.mob) .tscr .thl.haspv .pvseg{font-size:11px}
 /* DANCE · DRUM · KEYS · HIDE: the Phrase stage's switch, at the right of the title line, in PHRASE | PATTERN's look */
 .thd > .tsub{margin-left:auto}
 /* TITLE LINE FIT (owner, 20 Oct: with the side panel open, PHRASE | PATTERN ran over the track name). The left group
@@ -17920,7 +17920,7 @@ const fxOrder = () => [...$('fxAdd').querySelectorAll('option')].map(o => o.valu
 function renderFx(){
   const v = V(), list = $('fxList'); v.fx = v.fx || []; list.innerHTML = ''; vuEls = [];
   $('fxTitle').textContent = 'Effects · Pad ' + hx(cur);
-  $('fxEmpty').hidden = v.fx.length > 0; $('fxTail').hidden = v.fx.length === 0; $('fxCard').classList.toggle('fxnone', !v.fx.length); tailRow.refresh();
+  $('fxEmpty').hidden = v.fx.length > 0; $('fxTail').hidden = v.fx.length === 0; $('fxCard').classList.toggle('fxnone', !v.fx.length); document.body.classList.toggle('fxno', !v.fx.length); tailRow.refresh();
   v.fx.forEach((f, idx) => {
     const d = FX[f.type]; if (!d) return;
     const slot = el('div', 'fxslot' + (f.on ? '' : ' off')), head = el('div', 'fxhead');
@@ -46776,7 +46776,7 @@ function pvSync(){
   const avail = tv === 'phrase' && pvOn && pvRoom(), on = pvActive();
   pvSeg.hidden = !avail;
   pvSegB.forEach((b, i) => { const o = i ? on : !on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
-  pvBar.hidden = !on; grid.classList.toggle('pvon', on);
+  pvBar.hidden = !on; pvBar.parentElement.classList.toggle('haspv', on); grid.classList.toggle('pvon', on);
   if (!on && selA && selA.t0 != null) delete selA.t0;   // SELECT ACROSS TRACKS: folded (or narrowed) out of the Pattern view, only the open track stays selected
   if (on !== pvFitWas){ pvFitWas = on; fit(); }
 }
