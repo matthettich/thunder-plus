@@ -39,7 +39,7 @@ test('one line when first seen, then at most one every 10 s per pair, with the c
   assert.deepEqual(L.lines, ['page audio: metronome · the page plays the song']);
   L.go(5000); L.env.webNote('metronome', 'the page plays the song'); assert.equal(L.lines[1], 'page audio: metronome · the page plays the song ×100 since the last line');
   L.env.webNote('metronome', 'another'); assert.equal(L.lines.length, 3, 'another reason is another pair');
-  for (let i = 0; i < 60; i++) L.env.webNote('s' + i, 'w'); assert.equal(L.env.WEBN.m.size, 41); assert.equal(L.env.WEBN.m.get('other').n, 22); assert.equal(L.lines.length, 7, 'six lines in ten seconds over all pairs'); L.go(10001); L.env.webNote('zz', 'w'); assert.equal(L.lines[7], 'page audio: other ×23 since the last line');
+  for (let i = 0; i < 60; i++) L.env.webNote('s' + i, 'w'); assert.equal(L.env.WEBN.m.size, 41); assert.equal(L.env.WEBN.m.get('other').n, 22); assert.equal(L.lines.length, 6, 'six lines in ten seconds over all pairs'); L.go(10001); L.env.webNote('zz', 'w'); assert.equal(L.lines[6], 'page audio: other ×23 since the last line');
 });
 test('the report: none, or a line per pair with its count and last time; the context\'s maker, running time and starts', () => {
   const L = log(); assert.equal(L.env.webReport(), 'page audio (sounds the native engine did not play): none\npage audio engine: not made');
