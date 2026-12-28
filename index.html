@@ -3206,6 +3206,12 @@ body:not(.mob) .tscr .thl:has(> .pvbar:not([hidden])) .pvseg{font-size:11px}
 .dkoffs{display:none}   /* the old + buttons for hidden parts: parts fold now instead */
 .dkh .dkfold{min-height:0; height:17px; padding:0 7px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; border:1px solid var(--line); background:var(--panel); color:var(--ink); flex:none; position:relative; z-index:5}   /* FOLD (GUI audit, 28 Dec; over the resize grip that reaches into the header) */
 body.mob .dkh .dkfold{display:none}
+/* (GUI audit, 28 Dec) TRACK's header is narrow: FOLD and × stay on its one line, the track's name gives up width */
+body:not(.mob) .dkh .dktail{display:flex; flex:none; align-items:center; gap:3px}
+body:not(.mob) #dkStrip > .dkh{gap:3px; padding:0 4px}
+body:not(.mob) #dkStrip > .dkh .dkt{min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+body:not(.mob) #dkStrip > .dkh .dksp{flex:1 1 0; min-width:0}
+body:not(.mob) #dkStrip > .dkh .dkfold{padding:0 4px; letter-spacing:0}
 .dkh .dkx{min-height:0; height:17px; width:22px; padding:0; font-size:var(--fs-2); border:1px solid var(--line); background:var(--panel); flex:none}
 .dkh .dksolo{min-height:0; height:17px; padding:0 6px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; border:0; background:var(--meter-hot); color:#1b2130; flex:none}
 .dkb{flex:1; min-height:0; display:flex; flex-direction:column; padding:6px 10px 8px}
