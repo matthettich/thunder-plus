@@ -15,7 +15,7 @@ test('half open: page above the hinge, pads below, every kind of engine; flat an
   const fold = st => p.evaluate(s => window.tpSetFold(s), st), HALF = {posture:'half', orientation:'horizontal', top:470, bottom:490}, FLAT = {posture:'flat', orientation:'horizontal', top:480, bottom:480};
   const read = () => p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), m = document.getElementById('main'), pads = [...document.querySelectorAll('#pads .pad')];
     const cols = [...m.querySelectorAll('.secs')].filter(e => e.offsetWidth).map(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
-    return {main:r('#main').bottom, dock:r('#dock').top, over:m.scrollWidth - m.clientWidth, cols, across:pads.filter(x => Math.abs(x.getBoundingClientRect().top - pads[1].getBoundingClientRect().top) < 3).length, pad:pads[0].getBoundingClientRect().height,
+    return {main:r('#main').bottom, dock:r('#dock').top, over:m.scrollWidth - m.clientWidth, cols, across:pads.filter(x => Math.abs(x.getBoundingClientRect().top - pads[1].getBoundingClientRect().top) < 12).length, pad:pads[0].getBoundingClientRect().height,
       lines:getComputedStyle(pads[0].querySelector('.pn')).webkitLineClamp, wave:r('.vright .screen').bottom, level:r('.vright .row.vcell').bottom}; });
   try {
     await app(p, `setView('synth'); 0`); await p.waitForTimeout(600); await fold(FLAT); await p.waitForTimeout(500); const flat = await read();

@@ -24,14 +24,14 @@ for (const [name, opts] of [['computer 1440x900', { width: 1440, height: 900 }],
     try {
       await app(B.page, `go('song'); draw(); 0`); await B.page.waitForTimeout(500);
       const tv0 = await app(B.page, `tv`);
-      await B.page.locator('#dkFxBar .dkadd').first().click({ timeout: 5000 });
+      await B.page.locator('#dkFxBar .dkadd:visible, #dkmFxAdd:visible').first().click({ timeout: 5000 });
       await B.page.waitForTimeout(300);
       const a = JSON.parse(await app(B.page, `JSON.stringify({tv, open: fxp.open, slot: fxp.slot, shown: !$('fxPick').hidden, items: $('fxPickList').querySelectorAll('.fpi').length, heads: $('fxPickList').querySelectorAll('.fph').length})`));
       assert.equal(a.tv, tv0); assert.equal(a.open, true); assert.equal(a.slot, 0); assert.equal(a.shown, true); assert.ok(a.items > 20 && a.heads > 2, 'the grouped effect list');
       await B.page.keyboard.press('Escape'); await B.page.waitForTimeout(150);
       const z = JSON.parse(await app(B.page, `JSON.stringify({tv, open: fxp.open, shown: !$('fxPick').hidden})`));
       assert.equal(z.tv, tv0); assert.equal(z.open, false); assert.equal(z.shown, false);
-      await B.page.locator('#dkFxBar .dkadd').first().click(); await B.page.waitForTimeout(200);
+      await B.page.locator('#dkFxBar .dkadd:visible, #dkmFxAdd:visible').first().click(); await B.page.waitForTimeout(200);
       await B.page.keyboard.press('ArrowDown'); await B.page.keyboard.press('Enter'); await B.page.waitForTimeout(300);
       const y = JSON.parse(await app(B.page, `JSON.stringify({tv, n: S.tfx[dkTrack()].filter(Boolean).length})`));
       assert.equal(y.tv, tv0); assert.equal(y.n, 1);
