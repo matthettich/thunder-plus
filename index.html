@@ -43882,7 +43882,7 @@ const valCell = (s, x, y) => !!s && !onPset() && (tv === 'mixer' ? y === 0 || y 
   : tv === 'mod' ? x >= 1 && y >= 0 : (tv === 'fx' || tv === 'inst' || tv === 'project') && y >= 0 && !(tv === 'fx' && y >= 1 && y <= FXSLOTS) && !s.classList.contains('lb') && !s.classList.contains('act'));   // FX slot rows: a drag moves the effect (FX SCREEN DRAG), never swaps it (2 Nov)
 let mstTapT = 0;   // AUTO MASTER label on the Mixer (owner, 5 Dec): one tap only selects it; a second tap within 450 ms (a double-click) opens it
 // FOLDED FX / INST (GUI audit, 28 Dec): a press on a ruled row beside its text is that row's (not the + ADD EFFECT button, which has its own click)
-const foldRowCell = t => { if (!fmRH || t.closest('.fxadd')) return null; const l = t.closest('.ln.fxrow, .ln.fmrow'); if (!l) return null; const q = l.querySelectorAll('[data-x]'); return q[q.length - 1] || null; };
+const foldRowCell = t => { if (!fmRH || t.closest('.fxadd')) return null; const l = t.closest('.fxrow, .fmrow'); if (!l) return null; const q = l.querySelectorAll('[data-x]'); return q[q.length - 1] || null; };
 const gridDown = e => {
   // RIGHT-CLICK (Ctrl+click on a Mac): the cell under the mouse becomes the cursor, unless it is inside the selection
   // (which stays); the contextmenu event that follows opens the commands there (cmdCtx). Nothing is edited or dragged.
