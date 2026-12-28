@@ -754,6 +754,9 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 }
 .main{overflow-x:hidden}
 .fxcard{border:3.5px solid var(--fx); background:var(--panel)}
+/* (GUI audit, 28 Dec) computers: an empty Effects card is its title and + Add effect on one line */
+body:not(.mob) .fxcard.fxnone>header{flex-wrap:nowrap; border-bottom:0; white-space:nowrap}
+body:not(.mob) .fxcard.fxnone :is(#fxAfter, #fxEmpty){display:none}
 .fxcard>header{display:flex; align-items:center; gap:8px; padding:8px 8px 8px 12px; border-bottom:2px solid var(--fx); flex-wrap:wrap}
 /* the voice pitch/filter/amp card: same Seeds card shape, opposite-side colour of the layer card's fam
    (the fam colour rotated 180°, so one card always complements the other) */
@@ -770,6 +773,7 @@ body:not(.mob) .kslotn{min-width:44px; font-variant-numeric:tabular-nums; font-w
 .sndcard .lbl{font-size:var(--fs-3); color:var(--muted)}
 .sndspec, .sndscope{position:relative; background:var(--screen)}
 .sndspec{height:clamp(170px, 30vh, 300px); cursor:pointer}
+@media (max-height:799px){ body.sdesk:not(.mob):has(#fxCard.fxnone) .sndspec{height:max(170px, calc(100vh - 298px))} }   /* (GUI audit, 28 Dec) a short window and no effects: the Sound view takes the height */
 .sndscope{height:92px; border-top:2px solid var(--fam)}
 .sndspec canvas, .sndscope canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
 .sndtag{position:absolute; left:8px; top:5px; font:var(--fs-2)/1.2 var(--mono, monospace); letter-spacing:.06em; text-transform:uppercase; color:var(--screen-ink); opacity:.7; pointer-events:none}
@@ -2111,6 +2115,16 @@ html body:not(.mob) .padfold>.foldb{grid-template-columns:repeat(auto-fill,minma
 @media (pointer:coarse){ #vShape .shhit{width:40px; height:40px; margin:-20px 0 0 -20px} }
 #vShape .shtype{position:absolute; z-index:3; background:var(--panel); border:1px solid var(--ink); padding:2px 4px}
 #vShape .shtype input{width:9ch}
+/* SHORT WINDOWS (GUI audit, 28 Dec: shWaveFold) */
+html body:not(.mob) .vright.shwave > .screen{display:none}
+html body:not(.mob) .vright.shwave #vShape .shplot{height:120px; cursor:pointer}
+#vShape .sh-wave{fill:var(--ink); opacity:.16; pointer-events:none}
+#vShape .shleg .wmeta{margin-left:auto; min-width:0; flex:0 1 auto; gap:0; height:16px; line-height:16px; font-size:var(--fs-2); color:var(--muted)}
+#vShape .shleg .wmeta span{display:block} #vShape .shleg .wmeta span.tapx{display:none} #vShape .shleg .wmeta span + span:not(.tapx)::before{content:' · '; white-space:pre}
+#vShape .shleg .wmeta span.tapx + span::before{content:' · '; white-space:pre}
+#vShape .shleg .wmeta span.use{flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis}
+#vShape > .vmeter{display:block; width:100%; height:3px; margin:0; border:0; background:transparent}   /* only the level itself */
+#vShape > .vmeter b{display:none}
 html body.mob .vright>#vShape{display:none}   /* (it moves into .screen on the unfolded phone; anywhere else on a phone there is none) */
 html body.mob.synv .screen>#vShape{flex:1 1 auto; min-height:0; border:0; padding:0 0 4px}
 html body.mob.synv .screen>#vShape[hidden]{display:none}
@@ -17743,7 +17757,7 @@ const fxOrder = () => [...$('fxAdd').querySelectorAll('option')].map(o => o.valu
 function renderFx(){
   const v = V(), list = $('fxList'); v.fx = v.fx || []; list.innerHTML = ''; vuEls = [];
   $('fxTitle').textContent = 'Effects · Pad ' + hx(cur);
-  $('fxEmpty').hidden = v.fx.length > 0; $('fxTail').hidden = v.fx.length === 0; tailRow.refresh();
+  $('fxEmpty').hidden = v.fx.length > 0; $('fxTail').hidden = v.fx.length === 0; $('fxCard').classList.toggle('fxnone', !v.fx.length); tailRow.refresh();
   v.fx.forEach((f, idx) => {
     const d = FX[f.type]; if (!d) return;
     const slot = el('div', 'fxslot' + (f.on ? '' : ' off')), head = el('div', 'fxhead');
@@ -18021,7 +18035,7 @@ function waveEnv(c){
 }
 function drawWave(){
   try { shapeSoon(); } catch(e){}   // SHAPE PANEL first: it decides whether the waveform is on screen at all
-  const cv = $('wave'); if (view !== 'synth' || !cv.clientWidth) return;   // hidden: painted when the synth page opens
+  const cv = $('wave'), inShape = shInWave(); if (view !== 'synth' || !(cv.clientWidth || inShape)) return;   // hidden: painted when the synth page opens (shwave: the readouts and the Shape still follow it)
   sndSoon();   // the sound view's spectrogram follows the waveform (a new render, another pad, a resize)
   const dpr = window.devicePixelRatio || 1, w = Math.max(10, cv.clientWidth), h = cv.clientHeight || 150;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -18040,7 +18054,7 @@ function drawWave(){
   g.fillStyle = cssv('--screen-line'); g.fillRect(0, mid, w, 1);
   g.fillStyle = cssv('--screen-ink');
   const per = WENV / w;
-  for (let x = 0; x < w; x++){
+  for (let x = 0; x < w && !inShape; x++){
     let mn = 0, mx = 0; const s = Math.floor(x * per), e = Math.min(WENV, Math.floor((x + 1) * per) + 1);
     for (let k = s; k < e; k++){ if (E.mn[k] < mn) mn = E.mn[k]; if (E.mx[k] > mx) mx = E.mx[k]; }
     const y1 = mid - Math.min(1, mx) * amp, y2 = mid - Math.max(-1, mn) * amp;
@@ -18362,7 +18376,8 @@ function shapeLayer(S, p, w, h, o){
   }
   if (held && X(Th + r) > off + 20) ticks.push({t:r, x:X(Th + r), label:'+' + (r >= 1000 ? +(r / 1000).toFixed(2) + ' s' : +r.toFixed(r < 10 ? 1 : 0) + ' ms')});
   // (dT, dW: what the live dot runs on; Held: up to note off only)
-  return {T:held ? [Th, Tr] : T, x0, x1, top, base, H, amp, off:adsr ? X(s0 + gate) : undefined, dT:Tl, dW:off - x0, pitch:null, noise:null, ghost, tone, loud:tone, handles, ticks};
+  const tAt = x => held && x > off ? Th + Tr * ((x - off) / (x1 - off)) ** 2 : Tl * ((x - x0) / (off - x0)) ** 2;   // (x back to ms of the render)
+  return {tAt, T:held ? [Th, Tr] : T, x0, x1, top, base, H, amp, off:adsr ? X(s0 + gate) : undefined, dT:Tl, dW:off - x0, pitch:null, noise:null, ghost, tone, loud:tone, handles, ticks};
 }
 // (bars + lines: the row holds lines, the picture ms)
 const SHAPE_LINES = {to:(v, p) => Math.min(64000, Math.max(0, v) * 60000 / (Math.max(1, p.lpb) * Math.max(1, p.bpm))), from:(t, p) => Math.round(t * Math.max(1, p.bpm) * Math.max(1, p.lpb) / 60000)};
@@ -18674,7 +18689,9 @@ function shapeEnv(S, p, w, h, o){
     ticks.push({t, x, label:fmt(t, !ticks.length)});
   }
   if (r > 0 && !A.noRTick && Xr(r) > off + 20) ticks.push({t:r, x:Xr(r), label:'+' + fmt(r, true)});
-  return {T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
+  // (x back to ms of the render: before note off on the held axis, up to the hold; after it, the release from the hold on)
+  const relAt = (x, hold) => { if (x <= off){ const u = (x - x0) / (off - x0), t = Th * u * u; return hold != null && t > hold ? null : t; } const u = (x - off) / (x1 - off); return hold == null ? null : hold + Tr * u * u; };
+  return {relAt, T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
 }
 // params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
@@ -18707,7 +18724,8 @@ function shapePts(p, w, h, o){
     ticks.push({t, x, label, unit:!!unit});
   }
   const tone = C ? [...new Set([...shapeSteps(48, T), lead + dec, ...(C.knots || [])].filter(t => t < T).concat(T))].sort((a, b) => a - b).map(t => [Math.min(x1, X(t)), toneY(t)]) : line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
-  return {T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
+  const tAt = x => { const u = (x - x0) / (x1 - x0); return T * u * u; };
+  return {tAt, T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
 }
 // The live dot's way along the drawn loudness line, for the stretch of the sound from a to b (seconds into the render; b < a: reversed). Times are spaced evenly across the
 // picture (square-root axis) with the line's own corners added, so the dot never cuts one. null: that stretch is off the picture. at: 0-1 of the time from s0 to s1.
@@ -18751,8 +18769,40 @@ const shapeStands = () => { const box = $('vShape'); return !box.hidden && box.p
 const shapeSig = G => G.T + ':' + G.loud;
 // Dots left from the other picture go: the waveform's when the Shape takes its box, the Shape's when it leaves or its picture changes (keep: shapeSig of the one now drawn)
 function shapeDots(keep){
-  if (!anDots) return; const stands = shapeStands();
+  if (!anDots) return; const stands = shapeStands() || shInWave();
   for (const n of anDots.slice()) if (n.sh ? !stands || (keep && n.sh !== keep) || n.c !== slotAt(cache, cur) : stands) anDotDrop(n);   // (another pad can draw the very same line)
+}
+/* SHORT WINDOWS (GUI audit, 28 Dec: at 720 px high the sliders were off the screen). A computer under SH_LOW px high: the waveform is drawn faintly behind the Shape's curves, on the
+   Shape's own time axis, its readouts go to the legend line, the level meter under the plot, and the waveform's box goes (CSS .shwave). A click on the plot's background plays the
+   pad, as a click on the waveform did. Taller windows, phones and engines with no Shape keep the box. */
+const SH_LOW = 800;
+const shInWave = () => $('vRight').classList.contains('shwave') && !$('vShape').hidden;
+function shWaveFold(on){
+  const R = $('vRight'); if (R.classList.contains('shwave') === on) return;
+  R.classList.toggle('shwave', on);
+  const meta = $('wMeta'), vm = $('vMeter');
+  if (on){ $('vShape').querySelector('.shleg').append(meta); $('vShape').append(vm); }
+  else { R.querySelector('.scrtop').append(meta); R.querySelector('.scrbot').append(vm); requestAnimationFrame(() => drawWave()); }
+  anWaveStop();
+}
+// The render behind the curves: for each pixel column the loudest it gets in the time that column stands for. G.tAt: the picture's x to ms of the render (null: no render there).
+function shWavePath(G){
+  const c = cache[cur]; if (!c || !c.data || !c.data.length || !G.tAt) return '';
+  const E = waveEnv(c), D = c.data.length / c.sr * 1000, mid = (G.base + 6) / 2, amp = Math.max(1, mid - 8), k = E.pk > 0 ? amp / E.pk : 0;
+  let hi = [], lo = [], path = '';
+  const flush = () => { if (hi.length) path += 'M' + hi.join('L') + 'L' + lo.reverse().join('L') + 'Z'; hi = []; lo = []; };
+  for (let x = G.x0; x < G.x1; x++){
+    const t0 = G.tAt(x), t1 = G.tAt(Math.min(G.x1, x + 1)); if (t0 == null || t1 == null || t0 >= D){ flush(); continue; }
+    const i0 = Math.min(WENV - 1, Math.floor(t0 / D * WENV)), i1 = Math.min(WENV, Math.max(i0 + 1, Math.ceil(t1 / D * WENV)));
+    let mn = 0, mx = 0; for (let i = i0; i < i1; i++){ if (E.mn[i] < mn) mn = E.mn[i]; if (E.mx[i] > mx) mx = E.mx[i]; }
+    hi.push(x.toFixed(1) + ',' + (mid - mx * k - 0.5).toFixed(1)); lo.push(x.toFixed(1) + ',' + (mid - mn * k + 0.5).toFixed(1));
+  }
+  flush(); return path ? '<path class="sh-wave" d="' + path + '"/>' : '';
+}
+// How long the pad render holds its note (s): an envelope engine's note off, or null when it isn't known.
+function shHold(S){
+  if (!S || !S.amp || !S.hold) return null; const V0 = V(), syn = isSyn(cur), fn = typeof S.hold === 'function', [fb, most] = fn ? [] : S.hold;
+  return (fn ? S.hold(V0) : syn ? V0.len : Math.min(V0.len || fb, most)) || fb || null;
 }
 // Shown, hidden and put in its place at once (the waveform's size depends on it); drawn at the next frame, once however many ask.
 function shapeSoon(){
@@ -18762,6 +18812,7 @@ function shapeSoon(){
   if (on){ const scr = $('wave').parentNode, home = m ? scr : $('vRight'); if (box.parentNode !== home){ if (m) scr.insertBefore(box, $('wave')); else $('vRows').after(box); } }
   shTypeDrop(on);
   if (box.hidden === on){ box.hidden = !on; if (!on && m) requestAnimationFrame(() => drawWave()); }
+  shWaveFold(on && !m && innerHeight < SH_LOW && !S.none);
   shapeDots();
   if (!shRO && window.ResizeObserver){ shRO = new ResizeObserver(() => shapeSoon()); shRO.observe($('shPlot')); }
   if (on && !shRaf) shRaf = requestAnimationFrame(shapeDraw);
@@ -18782,6 +18833,7 @@ function shapeDraw(){
   const area = (a, cls, extra) => `<polygon class="${cls}" ${extra || ''} points="${n1(G.x0)},${n1(G.base)} ${pts(a)} ${n1(a[a.length - 1][0])},${n1(G.base)}"/>`;
   const say = key => (D[key].s || D[key].l) + ' ' + D[key].f(p[key]);
   let s = '<defs><pattern id="shHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="sh-hatch" x1="0" y1="0" x2="0" y2="5"/></pattern></defs>';
+  if (shInWave()){ if (G.relAt){ const h = shHold(S); G.tAt = x => G.relAt(x, h == null ? null : h * 1000); } s += shWavePath(G); }
   s += area(G.tone, 'sh-tone');
   if (G.ghost) s += `<polyline class="sh-off" points="${pts(G.ghost)}"/>`;
   if (G.noise) s += area(G.noise, 'sh-noise', 'fill="url(#shHatch)"');
@@ -18882,7 +18934,7 @@ function shTypeDrop(on){
     return shapePick(shGeo.handles.filter(q => S.handles[q.id]), e.clientX - b.left, e.clientY - b.top, matchMedia('(pointer:coarse)').matches || e.pointerType === 'touch' ? 20 : 12, shLast); };
   plot.addEventListener('pointerdown', e => {
     if (e.target.closest('.shtype') || e.button !== 0 || shDrag) return;
-    const k = hitAt(e); if (!k) return;   // off a handle: a swipe scrolls the page
+    const k = hitAt(e); if (!k){ if (shInWave() && e.pointerType !== 'touch' && !ctxPress(e)) play(cur); return; }   // off a handle: a swipe scrolls the page (the folded waveform's click plays)
     e.preventDefault(); e.stopPropagation(); shLast = k.id;
     // a text box lets go, as it does for a slider drag (which takes the focus): or Ctrl+Z and Space would go on into it. An open type box commits here.
     const a = document.activeElement; if (a && a.matches('input:not([type=range]), textarea, select')){ a.blur(); shapeDraw(); }
@@ -18919,6 +18971,7 @@ function shTypeDrop(on){
     plot.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(t, end);
     addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
   });
+  plot.addEventListener('click', e => { if (shInWave() && e.pointerType === 'touch' && !e.target.closest('.shtype') && !hitAt(e)) play(cur); });   // a touch screen: a tap, not the start of a scroll
   plot.addEventListener('dblclick', e => { const k = hitAt(e); if (!k || e.target.closest('.shtype')) return; e.preventDefault(); const d = shShape().handles[k.id]; shType(d.x || d.y, k.id); });
   // the right-click menu (a long press on Android): the slider's own items, for each of the handle's two values
   plot.addEventListener('contextmenu', e => {
@@ -20632,7 +20685,7 @@ function anDotCut(p, at){
 }
 function anWaveHit(i, t0, rate, mono, ev){
   if (i !== cur || view !== 'synth' || !anOn('dot') || !(rate > 0)) return;
-  const sh = shapeStands();   // the Shape has the waveform's box: the dot runs along its loudness line
+  const sh = shapeStands() || shInWave();   // the Shape has the waveform's box: the dot runs along its loudness line
   const c = slotAt(cache, i); if (!c || !c.data || !c.data.length || !(sh || anBox)) return;
   const D = c.data.length / c.sr; let from = 0, to = D;
   if (ev){
