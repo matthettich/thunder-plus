@@ -4938,6 +4938,9 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <!-- LXR ENGINES (23 Oct 2026): the LXR-02 firmware's drum voices, GPL-3.0, all of it in lxr/. Optional: without the folder
      this fails quietly and the app has no Firmware engines. The render Worker loads the same file (LXR_JS below). -->
 <script src="lxr/lxr-engine.js?v=3"></script>
+<!-- PUMP DRUMS: the pump repo's synthesised drum kits as engines, all of it in core/pump-drums.js. Optional: without the file the
+     app has no Pump drums. The render Worker loads the same file (PDRUM_JS below). -->
+<script src="core/pump-drums.js?v=1"></script>
 <!-- …PUMP SYNTHS (26 Oct 2026): pump MONO, POLY and COIL as rendered synth engines (pump/synth/: the plugins' own DSP in
      pump-synth.wasm, their parameters and presets in pump-synth-meta.js, both built by pump/wasm/build.sh). Without the folder
      there are no pump engines. The render Worker loads the same two files (PSYN_JS below). -->
@@ -10160,11 +10163,14 @@ const XENG = {
   wavesl:{live:true, d:() => ({bus:1, vel:100}), r:(P, sr, hold, V, bpm) => wavesLiveRender(P, sr, hold, V, bpm)},
   // LXR ENGINES: lxdrum, lxsnare, lxcym, lxhat, when lxr/ is there (an entry with r renders itself)
   ...(typeof LxrCore !== 'undefined' ? LxrCore.xeng() : {}),
+  // PUMP DRUMS: pmdrum, pmbass, when core/pump-drums.js is there (rendered at its own 44100 Hz, then by resample())
+  ...(typeof PumpDrumCore !== 'undefined' ? PumpDrumCore.xeng(resample) : {}),
   // …PUMP SYNTHS: pmono, ppoly, pcoil, porbit (and their live twins), when pump/synth/ is there (rendered by the plugins' own DSP)
   ...(typeof PsynCore !== 'undefined' ? PsynCore.xeng() : {}),
 };
 const isXEngV = v => !!(v && XENG[v.engine]);
 const isLxV = v => !!(v && typeof LxrCore !== 'undefined' && LxrCore.isKind(v.engine));
+const isPmV = v => !!(v && typeof PumpDrumCore !== 'undefined' && PumpDrumCore.isKind(v.engine));   // PUMP DRUMS
 const isPsV = v => !!(v && typeof PsynCore !== 'undefined' && PsynCore.isKind(v.engine));   // …PUMP SYNTHS
 const isWlV = v => !!(v && v.engine === 'wavesl');   // …WAVES LIVE
 function normX(kind, o){ const d = XENG[kind].d(), r = {}; for (const k in d) r[k] = o && typeof o[k] === 'number' && isFinite(o[k]) ? o[k] : d[k]; delete r.tune; delete r.drive; delete r.level; return r; }
@@ -10887,10 +10893,11 @@ function audio(){
    If the Worker can't start (or a voice needs waves and the Worker couldn't load it), everything renders here
    as before. */
 const pend = [], padRev = [];
-const PW = {w:null, ready:false, wv:false, lx:false, ps:false, nk:false, id:0, jobs:new Map()};
+const PW = {w:null, ready:false, wv:false, lx:false, pm:false, ps:false, nk:false, id:0, jobs:new Map()};
 // LXR ENGINES: the Worker loads lxr/lxr-engine.js before the engine code (so XENG has the Firmware engines there too)
 // and gets the page's compiled lxr.wasm (lxMod) in its init message.
 const LXR_JS = 'lxr/lxr-engine.js?v=3';
+const PDRUM_JS = 'core/pump-drums.js?v=1';   // PUMP DRUMS: the Worker loads it the same way (no wasm)
 // …PUMP SYNTHS: likewise the instruments' tables and glue, and the page's compiled pump-synth.wasm (psMod)
 const PSYN_JS = ['pump/synth/pump-synth-meta.js?v=7', 'pump/synth/pump-synth-engine.js?v=14'];
 function rwStart(plMod, txMod, lxMod, psMod, nkMod, nkoMod, nkmMod, ymfMod){
@@ -10914,7 +10921,7 @@ self.onmessage = async e => {
     try { if (m.nko){ nkoAttach(await WebAssembly.instantiate(m.nko, {})); NKOK2 = true; } } catch(err){ nkoAttach(null); why('render worker Nuked OPN2 wasm', err); }
     try { if (m.nkm){ nkmAttach(await WebAssembly.instantiate(m.nkm, {})); NKOK3 = true; } } catch(err){ nkmAttach(null); why('render worker Nuked OPM wasm', err); }
     try { if (m.ymf){ ymAttach(await WebAssembly.instantiate(m.ymf, {})); NKOK4 = true; } } catch(err){ ymAttach(null); why('render worker ymfm wasm', err); }
-    postMessage({op:'ready', wv:WVOK, pl:!!PL, tx:!!TX, lx:LXOK, ps:PSOK, nk:NKOK, nko:NKOK2, nkm:NKOK3, ymf:NKOK4, errs}); return;
+    postMessage({op:'ready', pm:!!self.PumpDrumCore, wv:WVOK, pl:!!PL, tx:!!TX, lx:LXOK, ps:PSOK, nk:NKOK, nko:NKOK2, nkm:NKOK3, ymf:NKOK4, errs}); return;
   }
   if (m.op === 'irs'){ self.__thunderIR = m.v; return; }   // the song's impulse responses (Convolution reverb)
   if (m.op === 'render'){
@@ -10927,12 +10934,13 @@ self.onmessage = async e => {
   }
 };`;
     const pre = (typeof LxrCore !== 'undefined' ? `try { importScripts(${JSON.stringify(new URL(LXR_JS, location.href).href)}); } catch(e){}\n` : '')
+      + (typeof PumpDrumCore !== 'undefined' ? `try { importScripts(${JSON.stringify(new URL(PDRUM_JS, location.href).href)}); } catch(e){}\n` : '')
       + (typeof PsynCore !== 'undefined' ? `try { importScripts(${PSYN_JS.map(f => JSON.stringify(new URL(f, location.href).href)).join(', ')}); } catch(e){}\n` : '');
     const url = URL.createObjectURL(new Blob([pre, t.slice(A, B), glue], {type:'text/javascript'}));
     const w = new Worker(url); URL.revokeObjectURL(url);
     w.onmessage = e => {
       const m = e.data;
-      if (m.op === 'ready'){ if (m.errs) for (const x of m.errs) tpLog('render worker', x); PW.ready = !!(m.pl || !plMod) && !!(m.tx || !txMod); PW.wv = !!m.wv; PW.lx = !!m.lx; PW.ps = !!m.ps; PW.nk = !!m.nk; PW.nko = !!m.nko; PW.nkm = !!m.nkm; PW.ymf = !!m.ymf; try { if ((S.irs || []).some(Boolean)) w.postMessage({op:'irs', v:irsLive()}); } catch(e){ tpLog('render worker: impulse responses not sent', e); } if (PW.ready) prerender(); return; }
+      if (m.op === 'ready'){ if (m.errs) for (const x of m.errs) tpLog('render worker', x); PW.ready = !!(m.pl || !plMod) && !!(m.tx || !txMod); PW.wv = !!m.wv; PW.lx = !!m.lx; PW.pm = !!m.pm; PW.ps = !!m.ps; PW.nk = !!m.nk; PW.nko = !!m.nko; PW.nkm = !!m.nkm; PW.ymf = !!m.ymf; try { if ((S.irs || []).some(Boolean)) w.postMessage({op:'irs', v:irsLive()}); } catch(e){ tpLog('render worker: impulse responses not sent', e); } if (PW.ready) prerender(); return; }
       const j = PW.jobs.get(m.id); if (!j) return; PW.jobs.delete(m.id);
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
@@ -10945,7 +10953,7 @@ self.onmessage = async e => {
 function rwDown(){ PW.ready = false; try { PW.w && PW.w.terminate(); } catch(e){} PW.w = null; for (const j of PW.jobs.values()) j.no(new Error('worker')); PW.jobs.clear(); }
 // Can the Worker render this voice? (It has no waves engine if loading that failed.)
 // The Worker needs the waves engine for waves layers and for the module effects (MODFX); without it, those pads render here.
-const rwCan = v => PW.ready && PW.w && v.engine !== 'sf' && !(isLxV(v) && !PW.lx) && !(isPsV(v) && !PW.ps) && !(NK && !PW.nk && v.layers.some(l => l.on && l.type === 'nkopl')) && !(NKO && !PW.nko && v.layers.some(l => l.on && l.type === 'nkopn2')) && !(NKM && !PW.nkm && v.layers.some(l => l.on && l.type === 'nkopm')) && !(YMF && !PW.ymf && v.layers.some(l => l.on && YM_TYPES.includes(l.type))) && !(PW.wv === false && ((WV.doc && (isWlV(v) || v.layers.some(l => l.on && l.type === 'waves'))) || (v.fx || []).some(f => f && f.on && FX[f.type] && FX[f.type].mod)));
+const rwCan = v => PW.ready && PW.w && v.engine !== 'sf' && !(isLxV(v) && !PW.lx) && !(isPmV(v) && !PW.pm) && !(isPsV(v) && !PW.ps) && !(NK && !PW.nk && v.layers.some(l => l.on && l.type === 'nkopl')) && !(NKO && !PW.nko && v.layers.some(l => l.on && l.type === 'nkopn2')) && !(NKM && !PW.nkm && v.layers.some(l => l.on && l.type === 'nkopm')) && !(YMF && !PW.ymf && v.layers.some(l => l.on && YM_TYPES.includes(l.type))) && !(PW.wv === false && ((WV.doc && (isWlV(v) || v.layers.some(l => l.on && l.type === 'waves'))) || (v.fx || []).some(f => f && f.on && FX[f.type] && FX[f.type].mod)));
 // Renders a voice in the Worker: resolves to {data, st:[[fx index, peaks]…]}. Rejects when the Worker can't.
 function renderAsync(v, sr, hold, stages){
   if (!rwCan(v)) return Promise.reject(new Error('no worker'));
@@ -10994,7 +11002,7 @@ function wvTempoDoc(doc){
 }
 const wvTempoV = v => !!v && Array.isArray(v.layers) && usesWaves(v) && wvTempoDoc(WV.doc);
 setInterval(() => { try { if (document.hidden && !tp.on) return; if (!kit.voices.some(wvTempoV) && !kit.voices.some(voiceLines)) return; const g = lnT.gen; lnTempo(); if (lnT.gen !== g) prerender(); } catch(e){ tpLog('line tempo / prerender timer', e); } }, 100);   // the trailing call
-const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } if (wvTempoV(v)) return lnTempo().bpm; return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
+const padBpm = i => { const v = kit.voices[i]; if (voiceLines(v)){ const t = lnTempo(); return t.bpm + t.lpb / 100; } if (wvTempoV(v)) return lnTempo().bpm; return voiceSynced(v) || (v && v.engine === 'vector' && v.vector && (v.vector.mode | 0) === 1 && (v.vector.sdiv | 0) > 0) || (isLxV(v) && LxrCore.synced(v)) || (typeof PumpDrumCore !== 'undefined' && PumpDrumCore.synced(v)) || (v && (v.engine === 'pwob' || v.engine === 'pwobl') && v.engine && v[v.engine] && v[v.engine].wob_sync !== 0) || ((v.engine === 'pbreak' || v.engine === 'pbreakl') && v[v.engine] && v[v.engine].fit !== 0) || ((v.engine === 'pzip' || v.engine === 'pzipl') && v[v.engine] && v[v.engine].refresh === 2) ? songBpm() : 0; };   // …PUMP WOB: its wobble follows the tempo; BREAK's FIT and ZIP's refresh on the beat do too   // LXR ENGINES: an LFO synced to the tempo
 function stale(i){ const c = slotAt(cache, i); return !c || slotAt(dirty, i) || c.sr !== padSR() || (c.bpm || 0) !== padBpm(i); }
 function install(i, c){ slotAt(padRev, i); padRev[i] = (padRev[i] || 0) + 1; cache[i] = c; dirty[i] = false; bufs[i] = null; if (typeof coreBuf === 'function') try { coreBuf(i); } catch(e){} }
 function bgRender(i){
@@ -12319,6 +12327,8 @@ const ENGINE_GROUPS = [
     ['skin', 'Skin', 'a drum head: membrane modes, mallet, shell'], ['breath', 'Breath', 'noise through resonators: hats, shakers, risers, wind']]],
   // LXR ENGINES: the LXR-02 firmware's voices, when lxr/ is there
   ...(typeof LxrCore !== 'undefined' ? [['LXR-02 firmware', Object.keys(LxrCore.engines).map(k => [k, LxrCore.engines[k].name, LxrCore.engines[k].tag])]] : []),
+  // PUMP DRUMS
+  ...(typeof PumpDrumCore !== 'undefined' ? [['Pump drums', Object.keys(PumpDrumCore.engines).map(k => [k, PumpDrumCore.engines[k].name, PumpDrumCore.engines[k].tag])]] : []),
   ['Keys', [['piano', 'Piano', 'struck stiff strings, hammer, soundboard'], ['ep', 'Tine EP', 'tine · pickup bark · bell · tremolo'], ['organ', 'Organ', 'drawbars, percussion, click, rotary']]],
   ['Synths', [['acid', 'Acid', 'the squelchy mono bass line, live'], ['mach', 'Machine', 'machine oscillators · HP/LP · LFO, live'], ['modal', 'Modal', 'resonant modes struck, plucked, rubbed or bowed'],
     ['swarm', 'Swarm', 'oscillator cloud · drift · bloom'], ['drift', 'Drift', 'two-line analog poly · tape wow & flutter · haze'], ['table', 'Table', 'wavetables · warp · unison'], ['phase', 'Phase', 'phase distortion · DCW · resonance'],
@@ -12338,9 +12348,10 @@ const ENGINE_GROUPS = [
 { const all = new Map(); for (const [, es] of ENGINE_GROUPS) for (const e of es) all.set(e[0], e);
   for (const k in ENGINE_SHORTCUTS) if (TYPE[ENGINE_SHORTCUTS[k].type]) all.set(k, [k, ENGINE_SHORTCUTS[k].name || TYPE[ENGINE_SHORTCUTS[k].type].name, ENGINE_SHORTCUTS[k].about]);
   const lxr = typeof LxrCore !== 'undefined' ? Object.keys(LxrCore.engines) : [];
+  const pmd = typeof PumpDrumCore !== 'undefined' ? Object.keys(PumpDrumCore.engines) : [];   // PUMP DRUMS
   const G = [
     ['Layers', ['layers']],
-    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pkit', 'pkitl', 'pbreak', 'pbreakl', ...lxr]],
+    ['Drums & percussion', ['tone', 'blip', 'fmdrum', 'skin', 'breath', 'pstrike', 'pstrikel', 'pboing', 'pboingl', 'px0x', 'px0xl', 'plife', 'plifel', 'pkit', 'pkitl', 'pbreak', 'pbreakl', ...pmd, ...lxr]],
     ['Bass', ['acid', 'pacid', 'pacidl', 'bass', 'pwob', 'pwobl']],
     ['Analog', ['pmono', 'pmonol', 'ppoly', 'ppolyl', 'mach', 'drift']],
     ['Digital, FM & wavetable', ['table', 'phase', 'pphase', 'pphasel', 'partials', 'vector', 'pvector', 'pvectorl', 'chip', 'pgloss', 'pglossl', 'bytebeat', ...Object.keys(ENGINE_SHORTCUTS)]],
@@ -13654,6 +13665,9 @@ async function pickChopBreak(){
 // LXR ENGINES: the firmware's init kit, its seven sounds, as one group of the pad Presets list
 const lxrPresetGroup = () => ['LXR-02 firmware', LxrCore.initKit().map(({name, kind, o}) =>
   ['Init kit · ' + name, () => PE(name, kind, normX(kind, Object.assign(XENG[kind].d(), o)), {len:LxrCore.len(kind), gate:400})])];
+// PUMP DRUMS: the 64 single sounds by drum type, the basses, then the 16 kits (four pads each: kick, snare, hat, perc)
+const pumpDrumGroups = () => PumpDrumCore.sets().map(([g, items]) => [g, items.map(([n, kind, o]) =>
+  [n, () => PE(n, kind, normX(kind, o), {len:PumpDrumCore.len(kind), gate:400, level:PumpDrumCore.presetLevel(kind, o)})])]);
 // build 854: our own LXR sounds: kicks, toms & perc, snares & claps, hats, cymbals, then five kits (a group of seven pads each, in the machine's voice order)
 const lxrMoreGroups = () => LxrCore.sets().map(([g, items]) => [g, items.map(([n, kind, o]) =>
   [n, () => PE(n, kind, normX(kind, Object.assign(XENG[kind].d(), o)), {len:LxrCore.len(kind), gate:400})])]);
@@ -14668,6 +14682,7 @@ function factoryVoicePresets(){
   ]],
   ...[['acid', 'Acid'], ['mach', 'Machine synth'], ['tone', 'Tone drums'], ['modal', 'Modal'], ['swarm', 'Swarm'], ['piano', 'Piano'], ['ep', 'Electric piano'], ['organ', 'Organ'], ['table', 'Table'], ['breath', 'Breath'], ['strings', 'Strings'], ['fmdrum', 'FM Drum'], ['wind', 'Wind'], ['phase', 'Phase'], ['partials', 'Partials'], ['skin', 'Skin'], ['chip', 'Chip'], ['vector', 'Vector'], ['scanned', 'Scanned'], ['resynth', 'Resynth'], ['bytebeat', 'Bytebeat']].map(engGroup),
   ...(typeof LxrCore !== 'undefined' ? [lxrPresetGroup(), ...lxrMoreGroups()] : []),   // LXR ENGINES
+  ...(typeof PumpDrumCore !== 'undefined' ? pumpDrumGroups() : []),   // PUMP DRUMS
   ...(typeof PsynCore !== 'undefined' ? PsynCore.rendered.map(k => [k, PsynCore.engines[k].title]).map(engGroup) : []),   // …PUMP SYNTHS (the live twins share these)
   ['Leads', [
     ['Square lead', () => PS('Square lead', [
@@ -16722,6 +16737,8 @@ const XUI = {
       ['Glassy highs', {oct:3, voices:3, aSaw:0.3, aPulse:0.3, bPulse:0.4, bSemi:12, detune:12, pw:0.2, hp:900, cut:9000, res:0.15, fenv:0, atk:1000, dec:3000, sus:0.9, rel:3000, wow:0.3, flutter:0.2, chorus:0.6, age:0.2, hiss:0.1}]]},
   // LXR ENGINES: each voice's knob pages, from the firmware's menus (lxr/lxr-engine.js)
   ...(typeof LxrCore !== 'undefined' ? LxrCore.xui() : {}),
+  // PUMP DRUMS: the firmware's knobs (core/pump-drums.js)
+  ...(typeof PumpDrumCore !== 'undefined' ? PumpDrumCore.xui() : {}),
   // …PUMP SYNTHS: each instrument's panels and its plugin's factory presets (pump/synth/pump-synth-engine.js)
   ...(typeof PsynCore !== 'undefined' ? PsynCore.xui() : {}),
 };
