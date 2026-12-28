@@ -42497,13 +42497,16 @@ function drawArr0(PH){
   sxAfterArr();   // SONG EXTRAS: the loop's row numbers and the section lane
 }
 // (GUI audit, 28 Dec) a computer's side panel holds whole rows too: what is left under the last one stays empty. Measured only when the room or the row height changes.
-let arrWholeKey = '';
+let arrWholeKey = '', arrWholeH = null;
 function arrWholeRows(){
-  const f = arrEl.querySelector('.tafoot'), foot = f && f.offsetHeight || 0, avail = arrEl.clientHeight - arrGrid.offsetTop - foot, key = avail + '|' + arrGrid.style.getPropertyValue('--arh') + '|' + arrZoom;
-  if (key === arrWholeKey && arrGrid.style.height) return;
-  const r = arrGrid.children; if (r.length < 9 || avail < 60) { arrGrid.style.height = arrGrid.style.flex = ''; arrWholeKey = ''; return; }
-  const t0 = r[0].offsetTop, h = r[0].offsetHeight; let n = 1; while (n < r.length - 1 && r[n].offsetTop - t0 + h + 4 <= avail) n++; if (!h) return;
-  arrWholeKey = key; arrGrid.style.flex = 'none'; arrGrid.style.paddingBottom = '0px'; arrGrid.style.height = (r[n - 1].offsetTop - t0 + h + 4) + 'px';
+  const f = arrEl.querySelector('.tafoot'), foot = f && f.offsetHeight || 0, avail = arrEl.clientHeight - arrGrid.offsetTop - foot, r = arrGrid.children, key = avail + '|' + arrGrid.style.getPropertyValue('--arh') + '|' + arrZoom + '|' + r.length;
+  if (key === arrWholeKey && arrGrid.style.height === arrWholeH) return;
+  const free = () => { arrGrid.style.height = arrGrid.style.flex = arrGrid.style.paddingBottom = ''; arrWholeKey = key; arrWholeH = ''; };
+  if (r.length < 9 || avail < 60) return free();
+  const t0 = r[0].offsetTop, h = r[0].offsetHeight; if (!h) return;
+  let n = 1; while (n < r.length && r[n].offsetTop - t0 + h + 4 <= avail) n++;
+  if (n === r.length) return free();   // every row built fits (zoomed right out): a height cut to them would count as the panel's and stop the rows there
+  arrGrid.style.flex = 'none'; arrGrid.style.paddingBottom = '0px'; arrGrid.style.height = (r[n - 1].offsetTop - t0 + h + 4) + 'px'; arrWholeKey = key; arrWholeH = arrGrid.style.height;
 }
 // The block grid's vertical scrollbar width (Windows draws a real one; Mac and phones overlay theirs, 0 px): the headers
 // leave the same space on their right (--arsb), or their columns come out wider than the blocks and the boxes drift.
