@@ -11456,7 +11456,7 @@ function vuFrame(){
   if (meterBlank('vu', () => { for (const m of vuEls){ m.lv = m.pk = 0; m._w = '0.0%'; m.bar.style.width = '0.0%'; m.bar.className = ''; m.txt.textContent = '−∞'; } })) return;   // METERS: OFF: empty once, then parked (mtrWake at STOP)
   if (tp.on && !meterDue(performance.now(), vuFrame.t || 0, 0)){ vuRaf = requestAnimationFrame(vuFrame); return; } vuFrame.t = performance.now();
   const now = pgNow(), H = slotAt(hits, cur) || []; let live = false;
-  for (let i = 0; i < nslots(); i++){ slotAt(hits, i); hits[i] = (hits[i] || []).filter(h => now - h.t0 > -5 && (now - h.t0) * h.rate * h.c.sr < h.c.data.length + h.c.sr * 0.3);   // (-5: a time of the other clock, PAGE AUDIO SLEEPS) }
+  for (let i = 0; i < nslots(); i++){ slotAt(hits, i); hits[i] = (hits[i] || []).filter(h => now - h.t0 > -5 && (now - h.t0) * h.rate * h.c.sr < h.c.data.length + h.c.sr * 0.3); }   // (-5: a time of the other clock, PAGE AUDIO SLEEPS)
   for (const m of vuEls){
     let pk = 0;
     for (const h of H){ const env = h.c.st && h.c.st.get(m.f); if (!env) continue;
