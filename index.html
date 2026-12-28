@@ -10810,7 +10810,7 @@ let ctx = null, master = null;
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
   s.src = 'thunder-core-client.js?v=60';   // bump with the ?v= in sw.js OPTIONAL when the file changes
-  s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
+  s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => { nativeWhyShow(); pgTurn(); }}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
 window.__ncBoot = () => { if (window.thunderCore || aset.core === 'native') loadClient(); };   // called by the last script of the page; else nothing is fetched (N2-PAGE-CLIENT 1.2)
@@ -10867,12 +10867,20 @@ function cpuProbe(ac){
 const PG_WAIT = 5000, PG_ASK = 3000;
 var pgT = -1e9;   // when the page was last asked to play (var: audio() may run early)
 const pgRest = () => { try { return !!(window.thunderCore && aset.pgSleep && NCON() && ncWantNative()); } catch(e){ return false; } };
-const pgNeed = () => (tp.on && !tp.nc) || performance.now() - pgT < PG_ASK || !!(RCD.on || RCD.sync || RCD.starting || RCD.stream || RCD.io || RCD.mon) || midi.clkIn || midi.outIds.some(Boolean) || !!(midi.access && midi.access.inputs && midi.access.inputs.size);
+// What needs its clock or its nodes though the page plays nothing: an input open or opening, MIDI in, clock in or out, an output that is really there (hand-played MIDI thru is timed by this clock), Link. One list, for the wake and for the sleep.
+const pgUse = () => !!(RCD.on || RCD.sync || RCD.starting || RCD.stream || RCD.io || RCD.mon || rcdOpening) || midi.clkIn || midi.clk.some(Boolean) || midi.outIds.some((id, p) => id && midiOut(p)) || !!(midi.access && midi.access.inputs && midi.access.inputs.size);
+const pgNeed = () => (tp.on && !tp.nc) || performance.now() - pgT < PG_ASK || pgUse();
+// The page's own players that bgIdle's list leaves out (its long waits covered them): cut off otherwise
+const pgSounds = () => { try { return performance.now() - pgT < PG_ASK || pgUse() || !!(rcdPrev || SMB.prev || pbPreview || (RCD.kv && RCD.kv.size) || kb.susd.size || compHeld.size || audHeld.size); } catch(e){ return true; } };
 const pgHold = () => { try { return pgRest() && !pgNeed(); } catch(e){ return false; } };   // asleep, and it stays so
 function pgWake(){   // the page is about to play something itself
-  if (!pgRest()) return; const t0 = pgT = performance.now(); if (!ctx || (ctx.state === 'running' && !bgSus) || ctx.state === 'closed' || rkKick) return;   // (running but bgSus: a suspend is on its way)
-  bgSus = false; ctx.resume().then(() => pbLog('page audio engine woke in ' + Math.round(performance.now() - t0) + ' ms'), () => {}); clearTimeout(bgSusT); bgSusT = setTimeout(bgIdle, bgWait());
+  if (!pgRest()) return; const t0 = pgT = performance.now(); if (!ctx || (ctx.state === 'running' && !bgSus) || ctx.state === 'closed' || rkKick || pgWaking) return;   // (running but bgSus: a suspend is on its way)
+  bgSus = false; pgWaking = true; pgMap(); const end = () => { pgWaking = false; }; ctx.resume().then(() => { end(); pbLog('page audio engine woke in ' + Math.round(performance.now() - t0) + ' ms'); }, end); clearTimeout(bgSusT); bgSusT = setTimeout(bgIdle, bgWait());
 }
+var pgWaking = false, pgOn = false;
+const pgMap = () => { try { amap.off = null; } catch(e){} };   // its clock stood still: MIDI's map of it is made anew
+const pgKeep = () => { try { if (ctx && pgRest() && pgNeed()) audio(); } catch(e){ tpLog('page audio wake', e); } };   // something that needs it came while it slept (a MIDI input, Clock in)
+function pgTurn(){ const on = pgRest(); if (on === pgOn) return; pgOn = on; if (on && ctx && !bgSus){ clearTimeout(bgSusT); bgSusT = setTimeout(bgIdle, bgWait()); } }   // the native engine said hello after the first touch: the short wait from here
 const pgNow = () => pgRest() && !(tp.on && !tp.nc) ? performance.now() / 1000 : ctx.currentTime;   // the clock of what is only drawn (a hand-played note's meters and line)
 const playing = [];
 function audio(){
@@ -10891,7 +10899,7 @@ function audio(){
     if (pgHold()){ bgSus = true; ctx.suspend().catch(() => { bgSus = false; }); }   // PAGE AUDIO SLEEPS: made, not started
     prerender();   // ensure() re-renders only the pads whose rate differs from this context's
   }
-  if (ctx.state !== 'running' && ctx.state !== 'closed' && !rkKick && !pgHold()){ bgSus = false; ctx.resume().catch(() => {}); }   // (RUNAWAY KICK: not while its short pause runs) (10 Nov: not only 'suspended': newer Chrome reports 'interrupted' after a call or a device switch)
+  if (ctx.state !== 'running' && ctx.state !== 'closed' && !rkKick && !pgHold()){ if (bgSus && pgRest()) pgMap(); bgSus = false; ctx.resume().catch(() => {}); }   // (RUNAWAY KICK: not while its short pause runs) (10 Nov: not only 'suspended': newer Chrome reports 'interrupted' after a call or a device switch)
   idleFadeWake();   // FADE OUT WHEN IDLE: the output is back before the sound is voiced
   bgArm(); hmWake(); idleWake();   // BATTERY: a sound restarts the hidden-idle countdown and wakes the header meter and the sleeping timers at once
   return ctx;
@@ -11242,11 +11250,11 @@ function stopVoice(i){
 let dryLast = 0;
 function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk() && !((RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) ? C : null; } catch(e){ return null; } }
 /* PAGE AUDIO LOG (build 919, N6 step 1: LOG FIRST). In a native app every sound that still comes out of the page's own AudioContext writes a line in the playback report: WHAT it was and WHY. It only writes: no sound,
-   timing or behaviour changes. The web app: webNote and webCtx return at once. what / why: text, or a function asked only when a line is wanted (the reasons are worked out only after the fallback has happened: nothing is
-   added on the way to the engine). The report holds 400 lines, so a pair is written when first seen, then at most every 10 s with the count; 40 pairs, the rest under 'other'. A logger never throws into the sound. */
+   timing or behaviour changes. The web app: webNote and webCtx return at once. what / why: text, or a function asked only once the page is to play (the reasons are worked out only after the fallback has happened: nothing is
+   added on the way to the engine). The report holds 400 lines, so a pair is written when first seen, then at most every 10 s with the count, and six lines in 10 s over all (the summary keeps every count); 40 pairs, the rest under 'other'. A logger never throws into the sound. */
 var WEBN = null, webBy = '', webAud = false;   // (var: audio() may run before this line has)
 function webOn(){ return typeof window !== 'undefined' && !!window.thunderCore; }
-function webState(){ return WEBN || (WEBN = {m:new Map(), said:-1e9, now:false, born:null, by:'', run:0, since:null, starts:0}); }
+function webState(){ return WEBN || (WEBN = {m:new Map(), t0:-1e9, n:0, said:-1e9, now:false, born:null, by:'', run:0, since:null, starts:0}); }
 function webSay(x){ try { return String(typeof x === 'function' ? x() : x); } catch(e){ return 'unknown'; } }
 function webFail(where, e){ try { tpLog(where, e); } catch(e2){} }
 function webNote(what, why){
@@ -11259,7 +11267,8 @@ function webNote(what, why){
     if (!p && W.m.size >= 40){ k = 'other'; p = W.m.get(k); }
     if (!p) W.m.set(k, p = {n:0, held:0, line:-1e9, last:0});
     p.n++; p.last = now;
-    if (now - p.line < 10000){ p.held++; return; }
+    if (now - W.t0 > 10000){ W.t0 = now; W.n = 0; }
+    if (now - p.line < 10000 || W.n >= 6){ p.held++; return; } W.n++;
     pbLog('page audio: ' + k + (p.held ? ' ×' + (p.held + 1) + ' since the last line' : '')); p.line = now; p.held = 0;
   } catch(e){ webFail('page audio log', e); }
 }
@@ -21180,7 +21189,7 @@ function rcdOpen(){ const g = RCD.gen | 0;
   const prev = rcdOpening, p = (prev ? prev.catch(() => {}).then(() => (RCD.gen | 0) === g ? rcdOpen1() : false) : rcdOpen1()).finally(() => { if (rcdOpening === p) rcdOpening = null; });   // (a queued open whose window closed before it started doesn't start: CodeRabbit)
   p.gen = g; rcdOpening = p; return p; }
 async function rcdOpen1(){
-  const was = RCD.stream || RCD.io, ok = await rcdOpen2(); if (ok && (RCD.stream || RCD.io) !== was) sndNote(sndInput()); return ok; }   // (one line in the playback report for each input opened)
+  const was = RCD.stream || RCD.io, ok = await rcdOpen2(); if (ok && pgRest()){ pgWake(); audio(); } if (ok && (RCD.stream || RCD.io) !== was) sndNote(sndInput()); return ok; }   // (one line in the playback report for each input opened)
 async function rcdOpen2(){
   // STALE (owner, 7 Nov: "you have to close the recording window to get access to the inputs again"): the native input can stop
   // under us (the interface reconfigured, the audio engine rebuilt); then it is closed and opened again, not trusted
@@ -22350,7 +22359,7 @@ function kbPass(ty, d1, d2){
 }
 function hookInputs(){
   let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; });
-  moPorts(); miPorts();
+  moPorts(); miPorts(); pgKeep();
   midiStatus((n ? `${n} controller${n > 1 ? 's' : ''} connected` : 'No controller found. Plug one in.') + (midi.access.native ? ' · native' : ''));
 }
 // Settings → MIDI: Notes in (input and channel) and Clock from. A saved input that isn't plugged in now stays picked.
@@ -23520,7 +23529,7 @@ function clkJoin(p, all){
   const upd = () => bs.forEach((b, p) => { b.checked = !!midi.clk[p]; });
   const hint = () => { const q = [...PORTL].filter((L, p) => midi.clk[p] && !midi.outIds[p]); host.textContent = q.length ? `Clock to ${q.join(', ')}: no cable` : ''; host.hidden = !q.length; };
   hint(); host.__hint = hint; upd(); }
-makeCk($('ckClkIn'), () => midi.clkIn, v => { midi.clkIn = v; mx.inT = []; mx.slave = false; saveMidi(); try { const C = NCON() && NC(); if (C && C.clockFollowSync) C.clockFollowSync(); } catch(e){ tpLog('MIDI clock follow: native engine', e); } if (v && !midi.access) connectMidi(); });
+makeCk($('ckClkIn'), () => midi.clkIn, v => { midi.clkIn = v; pgKeep(); mx.inT = []; mx.slave = false; saveMidi(); try { const C = NCON() && NC(); if (C && C.clockFollowSync) C.clockFollowSync(); } catch(e){ tpLog('MIDI clock follow: native engine', e); } if (v && !midi.access) connectMidi(); });
 // Gear delay, one per port (20 Oct: it was one for every port; MPC over USB and a synth on a DIN cable lag differently).
 for (let p = 0; p < NPORT; p++){ const r = $('midiLat' + p); if (!r) continue; r.value = mLatOf(p);
   r.addEventListener('change', () => { midi.lats[p] = clamp(Math.round(+r.value || 0), -50, 200); r.value = midi.lats[p]; saveMidi(); }); }
@@ -30601,7 +30610,7 @@ function tStart(mode, o){
   if (NCON()) try { NC().hush(); } catch(e){ tpLog('native hush', e); }   // the page's own engine never starts while the native one may still sound (the shell resumed by itself and the page was not told)
   if (!(o && o._warm)) webNote('the song', () => webWhySong(o));   // (page audio log: once per PLAY, not on the warm-up's second pass)
   if (!NCON() && !(o && (o._warm || o._nf)) && (window.thunderCore || aset.core === 'native')) try { pbLog('native: PLAY ' + mode + ' on the page engine: ' + (NC() ? NC().why() : 'the native client file is not loaded')); } catch(e){}   // DIAG-1: never silent
-  if (!tp.on) pgT = performance.now();   // PAGE AUDIO SLEEPS: this song is the page's (the lines below wake the engine and wait for it)
+  if (pgRest() && (!tp.on || tp.nc)) pgT = performance.now();   // PAGE AUDIO SLEEPS: this song is the page's (the lines below wake the engine and wait for it)
   // LIVE WARM-UP: the first PLAY of a session starts the audio engine; with live engine pads in the kit it waits (once, at
   // most 600 ms) for their worklets, so their nodes can be made before the first notes instead of on them
   // 10 Nov: and for the effect and chains modules' handlers still to run (playWaitFor), so rtAllFx is not 1-4 bars into the song
@@ -30781,12 +30790,13 @@ function bgIdle(){
   if ((showing && !IDLE_SLEEP) || !ctx) return;
   if (ctx.state !== 'running'){ if (showing && !bgSus && ctx.state !== 'closed') bgSusT = setTimeout(bgIdle, bgWait()); return; }   // (being resumed just now: look again later)
   const midiIn = !!(midi.access && midi.access.inputs && midi.access.inputs.size);
-  const busy = (tp.on && !(tp.nc && pgRest())) || pgT + PG_ASK > performance.now() || rendering || midi.clkIn || midiIn || midiHeld.size || kb.held.size || synHeld.some(Boolean)
+  const rest = pgRest(), chk = showing || rest;   // (PAGE AUDIO SLEEPS: a short wait, so hidden and Low power look as closely as a showing app)
+  const busy = (tp.on && !(tp.nc && rest)) || (rest && pgSounds()) || rendering || midi.clkIn || midiIn || midiHeld.size || kb.held.size || synHeld.some(Boolean)
     || (typeof RCD !== 'undefined' && (RCD.stream || RCD.io)) || padSrcs.some(s => s && s.size)   // (a sample can run for 5 minutes)
-    || (showing && idleHold());
+    || (chk && idleHold());
   const left = Math.max(lastSnd, audioWake) + bgWait() - performance.now();
   if (busy || left > 0){ idleQT = 0; bgSusT = setTimeout(bgIdle, busy ? bgWait() : left + 50); return; }
-  if (showing){   // two quiet readings 5 s apart: a tail that cannot be told to have ended keeps it awake
+  if (chk){   // two quiet readings 5 s apart: a tail that cannot be told to have ended keeps it awake
     const now = performance.now();
     if (!idleQuiet()){ idleQT = 0; bgSusT = setTimeout(bgIdle, 5000); return; }
     if (!idleQT){ idleQT = now; bgSusT = setTimeout(bgIdle, 5000); return; }
@@ -31899,7 +31909,7 @@ function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track 
   if (dh){ if (h) h.nc = dh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
   webNote(webPvWhat(ii, I, when, hold, trk, hand), () => tr !== NT ? webWhyTrack(I, when, !!hold, tr) : webWhyDryPv(I, when, ev.rate));
-  r.pl.play(ev); return h;
+  pgWake(); r.pl.play(ev); return h;
 }
 // Let a held preview go: its MIDI note ends, a synth pad fades over its release (a drum pad was left to ring).
 function previewOff(h, at){
