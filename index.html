@@ -4237,10 +4237,10 @@ body.ucmx .tscr .tinfo{height:16px; box-sizing:border-box; overflow:hidden; marg
 body.ucmx .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
 body.ucmx.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
 body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(12px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
-body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:clamp(calc(22px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 10px) / var(--mxn, 16)), calc(44px * var(--mxs, 1))); --mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 10 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))}
+body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:clamp(calc(22px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16)), calc(44px * var(--mxs, 1))); --mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 10 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span.lb{flex:none; width:var(--mxlb)}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt){flex:none; box-sizing:border-box; width:calc(var(--mxw) - 2px); margin:0 1px; text-align:center}
-body.ucmx .tscr .tgrid .ln > .gm + .gp{margin-left:7px}
+body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt).gp:is(.gm + .gp){margin-left:10px}
 body.ucmx .tscr .tgrid .ln:nth-child(n+9):nth-child(-n+16){height:var(--mxr)}
 body.ucmx .tscr .tgrid .ln > span.mt{width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); font-size:calc(var(--mxr) / 1.3); overflow:visible}
 body.ucmx .tscr .tgrid .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42: every line's figure would overprint */
@@ -39109,7 +39109,7 @@ function draw(){
   // the previous screen's lines, so entering the Mixer left it a few px too big and the first cursor move shrank it.
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
   const relayout = rebuilt || lsig !== layoutSig; layoutSig = lsig;
-  if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } }
+  if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } mixSettle(); }
   if (relayout && tv === 'fx' && isMobile()) fxPaneFit(false);   // (again: the title and info lines above now have this screen's height)
   instFit(relayout);
   if (ufActive()){ const f = (tv === 'phrase' && pvActive() ? 'p' : 'n'); if (f !== fgPvWas){ fgPvWas = f; requestAnimationFrame(() => arrLayout(false)); } }   // Pattern view <-> the plain phrase: another default split
@@ -39198,6 +39198,13 @@ const mfReset = t => { S.mix[t].vol = TRK_UNITY; mixChanged(); draw(); toast('Tr
 async function mfType(t){ const a = await askText({title:'Track ' + d2(t + 1) + ' · VOL', body:'Now ' + hx(S.mix[t].vol) + ' (' + dB(trackGain(S.mix[t].vol)) + '). Type 00–FF, or a level in dB such as -6 (E0 is 0 dB, FF +6 dB).'}, hx(S.mix[t].vol), 8, 'Set');
   if (a == null) return; const v = parseLevel(a, dbVol); if (v == null) return toast('Not a level: 00–FF or dB, such as -6'); S.mix[t].vol = clamp(v, 0, 255); mixChanged(); draw(); mfToast(t); }
 const mixFv = () => !!cs.mixer.fv && cs.mixer.y === 6;   // the Mixer cursor is on a track's VOL fader (below SC)
+// (GUI audit, 28 Dec) the phone's Mixer rows take their height from the pane, which settles after the lines under it have this screen's text: the frames, faders and OUT bar are laid over the rows again then (once a relayout, and when the pane's size changes)
+let mixSetQ = 0, mixRO = null;
+function mixSettle(){
+  if (tv !== 'mixer' || !(mxStrips || foldMob()) || mixSetQ || typeof requestAnimationFrame !== 'function') return;
+  if (!mixRO && typeof ResizeObserver === 'function'){ mixRO = new ResizeObserver(() => mixSettle()); mixRO.observe(grid); }
+  mixSetQ = requestAnimationFrame(() => { mixSetQ = 0; if (view === 'tracker' && tv === 'mixer' && meterEls.length){ groupBoxes(); mixFaders(); } });
+}
 function mixFaders(){
   let host = grid.querySelector('.mfhost:not(.mohost)');
   if (tv !== 'mixer' || !meterEls.length || !mixN){ if (host) host.remove(); mixOutBar(); return; }
