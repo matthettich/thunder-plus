@@ -16,7 +16,7 @@ undo undoTrim undoHeld undoWant undoQuiet UNDO_MAX UNDO_BYTES NT MT NPH NI PROWS
 freshFxSlots freshMix freshSong freshInst freshMst freshPerf getCell kindAt dims GRIDV blockMixed masterUniq uniqVac mstUniqIn blockOnMaster freeSect freePhrase freePair freeSectNear freePhraseNear phraseFree isEmptySect
 isEmptyPhrase ensureSectPhrase phraseInSect firstPhrase songShown sectForPhrase onlyPhrase plen setBlockMute setMasterBlockMute masterBlockMuted bmu blockMuted smuteInsertRows smuteRemoveRows songRowsInsert
 songRowsRemove songMu songCells sxCols sxU sxT sxDrop sxIn sxRect ntr polyFrom hp hx d2 rS stepDec hasNotes busTrack isBusT feedsBus busNo busNotesIn busNoteNo busRef busRefT busRefNotes busRefQ busRefFlush
-rowBlank rowsArr sectRow sectRowEdit selRect patParts blockShared drumSet DRUM_STYLES DRUM_PARTS DRUM_P drumBar euclid clip selA tv cs cSect cPhrase cTrack cFxT cFxS cInst sxPicks sectPicked sectsOn loopArm
+rowBlank rowsArr sectRow sectRowEdit selRect patParts blockShared genOverSet genOverOf genOverN lastSongRow genCopies drumSet DRUM_STYLES DRUM_PARTS DRUM_P drumBar euclid clip selA tv cs cSect cPhrase cTrack cFxT cFxS cInst sxPicks sectPicked sectsOn loopArm
 pendPlace last VNAME lastChord lastOff instPicked view onPset onMasterCell songFollowFrom fxMem plpbOf mselN arrSig dkFbSig recTake vtrk apReady apF noteS`.split(/\s+/);
 
 const PRE = `var said = [], draws = 0, saves = 0, roll = null, BUS = new Set([3]), micro = [], late = [];

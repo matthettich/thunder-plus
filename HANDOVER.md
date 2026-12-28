@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 914; native = 914; main = 856
+## PICK UP HERE (27 Dec 2026, N5 session): N1 to N5 are built; beta = build 916; native = 914; main = 856
 
 - **Next: the owner tests N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed, then **N6** (his start prompt is in "NEXT, PLANNED" below). Do not start N6 before he says so.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
@@ -25,6 +25,32 @@ Keep this file up to date at the end of a work session.
   - [x] Shape: the live dot on the curve, with FM Drum and Skin. Done: build 902.
   - [x] Shape on the other engines: done, builds 902 to 905. **Without one, on purpose** (reasons under each build): SoundFont, waves live, live chip layers, pump Acid, Prism, Fold and Break. The owner then said yes (25 Dec) to a picker for the engines with an envelope per drum or operator: build 907 draws Strike, Boing (four of its eight drums), X0X, Life, Kit, pump Phase and LXR.
 - **STEM: merged on the web (build 900, #1008) and natively (#1011), both with a CodeRabbit review.** One fix came after the native merge, in web build 903 (a STEM in slot 8 and LINK): the native apps get it with the next sync.
+
+## Owner's flight list (27 Dec 2026, 13:17): bugs and improvements
+
+His words, shortened. Tick when merged; what was decided goes beside it.
+
+**Bugs**
+- [x] F1 Turning AUTO MASTER on shrank the mixer (phone). **Build 916, cause inferred: choosing the master row switched the panel to a shorter card. The Mixer screen itself never shrank in tests.**
+- [ ] F2 A line change in Arrange during playback seems to shrink the Arrange panel slightly. **Not reproduced in several layouts. Ask him: which layout, which tab of the panel.**
+- [x] F3 CLN↓ of a large selection (32 patterns) on the Song page froze the screen. **Build 916: saved and drew once per block (about 40 s for 32 rows of 8 tracks), now once.**
+- [ ] F4 Undo on the Song page moved the cursor to the playhead. **Not reproduced as a jump on undo. With FOLLOW = PATTERN the cursor goes to the playing row after 4 s untouched (31 Oct design). Ask him: which FOLLOW.**
+- [x] F5 The Acid generator opens scrolled to the bottom. **Build 916.**
+- [x] F6 Gloss previews are too loud now. **Build 916: a pump synth starts 6 dB up since 23 Dec, and GLOSS was already 6 dB louder. Pads saved since then keep their level.**
+- [x] F7 Because of UNIQUE PER TRACK, EDIT + arrows cannot scroll a block to a pattern wanted more than once in a track (0E to 07 stopped at 08). **Build 916: stepping never copies on a track.**
+- [ ] F8 Tapping SONG once goes to Phrase. (He asked for that on 14 Dec where Arrange shows beside Phrase: check which layout he means before changing it.) **One tap goes to Phrase only where Arrange shows beside it (unfolded, computer), as he asked on 14 Dec. Folded goes straight to Song. Ask him if he wants that changed.**
+
+**Improvements**
+- [x] F9 GEN: set how long it runs (4 patterns, 7 patterns, the whole song). **Build 916: OVER, on every generator.**
+- [x] F10 GEN: a single chord from the song's key. **Build 916: One chord.**
+- [x] F11 Acid generator: a button that resets it to its defaults. **Build 916.**
+- [x] F12 Arrange panel: the mixer always sits in the same place; effects are added in the empty space under it. **Build 916.**
+- [ ] F13 Resizing panes on the unfolded phone is not smooth, nor is changing screens with EDIT + arrows. **Drags a little smoother in build 916. Changing screens is not: about 540 ms at 4x throttle, mostly forced layout; no low-risk win found.**
+- [ ] F14 Send the song's key to the FM-1 running the pump firmware, so its generators play in key. Needs both repos (pump: the firmware reads it; here: MIDI out sends it).
+
+**Questions**
+- [ ] F15 "When I turn loop on the playback jumps the cursor to the pattern playing and loops, is that expected?" **LOOP queues the row under the cursor, but the target moves with the cursor, so with FOLLOW = PATTERN the playing row loops. Not what 19 Dec decided. Ask him: fix the target at the press?**
+- [x] F16 "Is there a way to add live pattern mutation to a sequence?" **Answered: per note, MUT / RNL / RND / PRB / NTH. Missing: one command that evolves a whole pattern or track, and a way to keep a pass.**
 
 ## NEXT, PLANNED (owner, 25 Dec 2026, 21:48): in the native apps, everything plays through the native engine
 
@@ -87,6 +113,22 @@ When done, build Android and desktop, send me the rolling links android-beta-tes
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 916 (27 Dec 2026): the owner's flight list, first part
+
+Built by two Sonnet agents, reviewed by the lead. What each item turned out to be is in "Owner's flight list" above. Page only, no audio-thread code.
+
+- [ ] **Fold 8:** GEN, Acid line, OVER 7 patterns, Generate: seven rows of the track are filled, each a little different; one UNDO takes all of it back.
+- [ ] **Fold 8, Song:** select 32 rows, CLN↓: done in a second or so, no freeze.
+- [ ] **Fold 8, Song:** EDIT + ◀ on a block goes from 0E down past 08 to 07.
+- [ ] **Fold 8, unfolded:** the panel under Arrange: the mixer does not move between tracks with and without effects, or on the master.
+- [ ] **Any:** a fresh GLOSS pad is about as loud as its neighbours. GLOSS pads picked between 23 and 27 Dec need about −6 dB by hand.
+
+## Build 915 (27 Dec 2026): SAVE on the Passport layout's command bar
+
+Owner: "Let's add a save button to the folded passport. There is an empty spot on the command bar." It sits after redo on every Tracker screen and is File → Save project (`saveProj(false)`). It acts on the finished tap, not on touch-down like the rest of the bar: Chrome opens its file picker only then. Other layouts do not show it. Tests: `tests/passport-save.test.js`.
+
+- [ ] **Fold 8, folded, Passport on:** SAVE sits between redo and loop play on every screen. The first tap asks where; after an edit, the next tap saves to the same file with no question.
 
 ## Build 914 (27 Dec 2026): N5, your own SoundFonts in the native engine (native half: `own_fonts.h`, `thunder_live_font_make`, `DRY_FONT`, in `native`)
 

@@ -27,7 +27,7 @@ function rig({ scale = 0, sroot = 0, notes = null, poly = false, cursorNote = nu
     toast: t => log.toast.push(t), saveSong: () => { log.saves++; }, draw: () => {}, playCtx: () => {}, askOpen: null, preview: () => null, previewOff: () => {}, instLabel: j => 'i' + j, selOf: null, el: () => ({ append() {}, classList: { toggle() {} }, setAttribute() {}, addEventListener() {} }),
     genPanel: (title, msg, build, btns) => { buttons.length = 0; buttons.push(...btns); const fields = []; build({ field: (l, ctl) => fields.push([l, ctl]), slider: () => {} }); c.fields = fields; return () => {}; } };
   // selOf / el need no DOM: genKeyField is given a recording `field`, and selOf (a DOM <select>) is replaced by a recorder that keeps the options and the setter
-  c.document = {}; vm.createContext(c);
+  c.document = {}; c.sectsOn = true; vm.createContext(c);   // (sects on: no OVER row, one pattern; GEN OVER has tests of its own, gen-over)
   vm.runInContext(EDIT + code.replace(/const selOf = [^\n]*\n/, ''), c);
   vm.runInContext('var selOf = (opts, val, set) => ({opts, val, set});', c);
   const roll = () => { const ok = buttons.find(b => b[2] === 'ok'); ok[1](); };
