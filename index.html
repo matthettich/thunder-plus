@@ -1701,6 +1701,24 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-flex="arrange"] .tflexms button{min-width:0; min-height:0; padding:0; border:1px solid var(--line); border-radius:0; background:var(--panel); color:var(--ink); font-size:var(--fs-2); font-weight:700; letter-spacing:0; box-shadow:none}
 :root[data-flex="arrange"] .tflexms button.fm.on{background:var(--rec); color:var(--inv); border-color:var(--rec)}
 :root[data-flex="arrange"] .tflexms button.fs.on{background:var(--pl); color:var(--inv); border-color:var(--pl)}
+/* FLEX WITH ARRANGE, SYNTH (GUI audit, 28 Dec; owner-approved mockup: controls lay on the crease). The dock is everything below the hinge and holds only the pads; .main ends at the hinge's top edge and scrolls there
+   (header, waveform, Level, Tune, the engine's card in two columns, then effects and the Pad fold). Heights come from --hinge-top / --hinge-h alone, so half open and flat again need nothing measured. */
+:root[data-flex="arrange"] body.mob.synv .main{margin-bottom:var(--hinge-h, 0px)}
+:root[data-flex="arrange"] body.mob.synv .dock{box-sizing:border-box; flex:none; height:max(120px, calc(100dvh - var(--hinge-top, 50dvh) - var(--hinge-h, 0px))); padding-block:8px; grid-template-rows:minmax(0, 1fr)}
+:root[data-flex="arrange"] body.mob.synv .dock .pads{height:100%; max-height:none; min-height:0; overflow-y:auto; grid-auto-rows:minmax(calc((100% - 20px) / 3), 1fr); padding:0 5px 0 0}   /* three rows fill it; a bigger kit scrolls */
+:root[data-flex="arrange"] body.mob.synv .dock .pad{height:auto; min-height:0}
+:root[data-flex="arrange"] body.mob.synv .dock .pad .pn{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; white-space:normal; overflow:hidden; overflow-wrap:anywhere; line-height:1.25; text-align:left}
+:root[data-flex="arrange"] body.mob.synv .main > section.band.voice.synhdr{gap:4px; padding-top:3px}
+:root[data-flex="arrange"] body.mob.synv .vright .screen{height:44px}
+:root[data-flex="arrange"] body.mob.synv .vright .row.vcell{height:44px; min-height:44px}
+:root[data-flex="arrange"] body.mob.synv .main > #bassWrap, :root[data-flex="arrange"] body.mob.synv .main > #blipWrap, :root[data-flex="arrange"] body.mob.synv .main > #xWrap, :root[data-flex="arrange"] body.mob.synv .main > #voxWrap{padding-block:4px}
+:root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs{grid-template-columns:repeat(auto-fill, minmax(min(100%, 296px), 1fr)); column-gap:14px; align-items:start}
+:root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs:not(.tabbed) .row{grid-template-columns:minmax(66px, 28%) minmax(0, 1fr) minmax(52px, max-content); gap:6px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .sec > .acts > button{position:relative; z-index:2; height:28px; min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .sec > .acts > button::after{content:""; position:absolute; inset:-6px -3px}   /* 28 px to see, 40 to touch */
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .secs:not(.tabbed) .sec > .acts + h3{min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .secs > .sec > h3{min-height:28px}
+:root[data-flex="arrange"] body.mob.synv #main #seqBox{grid-column:1 / -1; min-width:0}   /* a drum machine's step grid keeps the card's width */
 /* FLAT GRIP (owner, 14 Dec: "Unfolded layout: Current / Flat grip"; the Z Fold 8 unfolded, landscape as it opens, ~4:3). The switch and the condition are `ufActive()`: setting on, Mobile setup, 600 px or wider, landscape.
    Every rule is under :root[data-unfold="flatgrip"], so CURRENT, a computer, folded and upright change nothing. Only the skin's own variables, no colours, no rounded corners. The pad's keys and the command bar's buttons are
    the SAME elements with the same handlers, only moved: the tracker becomes one grid, 3 key columns | Arrange + screen | 3 key columns, and the bars between (.tcmd, .tctl, .tpad, .dpad, .keys) stop being boxes
@@ -1895,8 +1913,18 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=synth]::after{content:"SYN"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=chains]::after{content:"CHN"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=waves]::after{content:"WAV"}
-:root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:1 1 auto; min-width:0; border:0}
-:root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:1 1 auto; min-width:0; padding-inline:4px; height:var(--tbh, 34px); font-size:0; letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:0 1 auto; min-width:0; gap:1px; border:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:0 1 36px; width:36px; min-width:0; padding:0; margin:0; height:var(--tbh, 34px); font-size:0; letter-spacing:0}   /* (GUI audit, 28 Dec) 36 px with a 1 px gap */
+/* (GUI audit, 28 Dec) folder, settings, play and CPU stay at the right edge on every screen: the order of the bar, and the free room goes in front of the folder */
+:root[data-unfold="flatgrip"] body.mob .top > .setwrap:has(#bFile){margin-left:auto}
+/* BPM over LPB, to make the room; the tick dots stand beside them */
+:root[data-unfold="flatgrip"] body.mob .top #tClk{display:grid; grid-template-columns:auto auto auto; grid-auto-rows:16px; gap:3px; align-items:baseline; align-content:center; height:var(--tbh, 34px); margin:0; padding:0 2px; width:auto}
+:root[data-unfold="flatgrip"] body.mob .top #tClk :is(b, small){height:16px; min-height:0; line-height:16px; margin:0; padding:0}
+:root[data-unfold="flatgrip"] body.mob .top #tClk b{justify-self:end}
+:root[data-unfold="flatgrip"] body.mob .top #tClkB{grid-area:1 / 1} :root[data-unfold="flatgrip"] body.mob .top #tClk small:nth-of-type(1){grid-area:1 / 2}
+:root[data-unfold="flatgrip"] body.mob .top #tClkT{grid-area:2 / 1} :root[data-unfold="flatgrip"] body.mob .top #tClk small:nth-of-type(2){grid-area:2 / 2}
+:root[data-unfold="flatgrip"] body.mob .top #tDots{grid-area:1 / 3 / 3 / 4; display:inline-grid; width:auto; min-width:0; margin:0 0 0 2px; align-self:center; gap:2px; overflow:visible}
+:root[data-unfold="flatgrip"] body.mob .top #tDots i{width:3px; min-width:3px}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button::after{content:attr(data-s); font-size:var(--fs-2); letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button{border:0}   /* build 836: one 1 px divider between tabs (their own right border doubled it) */
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button + button{border-left:1px solid var(--line)}
@@ -2013,7 +2041,6 @@ html body .vright #vRows{order:0!important}
 /* END PAD HEADER */
 /* UNFOLDED SYNTH (design step 3, 24 Dec; Flat grip on the Z Fold 8, 843x543): name, Play, Audition and Pad ⋯ in the top bar (ufSynBar); then Engine and Preset side by side, each with its name and ◀ ▶; then the waveform
    with Level over Tune at its right (the Shape panel takes the waveform's box later); then the engine's rows, pitched tighter so five show above the pads. */
-:root[data-unfold="flatgrip"] body.mob.synv .top{padding-right:16px}
 :root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore){box-sizing:border-box; height:var(--tbh, 34px); min-height:var(--tbh, 34px); margin:0; white-space:nowrap}
 :root[data-unfold="flatgrip"] body.mob.synv .top #vName{flex:1 1 0; width:0; min-width:0; margin-left:4px; padding:0 12px; font-size:var(--fs-4); font-weight:700}
 :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{flex:none; width:82px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
@@ -2049,14 +2076,14 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
 /* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
 @media (max-width:759px){
-  :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
+  :root[data-unfold="flatgrip"] body.mob .top{gap:3px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vAud{width:72px; padding:0; font-size:var(--fs-2)}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vMore{width:34px; padding:0; font-size:0}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vMore::after{content:"⋯"; font-size:var(--fs-3)}
   :root[data-unfold="flatgrip"] body.mob.synv .top #bUpd{min-width:0; padding:0 3px; font-size:var(--fs-2); letter-spacing:0}
-  :root[data-unfold="flatgrip"] body.mob.synv .top .tcpu{width:40px; padding-inline:2px}
+  :root[data-unfold="flatgrip"] body.mob .top .tcpu{width:40px; padding-inline:2px}
 }
 /* END UNFOLDED SYNTH */
 /* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
@@ -4154,6 +4181,73 @@ body.ufph .tscr .tgrid .ln{height:var(--fprh); line-height:var(--fprh)}
 body.ufph .tscr .tgrid .ln:first-child{font-size:1em}
 body.ufph .tscr .tinfo{height:22px; box-sizing:border-box; overflow:hidden; margin:0; padding:3px 0 0}
 body.ufph .tscr #tInfo{height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:18px}
+/* UNFOLDED CURRENT, PHRASE (GUI audit, 28 Dec; owner-approved mockup): the plain landscape layout read at 8.4 px in a pane three quarters blank. body.ucph (phRuleSync: ucActive): 11 to 13 px from the height alone
+   (PH_UNFOLDC), and the columns spread into the pane by margins that follow the grid's own width (cqw). The pane's width is Arrange's there, never the text's, so nothing loops. --phc: the line's characters. */
+body.ucph .tscr .thd{position:relative; z-index:2; min-height:24px; align-items:center; font-size:13px; gap:6px}
+body.ucph .tscr .thl{align-items:center}
+body.ucph .tscr .tpset, body.ucph .tscr .tsub{font-size:11px}
+body.ucph .tscr{padding-top:4px; padding-bottom:4px}   /* 16 rows and the column letters */
+body.ucph .tscr .tgrid{padding-top:0; container:ucph / inline-size; --phu:clamp(0px, calc((84cqw - var(--phc, 33) * 1ch) / 264), 1.6px)}
+body.ucph .tscr .tgrid.ucpoly{--phu:clamp(0px, calc((96cqw - var(--phc, 45) * 1ch) / 140), 1.2px)}   /* four note columns: less between them */
+body.ucph .tscr .tgrid .ln{height:var(--fprh); line-height:var(--fprh)}
+body.ucph .tscr .tgrid .ln:first-child{font-size:1em}
+body.ucph .tscr .tgrid span.rn{margin-right:calc(var(--phu) * 22)}
+body.ucph .tscr .tgrid span[data-x="0"]{margin-right:calc(var(--phu) * 40)}
+body.ucph .tscr .tgrid span[data-x="4"]{margin-right:calc(var(--phu) * 28)}
+body.ucph .tscr .tgrid span[data-x="5"]{margin-right:calc(var(--phu) * 44)}
+body.ucph .tscr .tgrid span:is([data-x="6"], [data-x="8"], [data-x="10"]){margin-right:calc(var(--phu) * 14)}
+body.ucph .tscr .tgrid span:is([data-x="7"], [data-x="9"]){margin-right:calc(var(--phu) * 44)}
+body.ucph .tscr .tgrid span.nb{margin-right:calc(var(--phu) * 14)}
+body.ucph .tscr .tgrid .ln:first-child > span.th:first-of-type{margin-left:calc(var(--phu) * 22)}
+body.ucph .tscr .tgrid .ln:first-child > span.hn{margin-right:calc(var(--phu) * 40)}
+body.ucph .tscr .tgrid .ln:first-child > span.hv{margin-right:calc(var(--phu) * 28)}
+body.ucph .tscr .tgrid .ln:first-child > span.hi{margin-right:calc(var(--phu) * 44)}
+body.ucph .tscr .tgrid .ln:first-child > span.hf:not(:last-child){margin-right:calc(var(--phu) * 58)}
+body.ucph .tscr .tgrid.ucpoly span:is([data-x="0"], [data-x="1"], [data-x="2"]){margin-right:calc(var(--phu) * 4)}
+body.ucph .tscr .tgrid.ucpoly span[data-x="3"]{margin-right:calc(var(--phu) * 20)}
+body.ucph .tscr .tgrid.ucpoly span[data-x="4"]{margin-right:calc(var(--phu) * 14)}
+body.ucph .tscr .tgrid.ucpoly span[data-x="5"]{margin-right:calc(var(--phu) * 20)}
+body.ucph .tscr .tgrid.ucpoly span:is([data-x="6"], [data-x="8"], [data-x="10"]){margin-right:calc(var(--phu) * 6)}
+body.ucph .tscr .tgrid.ucpoly span:is([data-x="7"], [data-x="9"]){margin-right:calc(var(--phu) * 16)}
+body.ucph .tscr .tgrid span.gc[data-x="0"]{margin-right:calc(var(--phu) * 40 - .18em)}   /* (the note cell's own -.18em stays, or every column after it sits 2 px right of its letter) */
+body.ucph .tscr .tgrid.ucpoly span.gc:is([data-x="0"], [data-x="1"], [data-x="2"]){margin-right:calc(var(--phu) * 4 - .18em)}
+body.ucph .tscr .tgrid.ucpoly span.gc[data-x="3"]{margin-right:calc(var(--phu) * 20 - .18em)}
+body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hn{margin-right:calc(var(--phu) * 4)}
+body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hn.h4{margin-right:calc(var(--phu) * 20)}
+body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hv{margin-right:calc(var(--phu) * 14)}
+body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hi{margin-right:calc(var(--phu) * 20)}
+body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hf:not(:last-child){margin-right:calc(var(--phu) * 22)}
+body.ucph .tscr .tinfo{height:22px; box-sizing:border-box; overflow:hidden; margin:0; padding:3px 0 0}
+body.ucph .tscr #tInfo{height:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:18px}
+/* PHRASE | PATTERN at a thumb's size (GUI audit, 28 Dec: it was 12 px tall): 24 px to see, 40 to touch, on the unfolded phone's current, upright and Flex layouts (Flat grip has its own above). */
+body.unsw .tscr .thd{position:relative; z-index:2; align-items:center}
+body.unsw .tscr .pvseg{font-size:11px; flex:none; align-self:center}
+body.unsw .tscr .pvseg button{position:relative; font:700 11px/1 var(--mono); height:24px; min-width:28px; padding:0 6px}
+body.unsw .tscr .pvseg button::before{content:''; position:absolute; left:0; right:0; top:-8px; height:40px}
+/* UNFOLDED CURRENT, MIXER (GUI audit, 28 Dec; owner-approved mockup): 16 strips of about 12 px with 7.75 px values in a 600 px pane. body.ucmx (up to 16 tracks): the same text cells as strips across the pane,
+   sized by the grid's own width and height (cqw / cqh), so Arrange's drag is followed with nothing measured. Faders, group boxes, meters and taps read the cells, so they follow. --mxs: MIXER SIZE; --mxn: strips shown. */
+body.ucmx .tscr{padding-top:3px; padding-right:4px; padding-bottom:3px}
+body.ucmx .tscr .tinfo{height:16px; box-sizing:border-box; overflow:hidden; margin:0; padding:1px 0 0}
+body.ucmx .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
+body.ucmx.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
+body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(12px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
+body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:clamp(calc(22px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 10px) / var(--mxn, 16)), calc(44px * var(--mxs, 1))); --mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 10 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))}
+body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span.lb{flex:none; width:var(--mxlb)}
+body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt){flex:none; box-sizing:border-box; width:calc(var(--mxw) - 2px); margin:0 1px; text-align:center}
+body.ucmx .tscr .tgrid .ln > .gm + .gp{margin-left:7px}
+body.ucmx .tscr .tgrid .ln:nth-child(n+9):nth-child(-n+16){height:var(--mxr)}
+body.ucmx .tscr .tgrid .ln > span.mt{width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); font-size:calc(var(--mxr) / 1.3); overflow:visible}
+body.ucmx .tscr .tgrid .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42: every line's figure would overprint */
+body.ucmx .tscr .tgrid .ln:nth-child(17){display:flex; flex-wrap:wrap; align-content:flex-start; column-gap:1ch; height:calc(2 * var(--mxv)); margin:2px 0 0 calc(var(--mxlb) + 45ch)}   /* after the L / R meters */
+body.ucmx .tscr .tgrid .ln:nth-child(17)::after{content:''; order:1; flex-basis:100%}   /* a line break: AUTO MASTER and OUT on the second line */
+body.ucmx .tscr .tgrid .ln:nth-child(17) > span:nth-child(n+4){order:2}
+body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19){width:max-content}
+body.ucmx .tscr .tgrid .ln:nth-child(18){margin-top:calc(-2 * var(--mxv))}   /* L / R stand to the left of MASTER's two lines */
+body.ucmx .tscr .tgrid .ln > span.mm:is(.m1, .m2, .m3){height:var(--mxv)}
+@container ucmx (max-width:500px){ body.ucmx .tscr .tgrid .ln{--mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 12 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))} body.ucmx .tscr .tgrid .ln:nth-child(18){margin-top:0} body.ucmx .tscr .tgrid .ln:nth-child(17){margin-left:0} }   /* dragged narrow: MASTER over L / R, the meters shorter */
+body.ucmx .tscr .tgbox b{font-size:calc(11px * var(--mxs, 1)); line-height:calc(12px * var(--mxs, 1)); letter-spacing:0}
+body.ucmx .tscr .mfbar:not(.mobar){height:6px; border-radius:0; margin-top:-1.5px}
+body.ucmx .tscr .mfbar.on{height:6px}
 :root[data-unfold="flatgrip"] #fgDock .fgdc{container:fgdc / inline-size}
 /* (design step 10) Arrange is about 196 px by itself now: a stepper's name goes on a line of its own, so ◀ value ▶ keep 40 px each and stay inside the card */
 @container fgdc (max-width:220px){ :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button){grid-template-columns:40px minmax(0, 1fr) 40px} :root[data-unfold="flatgrip"] #fgDock .fgdst:has(> button ~ button) > span{grid-column:1 / -1; min-height:18px} }
@@ -10684,7 +10778,7 @@ function flxApply(){
 }
 // The tracker body (Arrange + the screen) ends at the hinge's top edge: its height is that edge minus where the body starts.
 function flxBodyH(){ const b = document.querySelector('.tbody'), k = flxBand(); if (!b || !k || !b.offsetParent) return; const R = document.documentElement; R.style.removeProperty('--flex-body-h'); const y = b.getBoundingClientRect().top; R.style.setProperty('--flex-body-h', Math.max(120, Math.round(k.top - y)) + 'px'); }
-function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); } }
+function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); if (typeof view !== 'undefined' && view === 'synth') requestAnimationFrame(() => { try { drawWave(); } catch(e){ tpLog('waveform after a fold', e); } }); } }   // (the Synth header's height changes with the posture)
 function setFlexArr(on){ flxOn = !!on; try { localStorage.setItem(FLXK, flxOn ? '1' : '0'); } catch(e){ tpLog('flex setting not saved', e); } flxRelayout(); }
 window.tpSetFold = st => { flxNative = st && typeof st === 'object' ? st : null; flxRelayout(); };   // the native side's hook (see above)
 const flxSyncWeb = () => { flxWeb = flxReadWeb(); flxRelayout(); };
@@ -10736,7 +10830,7 @@ function ufSynBar(){
   if (!cp || !nm || !pl || !au || !more || !rand) return;
   const on = document.documentElement.dataset.unfold === 'flatgrip' && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
   if (on === moved) return;
-  if (on) cp.after(nm, pl, au, more);
+  if (on) (top.querySelector(':scope > .setwrap:has(#bFile)') || cp).before(nm, pl, au, more);   // left of folder / settings / play / CPU, which keep their place (GUI audit, 28 Dec)
   else { document.querySelector('.vbar .vid').append(nm, pl, au); rand.parentNode.before(more); }
   try { drawWave(); } catch(e){}   // the header changed height: the waveform is drawn at its new size
 }
@@ -33433,6 +33527,11 @@ const PH_FOLDED = {id:'fp', rows:16, min:11, max:13, lh:13 / 12, cols:38, chrome
    and the pane's width follows the text, not the other way: no loop). rows is 32 for a shorter phrase too, so the size (and Arrange's width) does not jump between phrases; longer ones scroll.
    head: the least width of the text column, so PHRASE 000, A− A+ and PHR | PAT fit at a small TEXT SIZE. */
 const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head:218};
+/* (GUI audit, 28 Dec) the unfolded phone's CURRENT layout in landscape: 16 rows (the pane is short), the columns spread by CSS (body.ucph), so no `cols`. ucHeld: while a box is typed in (the keyboard shrinks the window), the layout there was. */
+const PH_UNFOLDC = {id:'uc', rows:16, min:11, max:13, lh:12 / 11, chrome:64};
+let ucWas = false;
+var mxStrips = false;   // the unfolded Mixer's strips are up (body.ucmx, set by phRuleSync)
+const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
 const foldMob = () => view === 'tracker' && isMobile() && !mqUnfolded.matches;
@@ -33441,8 +33540,12 @@ let fmRH = 0;
 const fxEmpty = () => { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], y = cs.fx.y; return !(A && A[y >= 1 && y <= FXSLOTS ? y - 1 : cFxS]); };
 const foldList = () => foldMob() && (tv === 'inst' || tv === 'fx' && fxEmpty());   // the screens with tall rows just now
 const foldSync = () => { const on = foldMob(); document.body.classList.toggle('fmob', on); return on; };
-const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
-function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, B = document.body.classList; if (B.contains('foldph') === fold && B.contains('ufph') === uf) return false; B.toggle('foldph', fold); B.toggle('ufph', uf);
+const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
+function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, uc = r === PH_UNFOLDC, B = document.body.classList;
+  // (GUI audit, 28 Dec) the unfolded Mixer's strips (over 16 tracks: as before), and the larger PHRASE | PATTERN on every unfolded layout but Flat grip
+  const mx = view === 'tracker' && tv === 'mixer' && ntr() <= 16 && ucActive(), sw = view === 'tracker' && tv === 'phrase' && isMobile() && mqUnfolded.matches && !ufActive();
+  if (B.contains('foldph') === fold && B.contains('ufph') === uf && B.contains('ucph') === uc && B.contains('ucmx') === mx && B.contains('unsw') === sw) return false; B.toggle('foldph', fold); B.toggle('ufph', uf); B.toggle('ucph', uc); B.toggle('ucmx', mx); B.toggle('unsw', sw);
+  mxStrips = mx; if (!mx) grid.style.removeProperty('--mxs'), grid.style.removeProperty('--mxn');
   if (!r){ fpRH = 0; grid.style.removeProperty('--fprh'); }
   if (!fold){ const h = $('fpHelp'), q = $('fpQ'); if (h) h.hidden = true; if (q) q.setAttribute('aria-expanded', 'false'); }
   if (apReady) apStrip(apStripOk());   // the strip is one row or three: drawn so before anything is measured (else PATTERN was sized under the one-row strip)
@@ -33993,11 +34096,11 @@ function tracksLimits(kind, shown){
 }
 // The window of tracks a Song or Mixer line has room for (each track takes 3 characters after a lab-wide label).
 let mixL = 0, mixN = 16, winTrk = 16;
-function trackWin(c, lab, extra = 0, cw = 3){   // cw: characters a column takes, its space included (Song: 3 digits + 1)
+function trackWin(c, lab, extra = 0, cw = 3, px = null){   // cw: characters a column takes, its space included (Song: 3 digits + 1); px: the unfolded Mixer's strips, at their least width
   const n = ntr(), fs = parseFloat(scr.style.fontSize) || 14, w = grid.clientWidth;
   // extra: columns kept on screen after the window (Song's master column).
   // When every track fits, the text shrinks a little to make room (fitCheck); otherwise the window gives up a column.
-  const fit = w > 0 ? Math.floor((Math.floor(w / (fs * CW) + 0.01) - lab + 1) / cw) : n, vt = clamp(fit >= n ? n : fit - extra, 1, n);
+  const fit = w > 0 ? px ? Math.floor((w - px.lab) / px.col) : Math.floor((Math.floor(w / (fs * CW) + 0.01) - lab + 1) / cw) : n, vt = clamp(fit >= n ? n : fit - extra, 1, n);
   if (c.left == null) c.left = 0;
   const cx = c.x >= n ? n - 1 : c.x;
   if (cx < c.left) c.left = cx; if (cx > c.left + vt - 1) c.left = cx - vt + 1;
@@ -38509,6 +38612,7 @@ function fit(){
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; let k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); }; set(); if (k > 1 && grid.scrollHeight > grid.clientHeight + 1){ k = Math.max(1, k * grid.clientHeight / grid.scrollHeight - 0.01); set(); } return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
@@ -38570,7 +38674,7 @@ let fitTries = 0;
 function fitCheck(){
   // The Mixer is never exempt from this check: it must show all 20 of its rows (TRIM to MASTER), so a size that does not fit
   // is brought back to one that does. TEXT SIZE is allowed to scroll or run past on purpose; a clipped Mixer row would be a bug.
-  const bypass = tv === 'mixer' ? false : tv === 'phrase' || tScale !== 100;
+  const bypass = tv === 'mixer' ? mxStrips : tv === 'phrase' || tScale !== 100;
   if (bypass || fitTries >= 3 || !(tv === 'song' || tv === 'phrase' || tv === 'mixer' || tv === 'sect') || asongOn()) return false;   // Arrange as Song: no text grid to fit
   const g = grid.getBoundingClientRect(), bottom = g.top + grid.clientTop + grid.clientHeight;
   let end = 0; const lns = grid.querySelectorAll(':scope > .ln'); if (lns.length) end = lns[lns.length - 1].getBoundingClientRect().bottom;
@@ -38805,9 +38909,11 @@ function draw(){
     const nbW = pl => pl ? (nbWide ? NCOL * 4 - 1 : NCOL) : 3;   // the cell's width, before its trailing space
     const nbHead = (has, t, pl) => (has ? d2(t + 1) : '  ').padEnd(nbW(pl) + 1);
     const fp = document.body.classList.contains('foldph'); grid.classList.toggle('fpoly', fp && !!poly); grid.classList.toggle('fnbp', fp && !!(nbPL || nbPR)); if (fp) nbWide = false;   // FOLDED PHRASE: the classes on the header cells size its columns; a poly neighbour is one letter a voice
+    const uc = document.body.classList.contains('ucph'); grid.classList.toggle('ucpoly', uc && !!poly); if (uc && (nbPL || nbPR)) nbWide = false;   // (GUI audit, 28 Dec) spread columns: the neighbours stay short
     if (isMaster) L.push(['   ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]); else
-    L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(!poly ? [{t:'N  ', cls:'th hn'}] : fp ? [1, 2, 3, 4].map(n => ({t:'N' + n, cls:'th hn'})) : [{t:'N1  N2  N3  N4 ', cls:'th'}]), ' ',
+    L.push(['   ', ...(nbOn ? [{t:nbHead(nbHasL, cTrack - 1, nbPL), cls:'nb nbl'}] : []), ...(!poly ? [{t:'N  ', cls:'th hn'}] : fp ? [1, 2, 3, 4].map(n => ({t:'N' + n, cls:'th hn'})) : uc ? [1, 2, 3, 4].flatMap(n => [...(n > 1 ? [' '] : []), {t:'N' + n + ' ', cls:'th hn' + (n === 4 ? ' h4' : '')}]) : [{t:'N1  N2  N3  N4 ', cls:'th'}]), ' ',
       ...(nbOn ? [{t:nbHead(nbHasR, cTrack + 1, nbPR), cls:'nb nbr'}] : []), {t:'V ', cls:'th hv'}, ' ', {t:'I ', cls:'th hi'}, ' ', {t:'FX1   ', cls:'th hf'}, ' ', {t:'FX2   ', cls:'th hf'}, ' ', {t:'FX3', cls:'th hf'}]);
+    if (uc){ const n = String(L[L.length - 1].reduce((a, s) => a + (typeof s === 'string' ? s : s.t).length, isMaster ? 2 : 3)); if (grid.style.getPropertyValue('--phc') !== n) grid.style.setProperty('--phc', n); }
     const VR = Math.max(4, songRows()); if (c.top == null) c.top = 0;
     if (c.y >= 0 && !(c.pg && followOn && tp.on)){ c.pg = false; if (c.y < c.top) c.top = c.y; if (c.y > c.top + VR - 1) c.top = c.y - VR + 1; }   // (c.pg: EDIT WHILE FOLLOWING)
     c.top = clamp(c.top, 0, Math.max(0, len - VR));
@@ -38834,8 +38940,10 @@ function draw(){
       L.push(ln);
     }
   } else if (tv === 'mixer'){
-    const [T0, T1] = trackWin(c, 4); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
-    const hd = ['    ']; for (let t = T0; t < T1; t++) hd.push({t:d2(t + 1), cls:'th' + mc(t) + tkm(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' '); L.push(hd);
+    const ucm = typeof mxStrips !== 'undefined' && mxStrips;
+    const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? {lab:30 * mixScale / 100 + 10, col:22 * mixScale / 100} : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
+    if (ucm && grid.style.getPropertyValue('--mxn') !== String(mixN)) grid.style.setProperty('--mxn', mixN);
+    const hd = [ucm ? {t:'    ', cls:'lb'} : '    ']; for (let t = T0; t < T1; t++) hd.push({t:d2(t + 1), cls:'th' + mc(t) + tkm(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' '); L.push(hd);
     // GAIN STAGING (27 Oct): the first row is TRIM (the track's input gain, before chains and its FX); VOL is the fader bar
     // over the meter. TRIM's value lights as the meter does when what it sends in runs hot (paintMeters, trimEls).
     [{t:'TRM ', cls:'lb', title:'TRIM: each track’s input gain, before chains and its effects (80 = 0 dB, ±18 dB). VOL is the bar on the meter below'}, 'PAN ', 'MUT ', 'SOL '].forEach((n, y) => {
@@ -39089,6 +39197,7 @@ function mixFaders(){
   if (tv !== 'mixer' || !meterEls.length || !mixN){ if (host) host.remove(); mixOutBar(); return; }
   if (!host){ host = el('div', 'mfhost'); host.setAttribute('aria-hidden', 'true'); grid.append(host); }
   const g = grid.getBoundingClientRect(), ox = grid.scrollLeft - g.left - grid.clientLeft, oy = grid.scrollTop - g.top - grid.clientTop;
+  const side = typeof mxStrips !== 'undefined' && mxStrips ? -4 : 2;   // the bar past the meter's cell each side (a wide strip: inside it)
   if (host.children.length !== mixN){ host.replaceChildren(); for (let i = 0; i < mixN; i++){ const b = el('i', 'mfbar'); b.dataset.i = i;
     // WHEEL FOCUS (3 Nov): rest on a fader and the wheel moves it (4 a notch, Shift: 1, Ctrl/⌘: 16)
     b.dataset.wheel = ''; b._wheel = (d, e) => { const t = +b.dataset.t; if (!S.mix[t]) return; mfSet(t, S.mix[t].vol + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4)); mixChanged(); draw(); mfToast(t); };
@@ -39099,7 +39208,7 @@ function mixFaders(){
     const y = mfY(d, top, bot, rowH);
     // BATTERY: this runs on every redraw while playing; write an attribute only when its value differs from the last one written
     const ins = meterEls[i].clientLeft;   // (folded: the cell's clear sides, not part of the bar)
-    const L1 = (a.left + ox + ins - 2).toFixed(1) + 'px', W1 = (a.width - 2 * ins + 4).toFixed(1) + 'px', T1 = (y - 1.5).toFixed(1) + 'px';
+    const L1 = (a.left + ox + ins - side).toFixed(1) + 'px', W1 = (a.width - 2 * ins + 2 * side).toFixed(1) + 'px', T1 = (y - 1.5).toFixed(1) + 'px';
     if (b._mfL !== L1 || b._mfW !== W1 || b._mfT !== T1){ b._mfL = L1; b._mfW = W1; b._mfT = T1; Object.assign(b.style, {left:L1, width:W1, top:T1}); }
     if (b.dataset.t !== String(t)) b.dataset.t = t; if (b.dataset.top !== String(top)) b.dataset.top = top; if (b.dataset.bot !== String(bot)) b.dataset.bot = bot;
     const ttl = 'Track ' + d2(t + 1) + ' · VOL ' + hx(S.mix[t].vol) + ' · ' + dB(trackGain(S.mix[t].vol)) + ' · the fader, after chains and the FX (TRIM is above, before them) · drag to change, double-click to type, Alt-click for 0 dB'; if (b.title !== ttl) b.title = ttl;
@@ -39206,8 +39315,9 @@ function paintMeters(){
     const sig = lit.join(''); if (sig !== trimLit){ trimLit = sig; trimEls.forEach((e, i) => { e.classList.toggle('tlh', lit[i] === 1); e.classList.toggle('tlc', lit[i] === 2); }); } }   // GAIN STAGING: the TRIM light
   document.querySelectorAll('#tMeters .mtr i, #fgMeters .mtr i').forEach((e, k) => { const t = e._t != null ? e._t : k, h = Math.round(bs ? lvl(lv(bs[t])) * 100 : 0) + '%'; if (e._h !== h){ e._h = h; e.style.height = h; } });   // BATTERY: only a changed height is written (METERS: whole per cent, finer than the bar's pixels)
   // Track meters: element k * mixN + i is line k (from the top) of the i-th track on screen.
+  const wide = typeof mxStrips !== 'undefined' && mxStrips;   // (the unfolded Mixer's strips are wider: a wider meter)
   meterEls.forEach((e, i) => { const k = Math.floor(i / mixN), t = mixL + i % mixN, f = (bs ? lvl(lv(bs[t])) : 0) * MH * 8 - (MH - 1 - k) * 8;
-    const ch = BLK[clamp(Math.round(f), 0, 8)], tx = ch + ch; if (e.textContent !== tx) e.textContent = tx; });
+    const ch = BLK[clamp(Math.round(f), 0, 8)], tx = wide ? ch + ch + ch + ch : ch + ch; if (e.textContent !== tx) e.textContent = tx; });
   // Master: a horizontal bar per side, −48 to 0 dB in MW cells, plus the peak in dB.
   if (masterEls.length === 10){
     const cut = mcutOn = mCut(); for (const k of [0, 5]){ const ln = masterEls[k].closest('.ln'); if (ln && ln.classList.contains('mcut') !== cut) ln.classList.toggle('mcut', cut); }   // MASTER CUT FLASH
