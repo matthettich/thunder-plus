@@ -83,7 +83,7 @@ test('kick: STOP (rkReset) while a kick is pending resumes at once; a pending ki
 });
 
 test('kick: wiring in index.html (audio() and audioInterrupted() leave a kick alone; report line; reset on PLAY and STOP)', () => {
-  assert.match(src, /if \(rkKick\) return;/); assert.match(src, /ctx\.state !== 'closed' && !rkKick\)\{ bgSus = false/);
+  assert.match(src, /if \(rkKick\) return;/); assert.match(src, /ctx\.state !== 'closed' && !rkKick && !pgHold\(\)\)\{ if \(bgSus && pgRest\(\)\) pgMap\(\); bgSus = false/);
   assert.match(src, /, kicked \$\{PB\.rk\.n\}×/); assert.match(src, /rkReset\(\); pbLog\('PLAY '/); assert.match(src, /G\('runaway kick', rkReset\)/);
   assert.match(src, /rsTick\(s\); else PB\.rsA = null;\n  if \(RUNKICK\) rkTick\(\);/); assert.match(src, /thunderplus-runkick-v1/);
 });
