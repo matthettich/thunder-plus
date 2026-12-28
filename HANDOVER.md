@@ -6,6 +6,7 @@ Keep this file up to date at the end of a work session.
 
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 921 (the log is kept across restarts); native = 920 until its sync; main = 856
 
+- **28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.** The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
 - **From build 921 one report covers every app start since the first with it, so he can test in short sessions.**
 - **Next: the owner uses the apps for a few days and sends a playback report** (Settings › Sound › Fix problems › Copy playback report): its `page audio` lines are the list of what the page still plays itself. Then the switch's default is decided. See "Builds 919 and 920".
@@ -94,6 +95,81 @@ Owner: "let's have impeccable run another audit of the gui across all platforms 
 - **Strongest findings, checked in the code and the live page:** at 1920 x 1080 the pattern text grows to 16 px, so 26 rows show against all 32 at 1440 x 900; the Edit menu holds 1397 px in a 638 px box at 1280 x 720, with no sign that it scrolls; `smallScr()` turns the stage (spectrum, waveform, dogs) off on any computer screen under 900 px tall; `phRule()` gives the 11 px text floor to Flat grip only, so the plain unfolded Phrase is 8.4 px.
 - **Decisions only he can take:** 8 tracks at a time in the folded song strip (he approved every track on one row on 24 Dec); taller Inst rows (7 on screen, not 15); 6 whole tracks at 11 px on a laptop, not 7.
 - Not covered: a real phone, the real Mac and Windows windows, touch, canvas text.
+
+## Code audit (28 Dec 2026): 59 findings, NOTHING fixed yet. The fix plan below waits for his word
+
+Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems. Don't fix anything", then (14:30): "Update handover with a plan to fix these and we will fix them when my other agent is done. I'll have fable direct and review sub agents for these fixes".
+
+- **The findings:** `docs/audits/2026-12-28-code-audit.md` (audited: `beta` at build 921, `native` at page build 920). Each has its file, lines, failure steps and what was ruled out. The ids below (D2, S1, N1...) are that file's.
+- **Do not start until the owner says so.** Another agent is working on the app; he starts this when it is done. First step then: rebase on the newest `beta` / `native` and check that each finding's lines still say what the audit says (line numbers will have moved).
+- **Who does what (owner):** Fable leads: it plans each item, hands the build to sub agents (Sonnet), reviews every diff and merges. Fable fixes an item itself when a sub agent cannot. No other model needs to be asked for.
+- **Permissions for the session that runs this** (say them again in its prompt): create branches, push, open PRs, comment `@coderabbitai review`, dispatch workflows, and merge into `beta` and `native` when checks pass and Fable has reviewed (the owner's standing permission of 25 Dec). `main` only on his word.
+- **How each item goes:** its own branch and PR (web into `beta`, anything under `native/` into `native`); small items of one wave that touch the same function may share a PR. Native PRs: stack what ships together (the runners take about one at a time). Keep CI to about 3 PRs at once.
+  - **A test first.** Write the test or script that shows the fault, see it fail, then fix. S1, S2, S6 and C1 already have scripts in the audit's notes (rebuild them from the failure steps: they loaded `core/seq-core.js` through `tests/helpers.workletScope`, and `midisched.cpp` in a small harness).
+  - **Items marked "reported" or "likely" in the audit are re-checked before any code is written.** One that does not hold is struck here with the reason, not fixed.
+  - **Sequencer items live twice:** `makeSeq` in `index.html` (then `node tools/make-core.mjs`, new CORE_REV, goldens re-made on purpose and said so in the PR) and `native/core/src/seq/seq.cpp`. Fix the web first on `beta`, then the same change on `native` with its sync, so web and native never disagree in a released build.
+  - **Song files keep opening** on web and native, older builds included. No fix here needs a new song field; if one seems to, stop and ask.
+  - Each merged fix: tick it here, add its test to the owner's punch list (device, what a pass looks like), one line in the work log.
+
+### Waits for the owner's answer (ask when starting; do the rest meanwhile)
+
+- [ ] **Q1, swing (S2, S11):** Song playback and Phrase playback swing differently, and SWING NOTE = 8ths slows a song. Making them agree changes how his existing swung songs sound. Which one is right: Song's (each step) or Phrase's (pairs of steps)? Should old songs keep their sound behind a saved flag?
+- [ ] **Q2, effect slots (U3):** moving an effect to another slot leaves its LFO, macro and lock targets on the old slot number. Follow the effect, or stay with the slot like FXO / FXV?
+- [ ] **Q3, closing twice (E4):** a second close 5 s after "Save changes?" discards the work. It is the escape for a hung page. Keep it, make it longer, or only allow it when the page has stopped answering?
+
+### Wave 1: can lose a song, a file or a recording
+
+- [ ] **D2** Save to Drive: remember the Drive file id the project came from or was last saved to; ask before replacing any other file of the same name; New project forgets the id.
+- [ ] **N1** (`native`) Android Save as: delete the file on failure only when the shell created it; an existing file picked in the dialog is never deleted. Same care in `copyOut` (write to a temporary name or keep a backup).
+- [ ] **D1 / U1** Track counts and undo: the kit's voices move with the tracks, so undo and redo must move them back (one step for song and kit together, or read `S.tid`). Check redo and the saved kit.
+- [ ] **D3** `smpTidy` also keeps every sample the default project names.
+- [ ] **A1** Browser recorder: when the input is lost, keep the take so far, as the helper and native paths do.
+- [ ] **M1** Resample: after a take, tell the …chains editor that `rec` is 0 (open or hidden), so its next save does not arm it again.
+- [ ] **D5** Duplicate track: a destination that holds effects or mixer settings is not free (`trackHolds`).
+- [ ] **D4** "Don't save": go on only when the backup was really written; say so when it was not.
+- [ ] **E3** Close: an error while saving must not close the app (fail closed, show the error).
+- [ ] **D6** Preset import: stop at 24 kit presets and say how many were left out.
+- [ ] **D8** The storage-full banner: one state per key, cleared only by that key's own good write.
+- [ ] **D7, D9, N5, N6** (lower risk; re-check first): a rescue copy before the factory kit replaces an unreadable kit; the remembered file belongs to the song it was saved with; recovery above the size limit says so and drops the stale copy; a picker result that arrives after a process restart.
+
+### Wave 2: wrong playback
+
+- [ ] **S1** A song row with no track carried over from the row before never plays (live, render, LOOP SEL). Web and native. The most serious finding: do it first in this wave.
+- [ ] **S6** LPB in a track column: applied at the end of the step for all tracks, as TPO is.
+- [ ] **S3** RESUME on the audio-thread sequencer: pass each track's position (`at`, `atRef`) to the core.
+- [ ] **S4** Chase tempo (TPO), LPB, groove and the last instrument when starting mid-song, on RESUME and at the screen-off hand-over.
+- [ ] **S5** The beat clock at a TPO change (the row is timed with the old tempo). Check MIDI clock out after it (S10).
+- [ ] **C1** (`native`) MIDI release while playing: a note-on still queued gets its note-off, as the web's `moRelease` does.
+- [ ] **N2** (`native`) Clock follow is given to the engine again after every rebuild, not only at hello.
+- [ ] **U2** A MIDI input that goes away releases its held keys (and the sustain pedal); the same when the MIDI engine is switched.
+- [ ] **C2** Held MIDI notes follow their track when the track counts change during playback (web and native).
+- [ ] **A2** Export: when the tail is still sounding at 8 s, fade it (and consider a longer tail when it is still loud).
+- [ ] **M3** Resample: no allocation in `process()`; get the buffers ready when it is armed.
+- [ ] **M2** Sidechain Out fed by Send / Receive runs inside the app; a Resample used as a tap records, or says why it cannot.
+- [ ] **S7, S8, S9** (re-check first; each is a behaviour change, say it in the punch list): PRB / CND / NTH on JMP and END; HOP / GTO on a row with HLD; a queued LOOP engaging off screen and across a hand-over.
+- [ ] After Q1: **S2** and **S11**. After Q2: **U3**.
+
+### Wave 3: the desktop app, releases, the native shells
+
+- [ ] **E1** A `-beta` tag (and a `-beta` version typed without the box) is published as a pre-release, never as latest.
+- [ ] **E2** The page is told when the I/O helper dies: the take so far is kept, the state goes back to off, the next open starts it again.
+- [ ] **U4** Synth page: F-keys and Space on auto-repeat are still prevented (no reload on a held F5).
+- [ ] **N3** (`native`) Desktop: hello on a running engine stops the transport, as Android does.
+- [ ] **N4** (`native`) Android: handle `onRenderProcessGone` (reload the page, keep the app).
+- [ ] **E5, E6, E7** (need a real Mac / Windows / MIDI gear check; put the check in the owner's punch list): "Restart now" under the save prompt; note-offs on quit; opening a file with no window on macOS.
+- [ ] **E8** Releases run the tests first. **N8** Only `native` and chosen runs publish the rolling test links.
+- [ ] **E9, E10, N7** (low): the cancelled navigation and the save prompt; the allow-list opening the path it compared; the installer and a running app.
+- [ ] After Q3: **E4**.
+
+### Wave 4: the rest (low)
+
+- [ ] **A3** a cancelled render frees its context. **A4** a limit on "Until Stop" pattern takes. **A5** pads and song summed after their limiters. **A6** a failed worklet load can be tried again.
+- [ ] **M4** a NaN guard per module in …waves. **M5** …waves clocks restart with the song (known, open). **M6, M7** editor autosave when storage is full; the old patch after a kit change.
+- [ ] **U5, U6** cancelled touches on the pad and on the FX-screen drag. **C3** MASTER LEARN and a track move.
+
+### Wave 5: what the audit did not read
+
+The audit was partial (its section 3 has the list). After Wave 2, run the same kind of review, read-only, findings added to the audit file, on: `thunder-core-client.js`; time-stretch and latency compensation; the effect and synth DSP; sample, SoundFont, wavetable, MIDI and FM import; `chains/macro-ui.js` and the editors' own code; and in the native core `src/chains`, `fxhost.cpp`, `fxpump.cpp`, `mix`, `master`, `voice`, `meter`, `modfx`, `waves`. The owner then picks what to fix.
 
 ## Build 921 (28 Dec 2026): the page audio log is kept across restarts
 
