@@ -121,7 +121,6 @@ body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow.fxtrk{height:calc(var(--fmrh) - 4px)
 body.fmob .tscr[data-v=fx] .tgrid .ln.fxtrk>span.lb{width:7em; padding-left:10px; white-space:pre; overflow:hidden; flex:none}
 body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow)>span:not(.lb){flex:1}
 body.fmob .tscr[data-v=fx] .tgrid .fxcue:empty{display:none}
-body.fmob .tscr[data-v=fx] .tgrid .fxpane>.ln:empty{display:none}   /* (no blank line between TRACK and the slots, filled or not: they must not move) */
 :root:root body.fmob .tscr .tgrid .fxpane, :root:root body.fmob .tscr .tgrid .ln.fxact{max-width:none}
 body.fmob .tscr.fxbare{padding-bottom:0}
 body.fmob .tscr.fxbare .tgrid{padding-top:0}
@@ -4125,7 +4124,7 @@ body.ufph .tscr #tInfo{height:18px; overflow:hidden; white-space:nowrap; text-ov
    meter rows stay under the block glyph's height so a bar has no seams. Flex drops the text's spacer characters, so the groups' gap and the label column are set here. */
 body.fmob .tscr[data-v=mixer] .tgrid{display:flex; flex-direction:column}
 body.fmob .tscr:is([data-v=mixer], [data-v=inst]) .tinfo{margin-top:0; padding-top:1px}
-body.fmob .tscr:is([data-v=mixer], [data-v=fx], [data-v=inst]) .thd{font-size:.92em}   /* the title is not what grew */
+body.fmob .tscr:is([data-v=mixer], [data-v=inst], .fxbare) .thd{font-size:.92em}   /* the title is not what grew */
 body.fmob .tscr:is([data-v=mixer], [data-v=inst]) #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln{display:flex; box-sizing:border-box; padding-right:6px; line-height:1; flex-shrink:1}   /* (6 px: the POLY frame stands just right of the last column, and fitCheck keeps 2 px clear) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span{flex:1 1 0; min-width:0; height:auto; display:flex; align-items:center; justify-content:center}
@@ -33283,6 +33282,9 @@ let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
 const foldMob = () => view === 'tracker' && isMobile() && !mqUnfolded.matches;
 let fmRH = 0;
+// FX is ruled only while the cursor's slot is empty: with its controls open it keeps the compact rows and text size, so no control line is lost (GUI audit, 28 Dec)
+const fxEmpty = () => { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], y = cs.fx.y; return !(A && A[y >= 1 && y <= FXSLOTS ? y - 1 : cFxS]); };
+const foldList = () => foldMob() && (tv === 'inst' || tv === 'fx' && fxEmpty());   // the screens with tall rows just now
 const foldSync = () => { const on = foldMob(); document.body.classList.toggle('fmob', on); return on; };
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, B = document.body.classList; if (B.contains('foldph') === fold && B.contains('ufph') === uf) return false; B.toggle('foldph', fold); B.toggle('ufph', uf);
@@ -38355,7 +38357,7 @@ function fit(){
   const uc = {inst:[28, 30], fx:[31, 0], mod:[49, 0], project:[44, 0]}[tv];
   if (uc && ufActive()) fs = Math.max(fs, Math.min(11, W / (uc[0] * CW), uc[1] ? (scr.clientHeight - 90) / (uc[1] * 1.3) : 11));
   // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): their rows come from CSS, not the line count, so the text has a floor: Mixer 11 px, FX and INST 12.
-  const fm = foldSync(), fmList = fm && (tv === 'fx' || tv === 'inst');
+  const fm = foldSync(), fmList = foldList();
   if (fm && tv === 'mixer') fs = Math.max(fs, 11); else if (fmList) fs = Math.max(fs, 12);
   grid.style.maxHeight = ''; fmRH = fmList ? Math.max(28, Math.round(fs * tScale / 100 * 7 / 3)) : 0; if (fmRH) grid.style.setProperty('--fmrh', fmRH + 'px');
   const sc = tv === 'mixer' ? mixScale : tScale, phraseView = tv === 'phrase' && !spc;
@@ -38574,8 +38576,8 @@ function draw(){
   if (tv === 'phrase' || tv === 'sect' || tv === 'song'){ cFxT = focusT(); }   // FOCUS TRACK: Arrange's cursor while it has the keys
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
   const FM = foldSync();   // FOLDED MIXER / FX / INST (GUI audit, 28 Dec)
-  if ((FM && (tv === 'fx' || tv === 'inst')) !== !!fmRH) fit();   // (their size is their own, and not every way here goes through a fit: the first visit must be the size of the second)
-  scr.classList.toggle('fxbare', FM && tv === 'fx' && !(cFxT >= MT ? S.mfx : S.tfx[cFxT])[cs.fx.y >= 1 && cs.fx.y <= FXSLOTS ? cs.fx.y - 1 : cFxS]);
+  if (foldList() !== !!fmRH) fit();   // (their size is their own, and not every way here goes through a fit: the first visit must be the size of the second)
+  const FXR = FM && tv === 'fx' && fxEmpty(); scr.classList.toggle('fxbare', FXR);   // (the ruled FX list)
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
   const P = tp.on ? posNow() : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
@@ -38731,11 +38733,11 @@ function draw(){
       if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; L.push([], ln); }
       else if (r.gap) L.push([]);
       // FOLDED (GUI audit, 28 Dec): the row's classes: INST every row, a group's first one ruled and named (instFit); FX its TRACK row and the buttons under the slots
-      const fmMark = ln => { if (!FM) return; if (tv === 'inst'){ ln.mx = 'fmrow' + (r.gap ? ' fmgrp' : ''); if (r.gap) ln.g = r.l.replace('› ', ''); } else if (tv === 'fx' && y === 0) ln.mx = 'fmrow fxtrk'; else if (r.tall) ln.mx = 'fmrow'; };
+      const fmMark = ln => { if (!FM || tv === 'fx' && !FXR) return; if (tv === 'inst'){ ln.mx = 'fmrow' + (r.gap ? ' fmgrp' : ''); if (r.gap) ln.g = r.l.replace('› ', ''); } else if (tv === 'fx' && y === 0) ln.mx = 'fmrow fxtrk'; else if (r.tall) ln.mx = 'fmrow'; };
       if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); fmMark(L[L.length - 1]); return; }
       let val = r.show ? r.show() : r.fmt ? r.fmt(r.get()) : (r.min < 0 ? sgn(r.get()) : hx(r.get()));
       // COMPUTER FX SLOT ROWS: the label is just SLOT n; an empty slot under the cursor says Empty and gets + ADD EFFECT
-      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && (!isMobile() || FM), none = fr && !r.get(), add = none && y - 1 === cFxS;
+      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && (!isMobile() || FXR), none = fr && !r.get(), add = none && y - 1 === cFxS;
       if (add) val = 'Empty';
       L.push([{t:fr ? 'SLOT ' + y : r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v') + (none ? ' fxmt' : ''), x:0, y}]);
       if (add) L[L.length - 1].push(`<button type="button" class="fxadd" tabindex="-1" data-k="${y - 1}">+ ADD EFFECT</button>`);
@@ -44039,7 +44041,7 @@ function scrDragMove(){
     return;
   }
   if (tv === 'mixer') grid.scrollTop = sd.st + dy;
-  else { const rh = pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
+  else { const rh = tv === 'fx' ? sd.rh || (sd.rh = pvRowPx()) : pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
   if ((tv === 'song' || tv === 'mixer') && winTrk < ntr()){
     const cw3 = (parseFloat(scr.style.fontSize) || 14) * CW * 3, n = Math.trunc(dx / cw3);
     if (n !== (sd.tn || 0)){ const d = n - (sd.tn || 0), c = cs[tv]; sd.tn = n;
