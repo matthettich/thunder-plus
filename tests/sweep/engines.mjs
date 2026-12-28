@@ -76,7 +76,7 @@ for (const k of engines){
   if (twinOf[k] && !TWINS){ add(k + ' · presets and min/max', 'SKIP', 'same render and presets as ' + twinOf[k] + ' (--twins to run them)'); continue; }
   // 2) every factory preset (synth slot, 1 s hold; the drum engines on a drum pad)
   const r2 = await guarded(k + ' · presets', `
-    const out = [], drum = ['tone','fmdrum','skin','breath','blip'].includes(${JSON.stringify(k)}) || (typeof LxrCore !== 'undefined' && LxrCore.isKind(${JSON.stringify(k)}));
+    const out = [], drum = ['tone','fmdrum','skin','breath','blip','pmdrum'].includes(${JSON.stringify(k)}) || (typeof LxrCore !== 'undefined' && LxrCore.isKind(${JSON.stringify(k)}));
     cur = drum ? 1 : NPAD + 1; setEngine('layers'); setEngine(${JSON.stringify(k)}); V().len = 1;
     const [L, fn] = __swPre(${JSON.stringify(k)});
     for (let i = 0; i < L.length; i++){
