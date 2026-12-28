@@ -11254,9 +11254,41 @@ function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk(
    added on the way to the engine). The report holds 400 lines, so a pair is written when first seen, then at most every 10 s with the count, and six lines in 10 s over all (the summary keeps every count); 40 pairs, the rest under 'other'. A logger never throws into the sound. */
 var WEBN = null, webBy = '', webAud = false;   // (var: audio() may run before this line has)
 function webOn(){ return typeof window !== 'undefined' && !!window.thunderCore; }
-function webState(){ return WEBN || (WEBN = {m:new Map(), t0:-1e9, n:0, said:-1e9, now:false, born:null, by:'', run:0, since:null, starts:0}); }
+function webState(){ return WEBN || (WEBN = {m:new Map(), t0:-1e9, n:0, said:-1e9, now:false, born:null, by:'', run:0, since:null, starts:0, past:webPast()}); }
 function webSay(x){ try { return String(typeof x === 'function' ? x() : x); } catch(e){ return 'unknown'; } }
 function webFail(where, e){ try { tpLog(where, e); } catch(e2){} }
+/* KEPT ACROSS RESTARTS (build 921; owner, 28 Dec: "it'll be useful if i need to test intermittently"): the counts, not the log's lines, in localStorage (WEB_KEY), so one report covers days of short sessions. W.past is what earlier starts
+   left, read once; what is stored is always past + this start, so saving twice counts nothing twice. Saved at most every 10 s after a page sound, when the context is made, and when the app is hidden or closed: a crash loses the last seconds.
+   A pair not heard for 30 days is dropped. Native apps only. Without storage (or with something unreadable in it) this start alone is reported, as before. */
+const WEB_KEY = 'thunderplus-page-audio', WEB_MAX = 60, WEB_DAYS = 30; var webKeepT = 0;
+function webPast(){
+  const n = v => typeof v === 'number' && isFinite(v) && v > 0 ? v : 0, P = {t0:Date.now(), starts:0, b0:0, run:0, up:0, wakes:0, m:new Map()};
+  try {
+    const o = JSON.parse(localStorage.getItem(WEB_KEY) || 'null'); if (!o || o.v !== 1 || !Array.isArray(o.m)) return P;
+    P.t0 = n(o.t0) || P.t0; P.starts = n(o.starts); P.b0 = n(o.b0); P.run = n(o.run); P.up = n(o.up); P.wakes = n(o.wakes);
+    for (const r of o.m) if (Array.isArray(r) && typeof r[0] === 'string' && n(r[1]) && Date.now() - n(r[3]) < WEB_DAYS * 864e5) P.m.set(r[0], {n:n(r[1]), s:n(r[2]), t:n(r[3]), b:n(r[4])});
+  } catch(e){}
+  return P;
+}
+function webAll(){   // earlier starts + this one
+  const W = webState(), P = W.past, now = performance.now(), b = BUILD, m = new Map([...P.m].map(([k, p]) => [k, {...p}]));
+  for (const [k0, p] of W.m){ let k = k0; if (!m.has(k) && m.size >= WEB_MAX) k = 'other'; const q = m.get(k) || {n:0, s:0, t:0, b:0};
+    m.set(k, {n:q.n + p.n, s:q.s + 1, t:Math.max(q.t, Date.now() - (now - p.last)), b}); }
+  return {v:1, t0:P.t0, starts:P.starts + 1, b0:P.b0 || b, run:P.run + W.run + (W.since != null ? now - W.since : 0), up:P.up + (W.born == null ? 0 : now - W.born), wakes:P.wakes + W.starts, m};
+}
+function webKeep(){   // save now
+  try { clearTimeout(webKeepT); webKeepT = 0; if (!webOn() || !WEBN) return; const A = webAll(); localStorage.setItem(WEB_KEY, JSON.stringify({...A, m:[...A.m].map(([k, p]) => [k, p.n, p.s, Math.round(p.t), p.b])})); } catch(e){}   // (storage full or missing: this start's report still works)
+}
+function webKeepSoon(){ try { if (!webKeepT) webKeepT = setTimeout(webKeep, 10000); } catch(e){} }
+function webKept(){   // the report's lines over every start ('' where nothing can be stored)
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    const A = webAll(), d = t => { const x = new Date(t), z = v => String(v).padStart(2, '0'); return `${x.getFullYear()}-${z(x.getMonth() + 1)}-${z(x.getDate())} ${z(x.getHours())}:${z(x.getMinutes())}`; };
+    const rows = [...A.m].sort((a, b) => b[1].n - a[1].n).map(([k, p]) => `  ${k} ×${p.n}, in ${p.s} of ${A.starts} start${A.starts === 1 ? '' : 's'}, last ${d(p.t)} (build ${p.b})`);
+    return `\npage audio, kept since ${d(A.t0)} (build ${A.b0}), ${A.starts} app start${A.starts === 1 ? '' : 's'}, this one included:` + (rows.length ? '\n' + rows.join('\n') : ' none')
+      + `\npage audio engine, all starts: running ${Math.round(A.run / 1000)} s of ${Math.round(A.up / 1000)} s, ${A.wakes} start${A.wakes === 1 ? '' : 's'}`;
+  } catch(e){ webFail('page audio kept', e); return ''; }
+}
 function webNote(what, why){
   try {
     if (!webOn()) return;
@@ -11266,7 +11298,7 @@ function webNote(what, why){
     let k = a + ' · ' + webSay(why), p = W.m.get(k);
     if (!p && W.m.size >= 40){ k = 'other'; p = W.m.get(k); }
     if (!p) W.m.set(k, p = {n:0, held:0, line:-1e9, last:0});
-    p.n++; p.last = now;
+    p.n++; p.last = now; webKeepSoon();
     if (now - W.t0 > 10000){ W.t0 = now; W.n = 0; }
     if (now - p.line < 10000 || W.n >= 6){ p.held++; return; } W.n++;
     pbLog('page audio: ' + k + (p.held ? ' ×' + (p.held + 1) + ' since the last line' : '')); p.line = now; p.held = 0;
@@ -11285,7 +11317,7 @@ function webNet(){
 function webCtx(c){
   try {
     if (!webOn()) return;
-    const W = webState(); W.born = performance.now(); W.by = webBy || webStack().join(' < ') || 'unknown'; webBy = '';
+    const W = webState(); W.born = performance.now(); W.by = webBy || webStack().join(' < ') || 'unknown'; webBy = ''; webKeepSoon();
     const tick = () => { const t = performance.now(); if (c.state === 'running'){ if (W.since == null){ W.since = t; W.starts++; } } else if (W.since != null){ W.run += t - W.since; W.since = null; } };
     tick(); if (c.addEventListener) c.addEventListener('statechange', () => { try { tick(); } catch(e){ webFail('page audio log', e); } });
     for (const k of ['createBufferSource', 'createOscillator']){
@@ -11299,7 +11331,7 @@ function webReport(){   // the playback report's block ('' in the web app)
     if (!webOn()) return '';
     const W = webState(), now = performance.now(), s = t => (t / 1000).toFixed(1), rows = [...W.m].map(([k, p]) => `  ${k} ×${p.n}, last at ${s(p.last)} s`);
     return 'page audio (sounds the native engine did not play):' + (rows.length ? '\n' + rows.join('\n') : ' none') + '\n'
-      + (W.born == null ? 'page audio engine: not made' : `page audio engine: made at ${s(W.born)} s by ${W.by}, running ${Math.round((W.run + (W.since != null ? now - W.since : 0)) / 1000)} s of ${Math.round((now - W.born) / 1000)} s, ${W.starts} start${W.starts === 1 ? '' : 's'}`);
+      + (W.born == null ? 'page audio engine: not made' : `page audio engine: made at ${s(W.born)} s by ${W.by}, running ${Math.round((W.run + (W.since != null ? now - W.since : 0)) / 1000)} s of ${Math.round((now - W.born) / 1000)} s, ${W.starts} start${W.starts === 1 ? '' : 's'}`) + webKept();
   } catch(e){ webFail('page audio report', e); return ''; }
 }
 /* WHY (each asked only after its fallback): the same tests, in the same order, as the code that said no */
@@ -30173,7 +30205,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=920', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=921', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -31392,6 +31424,7 @@ async function pbCopy(){
   catch(e){ try { await deliver('thunder-playback-report.txt', new Blob([txt], {type:'text/plain'})); } catch(e2){ toastErr('Couldn’t copy the report here.'); } }
 }
 document.addEventListener('visibilitychange', () => pbLog((document.hidden ? 'screen off / hidden · ' : 'screen on / visible · ') + pbState() + pbPg()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) webKeep(); }); addEventListener('pagehide', webKeep);   // (page audio log: kept across restarts)
 function coreMsg(d){
   // PLAYBACK REPORT: rows the core sends after STOP (or from an older PLAY) mean it is still stepping: say so, and stop it again
   if (d.op === 'rows' && (!tp.on || !tp.core || d.gen !== core.gen)){ PB.stray += d.rows.length; PB.strayN = (PB.strayN || 0) + 1;
@@ -33237,7 +33270,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 920;
+const BUILD = 921;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45082,6 +45115,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [921, '28 Dec', ['In the native apps the playback report’s list of sounds the page still plays itself now survives closing the app, so one report covers several days.']],
   [920, '28 Dec', ['Native apps, a test that is off by default: Settings › Sound › Advanced › Page audio engine › Sleeps. The page’s own sound engine then runs only while it has something to play that the native engine cannot.']],
   [919, '28 Dec', ['In the native apps the playback report now lists each sound the page still plays itself, and why. Nothing sounds different.']],
   [918, '28 Dec', ['LOOP pressed while the song plays locks to the row your cursor is on: the song plays on to it, then loops it. Moving the cursor, or FOLLOW moving it, no longer changes the row.', 'Undo, redo and edits from the command bar or the keypad hold FOLLOW’s 4-second wait, so the cursor is not pulled to the playhead right after them.', 'Where Arrange shows beside Phrase, the first tap on SONG puts you in Arrange; the second opens the Song screen.']],
