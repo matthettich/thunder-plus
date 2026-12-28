@@ -5694,6 +5694,7 @@ vSel.addEventListener('change', () => {
 });
 if (!lazy) startEngine((doc.voice && doc.voice.maxVoices) || 8);
 function engNote(on, pitch, vel){
+  if (on && EMBED) try { if (TW.heard) TW.heard(); } catch (e) {}   // (Thunder Plus's playback report: in its native apps this editor's keys still sound on the page)
   if (bridge){ if (on){ if (napping()) return; bridge.noteOn(pitch, vel); } else bridge.noteOff(pitch); return; }   // (napping: the context is suspended, a note-on would wait in the port and burst out on resume)
   if (!lazy || (!on && !engGoing)) return;
   evQ.push([on, pitch, vel]);
