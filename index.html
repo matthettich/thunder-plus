@@ -1854,8 +1854,18 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=synth]::after{content:"SYN"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=chains]::after{content:"CHN"}
 :root[data-unfold="flatgrip"] body.mob .top #segView button[data-sv=waves]::after{content:"WAV"}
-:root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:1 1 auto; min-width:0; border:0}
-:root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:1 1 auto; min-width:0; padding-inline:4px; height:var(--tbh, 34px); font-size:0; letter-spacing:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs{display:flex; flex:0 1 auto; min-width:0; gap:1px; border:0}
+:root[data-unfold="flatgrip"] body.mob .top #tTabs button{flex:0 1 36px; width:36px; min-width:0; padding:0; margin:0; height:var(--tbh, 34px); font-size:0; letter-spacing:0}   /* (GUI audit, 28 Dec) 36 px with a 1 px gap */
+/* (GUI audit, 28 Dec) folder, settings, play and CPU stay at the right edge on every screen: the order of the bar, and the free room goes in front of the folder */
+:root[data-unfold="flatgrip"] body.mob .top > .setwrap:has(#bFile){margin-left:auto}
+/* BPM over LPB, to make the room; the tick dots stand beside them */
+:root[data-unfold="flatgrip"] body.mob .top #tClk{display:grid; grid-template-columns:auto auto auto; grid-auto-rows:16px; gap:3px; align-items:baseline; align-content:center; height:var(--tbh, 34px); margin:0; padding:0 2px; width:auto}
+:root[data-unfold="flatgrip"] body.mob .top #tClk :is(b, small){height:16px; min-height:0; line-height:16px; margin:0; padding:0}
+:root[data-unfold="flatgrip"] body.mob .top #tClk b{justify-self:end}
+:root[data-unfold="flatgrip"] body.mob .top #tClkB{grid-area:1 / 1} :root[data-unfold="flatgrip"] body.mob .top #tClk small:nth-of-type(1){grid-area:1 / 2}
+:root[data-unfold="flatgrip"] body.mob .top #tClkT{grid-area:2 / 1} :root[data-unfold="flatgrip"] body.mob .top #tClk small:nth-of-type(2){grid-area:2 / 2}
+:root[data-unfold="flatgrip"] body.mob .top #tDots{grid-area:1 / 3 / 3 / 4; display:inline-grid; width:auto; min-width:0; margin:0 0 0 2px; align-self:center; gap:2px; overflow:visible}
+:root[data-unfold="flatgrip"] body.mob .top #tDots i{width:3px; min-width:3px}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button::after{content:attr(data-s); font-size:var(--fs-2); letter-spacing:0}
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button{border:0}   /* build 836: one 1 px divider between tabs (their own right border doubled it) */
 :root[data-unfold="flatgrip"] body.mob .top #tTabs button + button{border-left:1px solid var(--line)}
@@ -1972,7 +1982,6 @@ html body .vright #vRows{order:0!important}
 /* END PAD HEADER */
 /* UNFOLDED SYNTH (design step 3, 24 Dec; Flat grip on the Z Fold 8, 843x543): name, Play, Audition and Pad ⋯ in the top bar (ufSynBar); then Engine and Preset side by side, each with its name and ◀ ▶; then the waveform
    with Level over Tune at its right (the Shape panel takes the waveform's box later); then the engine's rows, pitched tighter so five show above the pads. */
-:root[data-unfold="flatgrip"] body.mob.synv .top{padding-right:16px}
 :root[data-unfold="flatgrip"] body.mob.synv .top :is(#vName,#vPlay,#vAud,#vMore){box-sizing:border-box; height:var(--tbh, 34px); min-height:var(--tbh, 34px); margin:0; white-space:nowrap}
 :root[data-unfold="flatgrip"] body.mob.synv .top #vName{flex:1 1 0; width:0; min-width:0; margin-left:4px; padding:0 12px; font-size:var(--fs-4); font-weight:700}
 :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{flex:none; width:82px; padding:0 4px; font-size:var(--fs-3); font-weight:700}
@@ -2008,14 +2017,14 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
 /* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
 @media (max-width:759px){
-  :root[data-unfold="flatgrip"] body.mob.synv .top{gap:3px; padding-right:4px}
+  :root[data-unfold="flatgrip"] body.mob .top{gap:3px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vName{margin-left:0; padding:0 4px}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vPlay{width:36px; padding:0; font-size:0}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vAud{width:72px; padding:0; font-size:var(--fs-2)}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vMore{width:34px; padding:0; font-size:0}
   :root[data-unfold="flatgrip"] body.mob.synv .top #vMore::after{content:"⋯"; font-size:var(--fs-3)}
   :root[data-unfold="flatgrip"] body.mob.synv .top #bUpd{min-width:0; padding:0 3px; font-size:var(--fs-2); letter-spacing:0}
-  :root[data-unfold="flatgrip"] body.mob.synv .top .tcpu{width:40px; padding-inline:2px}
+  :root[data-unfold="flatgrip"] body.mob .top .tcpu{width:40px; padding-inline:2px}
 }
 /* END UNFOLDED SYNTH */
 /* ENGINE HEADER (design step 2, 24 Dec): see engHeadInit */
@@ -10697,7 +10706,7 @@ function ufSynBar(){
   if (!cp || !nm || !pl || !au || !more || !rand) return;
   const on = document.documentElement.dataset.unfold === 'flatgrip' && document.body.classList.contains('synv'), top = cp.parentNode, moved = nm.parentNode === top;
   if (on === moved) return;
-  if (on) cp.after(nm, pl, au, more);
+  if (on) (top.querySelector(':scope > .setwrap:has(#bFile)') || cp).before(nm, pl, au, more);   // left of folder / settings / play / CPU, which keep their place (GUI audit, 28 Dec)
   else { document.querySelector('.vbar .vid').append(nm, pl, au); rand.parentNode.before(more); }
   try { drawWave(); } catch(e){}   // the header changed height: the waveform is drawn at its new size
 }
