@@ -4,9 +4,11 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 920; native = 920; main = 856
+## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 921 (the log is kept across restarts); native = 920 until its sync; main = 856
 
+- **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
 - **Next: the owner uses the apps for a few days and sends a playback report** (Settings › Sound › Fix problems › Copy playback report): its `page audio` lines are the list of what the page still plays itself. Then the switch's default is decided. See "Builds 919 and 920".
+- **The owner ticks his tests on a page** (28 Dec): https://claude.ai/artifact/CaWhDiM4xgcApd9Y9XCv7z, 13 to do first, 210 for builds 857 to 920, 989 older. His results are in its database, collection `results` (one document per test: `r` = pass or fail, `note`, `at`); the id is the first 12 characters of the SHA-1 of the item's text in this file, after `- [ ] `. When he says he has tested, read them there, then tick or write up the items here.
 - **The owner still has to test N1 to N5** (27 Dec, morning: "I haven't tested the new build"): the lists under "Build 909", "910", "911", "913" and "914", most useful first: 914's first two, then 909's first. Fix what failed. (N6 was started on his word, 27 Dec, 22:43, before he had tested.)
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
 - **Waits for his word** (from the N5 audit, `docs/port/OWN-FONTS.md` on `native`): a bigger pad budget on phones that have the memory (128 MB now); NOTES FROM natively (150 to 200 lines of audio-thread code; BOUNCE with NOTES FROM hears no notes natively today, with no message).
@@ -82,6 +84,14 @@ His words: "we should make everything in the native app work through the native 
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 921 (28 Dec 2026): the page audio log is kept across restarts
+
+Owner: "it'll be useful if i need to test intermittently". Until now the counts lived in memory, so closing the app cleared them and a report covered one start only. Page only, native apps only, no audio-thread code.
+
+- **Kept:** per sound and reason the count, in how many app starts, when last and in which build; the number of app starts; how long the page's engine ran. In localStorage, `thunderplus-page-audio` (`webPast`, `webAll`, `webKeep`, `webKept`). The report prints this start first, as before, then "page audio, kept since ...".
+- **Not kept:** the log's own lines (the last 400, times and all), so a fault still needs a report copied before the app is closed. A crash loses at most the last 10 s of counts. A sound not heard for 30 days drops off the list.
+- [ ] **Fold and computer:** use the app, close it, open it again, Copy playback report. Pass: "page audio, kept since" says 2 app starts or more. (921)
 
 ## Builds 919 and 920 (28 Dec 2026): N6, no web audio output in a native app
 

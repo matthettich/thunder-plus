@@ -68,6 +68,33 @@ test('a logger that fails never reaches the sound', () => {
   const bad = { get state() { throw new Error('closed'); } }; assert.doesNotThrow(() => log().env.webCtx(bad));
 });
 
+// Kept across restarts (build 921): each log() is an app start on the same storage
+function store(init) { const m = new Map(init ? [['thunderplus-page-audio', init]] : []); return { m, sets: 0, getItem(k) { return m.has(k) ? m.get(k) : null; }, setItem(k, v) { this.sets++; m.set(k, String(v)); } }; }
+function start(ls, day, over = {}, native = true) { const timers = []; class D2 extends Date { constructor(...a) { super(...(a.length ? a : [day])); } static now() { return day; } }
+  const L = log({ native, over: Object.assign({ localStorage: ls, Date: D2, BUILD: 921, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout() {} }, over) }); L.timers = timers; return L; }
+const T0 = new Date(2026, 11, 28, 11, 20).getTime(), DAY = 864e5;
+test('kept: two starts add up, saving twice counts nothing twice, a start with no page sound still counts', () => {
+  const ls = store(); let L = start(ls, T0), c = fakeCtx(); L.env.webCtx(c); c.change('running'); L.go(60000); c.change('suspended'); L.go(40000);
+  for (let i = 0; i < 3; i++) L.env.webNote('the song', 'soundfont'); L.env.webNote('metronome', 'w'); L.env.webKeep(); L.env.webKeep();
+  L = start(ls, T0 + DAY, { BUILD: 922 }); L.env.webCtx(fakeCtx()); L.env.webKeep();
+  L = start(ls, T0 + 2 * DAY, { BUILD: 922 }); L.env.webNote('the song', 'soundfont');
+  const want = '\npage audio, kept since 2026-12-28 11:20 (build 921), 3 app starts, this one included:\n  the song · soundfont ×4, in 2 of 3 starts, last 2026-12-30 11:20 (build 922)\n  metronome · w ×1, in 1 of 3 starts, last 2026-12-28 11:20 (build 921)\npage audio engine, all starts: running 60 s of 100 s, 1 start';
+  assert.ok(L.env.webReport().endsWith(want), L.env.webReport()); L.env.webKeep(); assert.ok(L.env.webReport().endsWith(want), 'after a save too');
+  assert.match(L.env.webReport(), /^page audio \(sounds the native engine did not play\):\n  the song · soundfont ×1,/, 'this start alone comes first');
+});
+test('kept: one write for many sounds, ten seconds later; the web app never touches the storage', () => {
+  const ls = store(), L = start(ls, T0); for (let i = 0; i < 500; i++) L.env.webNote('s', 'w'); assert.equal(ls.sets, 0); assert.equal(L.timers.length, 1); assert.equal(L.timers[0][1], 10000); L.timers[0][0](); assert.equal(ls.sets, 1);
+  L.env.webNote('s', 'w'); assert.equal(L.timers.length, 2, 'the next sound books the next save');
+  const no = { getItem() { throw new Error('read'); }, setItem() { throw new Error('write'); } }, W = start(no, T0, {}, false); W.env.webNote('a', 'b'); W.env.webKeep(); assert.equal(W.env.webReport(), ''); assert.deepEqual(W.errs, []); assert.equal(W.timers.length, 0);
+});
+test('kept: unreadable, full or blocked storage never costs a sound or this start\'s report; old pairs go, and the list is capped', () => {
+  for (const bad of ['{', '[]', '{"v":2,"m":[]}', '{"v":1,"m":[null,["a"],["b","x"],[1,2]],"starts":"7","t0":-1}']) { const L = start(store(bad), T0); L.env.webNote('a', 'b'); assert.ok(L.env.webReport().includes('kept since 2026-12-28 11:20 (build 921), 1 app start, this one included:\n  a · b ×1, in 1 of 1 start,'), bad); }
+  const L = start({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('full'); } }, T0); L.env.webNote('a', 'b'); assert.doesNotThrow(() => { L.env.webKeep(); L.env.webKeep(); }); assert.deepEqual(L.errs, ['page audio counts not saved: full'], 'said once'); assert.match(L.env.webReport(), /a · b ×1/);
+  const ls = store(); let A = start(ls, T0); A.env.webNote('old', 'w'); A.env.webKeep(); A = start(ls, T0 + 31 * DAY); assert.ok(!A.env.webReport().includes('old'));
+  const big = store(); for (let d = 0; d < 3; d++) { const B = start(big, T0 + d * DAY); for (let i = 0; i < 40; i++) B.env.webNote('s' + d + '-' + i, 'w'); B.env.webKeep(); } const m = JSON.parse(big.m.get('thunderplus-page-audio')).m; assert.equal(m.length, 61); assert.equal(m.reduce((a, r) => a + r[1], 0), 120, 'no count is lost');
+});
+test('kept: saved when the app is hidden or closed', () => { assert.ok(PAGE.includes("document.addEventListener('visibilitychange', () => { if (document.hidden) webKeep(); }); addEventListener('pagehide', webKeep);")); });
+
 // B ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 test('why the dry path is not there', () => {
   const why = (N, over) => { const L = log({ over }); L.env.N = N; return L.run('webWhyOff()'); };
