@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 921 (the log is kept across restarts); native = 920 until its sync; main = 856
+## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 922 (the GUI audit's mockups, pairs 1 to 5 and 7 to 13); native = 921 until its sync; main = 856
 
 - **28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.** The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
@@ -15,7 +15,7 @@ Keep this file up to date at the end of a work session.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
 - **Waits for his word** (from the N5 audit, `docs/port/OWN-FONTS.md` on `native`): a bigger pad budget on phones that have the memory (128 MB now); NOTES FROM natively (150 to 200 lines of audio-thread code; BOUNCE with NOTES FROM hears no notes natively today, with no message).
 - **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
-- **Branches:** `beta` = build 920. `native` = page build 920 (no new hello caps since N5). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 922. `native` = page build 921, then 922 once its sync PR is merged (no new hello caps since N5). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
@@ -87,13 +87,38 @@ His words: "we should make everything in the native app work through the native 
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
-## GUI audit (28 Dec 2026): review and mockups only, NOTHING built, waits for his picks
+## Build 922 (28 Dec 2026): the GUI audit's mockups, pairs 1 to 5 and 7 to 13
 
-Owner: "let's have impeccable run another audit of the gui across all platforms and layouts", then "I don't want changes based on the feedback, but I would like mockups of the suggestions". Do not build any of it until he names the pairs he wants.
+Owner: "do everything but pair 6" (6 = the folded song strip, 8 tracks at a time: NOT wanted, he keeps every track on one row). Page only: no song file, sound or audio-thread change. Built by three agents, put together and reviewed by a separate Opus 5.6 agent (six findings, all fixed). PR #1076.
+
+- **Computers (1 to 5):** one-row top bar, KEY beside TRANSP from 1280 px (`keyTransPlace`); the bottom panel is a one-line bar on an empty track and opens on a track with effects, then stays (`deckMiniWant`, `deckOpened`); FOLD / EXPAND is remembered (`thunderplus-deckfold-v1`); key hints behind "?" unless KEY HINTS was set; Pattern text 11 to 13 px so 32 rows show; Arrange beside a screen shows whole rows (`arrWholeRows`); Edit menu in submenus; on a window under 800 px the waveform sits behind Shape; the stage (dogs, spectrum) is no longer turned off by a short window.
+- **Folded (7 to 9):** `foldMob()`, `body.fmob`. Mixer fills the width; FX shows ruled 28 px rows and all 8 slots while the cursor's slot is empty, and today's compact list on a slot with an effect; INST has 28 px rows and a "more below" line.
+- **Unfolded (10 to 13):** Phrase 11 to 13 px with columns spread (`PH_UNFOLDC`, `body.ucph`); Mixer strips across the pane (`body.ucmx`, `mxStrips`; over 16 tracks as before); Flat grip's file, settings, play and CPU keep their place on every page; half open Synth: page above the hinge, pads below, 8 across.
+- **Decided without the owner:** the panel never opens under the pointer in mid-press (`deckOpenWait`); adding an effect opens the panel even after FOLD; pressing right on an empty folded FX slot lands on EQ WINDOW, since ADD TO SLOT is gone there; TEXT SIZE in the computer Pattern view counts from its new default; 6 whole tracks at 11 px on a laptop.
+- **Lesson: no `:has()` that starts at `body` or a tracker header.** Two such rules made every redraw recheck the whole page, up to 5 times slower on the Song screen while playing. They are classes now (`body.fxno`, `.thl.haspv`). Found by `tests/loop-queue-cursor.test.js`.
+- **Lesson: check a new function's name.** A second `instFit` silently replaced the first (now `instRowsFit`).
+- Not checked: a real phone or computer window, every skin by eye, TEXT SIZE above 100 % on every screen.
+- Owner's punch list:
+  - [ ] **Computer**, Phrase, window 1280 x 720 or larger: one-row top bar, KEY beside TRANSP, all 32 rows, a one-line panel on an empty track. Add an effect: it opens. FOLD: it closes, also after a restart. (922)
+  - [ ] **Computer**, play a song on the Song screen with FOLLOW on. Pass: it scrolls as smoothly as before. (922)
+  - [ ] **Computer**, Edit menu: submenus open with the mouse and the arrow keys, nothing is cut off. (922)
+  - [ ] **Computer**, Synth on a drum pad in a window under 800 px tall: the waveform is faint behind Shape; a click on empty Shape space plays the pad. (922)
+  - [ ] **Computer**, a laptop-size window: the dogs show where there is room, all labels readable. (922)
+  - [ ] **Fold, folded**, Mixer while playing: 16 tracks fill the width; drag a track fader and OUT; bars stay on their columns. (922)
+  - [ ] **Fold, folded**, FX on an empty track: all 8 slots and EQ WINDOW show; a tap anywhere on SLOT 1 opens the list; after a pick the controls show under a compact list. (922)
+  - [ ] **Fold, folded**, INST: move down to the end and swipe back. Pass: whole rows only, the "more below" line names what follows. (922)
+  - [ ] **Fold, unfolded**, Phrase: clearly larger text, 16 rows, PHRASE | PATTERN easy to hit, no column lost when Arrange is dragged wider. (922)
+  - [ ] **Fold, unfolded**, Mixer: 16 strips across the pane; a fader drag works while playing. (922)
+  - [ ] **Flat grip**: switch Tracker, Synth, Waves, Chains: file, settings, play and CPU do not move. (922)
+  - [ ] **Half open**, Synth: nothing on the hinge, pads fill the lower half 8 across. (922)
+
+## GUI audit (28 Dec 2026): 13 mockup pairs; all but pair 6 are built (922)
+
+Owner: "let's have impeccable run another audit of the gui across all platforms and layouts", then "I don't want changes based on the feedback, but I would like mockups of the suggestions". His picks: "do everything but pair 6". Built in 922; pair 6 is off the list.
 
 - **Mockups, 13 before / after pairs, each with what it costs:** https://claude.ai/artifact/NaLRc91FUvPFoxuEvjL8ZP (pages Computers, Folded, Unfolded and half open). The after pictures are the real page restyled at run time; no code was kept. The full findings (76, none critical) went to him as a file, "Thunder Plus GUI audit.md": ask him for it before building.
 - **Strongest findings, checked in the code and the live page:** at 1920 x 1080 the pattern text grows to 16 px, so 26 rows show against all 32 at 1440 x 900; the Edit menu holds 1397 px in a 638 px box at 1280 x 720, with no sign that it scrolls; `smallScr()` turns the stage (spectrum, waveform, dogs) off on any computer screen under 900 px tall; `phRule()` gives the 11 px text floor to Flat grip only, so the plain unfolded Phrase is 8.4 px.
-- **Decisions only he can take:** 8 tracks at a time in the folded song strip (he approved every track on one row on 24 Dec); taller Inst rows (7 on screen, not 15); 6 whole tracks at 11 px on a laptop, not 7.
+- **Settled by his picks:** the folded song strip keeps every track on one row; taller Inst rows, and 6 whole tracks at 11 px on a laptop: yes.
 - Not covered: a real phone, the real Mac and Windows windows, touch, canvas text.
 
 ## Code audit (28 Dec 2026): 59 findings, NOTHING fixed yet. The fix plan below waits for his word

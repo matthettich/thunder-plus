@@ -6,7 +6,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const src = require('./helpers').read('index.html');
 test('source: the rule is the plain Phrase view in Flat grip; 32 rows, 11 px floor, height only', () => {
   assert.match(src, /const PH_UNFOLD = \{id:'uf', rows:32, min:11, max:13, lh:12 \/ 11, chrome:66, head:218\};/);
-  assert.match(src, /ufActive\(\) \? PH_UNFOLD : isMobile\(\) && !mqUnfolded\.matches \? PH_FOLDED : null : null;/);
+  assert.match(src, /ufActive\(\) \? PH_UNFOLD : ucActive\(\) \? PH_UNFOLDC : isMobile\(\) && !mqUnfolded\.matches \? PH_FOLDED : null : null;/);   // (the plain unfolded layout has its own rule between them since 28 Dec)
   assert.equal((src.match(/'thunderplus-arrange-w-fg-v1'/g) || []).length, 1, 'the saved width keeps its one key: nothing clears or migrates it');
 });
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
