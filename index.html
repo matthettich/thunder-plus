@@ -10808,7 +10808,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=59';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=60';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => nativeWhyShow()}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -10865,6 +10865,7 @@ function audio(){
     const ao = {latencyHint:latOf()}; if (aset.rate) ao.sampleRate = aset.rate;
     try { ctx = new AC(ao); } catch(e){ ctx = new AC({latencyHint:'interactive'}); }
     aLive = {lat:ao.latencyHint, rate:aset.rate};
+    webCtx(ctx);   // (page audio log: native apps only)
     if (aset.sink && ctx.setSinkId) ctx.setSinkId(aset.sink).catch(() => { audStatus(); });
     try { if (ctx.renderCapacity){ ctx.renderCapacity.addEventListener('update', e => { cpu.cap = {avg:e.averageLoad, peak:e.peakLoad, under:e.underrunRatio, t:performance.now()}; }); ctx.renderCapacity.start({updateInterval:0.5}); } else if (!wkLazy()) cpuProbe(ctx); } catch(e){}   // no renderCapacity: time the audio thread (phones: when the first other module loads, wkHook)
     master = ctx.createGain(); master.gain.value = clamp(aset.vol, 0, 100) / 100; master.connect(ctx.destination);
@@ -11029,7 +11030,7 @@ function bgRender(i){
   }, () => { pend[i] = false; if (kit.voices[i] === v){ dirty[i] = true; ensure(i); rendered(i); } });
 }
 // A fresh render arrived for pad i: show it if it's the one on screen.
-function rendered(i){ if (i === cur && view === 'synth'){ try { drawWave(); } catch(e){} } audWait.delete(i); if (playOnRender.delete(i)) try { play(i); } catch(e){} }
+function rendered(i){ if (i === cur && view === 'synth'){ try { drawWave(); } catch(e){} } const a = audWait.delete(i); if (playOnRender.delete(i)) try { webAud = a; play(i); } catch(e){} finally { webAud = false; } }
 // Play a pad once its render is current: after Random (or any edit) the cached render is still the old sound, so
 // playing at once played what you just replaced. If the Worker is on it, wait for it; otherwise render here and play.
 const playOnRender = new Set();
@@ -11059,7 +11060,7 @@ function audFire(){
   audT = 0; const i = audI;
   if (!audOn || view !== 'synth' || i !== cur || !kit.voices[i]) return;   // the pad that was edited, and only while it is still the one on screen
   if (heldLive[i] && heldLive[i].size) return;   // held keys or MIDI notes (any of them, on a polyphonic pad): leave them sounding
-  try { playFresh(i); if (playOnRender.has(i)) audWait.add(i); } catch(e){}
+  try { webAud = true; playFresh(i); if (playOnRender.has(i)) audWait.add(i); } catch(e){} finally { webAud = false; }
 }
 function audSet(on){ audOn = !!on; if (!audOn) audDrop(); try { localStorage.setItem(AUD_K, audOn ? '1' : '0'); } catch(e){} audUpd(); }
 function audUpd(){ for (const b of [$('vAud'), $('pinAud')]) if (b){ b.classList.toggle('on', audOn); b.setAttribute('aria-pressed', audOn ? 'true' : 'false'); } }
@@ -11223,9 +11224,116 @@ function stopVoice(i){
    The level is the pad's in a song on a flat track, which is what "match" asks: a MONO render is 3 dB lower than on padOut() (the song's player pans it), and the app's OUTPUT level does not apply, as for the native song. */
 let dryLast = 0;
 function dryC(){ try { const C = NCON() && NC(); return C && C.dryOk && C.dryOk() && !((RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) ? C : null; } catch(e){ return null; } }
+/* PAGE AUDIO LOG (build 919, N6 step 1: LOG FIRST). In a native app every sound that still comes out of the page's own AudioContext writes a line in the playback report: WHAT it was and WHY. It only writes: no sound,
+   timing or behaviour changes. The web app: webNote and webCtx return at once. what / why: text, or a function asked only when a line is wanted (the reasons are worked out only after the fallback has happened: nothing is
+   added on the way to the engine). The report holds 400 lines, so a pair is written when first seen, then at most every 10 s with the count; 40 pairs, the rest under 'other'. A logger never throws into the sound. */
+var WEBN = null, webBy = '', webAud = false;   // (var: audio() may run before this line has)
+function webOn(){ return typeof window !== 'undefined' && !!window.thunderCore; }
+function webState(){ return WEBN || (WEBN = {m:new Map(), said:-1e9, now:false, born:null, by:'', run:0, since:null, starts:0}); }
+function webSay(x){ try { return String(typeof x === 'function' ? x() : x); } catch(e){ return 'unknown'; } }
+function webFail(where, e){ try { tpLog(where, e); } catch(e2){} }
+function webNote(what, why){
+  try {
+    if (!webOn()) return;
+    const W = webState(), now = performance.now(), a = webSay(what);
+    // the net below stays quiet for a source this sound starts: for the rest of this run of the page's code (the page's path may render the pad first, longer than any fixed wait) and 250 ms
+    if (a !== 'unlabelled sound'){ W.said = now; if (!W.now){ W.now = true; Promise.resolve().then(() => { W.now = false; }); } }
+    let k = a + ' · ' + webSay(why), p = W.m.get(k);
+    if (!p && W.m.size >= 40){ k = 'other'; p = W.m.get(k); }
+    if (!p) W.m.set(k, p = {n:0, held:0, line:-1e9, last:0});
+    p.n++; p.last = now;
+    if (now - p.line < 10000){ p.held++; return; }
+    pbLog('page audio: ' + k + (p.held ? ' ×' + (p.held + 1) + ' since the last line' : '')); p.line = now; p.held = 0;
+  } catch(e){ webFail('page audio log', e); }
+}
+// The first three function names that led here (V8: "at name (…)"; WebKit: "name@…"), without this log's own and the engine starters
+function webStack(){
+  return String(new Error().stack || '').split('\n').map(l => { const m = /^\s*at (?:async |new )?([\w$.<>]+)(?: \[as [\w$]+\])? \(/.exec(l) || /^([\w$.<>]+)@/.exec(l.trim()); return m ? m[1].slice(m[1].lastIndexOf('.') + 1) : ''; })
+    .filter(n => n && !/^(webStack|webNet|webCtx|webStart|audio|rtInit|<anonymous>)$/.test(n)).slice(0, 3);
+}
+// THE NET: a source started on the page's context that nothing above named (and no page song is playing) is a gap in the list: it says where it came from
+function webNet(){
+  try { const W = webState(); if (W.now || performance.now() - W.said < 250 || (typeof tp !== 'undefined' && tp.on && !tp.nc)) return; webNote('unlabelled sound', webStack().join(' < ') || 'unknown'); } catch(e){ webFail('page audio net', e); }
+}
+// Called once, as audio() makes the context: who made it, how long it runs, and the net on this one context (offline contexts are never touched). A wrapped source plays as before: start() gets the same arguments.
+function webCtx(c){
+  try {
+    if (!webOn()) return;
+    const W = webState(); W.born = performance.now(); W.by = webBy || webStack().join(' < ') || 'unknown'; webBy = '';
+    const tick = () => { const t = performance.now(); if (c.state === 'running'){ if (W.since == null){ W.since = t; W.starts++; } } else if (W.since != null){ W.run += t - W.since; W.since = null; } };
+    tick(); if (c.addEventListener) c.addEventListener('statechange', () => { try { tick(); } catch(e){ webFail('page audio log', e); } });
+    for (const k of ['createBufferSource', 'createOscillator']){
+      const make = c[k]; if (typeof make !== 'function') continue;
+      c[k] = function webMake(){ const n = make.apply(this, arguments); try { const start = n.start; n.start = function webStart(){ webNet(); return start.apply(this, arguments); }; } catch(e){ webFail('page audio net', e); } return n; };
+    }
+  } catch(e){ webFail('page audio log', e); }
+}
+function webReport(){   // the playback report's block ('' in the web app)
+  try {
+    if (!webOn()) return '';
+    const W = webState(), now = performance.now(), s = t => (t / 1000).toFixed(1), rows = [...W.m].map(([k, p]) => `  ${k} ×${p.n}, last at ${s(p.last)} s`);
+    return 'page audio (sounds the native engine did not play):' + (rows.length ? '\n' + rows.join('\n') : ' none') + '\n'
+      + (W.born == null ? 'page audio engine: not made' : `page audio engine: made at ${s(W.born)} s by ${W.by}, running ${Math.round((W.run + (W.since != null ? now - W.since : 0)) / 1000)} s of ${Math.round((now - W.born) / 1000)} s, ${W.starts} start${W.starts === 1 ? '' : 's'}`);
+  } catch(e){ webFail('page audio report', e); return ''; }
+}
+/* WHY (each asked only after its fallback): the same tests, in the same order, as the code that said no */
+function webWhyOff(){   // '' while the dry path is there
+  const N = NC(); if (!N) return 'the native client file is not loaded';
+  if (typeof ncWantNative === 'function' && !ncWantNative()) return 'Classic picked by hand';
+  if (!NCON()) return 'the native engine is off: ' + (N.why() || 'no reason given');
+  if (typeof RCD !== 'undefined' && (RCD.sync || RCD.starting) && !(RCD.sync && RCD.sync.nat)) return 'a pattern take needs the page';
+  if (!(N.dryOk && N.caps && N.caps.noteDry === true)) return 'the app shell is older (no dry notes)';
+  return N.dryOk() ? '' : 'the native engine is down or has stopped answering';
+}
+function webLive(i){ return isLivePad(i) && !isClV(kit.voices[i]) && !(typeof fileSamples === 'function' && fileSamples(kit.voices[i]).some(Boolean)); }
+function webWhyDry(i, rate){   // dryPlay said null
+  const off = webWhyOff(); if (off) return off;
+  const N = NC(); if (!kit.voices[i]) return 'the pad is empty';
+  if (rate > 0){ const n = ROOT + 12 * Math.log2(rate); if (!(n >= 0 && n <= 127)) return 'the note is out of range'; }
+  if (webLive(i) && dryLiveC(i)) return 'the engine could not play this live pad';
+  if (N.padProblem) return N.padProblem;
+  const r = slotAt(cache, i); return !r || !r.data ? 'the pad has no render yet' : 'the pad’s render is not in the engine';
+}
+function webWhyDryPv(I, when, rate){   // dryPreview said null
+  const off = webWhyOff(); if (off) return off;
+  const N = NC(), v = kit.voices[I.pad], chop = (I.slc | 0) > 1 || !!I.sync; if (!v) return 'the pad is empty';
+  if (v.engine === 'sf'){
+    if (chop) return 'SoundFont pad with SLICES or SYNC';
+    if (N.caps.dryFont !== true) return 'the app shell is older (no SoundFonts on dry notes)';
+    if (!N.dryFontOk(I.pad)) return 'SoundFont pad: the engine has no preset yet';
+  }
+  if (webLive(I.pad)){ if (chop) return 'live engine with SLICES or SYNC'; if (!dryLiveC(I.pad)) return 'no live engine for this pad on dry notes (older app shell)'; }
+  if ((I.sync | 0) >= 2 && !(N.noteOnOk && N.noteOnOk(I.pad))) return 'a stretched SYNC note while the engine does not hold the song';
+  if (when && !(pvBase && pvBase.f != null)) return 'timed preview (no engine clock)';
+  return webWhyDry(I.pad, rate);
+}
+function webWhyTrack(I, when, hold, tr){   // ncHandNote said null and the preview names a track
+  const N = NC(); if (!N || !NCON() || (typeof ncWantNative === 'function' && !ncWantNative())) return webWhyOff();
+  if (!(N.noteOn && N.caps && N.caps.noteOn === true)) return 'the app shell is older (no track notes)';
+  if (when) return 'timed preview on a track';
+  const chop = (I.slc | 0) > 1 || !!I.sync, ofs = +I.ofs > 0;
+  if (webLive(I.pad)){ if (chop || ofs) return 'live engine with SLICES/SYNC/OFFSET on a track'; if (!(N.livePadOk && N.livePadOk(I.pad, tr))) return 'the engine is not live on that track'; }
+  else if (!N.noteOnOk(I.pad)) return N.noteOnOk(null) ? 'the pad’s render is not in the engine' : 'the engine does not hold this song';
+  if ((chop || ofs || (isSyn(I.pad) && !hold)) && !(N.noteChopOk && N.noteChopOk())) return 'the app shell is older (no SLICES, SYNC, OFFSET or short notes on a track)';
+  if (hold && isSyn(I.pad) && N.noteFull && N.noteFull(tr)) return 'no free track voice';
+  return 'the engine did not take the note';
+}
+function webWhyClip(o){   // natClip said null
+  const off = webWhyOff(); if (off) return off;
+  const N = NC(); if (!(N.clipPlay && N.caps.player === true)) return 'the app shell is older (no buffer player)';
+  return o.buf && o.buf.numberOfChannels > 2 ? 'more than two channels' : 'the engine could not take the sound';
+}
+function webWhySong(o){ const N = NC(); return !N ? 'the native client file is not loaded' : !NCON() ? N.why() || 'the native engine is off' : (N.pageWhy && N.pageWhy(o)) || 'the native engine did not take it'; }
+// The names a line starts with
+function webClipWhat(o){ return {pre:'preset browser', smb:'sample browser', rcd:'sample editor / take', key:'sample editor note key', tone:'test tone'}[o.voice] || 'a sound'; }
+function webPadWhat(i){ const a = typeof webAud !== 'undefined' && webAud; return () => (a ? 'Audition, pad ' : 'Synth page pad ') + hx(i); }
+function webPvWhat(ii, I, when, hold, trk, hand){ return () => (hand ? 'key' : when ? 'play slices' : hold ? 'held note' : 'preview') + (trk >= 0 && trk < NT ? ' on track ' + (trk + 1) : '') + ', instrument ' + hx(ii) + ' pad ' + hx(I.pad); }
 /* A PLAIN SOUND THROUGH THE NATIVE ENGINE (N4, build 913; hello caps.player): the preset and sample browsers, the sample editor and a take, the test tone. natClip(o) sends it to the engine's buffer player (NC.clipPlay: the same bus and limiter
    as the dry notes) and returns a handle with stop() and pos(), or null: the web app, an older shell, the engine down: played below, as always. When the engine refuses it or does not start it in time, `fail` plays it below. */
-function natClip(o){ try { const C = dryC(), b = o.buf; if (!C || !C.clipPlay || (b && b.numberOfChannels > 2)) return null; if (b) o = Object.assign({id:b, L:b.getChannelData(0), R:b.numberOfChannels > 1 ? b.getChannelData(1) : null, sr:b.sampleRate}, o); const h = C.clipPlay(Object.assign({nolim:S.limiter === false}, o)); if (h) dryLast = performance.now(); return h; } catch(e){ tpLog('buffer player', e); return null; } }
+function natClip(o){
+  if (webOn() && o.fail){ const f = o.fail; o.fail = why => { webNote(webClipWhat(o), why || 'the engine did not play it'); f(why); }; }   // (page audio log)
+  const h = natClip1(o); if (!h) webNote(webClipWhat(o), () => webWhyClip(o)); return h; }
+function natClip1(o){ try { const C = dryC(), b = o.buf; if (!C || !C.clipPlay || (b && b.numberOfChannels > 2)) return null; if (b) o = Object.assign({id:b, L:b.getChannelData(0), R:b.numberOfChannels > 1 ? b.getChannelData(1) : null, sr:b.sampleRate}, o); const h = C.clipPlay(Object.assign({nolim:S.limiter === false}, o)); if (h) dryLast = performance.now(); return h; } catch(e){ tpLog('buffer player', e); return null; } }
 function natClipSoon(){ try { const C = NCON() && NC(); return C && C.clipSoon ? C.clipSoon() : null; } catch(e){ return null; } }   // null: go on at once (always so in the web app)
 function natClipDrop(g){ try { const C = NCON() && NC(); if (C && C.clipDrop) C.clipDrop(g); } catch(e){ tpLog('buffer player', e); } }   // its window closed: the engine's copy goes
 function dryLvl(){ try { const C = NCON() && NC(); return C && C.dryLevel ? C.dryLevel() : 0; } catch(e){ return 0; } }
@@ -11252,13 +11360,13 @@ function dryPlay(i, o){   // o: {rate, vel, from (a rate), gl, gate (s), hold, p
   } catch(e){ tpLog('dry note', e); return null; }
 }
 // What a source's 'ended' event does for the page's own: out of the pad's set when it can no longer sound (the client says when), or when the page plays it after all (its source has an entry of its own)
-function dryTrack(i, nc, end){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {nc}, f = nc.o.fail; s.add(o); nc.o.ended = () => { s.delete(o); if (end) end(); }; nc.o.fail = () => { s.delete(o); if (f) f(); }; }
+function dryTrack(i, nc, end){ let s = padSrcs[i]; if (!s) s = padSrcs[i] = new Set(); const o = {nc}, f = nc.o.fail; s.add(o); nc.o.ended = () => { s.delete(o); if (end) end(); }; nc.o.fail = why => { s.delete(o); if (f) f(why); }; }
 function drySay(i){ const C = NC(), a = C.dryStats(); let pk = 0; const t = setInterval(() => { pk = Math.max(pk, C.dryLevel()); }, 30);
   setTimeout(() => { clearInterval(t); const b = C.dryStats(), r = slotAt(cache, i); sndNote(`Synth page Play, pad ${hx(i)}: native engine \u00b7 render ${sndDb(r && r.data ? sndPk(r.data, r.data.length) : 0)} \u00b7 engine level ${sndDb(pk)} \u00b7 notes +${b.notes - a.notes}, without a pad +${b.noPad - a.noPad}, played by the page instead +${b.failed - a.failed}`); }, 700); }
 // One note of pad i at a pitch, from the computer keyboard: notes ring out on their own (polyphonic).
 function playNote(i, semis, vel = 1, web = false){
   audio();
-  if (!web){ const nc = dryPlay(i, {rate:noteRate(semis), vel, fail:() => playNote(i, semis, vel, true)}); if (nc){ dryTrack(i, nc); flash(i); vuHit(i, noteRate(semis), vel); synMeterOn(); return; } }
+  if (!web){ const what = webPadWhat(i), nc = dryPlay(i, {rate:noteRate(semis), vel, fail:why => { webNote(what, why); playNote(i, semis, vel, true); }}); if (nc){ dryTrack(i, nc); flash(i); vuHit(i, noteRate(semis), vel); synMeterOn(); return; } webNote(what, () => webWhyDry(i, noteRate(semis))); }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffer(i); src.playbackRate.value = noteRate(semis); g.gain.value = vel;
   src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); flash(i); vuHit(i, noteRate(semis), vel); synMeterOn();
@@ -11283,12 +11391,13 @@ function holdNote(i, semis, vel = 1, gate = 0){   // gate (s): the caller lets i
     prev.rate = r; prev.vel = Math.max(prev.vel || 1, vel); return prev;
   }
   const from = (mono && gl > 0 && prev && !prev.done) ? (prev.rate || r) : null;
-  { const h = {src:null, g:null, i, rate:r, vel, done:false, gate, nc:null};   // N2: the native engine, when it can
-    h.nc = dryPlay(i, {rate:r, vel, poly:!mono, from:from != null && from !== r ? from : 0, gl, gate, hold:!gate, fail:() => { const live = !h.done || h.gate; h.nc = null; if (!live) return;   // (a key let go while it waited: nothing)
+  { const h = {src:null, g:null, i, rate:r, vel, done:false, gate, nc:null}, what = webPadWhat(i);   // N2: the native engine, when it can
+    h.nc = dryPlay(i, {rate:r, vel, poly:!mono, from:from != null && from !== r ? from : 0, gl, gate, hold:!gate, fail:why => { const live = !h.done || h.gate; h.nc = null; if (!live) return; webNote(what, why);   // (a key let go while it waited: nothing)
       const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffer(i); if (from != null){ src.playbackRate.setValueAtTime(from, ctx.currentTime); src.playbackRate.linearRampToValueAtTime(h.rate, ctx.currentTime + gl); } else src.playbackRate.value = h.rate;
       g.gain.value = vel; src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); src.addEventListener('ended', () => { if (heldLive[i]) heldLive[i].delete(h); }); h.src = src; h.g = g;
       if (h.gate){ h.done = false; releaseNote(h, ctx.currentTime + h.gate); } }});
-    if (h.nc){ synHeld[i] = h; const L = heldLive[i] || (heldLive[i] = new Set()); L.add(h); dryTrack(i, h.nc, () => L.delete(h)); flash(i); vuHit(i, r, vel); synMeterOn(); return h; } }
+    if (h.nc){ synHeld[i] = h; const L = heldLive[i] || (heldLive[i] = new Set()); L.add(h); dryTrack(i, h.nc, () => L.delete(h)); flash(i); vuHit(i, r, vel); synMeterOn(); return h; }
+    webNote(what, () => webWhyDry(i, r)); }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffer(i);
   if (from != null){ src.playbackRate.setValueAtTime(from, t); src.playbackRate.linearRampToValueAtTime(r, t + gl); } else src.playbackRate.value = r;
@@ -11310,8 +11419,9 @@ function play(i, vel = 1){
   const v = kit.voices[i];
   stopVoice(i);
   if (v.choke) for (let j = 0; j < nslots(); j++) if (j !== i && kit.voices[j].choke === v.choke) stopVoice(j);
-  { const rec = {src:null, g:null, nc:null}, web = () => { rec.nc = null; if (playing[i] !== rec) return; const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vel; src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); rec.src = src; rec.g = g; src.onended = () => { if (playing[i] === rec) playing[i] = null; }; };   // N2
-    rec.nc = dryPlay(i, {rate:1, vel, fail:web}); if (rec.nc){ playing[i] = rec; dryTrack(i, rec.nc, () => { if (playing[i] === rec) playing[i] = null; }); flash(i); vuHit(i, 1, vel, true); synMeterOn(); return; } }
+  { const rec = {src:null, g:null, nc:null}, what = webPadWhat(i), web = why => { rec.nc = null; if (playing[i] !== rec) return; webNote(what, why); const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = vel; src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); rec.src = src; rec.g = g; src.onended = () => { if (playing[i] === rec) playing[i] = null; }; };   // N2
+    rec.nc = dryPlay(i, {rate:1, vel, fail:web}); if (rec.nc){ playing[i] = rec; dryTrack(i, rec.nc, () => { if (playing[i] === rec) playing[i] = null; }); flash(i); vuHit(i, 1, vel, true); synMeterOn(); return; }
+    webNote(what, () => webWhyDry(i, 1)); }
   const src = ctx.createBufferSource(), g = ctx.createGain();
   g.gain.value = vel;
   src.buffer = buffer(i); src.connect(g); g.connect(padOut()); src.start(); padTrack(i, src, g); synMeterOn();
@@ -19962,7 +20072,7 @@ function audTone(sr){   // the same tone as samples, for the native engine (N4)
   return audToneBuf = {L, sr}; }
 $('audTest').addEventListener('click', () => audTestTone());
 function audTestTone(web){
-  if (!web){ const C = dryC(), T = C && C.clipPlay && C.sr > 0 ? audTone(C.sr) : null; if (T && natClip({L:T.L, sr:T.sr, voice:'tone', group:'tone', fail:() => audTestTone(true)})){ setTimeout(audStatus, 250); return; } }
+  if (!web){ const C = dryC(), T = C && C.clipPlay && C.sr > 0 ? audTone(C.sr) : null; if (T && natClip({L:T.L, sr:T.sr, voice:'tone', group:'tone', fail:() => audTestTone(true)})){ setTimeout(audStatus, 250); return; } if (!T) webNote('test tone', () => webWhyClip({})); }
   audio(); const t = ctx.currentTime + 0.02, o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.value = 523.25; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.45);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.5); setTimeout(audStatus, 250);
@@ -21069,7 +21179,7 @@ async function rcdOpen2(){
     try {
       if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
       const node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
-      const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
+      const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master); if (rcdSet.mon) webNote('recorder monitor', 'the page plays the monitor');
       node.port.onmessage = e => rcdMsg(e.data);
       Object.assign(RCD, {node, mon, ctx, inLat:0});
       const okIo = await rcdOpenIo(node, mon);
@@ -21099,7 +21209,7 @@ async function rcdOpen2(){
     if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
     if (gone()){ s.getTracks().forEach(t => t.stop()); return false; }
     const src = ctx.createMediaStreamSource(s), node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
-    const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master);
+    const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master); if (rcdSet.mon) webNote('recorder monitor', 'the page plays the monitor');
     node.port.onmessage = e => rcdMsg(e.data);
     const tr = s.getAudioTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {}, nch = Math.max(1, +st.channelCount || 2);
     Object.assign(RCD, {stream:s, src, node, mon, inLat:+st.latency || 0, ctx, nch});
@@ -21294,6 +21404,7 @@ async function midiLatRun(p, ch, note, n){
   rcdMonSet(0);   // (monitoring would feed the click back in)
   mapUpd(); RCD.chunks = []; RCD.on = true; rcdGo('go'); rcdMonSet(0);
   const t0 = ctx.currentTime + 0.6, T = [];
+  webNote('Measure clicks', 'latency measuring plays on the page');
   for (let k = 0; k < n; k++){ const tc = t0 + k * MLT.PER, src = ctx.createBufferSource(); src.buffer = buf; src.connect(master); src.start(tc);
     msend([0x90 | ch, note, 127], tc + MLT.GAP, true, p); msend([0x80 | ch, note, 0], tc + MLT.GAP + 0.08, true, p); T.push(tc); }
   const end = t0 + n * MLT.PER + rcdLat() + 0.4;
@@ -23352,7 +23463,7 @@ function rcdGo(m){ if (RCD.node) RCD.node.port.postMessage(m); if (RCD.io) RCD.i
 // brought it back): the level is set outright (any curve still scheduled is dropped) and the native monitor restarts its read
 // point, at every take's start and end. A plain .value = is ignored by Chrome once a curve was scheduled (the Monitor button's).
 function rcdMonSet(v){ if (!RCD.mon) return; const g = RCD.mon.gain, t = ctx.currentTime, w = v == null ? (rcdSet.mon ? 1 : 0) : v;
-  try { g.cancelScheduledValues(t); g.setValueAtTime(w, t); } catch(e){} if (RCD.io && w) RCD.io.node.port.postMessage({mreset:true}); }
+  try { g.cancelScheduledValues(t); g.setValueAtTime(w, t); } catch(e){} if (RCD.io && w) RCD.io.node.port.postMessage({mreset:true}); if (w > 0) webNote('recorder monitor', 'the page plays the monitor'); }
 // Settings → MIDI: a cable for each port letter, and which letters get clock.
 function moPorts(){
   const opts = [['', 'None']]; if (midi.access) midi.access.outputs.forEach(o => opts.push([o.id, o.name || o.id]));
@@ -23541,7 +23652,8 @@ window.thunderWaves = {
     if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)) undoPush('W', was);
     kit.waves = d; wavesChanged(edit); },
   undo: dir => undoStep(dir), canUndo: () => undo.past.length > 0, canRedo: () => undo.future.length > 0,
-  close: () => closeWaves()
+  close: () => closeWaves(),
+  heard: () => webNote('…waves editor key', 'the editor plays its own engine')   // (page audio log)
 };
 const wvApi = () => { try { return WV.frame && WV.frame.contentWindow && WV.frame.contentWindow.wavesEmbed; } catch(e){ return null; } };
 function showWaves(){
@@ -30033,7 +30145,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=918', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=919', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30111,7 +30223,7 @@ function liveWarm(max){ if (!rt || !ctx) return 0; if (wkLazy() && !liveLoad.has
   const L = liveUses(max); if (!max && bassOK.has(ctx)) liveWarmKey = liveKey(); return L.length ? rt.pl.warm(L) : 0; }
 // The first touch or key press of a session starts the audio engine (a gesture is needed for it), so by the first PLAY its
 // worklets are loaded and the live engines' nodes made: PLAY needn't wait for them (BATTERY: hidden and idle, it suspends).
-{ const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); setTimeout(() => { try { if (!rt) rtInit(); } catch(e){ tpLog('early engine start', e); } }, 0); };
+{ const go = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); setTimeout(() => { try { if (!rt){ webBy = 'the first touch or key press'; rtInit(); webBy = ''; } } catch(e){ tpLog('early engine start', e); } }, 0); };
   addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); }
 function liveWarmSoon(ms){ clearTimeout(liveWarmT); liveWarmT = setTimeout(() => { liveWarmT = 0; if (!tp.on && rt) liveWarm(); }, ms || 1200); }
 // Synth slots the tracker plays through a live engine node (bass or voice) rather than a rendered buffer.
@@ -30468,6 +30580,7 @@ function tStart(mode, o){
   if (!tp.on && !(o && o._warm) && PW.ready) try { prerender(); } catch(e){ tpLog('prerender on play', e); }
   if (NCON() && NC().can(mode, o)){ NC().start(mode, o); return; }   // NATIVE CORE (PC3): the engine in the shell plays the song; false: the code below, as without it
   if (NCON()) try { NC().hush(); } catch(e){ tpLog('native hush', e); }   // the page's own engine never starts while the native one may still sound (the shell resumed by itself and the page was not told)
+  if (!(o && o._warm)) webNote('the song', () => webWhySong(o));   // (page audio log: once per PLAY, not on the warm-up's second pass)
   if (!NCON() && !(o && (o._warm || o._nf)) && (window.thunderCore || aset.core === 'native')) try { pbLog('native: PLAY ' + mode + ' on the page engine: ' + (NC() ? NC().why() : 'the native client file is not loaded')); } catch(e){}   // DIAG-1: never silent
   // LIVE WARM-UP: the first PLAY of a session starts the audio engine; with live engine pads in the kit it waits (once, at
   // most 600 ms) for their worklets, so their nodes can be made before the first notes instead of on them
@@ -31240,7 +31353,8 @@ function nativeClockText(){
 function pbReportText(){
   const head = `Thunder Plus build ${BUILD} · ${navigator.userAgent}\n${startLine()}\n${nativeDiag() ? nativeDiag() + '\n' : ''}${(() => { const pc = ctx ? Math.round((ctx.baseLatency || 0) * 1000) + ' + ' + Math.round((ctx.outputLatency || 0) * 1000) + ' ms · heard ' + Math.round(heardLat() * 1000) + ' ms' : '-'; return nativeClockText() ? 'page context latency (NOT what you hear: the native engine plays; see the native clock block) ' + pc : 'latency ' + pc; })()} · worklets ${NOWK ? 'OFF (test)' : ctx && wkUsed(ctx).size ? [...wkUsed(ctx)].join(', ') : 'none'} · ${pbState()}${PB.lvDone ? '\nlevel over the last play: ' + PB.lvDone : ''}\nsettings: background play ${bgOn ? 'on' : 'OFF'} · keep screen on ${wakeOn ? 'on' : 'off'} · low power ${lpOn ? 'on' : 'off'} · meters ${mtrMode} · latency ${latOf()} · runaway kick ${rkOn ? 'on' : 'off'}${(() => { try { const t = pwFmt(pwState(), true); return t ? ' · ' + t : ''; } catch(e){ return ''; } })()}${bgAndroid && !bgOn ? ' · NOTE: with Background play off Android does not treat the app as a media player (hidden playback is throttled, volume keys move the ringer)' : ''}\n`;   // (10 Nov: a report from a phone with Background play left off after a test read like an engine fault)
   const errs = (window.tpLogs || []).slice(-20).map(l => new Date(l.t).toISOString().slice(11, 19) + ' ' + l.where + ': ' + l.msg);   // (review P3-9: what tpLog caught goes into the report)
-  return head + nativeClockText() + PB.log.join('\n') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
+  const web = webReport();   // (page audio log, native apps: after the log, so the header stays first)
+  return head + nativeClockText() + PB.log.join('\n') + (web ? '\n' + web : '') + (errs.length ? '\n--- logged errors (last ' + errs.length + ') ---\n' + errs.join('\n') : '');
 }
 async function pbCopy(){
   const txt = pbReportText();
@@ -31528,6 +31642,7 @@ document.addEventListener('keyup', e => { const h = compHeld.get(e.code); if (h)
 const met = {next:0, nodes:[]};
 function click(t, acc){
   if (!ctx || !master) return;
+  webNote('metronome', 'the page plays the song');
   const o = ctx.createOscillator(), g = ctx.createGain(), lv = clamp(recS.lvl, 0, 100) / 100 * (acc ? 0.55 : 0.35), t0 = Math.max(t, ctx.currentTime);
   o.type = 'triangle'; o.frequency.value = acc ? 1568 : 1046;
   g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lv, t0 + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
@@ -31723,7 +31838,7 @@ function ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when){
    STOP ends them, MASTER and OUT scale them; the master's effects and mastering are not in the way here. A live-engine pad plays its engine (N3, build 911; with SLICES or SYNC, or on an older shell, it stays on the page). So does a SoundFont pad its font (N5, build 914), once the engine has it. Stays on the page: a SoundFont pad with SLICES or SYNC, and
    a stretched SYNC note when the engine does not hold this song (it needs the song's stretched buffer). */
 let pvDry = [], pvBase = null;
-function dryPreview(ii, I, ev, note, poly, when, hold){
+function dryPreview(ii, I, ev, note, poly, when, hold, hand){
   try {
     const C = dryC(), v = kit.voices[I.pad]; if (!C || !v || (v.engine === 'sf' && ((I.slc | 0) > 1 || I.sync || !(C.dryFontOk && C.dryFontOk(I.pad))))) return null; const live = isLivePad(I.pad) && !isClV(v) && !(typeof fileSamples === 'function' && fileSamples(v).some(Boolean)); if (live && ((I.slc | 0) > 1 || I.sync || !dryLiveC(I.pad))) return null;
     let rate = ev.rate, x = null, at;
@@ -31737,7 +31852,7 @@ function dryPreview(ii, I, ev, note, poly, when, hold){
     if (when){ if (!run || run.f == null) return null; at = () => { if (!run.go){ run.go = true; const n = C.frameIn(20); if (run.f < n) run.f = n; } return run.f + (when - run.t) * run.sr; }; }
     pvDry = pvDry.filter(h => h.mine() || h.state === 0);
     const like = poly ? null : pvDry[pvDry.length - 1];
-    const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:() => { if (h && h.offT != null && isSyn(I.pad)) return;   // (a key let go while it waited: nothing)
+    const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:why => { if (h && h.offT != null && isSyn(I.pad)) return; webNote(webPvWhat(ii, I, when, hold, -1, hand), why);   // (a key let go while it waited: nothing)
       if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } rt.pl.play(n); }});
     if (!h) return null;
     h.run = run;
@@ -31760,9 +31875,10 @@ function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track 
     if (h) h.nid = nid; if (I.mo === 1) return h; }
   const nh = I.mo === 1 ? null : ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when);   // NATIVE CORE (build 801): the core plays it; the page's graph does not
   if (nh){ if (h) h.nc = nh; return h; }
-  const dh = I.mo === 1 || tr !== NT ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold);   // N2: no track: the engine's dry note
+  const dh = I.mo === 1 || tr !== NT ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold, hand);   // N2: no track: the engine's dry note
   if (dh){ if (h) h.nc = dh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
+  webNote(webPvWhat(ii, I, when, hold, trk, hand), () => tr !== NT ? webWhyTrack(I, when, !!hold, tr) : webWhyDryPv(I, when, ev.rate));
   r.pl.play(ev); return h;
 }
 // Let a held preview go: its MIDI note ends, a synth pad fades over its release (a drum pad was left to ring).
@@ -33091,7 +33207,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 918;
+const BUILD = 919;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -44936,6 +45052,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [919, '28 Dec', ['In the native apps the playback report now lists each sound the page still plays itself, and why. Nothing sounds different.']],
   [918, '28 Dec', ['LOOP pressed while the song plays locks to the row your cursor is on: the song plays on to it, then loops it. Moving the cursor, or FOLLOW moving it, no longer changes the row.', 'Undo, redo and edits from the command bar or the keypad hold FOLLOW’s 4-second wait, so the cursor is not pulled to the playhead right after them.', 'Where Arrange shows beside Phrase, the first tap on SONG puts you in Arrange; the second opens the Song screen.']],
   [917, '28 Dec', ['New engine, Pump drums: the 16 synthesised drum kits from the pump firmware for the FM-1, with all their knobs, and its tuned bass. In the engine picker under Drums & percussion, and in the pad’s Presets: 64 single sounds by type, six basses, and 16 Pump kits that load four pads.']],
   [916, '27 Dec', ['Generators have OVER: 1, 2, 4, 7, 8 or 16 patterns, a number you type, or the whole song from this row down. A pattern used elsewhere gets its own copy, and one UNDO takes the whole run back.', 'New generator: One chord, from the song’s key: degree, type, inversion and octave, at the cursor’s row (poly tracks).', 'EDIT + arrows on a Song block steps through every pattern number. With unique patterns per track on, it made a copy at each number another track uses and got stuck there.', 'CLN↓ on a large selection no longer freezes the screen; Duplicate, UNIQ and pasting clones too.', 'Acid line opens at its top and has a Reset button.', 'Arrange’s panel: the mixer stays in one place, with the effects under it, and choosing the master does not change its size.', 'GLOSS picked on a pad starts at the other engines’ level; it was about 6 dB louder. Pads you already have are as they were.', 'Dragging the edge of Arrange, or the split in its panel, is a little smoother.']],
