@@ -5,7 +5,7 @@ const src = require('./helpers').read('index.html');
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const opt = { skip: !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false, timeout: 150000 };
 test('source: the rows are the computer\'s and the folded phone\'s, and the button runs the row\'s own tap', () => {
-  assert.match(src, /const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && \(!isMobile\(\) \|\| FM\)/);
+  assert.match(src, /const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && \(!isMobile\(\) \|\| FXR\)/);
   for (const [, sel] of src.matchAll(/^(.*\.ln\.fxrow[^{]*)\{/gm)) assert.match(sel, /body:is\(:not\(\.mob\), \.fmob\)|body\.fmob/, sel);   // the computer and the folded phone (GUI audit, 28 Dec)
   assert.match(src, /closest\('\.fxadd'\); if \(!b \|\| tv !== 'fx'\) return;.*rowsOf\('fx'\)\[k \+ 1\]\.tap\(\);/);
 });
