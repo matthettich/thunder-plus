@@ -261,3 +261,7 @@ SoundFont 2.04 specification. The Piano, Tine EP, Organ and Swarm engines are or
 ## FM patch importers (fm-import/, our own code)
 
 Written from the published file-format documentation / source of: Twisted Electrons MEGAfm firmware (ISC), libOPNMIDI / libADLMIDI WOPN / WOPL specs, Furnace instrument format, DefleMask TFI / DMP, VOPM. No third-party code or banks are included or bundled.
+
+## Pump drums (core/pump-drums.js, our own code)
+
+Ported from the owner's pump repo (`fm1/app/drums.h`). Its fast sine and power-of-two use the same constants as `fastmath.h` in fm1-base (Mozilla Public License 2.0), restated in JavaScript. No fm1-base file is included.
