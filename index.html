@@ -4577,7 +4577,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <button type="button" class="tlen" id="tLen" title="Song length. LEFT: time from the playhead to the end (or from the cursor, when stopped). Tap to show TO instead: the time up to the playhead.">LEFT 0:00</button>
       <span class="trows" id="tRecBar" role="group" aria-label="Record and metronome"><button type="button" id="tRec" class="rv rec" aria-pressed="false" aria-label="Record" title="REC: a MIDI keyboard, or the computer keys while playing, writes notes into the phrase. Stopped: notes go at the cursor, which moves down on release. Playing: notes land on the step they were played on, in the track under the cursor (F9 or Alt+R)."><small>REC</small><b id="tRecN">OFF</b></button><button type="button" id="tMet" class="rv" aria-pressed="false" aria-label="Metronome" title="Metronome: a click on every beat, higher on the bar. Set when it plays, its level and the count-in in Settings → Editing → Recording (Alt+M)"><small>CLICK</small><b id="tMetN">REC</b></button></span>
       <span class="trows toct" id="tOct" role="group" aria-label="Octave for note entry" hidden><button type="button" id="tOctDn" aria-label="Octave down">−</button><button type="button" id="tOctV" class="rv" aria-label="Octave, tap to reset to 4" title="Octave for typed and keypad notes (− and = on a keyboard). Tap to reset to 4."><small>OCT</small><b id="tOctN">4</b></button><button type="button" id="tOctUp" aria-label="Octave up">+</button></span>
-      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
+      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. Pressed while the song plays, it locks to the row your cursor is on and loops it when the song gets there; press it again to cancel. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
     </div></div>
   <div class="tbody">
     <div class="tscr" id="tScr">
@@ -35720,17 +35720,18 @@ let loopSel = false, loopArm = null, xposeArm = false;
 let loopPat = false, patRow = -1, patCur = -1;
 // QUEUED LOOP (owner, 19 Dec: "I'd like loop to take effect once the playhead hits the currently playing pattern"; Elektron-style): LOOP pressed while the song plays does not loop the row that is playing
 // (that jumped the playhead and, through FOLLOW, the cursor). It queues the pattern under the cursor: the song plays on until a track's playhead is on that song row, then that row loops (syncLoop). Already on it: it loops at its end.
-let loopQ = false;
-function loopQTarget(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
+// LOCKED AT THE PRESS (27 Dec, owner: "Lock to that row"): the row is taken once (loopQY); the cursor may move afterwards (you, or FOLLOW dragging it to the playing row) without moving the target. LOOP again cancels.
+let loopQ = false, loopQY = -1;
+function loopQPick(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
 function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
 function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
   loopPat = !loopPat;
   loopQ = false;
-  if (loopPat){ patRow = -1; patCur = cs.song.y; loopQ = tp.on && tp.mode === 'song' && tp.loopV !== 'bus' && tp.loopV !== 'song'; }
+  if (loopPat){ patRow = -1; patCur = cs.song.y; loopQ = tp.on && tp.mode === 'song' && tp.loopV !== 'bus' && tp.loopV !== 'song'; if (loopQ) loopQY = loopQPick(); }
   draw();
-  toast(loopPat ? (loopQ ? (loopQReached(loopQTarget()) ? `Looping row ${rS(loopQTarget(), 3)} at its end` : `Loop queued: row ${rS(loopQTarget(), 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on') : 'Loop off');
+  toast(loopPat ? (loopQ ? (loopQReached(loopQY) ? `Looping row ${rS(loopQY, 3)} at its end` : `Loop queued: row ${rS(loopQY, 3)} loops when the song gets there`) : 'Loop on: repeats the row you are on') : 'Loop off');
 }
 // Ctrl/⌘+Space (owner, 20 Oct): play just this pattern, round and round. LOOP goes on (if it was off) and the song plays
 // from the cursor's row, every track, repeating that row; pressed again it stops, like Space. LOOP stays on (Alt+L turns it off).
@@ -35842,8 +35843,8 @@ function syncLoop(){
   if (tp.loopV === 'bus') return;   // BUS PLAY: its row loops until stopped
   // LOOP (the pattern): on a song play without a selection loop, the row it is on (and the row you move to)
   if (loopQ && (!loopPat || !tp.on || tp.mode !== 'song' || tp.loopV)) loopQ = false;
-  if (loopQ){   // queued: nothing loops until the playhead is on the cursor's song row (the cursor may move meanwhile: the target follows it)
-    const y = loopQTarget(); if (!loopQReached(y)) return;
+  if (loopQ){   // queued: nothing loops until the playhead is on the row locked at the press (moving the cursor meanwhile does not move it)
+    const y = loopQY; if (!loopQReached(y)) return;
     loopQ = false; patRow = y; patCur = cs.song.y; tp.loopV = 'pat'; tp.seq.setLoop({v:'pat', y0:y, y1:y}); keyVis(); return;
   }
   if (tp.mode === 'song' && (tp.loopV === 'pat' || (!tp.loopV && loopPat))){
@@ -38571,7 +38572,7 @@ function draw(){
   syncLoop();   // before the labels below, so they show the range that is actually looping
   const tLoopTop = $('tLoopTop'); if (tLoopTop) tLoopTop.classList.toggle('on', loopSel);
   topSelVis();
-  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); tLoop.classList.toggle('lq', loopQ); const n = $('tLoopN'); if (n) setText(n, loopPat ? (loopQ ? 'Q' + rS(loopQTarget(), 3) : tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
+  const tLoop = $('tLoop'); if (tLoop){ tLoop.classList.toggle('on', loopPat); tLoop.classList.toggle('lq', loopQ); const n = $('tLoopN'); if (n) setText(n, loopPat ? (loopQ ? 'Q' + rS(loopQY, 3) : tp.on && tp.loopV === 'pat' && patRow >= 0 ? rS(patRow, 3) : 'ON') : 'OFF'); }
   const tLs = $('tLoopSel'); if (tLs){ tLs.classList.toggle('on', loopSel); const n = $('tLoopSelN'); if (n) setText(n, loopSel ? (loopArm ? hx(loopArm.y0) + '–' + hx(loopArm.y1) : 'ARM') : 'OFF'); }
   // KEYS mode with the COMMAND BAR on: the thin bar; otherwise the COMMANDS row (both modes) as before.
   { const mini = cmdMini(), show = mini || cmdOn; if ($('tCmd').classList.contains('cmini') !== mini) applyCmdOrder();
