@@ -1670,7 +1670,7 @@ body.mob .top #tLen{min-height:34px; padding:0 8px; align-self:auto}
 :root[data-flex="arrange"] body.mob.synv .main > section.band.voice.synhdr{gap:4px; padding-top:3px}
 :root[data-flex="arrange"] body.mob.synv .vright .screen{height:44px}
 :root[data-flex="arrange"] body.mob.synv .vright .row.vcell{height:44px; min-height:44px}
-:root[data-flex="arrange"] body.mob.synv .main > :is(#bassWrap,#blipWrap,#xWrap,#voxWrap){padding-block:4px}
+:root[data-flex="arrange"] body.mob.synv .main > #bassWrap, :root[data-flex="arrange"] body.mob.synv .main > #blipWrap, :root[data-flex="arrange"] body.mob.synv .main > #xWrap, :root[data-flex="arrange"] body.mob.synv .main > #voxWrap{padding-block:4px}
 :root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs{grid-template-columns:repeat(auto-fill, minmax(min(100%, 296px), 1fr)); column-gap:14px; align-items:start}
 :root[data-flex="arrange"] body.mob.synv :is(.basscard, .voicecard, #layerCard) .secs:not(.tabbed) .row{grid-template-columns:minmax(66px, 28%) minmax(0, 1fr) minmax(52px, max-content); gap:6px}
 :root[data-flex="arrange"] body.mob.synv #main :is(.basscard, .voicecard) .sec > .acts > button{position:relative; z-index:2; height:28px; min-height:28px}
@@ -4148,6 +4148,9 @@ body.ucph .tscr .tgrid.ucpoly span[data-x="4"]{margin-right:calc(var(--phu) * 14
 body.ucph .tscr .tgrid.ucpoly span[data-x="5"]{margin-right:calc(var(--phu) * 20)}
 body.ucph .tscr .tgrid.ucpoly span:is([data-x="6"], [data-x="8"], [data-x="10"]){margin-right:calc(var(--phu) * 6)}
 body.ucph .tscr .tgrid.ucpoly span:is([data-x="7"], [data-x="9"]){margin-right:calc(var(--phu) * 16)}
+body.ucph .tscr .tgrid span.gc[data-x="0"]{margin-right:calc(var(--phu) * 40 - .18em)}   /* (the note cell's own -.18em stays, or every column after it sits 2 px right of its letter) */
+body.ucph .tscr .tgrid.ucpoly span.gc:is([data-x="0"], [data-x="1"], [data-x="2"]){margin-right:calc(var(--phu) * 4 - .18em)}
+body.ucph .tscr .tgrid.ucpoly span.gc[data-x="3"]{margin-right:calc(var(--phu) * 20 - .18em)}
 body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hn{margin-right:calc(var(--phu) * 4)}
 body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hn.h4{margin-right:calc(var(--phu) * 20)}
 body.ucph .tscr .tgrid.ucpoly .ln:first-child > span.hv{margin-right:calc(var(--phu) * 14)}
@@ -10672,7 +10675,7 @@ function flxApply(){
 }
 // The tracker body (Arrange + the screen) ends at the hinge's top edge: its height is that edge minus where the body starts.
 function flxBodyH(){ const b = document.querySelector('.tbody'), k = flxBand(); if (!b || !k || !b.offsetParent) return; const R = document.documentElement; R.style.removeProperty('--flex-body-h'); const y = b.getBoundingClientRect().top; R.style.setProperty('--flex-body-h', Math.max(120, Math.round(k.top - y)) + 'px'); }
-function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); if (view === 'synth') requestAnimationFrame(() => { try { drawWave(); } catch(e){ tpLog('waveform after a fold', e); } }); } }   // (the Synth header's height changes with the posture)
+function flxRelayout(){ const was = document.documentElement.dataset.flex; flxApply(); if (was || document.documentElement.dataset.flex){ arrLayout(true); patFit(); if (typeof view !== 'undefined' && view === 'synth') requestAnimationFrame(() => { try { drawWave(); } catch(e){ tpLog('waveform after a fold', e); } }); } }   // (the Synth header's height changes with the posture)
 function setFlexArr(on){ flxOn = !!on; try { localStorage.setItem(FLXK, flxOn ? '1' : '0'); } catch(e){ tpLog('flex setting not saved', e); } flxRelayout(); }
 window.tpSetFold = st => { flxNative = st && typeof st === 'object' ? st : null; flxRelayout(); };   // the native side's hook (see above)
 const flxSyncWeb = () => { flxWeb = flxReadWeb(); flxRelayout(); };
@@ -38357,7 +38360,7 @@ function fit(){
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
-  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; const k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; let k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); }; set(); if (k > 1 && grid.scrollHeight > grid.clientHeight + 1){ k = Math.max(1, k * grid.clientHeight / grid.scrollHeight - 0.01); set(); } return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
