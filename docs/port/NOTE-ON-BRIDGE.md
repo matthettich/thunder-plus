@@ -168,6 +168,30 @@ mastering do not apply, as for the dry notes.
 | `bgEl` (the silent clip that keeps Android's media session) | silence | never: it is not a sound |
 | `thunder-cpu`, `thunder-rec`, `thunder-io-in` nodes | meters and inputs with no output | never: they make no sound |
 
+### Every use of the page's AudioContext in a native app (N6 inventory, read from the code at build 918, 28 Dec 2026)
+
+Build 919 logs what still sounds (the playback report's `page audio:` lines and its summary). Build 920 can keep the context suspended (`aset.pgSleep`, Settings > Sound > Advanced > Page audio engine, OFF by default). "Stop" below is what that switch does; "keep" is unchanged by it.
+
+| who uses it | for what | keep, move or stop |
+|---|---|---|
+| the first touch or key (`rtInit` from the "early engine start" block) | makes the context, the page's whole graph and every worklet, on every launch, though the native engine plays | **stop**: made, but suspended. Not skipped: about 100 places read `rt` or `ctx`, and a fallback then only has to resume |
+| `audio()` in `play`, `holdNote`, `playNote`, `preview`, the browsers, the editor | runs BEFORE the native engine is asked, so every tap also resumed the page's engine | **stop**: it resumes only when the page has to play (`pgWake`, called by each fallback and by the context's own `start()`) |
+| a song that fell back, its metronome, effects, …chains, live nodes, MIDI out, MIDI clock, Link | sound and clock | **keep**: PLAY wakes it and waits for it |
+| previews and keys the engine cannot do (next table) | sound | **keep** as fallbacks |
+| `decodeAudioData`, `createBuffer` (sample browser, loading a file) | decoding, holding samples | **keep**: both work on a suspended context |
+| exports, Worker renders, SoundFont decoding | their own `OfflineAudioContext` | **keep**: never this context |
+| `vuHit` / `vuFrame`, `sndHit`, the waveform's dot, `heardNow` | the clock of what is drawn after a hand-played note | **move**: `pgNow()`, the page's wall clock (a suspended context's clock stands still) |
+| level meters, scope, spectrum | the native engine's own reports first (`dry.lvl`, `ncScopeAn`), then the page's analysers | **keep**: silent while asleep, which is right |
+| the recorder | its FREE clock, and the page's input worklet where there is no native input | **keep**: awake while an input is open |
+| hand-played MIDI thru, note offs, ARP (`a2p` / `p2a`, `mOff`) | maps the context's clock to MIDI time stamps | **keep**: awake while a MIDI output is chosen, an input is there or clock in is on. Moving it needs a page-clock version of `amap`: later |
+| `audioInterrupted` | resumes a stopped context while a song plays, and STOPS THE SONG after 2.5 s if it stays stopped | **stop** on a native run: asleep is not an interruption. Without this the switch would have ended native songs |
+| device recovery, Reset audio engine, runaway kick, clock lines of the report | the page's own output | **keep**: each already leaves a deliberately sleeping context alone, or only runs with a page song |
+| the media session (`bgEl`) | an `<audio>` element, not the context; not started on a native run (the shell holds the session) | **keep** |
+| **the …waves editor's keys** (`waves/index.html`, `WavesBridge.standalone`) | **its own second AudioContext**: played on the first key, suspended when the screen is left. Missing from the list above until now | **keep** for now, logged. To move it: the editor's patch as a `dry.live` waves voice, once live edits (`thunderWaves.mod`) go there too |
+| the …chains editor | none when embedded: the host plays | nothing to do |
+
+**The previews still on the page: none moved now.** All three are rare in the audit, and the log will say how often they really happen. The order when they are wanted, smallest risk first: (1) a live engine or a SoundFont pad with SLICES or SYNC: page only, the engine note at `applyChop`'s rate with its length as the gate (`rel`); the end of a slice would be a release instead of a 4 ms cut, so compare by ear first; (2) the same on a track (`ncHandNote`); (3) a stretched SYNC preview while the engine does not hold the song: needs the stretched buffer on the dry path, so core work.
+
 ### Native input monitoring: what it takes (not built: not small, not low risk)
 
 The input is its own stream with its own clock (`desktop/shared/input_capture.cpp` on miniaudio; AAudio on Android), often its own device, and the output renders ahead (Android's ring: tens of ms). Needed: (1) a second consumer of the input ring, on the audio thread; (2) a resampler that follows the drift between
