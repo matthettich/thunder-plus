@@ -152,6 +152,14 @@ body.mob .deskmenu{display:none}
 .sxmenu .msubbox{margin:0 0 4px 14px}
 .msub[aria-expanded="true"]{font-weight:600}
 #gedit{width:340px}
+/* EDIT ▾ SUBMENUS (GUI audit, 28 Dec): the box beside the menu, as tall as it needs */
+#gedit > .msubbox.mfly{position:fixed; z-index:61; width:max-content; min-width:268px; max-width:min(430px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow-y:auto; margin:0; padding:4px 0; gap:0; background:var(--panel); border:1.5px solid var(--line); box-shadow:5px 5px 0 color-mix(in srgb, var(--ink) 14%, transparent); align-content:start}
+#gedit > .msubbox.mfly[hidden]{display:none}
+#gedit > .msubbox:not(.mfly) > .mhd{display:none}
+#gedit > .msubbox.mfly > .fitem{padding-left:18px}
+#gedit > .msub[aria-expanded="true"], #gedit > .msub[aria-expanded="true"]:hover{background:var(--ink); color:var(--inv)}
+#gedit > .msub[aria-expanded="true"] kbd{color:var(--inv)}
+#gedit > .msub kbd{font-size:var(--fs-4)}
 .gfile .fitem:focus-visible{outline:2px solid var(--ink); outline-offset:-2px}
 /* Settings: one scrolling list, a section per topic (no tabs) */
 .gset{width:min(400px, calc(100vw - 20px)); max-height:calc(100vh - 80px); overflow-y:auto; overscroll-behavior:contain}
@@ -19653,7 +19661,7 @@ function placeMenu(menu){
 // Place it again whenever the window changes size while it is open (fold or unfold on a foldable,
 // rotation, the on-screen keyboard), or it keeps its old offset — measured for the previous width —
 // and is clipped at the right edge (the page itself never scrolls sideways).
-function placeOpenMenus(){ for (const m of [$('gfile'), $('gedit'), $('gset')]) if (m && !m.hidden) placeMenu(m);
+function placeOpenMenus(){ for (const m of [$('gfile'), $('gedit'), $('gset')]) if (m && !m.hidden){ placeMenu(m); if (m._fit) m._fit(); }
   // The on-screen keyboard shrinks the visual viewport, not 100vh: size the Settings sheet to what is really visible.
   try { const vv = window.visualViewport, g = $('gset'); if (vv && g){ const h = Math.round(vv.height - 80); g.style.maxHeight = h < innerHeight - 80 ? h + 'px' : ''; } } catch(e){} }
 addEventListener('resize', placeOpenMenus);
@@ -19993,7 +20001,15 @@ function menuFill(host, items, pick, cls = 'fitem'){
 const menuNavList = m => [...m.querySelectorAll('button:not(:disabled)')].filter(b => !b.closest('.msubbox[hidden]'));
 // ▲▼ move, ▶ opens a group (or goes into it), ◀ closes the group you're in, Home / End jump. True when handled.
 function menuNavKey(m, e){
-  const L = menuNavList(m), cur = document.activeElement, i = L.indexOf(cur);
+  const cur = document.activeElement;
+  // (GUI audit, 28 Dec) a menu with submenus beside it: ▲▼ Home End stay on one side of the fence, ▶ (or ◀ toward a box on the left) goes in
+  if (m.classList.contains('flys') && cur){
+    const fly = cur.closest('.msubbox.mfly');
+    if (!fly && cur._sub && cur._side && (e.key === 'ArrowRight' || (e.key === 'ArrowLeft' && cur._side === 'left'))){ cur._sub(true); const n = menuNavList(cur.nextElementSibling)[0]; if (n) n.focus(); return true; }
+    if (fly && e.key === 'ArrowRight' && !cur._sub && fly.previousElementSibling._side === 'left'){ const h = fly.previousElementSibling; h._sub(false); h.focus(); return true; }
+  }
+  const fly = m.classList.contains('flys') && cur && cur.closest('.msubbox.mfly');
+  const L = fly ? menuNavList(fly) : menuNavList(m).filter(b => !b.closest('.msubbox.mfly')), i = L.indexOf(cur);
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ const n = L[(i + (e.key === 'ArrowDown' ? 1 : -1) + L.length) % L.length] || L[0]; if (n) n.focus(); return true; }
   if (e.key === 'Home' || e.key === 'End'){ const n = e.key === 'Home' ? L[0] : L[L.length - 1]; if (n) n.focus(); return true; }
   if (e.key === 'ArrowRight' && cur && cur._sub){ cur._sub(true); const n = menuNavList(m)[menuNavList(m).indexOf(cur) + 1]; if (n) n.focus(); return true; }
@@ -20017,10 +20033,67 @@ function geditToggle(open = $('gedit').hidden){
   const host = $('gedit'); host.replaceChildren();
   // EDIT ▾ (menu audit, 2 Nov): the value steps, previous / next, play and "start a selection" are keys, not menu commands
   const KEYONLY = new Set(['b:16', 'b:1', 'b:-1', 'b:-16', 'prev', 'next', 'song', 'sel']);
-  if (open) menuFill(host, editItems().filter(x => !x || !KEYONLY.has(x.a)), it => { geditToggle(false); it.f(); });
+  if (open) menuFill(host, editGroups(menuTidy(editItems().filter(x => !x || !KEYONLY.has(x.a)))), it => { geditToggle(false); it.f(); });
   host.hidden = !open;
   $('bEdit').classList.toggle('on', open); $('bEdit').setAttribute('aria-expanded', String(open));
-  if (open) placeMenu(host);
+  if (open){ placeMenu(host); editFlyouts(host); }
+}
+/* EDIT ▾ SUBMENUS (GUI audit, 28 Dec: the menu was twice the height of a laptop window). History, Clipboard and Select stay in the menu; the other groups are rows with an arrow,
+   built by menuFill as File ▾'s are (the same buttons, keys and boxes), and here the box opens beside the menu. No room on either side: it opens in place, as File ▾'s do. */
+const EDIT_SUBS = new Set(['Rows', 'Song blocks', 'Track', 'Make', 'Move', 'Play']);
+function editGroups(items){
+  const out = [], subs = []; let box = null;
+  for (const it of items){
+    if (it && it.h){ box = EDIT_SUBS.has(it.h) ? {l:it.h, sub:[]} : null; if (box){ subs.push(box); continue; } }
+    (box ? box.sub : out).push(it);
+  }
+  return subs.length ? [...out, {h:'More'}, ...subs] : out;
+}
+let edHover = 0;
+function editFlyouts(host){
+  host.classList.add('flys'); clearTimeout(edHover);
+  const rows = [...host.querySelectorAll(':scope > .msub')];
+  for (const b of rows) b.nextElementSibling.prepend(el('div', 'mhd', b.firstElementChild.textContent));
+  const place = () => {
+    const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight, M = host.getBoundingClientRect();
+    for (const b of rows){
+      const box = b.nextElementSibling, car = b.querySelector('.mcar'), open = !box.hidden;
+      box.classList.add('mfly'); box.style.left = box.style.top = '0px';
+      const shown = box.hidden; box.hidden = false; const w = box.offsetWidth, h = box.offsetHeight; box.hidden = shown;
+      const side = vw - M.right >= w + 4 ? 'right' : M.left >= w + 4 ? 'left' : '';
+      b._side = side; box.classList.toggle('mfly', !!side);
+      car.textContent = !open ? '▸' : side === 'left' ? '◂' : side ? '▸' : '▾';
+      if (!side || !open) continue;
+      const O = box.getBoundingClientRect(), x = side === 'right' ? M.right - 1.5 : M.left - w + 1.5, y = Math.max(8, Math.min(b.getBoundingClientRect().top - 30, vh - 8 - h));   // (measured from where 0,0 put it: whatever box holds it)
+      box.style.left = (x - O.left) + 'px'; box.style.top = (y - O.top) + 'px';
+    }
+  };
+  const show = (b, on) => {
+    for (const o of rows){ const want = o === b && on; o.nextElementSibling.hidden = !want; o.setAttribute('aria-expanded', String(want)); }
+    place();
+  };
+  for (const b of rows){
+    b._sub = on => show(b, on == null ? b.nextElementSibling.hidden : !!on);
+    for (const n of b.nextElementSibling.querySelectorAll('.msub')){ const f = n._sub; n._sub = on => { f(on); place(); }; }   // (Generators and Tools inside Make open in place: the box grows)
+  }
+  for (const b of host.querySelectorAll(':scope > button')){
+    const sub = rows.includes(b);
+    b.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(edHover);
+      const go = () => { if (!sub) show(null, false); else if (b.nextElementSibling.hidden) show(b, true); };
+      if (rows.some(o => o !== b && !o.nextElementSibling.hidden)) edHover = setTimeout(go, 220); else go(); });   // (a moment's grace: the way to an open box crosses the rows between)
+    if (!sub) continue;
+    // a mouse click on an open row leaves it open (hover had opened it); a tap or Enter opens and closes, and Enter goes to the first item
+    b.addEventListener('pointerdown', e => { b._mouse = e.pointerType === 'mouse'; });
+    b.addEventListener('click', e => { if (e.detail && b._mouse && !b.nextElementSibling.hidden) e.stopImmediatePropagation(); }, true);
+    b.addEventListener('click', e => { const f = e.detail === 0 && menuNavList(b.nextElementSibling)[0]; if (f) f.focus(); });   // (after menuFill's own: the box is open)
+  }
+  for (const b of rows) b.nextElementSibling.addEventListener('pointerenter', () => clearTimeout(edHover));
+  host._fit = place; place();
+}
+// Esc with a submenu open closes that first, and puts the keys back on its row. False: there was none.
+function editFlyClose(){
+  const box = $('gedit').querySelector(':scope > .msubbox.mfly:not([hidden])'); if (!box) return false;
+  const b = box.previousElementSibling; b._sub(false); b.focus(); return true;
 }
 $('bEdit').addEventListener('click', () => geditToggle());
 // HOVER SWITCHES (mouse audit, 3 Nov): with one top menu open, moving the mouse onto another menu button opens that one.
@@ -20071,10 +20144,10 @@ window.addEventListener('keydown', e => {
     if (foc && (e.key === 'ArrowDown' || e.key === 'Enter')){ /* (Space plays: spaceBtn) */ e.preventDefault(); e.stopImmediatePropagation(); foc[2](true); first(foc[1]); }
     return; }
   const m = $(open[1]), inM = m.contains(act);
-  if (e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); open[2](false); $(open[0]).focus(); return; }
+  if (e.key === 'Escape'){ e.preventDefault(); e.stopImmediatePropagation(); if (open[1] === 'gedit' && editFlyClose()) return; open[2](false); $(open[0]).focus(); return; }
   if (e.key === 'Tab'){ open[2](false); return; }
   const lr = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-  if (lr && !(inM && ((e.key === 'ArrowRight' && act._sub) || (e.key === 'ArrowLeft' && act.closest('.msubbox'))))){
+  if (lr && !(inM && ((e.key === 'ArrowRight' && act._sub) || (e.key === 'ArrowLeft' && (act.closest('.msubbox') || act._side === 'left')) || (e.key === 'ArrowRight' && act.closest('.msubbox.mfly') && act.closest('.msubbox.mfly').previousElementSibling._side === 'left')))){
     e.preventDefault(); e.stopImmediatePropagation();
     const vis = TOPM.filter(([b]) => $(b).offsetParent), i = vis.indexOf(open), n = vis[(i + (e.key === 'ArrowRight' ? 1 : -1) + vis.length) % vis.length];
     if (n && n !== open){ open[2](false); n[2](true); first(n[1]); }
