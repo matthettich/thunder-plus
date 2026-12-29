@@ -28744,8 +28744,8 @@ function makeSeq(S, mode, o){
   // Each call plays the next line of every track that is due. Tracks keep their own clocks, so a phrase
   // can use its own lines per beat (LPB) and every track its own groove.
   // The MPC swing factor (50–75%): how late the off-beat lands. SWING NOTE picks how many steps go long, then short
-  // (h: half its number, rounded up): 8ths and 16ths every other step, Triplet and Dotted-8th two by two, and so on.
-  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, h:Math.ceil(clamp(S.swingB || 2, 1, 7) / 2)}; }
+  // (h): 16ths every other step, 8ths two by two (29 Dec: a true 8th-note swing; it was the same as 16ths), the others half their number, rounded up: Triplet and Dotted-8th two by two, and so on.
+  function swingOf(){ const b = clamp(S.swingB || 2, 1, 7); return {amt:clamp(S.swing, 50, 75) / 100, h:b === 1 ? 2 : Math.ceil(b / 2)}; }
   // the master column's SED and TCH on the rows due now (rel0)
   const mstSeeds = rel0 => { const T = tr[MT]; if (mode !== 'phrase' && T.on && !(T.rel > rel0 + 1e-9)){ const cid = sectId(T, MT), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, !T.empty && chRow ? chRow[0] : -1);
       if (r && cmdV(r, RNDI) == null && cmdV(r, RNLI) == null && cmdV(r, REPI) == null){ const sd = cmdV(r, SEDI), tc = cmdV(r, TCHI); if (sd != null) sseed = sd ? sd * 2654435761 >>> 0 : null; if (tc != null) mtch = tc; } } };   /* (a row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on) */
@@ -31631,7 +31631,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 's4fmk5';
+const CORE_REV = 'm6q37j';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -35291,7 +35291,7 @@ function projRows(){
       info:() => 'KEY FOLLOW instruments (INST) play in this scale: a note outside it goes to the nearest note of it (the phrase keeps what you wrote). OFF: every note as written'},
     {l:'SCALE ROOT', opts:true, get:() => S.sroot | 0, set:v => S.sroot = v, min:0, max:11, d:0, fmt:v => ROOTS[v], info:() => 'The note the SCALE starts on'},
     {l:'SWING NOTE', opts:true, get:() => clamp(S.swingB || 2, 1, 7), set:v => S.swingB = v, tap:() => S.swingB = (S.swingB || 2) % 7 + 1, min:1, max:7, d:2, fmt:v => SWINGB[v - 1],
-      info:() => 'How many steps the swing holds long, then short: 8ths and 16ths 1, Triplet and Dotted-8th 2, Half and Wide-6 3, Wide-7 4. The tempo stays the same'},
+      info:() => 'How many steps the swing holds long, then short: 8ths two long, two short; 16ths one and one; Triplet and Dotted-8th 2, Half and Wide-6 3, Wide-7 4. The tempo stays the same'},
     {l:'LIMITER', sec:'Mastering', gap:true, get:() => S.limiter ? 1 : 0, set:v => S.limiter = !!v, min:0, max:1, tog:true, d:1, fmt:onOff, after:rtRoute, info:() => 'Catches peaks on the master. Renders use it on the mix only, so stems stay clean'},
     {l:'MASTER', get:() => S.master, set:v => S.master = v, min:0, max:255, big:16, d:255, after:rtRoute, info:v => 'Master level ' + dB(curve(v)) + ' into the limiter (the master phrase’s VOL moves it) · OUT is the fader after it'},
     // GAIN STAGING (27 Oct): the master fader, after the limiter (the Mixer's OUT and its bar, the bottom panel's master strip)
