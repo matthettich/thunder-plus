@@ -372,8 +372,8 @@ void BridgeSession::execute(const Call& c, const std::string& type) {
   }
 }
 
-// n1/clock-follow: the page's `midi.clkIn` (midi.cfg clockIn) to the core (thunder_live_clock_enable) and to the MIDI reader (clock bytes go to the core, not the page). Called on the session's thread: from midi.cfg and
-// from the hello (an engine that was rebuilt starts with follow off). Without the cap (an old core) nothing changes: the bytes keep going to the page, which follows (SongFit gives `clock-follow` then).
+// n1/clock-follow: the page's `midi.clkIn` (midi.cfg clockIn) to the core (thunder_live_clock_enable) and to the MIDI reader (clock bytes go to the core, not the page). Called on the session's thread: from midi.cfg,
+// from the hello and from rebuild() (a new engine starts with follow off). Without the cap (an old core) nothing changes: the bytes keep going to the page, which follows (SongFit gives `clock-follow` then).
 void BridgeSession::applyClockFollow() {
   const bool on = followOn_.load();
   const bool capOk = host_.active() && (host_.liveCaps() & THUNDER_LIVE_CAP_CLOCK_FOLLOW) != 0;
@@ -506,6 +506,8 @@ bool BridgeSession::rebuild(const AudioConfig& cfg, std::string* errOut) {
     return false;
   }
   flag_ = was; lifeGen_.fetch_add(1);
+  applyClockFollow();   // a new engine starts with follow off, and the page's own `clock.follow` after `engine up` is no change to us (followOn_): given here, as at hello
+  applyLinkFollow();
   emit("{\"t\":\"engine\",\"up\":true,\"sr\":" + std::to_string((long long)host_.sampleRate()) + "}");
   return true;
 }
