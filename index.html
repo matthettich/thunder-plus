@@ -22609,6 +22609,7 @@ function onMidi(e, src){
   const ty = st & 0xf0, ch = st & 0x0f;
   if (midi.inCh >= 0 && ch !== midi.inCh) return;
   idleFadeWake();   // FADE OUT WHEN IDLE: input is what gets this far (and Start / Continue above); not clock, active sensing or another port / channel
+  const inp = midi.access && midi.access.inputs.get(src);   // whose key or pedal this is (midiInGone)
   if (ty === 0xb0){
     const k = ch + ':' + d1;
     if (midi.learn && midi.ccTarget){
@@ -22618,16 +22619,16 @@ function onMidi(e, src){
     }
     if (ccMove(k, d2)) return;   // a learned knob works its slider
     if (midi.learn){ toast('Touch a slider first, then turn the knob.'); return; }
-    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))) kbCC(d1, d2);   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
+    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))){ if (d1 === 64) kb.susFrom = d2 >= 64 ? inp : null; kbCC(d1, d2); }   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
     return;
   }
   const on = ty === 0x90 && d2 > 0, off = ty === 0x80 || (ty === 0x90 && !d2);
   // LIVE TRANSPOSE (in the tracker): the transposing keys only transpose (latched). Note-offs of keys already sounding
   // still end them (below), so switching it on with a key down can't leave that note hanging.
   if (on && lxp.mode && !midi.learn && view === 'tracker' && lxpIs(d1)){ lxpKey(d1); return; }
-  if (off){ if (kb.held.has(d1)){ kbOff(d1); return; } const h = midiHeld.get(d1); if (h){ midiHeld.delete(d1); [].concat(h).forEach(x => releaseNote(x)); } return; }
+  if (off){ midiKeyUp(d1); return; }
   if (!on){ if (kbActive()) kbPass(ty, d1, d2); return; }   // bend, aftertouch, program change: through to a MIDI instrument
-  if (kbActive()){ kbOn(d1, d2, e.timeStamp || performance.now()); return; }
+  if (kbActive()){ midiFrom.set(d1, inp); kbOn(d1, d2, e.timeStamp || performance.now()); return; }
   if (midi.learn && midi.target >= 0){
     const t = midi.target; while (midi.notes.length <= t) midi.notes.push(-1);   // slots past 16 (SLOTS, a voice per track) learn too
     midi.notes = midi.notes.map((n, i) => i === t ? d1 : (n === d1 ? -1 : n));
@@ -22640,9 +22641,16 @@ function onMidi(e, src){
     if (isSyn(i)) held.push(holdNote(i, 0, vel)); else play(i, vel); });   // synth pads sound until the key is let go
   // Notes that aren't mapped to a pad play the selected synth slot, middle C (60) at its own pitch.
   if (!hit && isSyn(cur)) held.push(holdNote(cur, d1 - 60, vel));
-  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); }
+  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); midiFrom.set(d1, inp); }
 }
-const midiHeld = new Map();
+const midiHeld = new Map(), midiFrom = new Map();   // midiFrom: the input each key was last pressed on
+function midiKeyUp(n){ if (kb.held.has(n)){ kbOff(n); return; } const h = midiHeld.get(n); if (h){ midiHeld.delete(n); [].concat(h).forEach(x => releaseNote(x)); } }
+/* AN INPUT WENT AWAY (audit U2: unplugged, its port closed, the MIDI engine switched). Its note-offs can't come any more, so its keys
+   and its sustain pedal let go as a key-up would. `here`: the inputs still there. */
+function midiInGone(here){
+  if (kb.susFrom && !here.has(kb.susFrom)){ kb.susFrom = null; kbCC(64, 0); }   // the pedal first, so the keys below end at once
+  for (const [n, inp] of midiFrom) if (inp && !here.has(inp)){ midiFrom.delete(n); midiKeyUp(n); }
+}
 /* ---------- KEYS PLAY (20 Oct): a MIDI keyboard plays the tracker's current instrument ----------
    Settings → MIDI → Keys play. In the tracker the keyboard plays the instrument you are on (the INST screen's, the cursor
    row's in a phrase, else the one a new note would get): its pad, pitched (C-4 = MIDI 60, TRANSPOSE added), held while the
@@ -22727,8 +22735,10 @@ function kbPass(ty, d1, d2){
   else return;
   mx.used.add(k);
 }
-function hookInputs(){
-  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; });
+function hookInputs(ev){
+  const shut = ev && ev.port && ev.port.connection === 'closed' ? ev.port : null, here = new Set();
+  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; if (inp !== shut && inp.state !== 'disconnected') here.add(inp); });
+  midiInGone(here);
   moPorts(); miPorts(); pgKeep();
   midiStatus((n ? `${n} controller${n > 1 ? 's' : ''} connected` : 'No controller found. Plug one in.') + (midi.access.native ? ' · native' : ''));
 }
@@ -22746,7 +22756,7 @@ function miPorts(){
 let midiConnecting = null;
 function connectMidi(){ if (!midiConnecting) midiConnecting = connectMidi1().finally(() => { midiConnecting = null; }); return midiConnecting; }
 // ENGINE CHANGED MID-CONNECT (review): the connect in flight belongs to the old engine; once it's in, it is dropped and the new one connects
-function midiAccessDrop(){ const a = midi.access; midi.access = null; if (!a) return;
+function midiAccessDrop(){ const a = midi.access; if (a) try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; if (!a) return;
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){} if (a.ncore) ncMidiClose(a); else if (a.native) nmClose(); }
 async function connectMidi1(){
   if (midi.access && (midi.access.ncore ? !natMidi() : !!midi.access.native !== nmWanted())){ try { moRelease(); } catch(e){} midiAccessDrop(); }
@@ -23604,7 +23614,7 @@ function nmPort(id, name, port, out){
 function nmLost(){
   const a = NM.acc; if (!a) return; NM.acc = null; NM.miss = 0; clearInterval(NM.scanT); clearInterval(NM.clkT); IOH.onMidi = null; NM.byPort.clear();
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){}
-  if (midi.access === a){ midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
+  if (midi.access === a){ try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
   if (IOH.port){ try { IOH.port.onmessage = null; IOH.port.close(); } catch(e){} }
   iohPend.forEach(r => r(null)); iohPend.clear();
   Object.assign(IOH, {state:'off', port:null, midi:false, clk:null, clkT:0});
