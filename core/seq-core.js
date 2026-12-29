@@ -323,7 +323,7 @@ function makeSeq(S, mode, o){
   const fresh = () => ({on:false, empty:false, row:0, cr:0, step:0, inst:0, rate:1, tsp:0, next:-1, last:null, rnl:{}, rnlNote:0, nth:new Map(), arc:{mode:0, spd:1},
     rel:0, g:0, grv:null, dir:0, ramp:new Map(), ph:null, phv:0, phh:false, xs:0, gj:0, tvlv:null, tpnv:null, fxvv:new Map(), pp:1, cnt:0, r0:0, wr:0, tch:null, skp:0, chd:0, seed:null, vn:-1});   // tch / skp / chd / seed: TCH, SKP, CHD and the track's SED; vn: see roll   // dir/pp/cnt: DIR's play direction, ping-pong heading, steps played this pass; r0: when it entered its song row
   for (let t = 0; t <= MT; t++) tr.push(fresh());
-  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null, fb0:(o && o.freeBt > 0 && isFinite(o.freeBt)) ? +o.freeBt : 0};   // fb0: the FREE clock's beats at bt 0 (PLAY's persistent clock; 0 for every render)
+  const api = {time:0, bpm:S.bpm, tks:clamp(S.ticks || TICKS, 1, 32), grv:null, base:null, bt:0, btT:null, btBpm:S.bpm, fb0:(o && o.freeBt > 0 && isFinite(o.freeBt)) ? +o.freeBt : 0};   // fb0: the FREE clock's beats at bt 0 (PLAY's persistent clock; 0 for every render)
   const lfS = new Map(), lfSt = (t, i) => { const k = t * 64 + i; let s = lfS.get(k); if (!s) lfS.set(k, s = {tb:null, dp:null, os:null, q:[]}); return s; };   // MOD build 2: each LFO's trigger / depth state (see lfoVal)
   api.rebus = () => { busT.clear(); for (let t = 0; t < NT; t++) if (isBusT(t)) busT.add(t); };   // BUS EDITS WHILE PLAYING (20 Nov): the notes of a track that became a bus (or stopped being one) follow the plan from the next row; called when the plan changes
   // PERFORM: live play shares the panel's state (perfLive: a crossfader move is heard at once, and XFD / MAC move the panel);
@@ -580,7 +580,8 @@ function makeSeq(S, mode, o){
     if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
     let nb = api.bpm, ngrv = api.grv, nlpb = api.lpb, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits; nlpb: LPB, from the end of the step for every track, as nb (TPO)
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
-    if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.bpm / 60; api.btT = t0; }
+    if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.btBpm / 60; api.btT = t0; }
+    api.btBpm = api.bpm;   // S5: the tempo this step's rows are timed with; a TPO on them (or a nudge between steps) counts from the next step
     evs.push({type:'beat', t:t0, b:api.bt});
     if (perfFirst){ perfFirst = false; perfDiff(evs, t0); }   // PERFORM: the scenes and macros from the start
     // EFFECT STATE PERSISTS (owner, 12 Nov: "an effect turned off or 00'd should persist as off if patterns below it are played without
