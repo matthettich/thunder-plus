@@ -27976,6 +27976,8 @@ function undoStep(dir){
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
   // ONE UNDO: an open chains editor is shown the patch put back (it was thrown away and reloaded, losing its view)
   const chWas = JSON.stringify(S.chainPatch || null);
+  // (audit F3) Armed is an action, not a setting: undo / redo never put a …chains Resample back to Armed (it would record over a pad again)
+  for (const m of (n.chainPatch && n.chainPatch.modules) || []) if (m.type === 'resample' && m.params && m.params.rec) m.params.rec = 0;
   for (const k of Object.keys(S)) if (!Object.hasOwn(n, k)) delete S[k];
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}   // CHAIN OFF: CHN may have changed
@@ -27985,6 +27987,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveSong(); } finally { undo.busy = false; }
+  if (undo.cur === back.j && !back.kv && !crossed){ to.pop(); return undoStep(dir); }   // a step that changes nothing (only Record had been Armed): take the next one
   if (crossed){ lost = !!(projPath || projFile || projUri || projLoose || driveProjGet()); try { projLinkNew(); projSet(null, null); } catch(err){ tpLog('undo: the other project’s file', err); } }   // projLinkNew first: the Drive file stays behind too, as in setSong
   if (typeof tp !== 'undefined' && tp.on) try { moTracksMoved(tidWas); } catch(e){ tpLog('undo: MIDI notes', e); }   // an undone MONO / POLY change renumbers too
   if (rt) rtResync({patch:true, route:true, master:true});
