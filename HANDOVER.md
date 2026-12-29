@@ -6,6 +6,7 @@ Keep this file up to date at the end of a work session.
 
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 926 (926 = code audit Waves 3 and 4; 925 = Wave 2; 924 = Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
+- **29 Dec, 09:19: the owner answered the four open questions** (folded FX: option B; …waves stays free-running; 8ths = a true 8th-note swing; the computer Mixer gets its spectrum back as a collapsed column). See "Owner's answers (29 Dec 2026, 09:19)" below. Same message: Fable does the second review of the audit's audio-thread fixes (builds 925, 926 and the native sync), findings first, fixes only on his word; then build native M2, the `collectRetired` wiring and the four answers. beta = build 927; native has the sync of 29 Dec.
 - **28 Dec, 22:14: Wave 2 (playback) is build 925; he switched the lead to Opus for Waves 3 and 4 ("We can have a fable check the work tomorrow"); "Continue on the punchlist from these findings until we're done". A check-in is set for just after his usage reset (2:50).** Open: `audit/n1` #1081, `audit/n2`, `audit/n3` (native); the Passport top-bar fix (branch `passport-tempo`, agent running); the folded FX look (mockups sent, his pick pending); the new Mixer everywhere (unfolded falls back over 16 tracks, portrait, half-open Flex, Flat grip).
 - **28 Dec, 20:22: he said go on the audit fixes. Wave 1 (data loss) is build 924.** See "Code audit (28 Dec 2026)" and "Build 924".
 - ~~28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.~~ The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
@@ -88,6 +89,16 @@ His words: "we should make everything in the native app work through the native 
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Owner's answers (29 Dec 2026, 09:19): folded FX, …waves restart, 8th swing, the Mixer's spectrum
+
+His words, shortened only where they repeat. Build each on its own branch with a PR into `beta` (swing: `native` too), by sub agents with every diff reviewed, then add his checks for each to the punch list.
+
+- **Folded FX screen: option B.** The cursor's slot opens in place, its parameters as ruled 28 px rows under it; the other slots stay one row each. The mockups were made by `mock.mjs` (a script of the mockup session, not in the repo): keep the 922 ruled look in both states, empty and filled. **Every existing FX control keeps working:** value scrub, double-tap reset, presets, pump OPEN, EQ WINDOW, add / change effect, remove, drag to reorder, the cursor keys. Up / down moves through the slots and the open slot's parameters in screen order, and the list scrolls to the open slot. **The unfolded phone's FX screen is made consistent too:** today it shows 8 slots when empty and 4 when filled. INST keeps its 922 look.
+- **…waves restart (audit M5): leave the modules free-running.** They can already be restarted from a sequence: a Knob module wired into a Reset input, KN1 to KN8 stepping 00 → FF. Add a test proving that works, and drop the held branch `audit/w4b-m5` (not merged, not wanted).
+- **SWING NOTE = 8ths: a true 8th-note swing** (two steps long, two short), in `swingOf()` / `swingLines` in makeSeq, with the same change in native `seq.cpp`. 16ths stay as they are. Update the help line, the web and native swing tests and the native pin (`native/tests/web-ref/seq-core.js`).
+- **Computer Mixer: the master spectrum comes back as a column,** collapsed by default, opened with one click, its state remembered per device. The strips fill the space while it is closed.
+- **Then** his checks for each go on the punch list.
 
 ## Build 927 (29 Dec 2026): the new Mixer everywhere (owner, 28 Dec: "The old mixer bugged me, I'd be happy with the new layout everywhere")
 
