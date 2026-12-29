@@ -3,6 +3,9 @@
 // downloaded update, or open the download page). The website never has window.thunderDesktop.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// "are you still there?" (close pressed again while Save changes? is up): answered here, on the page's own thread, so a hung page can't
+ipcRenderer.on('thunder:close-ping', () => ipcRenderer.send('thunder:close-pong'));
+
 contextBridge.exposeInMainWorld('thunderDesktop', {
   // FILE SAFETY (21 Oct): project files by path (open, read a recent one, save, save as), and the window's close / a
   // .thunder file opened from the desktop. Only .thunder and .json files can be read or written, and only the ones the person chose in a dialog or opened / dropped (electron/path-allow.js).

@@ -93,9 +93,17 @@ const allow = createAllowList({ file: path.join(app.getPath('userData'), 'allowe
 const fromApp = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && isAppUrl(f.url); } catch (_) { return false; } };
 const NOT_APP = 'not allowed: not called from the app page';
 const argPath = argv => (argv || []).slice(1).find(a => /\.thunder$/i.test(a) && fs.existsSync(a)) || null;
-let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = 0;
-const ACK_WATCHDOG_MS = 5 * 60 * 1000;
-function forceClose(){ closeOk = true; closeAsk = 0; if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
+let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = false, pingT = null;
+const PING_MS = 5000;
+function endAsk(){ closeAsk = false; clearTimeout(ackT); clearTimeout(pingT); pingT = null; }
+function forceClose(){ closeOk = true; endAsk(); if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
+// CLOSE AGAIN while the question is up (owner, 28 Dec): the dialog stays, however long it has been. Only a page that has stopped
+// responding (no answer to a ping within PING_MS) is forced shut; a repeated press doesn't restart that wait.
+function pingPage(){
+  if (win.isMinimized()) win.restore(); win.focus();
+  if (pingT) return;
+  pingT = setTimeout(forceClose, PING_MS); win.webContents.send('thunder:close-ping');
+}
 const sendPath = p => { allow.allow(p); if (pageReady && win) win.webContents.send('thunder:open-path', p); else pendingPath = p; };
 app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('before-quit', () => { quitting = true; });
@@ -133,17 +141,15 @@ function createWindow(){
   // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
   // navigation only: the chains / waves editors are frames and their loads must not drop it).
   // (not did-start-loading: it fires for any frame, so opening Waves / Chains (iframes) left pageReady false for good: no close prompt, no queued file, no Link)
-  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { pageReady = false; if (link) link.off(); setPlaying(false); closeAsk = 0; clearTimeout(ackT); } });
-  win.webContents.on('render-process-gone', () => { pageReady = false; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); });
+  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { pageReady = false; if (link) link.off(); setPlaying(false); endAsk(); } });
+  win.webContents.on('render-process-gone', () => { pageReady = false; endAsk(); setPlaying(false); if (link) link.off(); });
   // CLOSE (audit L-1, L-3): the page is asked first (unsaved work). No ack in 3 s: it is wedged, close anyway. An ack means a dialog may
-  // be up (a person can take their time), so a longer watchdog replaces the 3 s one rather than cancelling it, and closing again 5 s
-  // after the ask forces it, so a page that acked and then hung can still be closed (Cmd-W again, or Cmd-Q again).
+  // be up (a person can take their time), so no timer runs after it; closing again only checks the page still answers (pingPage).
   win.on('close', e => {
     if (closeOk || !pageReady) return;
-    if (closeAsk && Date.now() - closeAsk > 5000){ closeOk = true; clearTimeout(ackT); closeAsk = 0; if (quitting) setImmediate(() => app.quit()); return; }
     e.preventDefault();
-    if (closeAsk) return;   // already asked: the dialog is up
-    closeAsk = Date.now();
+    if (closeAsk) return pingPage();   // already asked: the dialog is up
+    closeAsk = true;
     win.webContents.send('thunder:close-ask');
     clearTimeout(ackT); ackT = setTimeout(forceClose, 3000);
   });
@@ -154,7 +160,7 @@ function createWindow(){
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); });
   // ... and neither may a frame inside it (the chains / waves editors are app:// frames): only the app's own pages load there.
   win.webContents.on('will-frame-navigate', (e, url) => { if (e.isMainFrame) return; if (!isAppUrl(url) && url !== 'about:blank') { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); ioStop(); });
+  win.on('closed', () => { win = null; endAsk(); setPlaying(false); if (link) link.off(); ioStop(); });
 }
 
 app.on('second-instance', (e, argv) => { if (win){ if (win.isMinimized()) win.restore(); win.focus(); } const p = argPath(argv); if (p) sendPath(p); });
@@ -276,8 +282,9 @@ app.whenReady().then(() => {
   ipcMain.on('thunder:reload', e => { try { if (fromApp(e) && !e.sender.isDestroyed()) e.sender.reload(); } catch (_) {} });
   ipcMain.on('thunder:playing', (e, on) => { if (fromApp(e)) setPlaying(!!on); });   // APP NAP: held while the song plays
   ipcMain.on('thunder:page-ready', e => { if (!fromApp(e)) return; pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
-  ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); if (closeAsk) ackT = setTimeout(forceClose, ACK_WATCHDOG_MS); });
-  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; clearTimeout(ackT); closeAsk = 0; if (!ok){ quitting = false; return; } forceClose(); });
+  ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); });
+  ipcMain.on('thunder:close-pong', e => { if (!fromApp(e)) return; clearTimeout(pingT); pingT = null; });
+  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; endAsk(); if (!ok){ quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 function ioStop(){ const c = ioChild; ioChild = null; if (c){ try { c.kill(); } catch (e) {} } }
