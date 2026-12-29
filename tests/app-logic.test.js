@@ -41,7 +41,8 @@ for (const file of ['waves/index.html', 'chains/index.html']) {
     const cls = X.extract(file, 'PatchStore');
     const make = (embed, { failHand = () => false, lsFull = false } = {}) => {
       const store = {}, calls = { hand: 0 }, logs = [];
-      const c = sandbox({ STORE_KEY: 'k', BAK_KEY: 'b', MAX_BAK: 5, EMBED: embed, MX: { on: false }, setTimeout: () => 0, clearTimeout() {}, tpLog: w => logs.push(w),
+      const c = sandbox({ document: { getElementById: () => null, createElement: () => ({ style: {}, addEventListener() {} }), body: { append() {} } },   // (the standalone editor's storage-full notice)
+        STORE_KEY: 'k', BAK_KEY: 'b', MAX_BAK: 5, EMBED: embed, MX: { on: false }, setTimeout: () => 0, clearTimeout() {}, tpLog: w => logs.push(w),
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (lsFull) throw new Error('QuotaExceededError'); store[k] = v; } },
         TW: embed ? { save: () => { calls.hand++; if (failHand(calls.hand)) throw new Error('hand-off failed'); } } : null });
       vm.runInContext(cls + '\nthis.PatchStore=PatchStore;', c); return { p: new c.PatchStore({ meta: {}, modules: [] }), calls, logs, store };

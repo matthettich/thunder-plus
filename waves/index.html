@@ -2937,12 +2937,22 @@ class PatchStore {
       }
       this.doc.meta.modified = Math.floor(Date.now() / 1000);
       localStorage.setItem(STORE_KEY, JSON.stringify(this.out()));
-      if (!EMBED) this.dirty = false;   // on its own, this copy is the only one
-    } catch (e) {}
+      if (!EMBED){ this.dirty = false; this._full(null); }   // on its own, this copy is the only one
+    } catch (e) { if (!EMBED) this._full(e); }
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
     if (EMBED){ try { if (typeof hostEd === 'function') hostEd.flush(); TW.save(JSON.parse(JSON.stringify(this.out()))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+  }
+  // On its own, a save that fails must be seen (storage full, private mode, blocked): the notice stays until a save works again, as the app's does. Tapping it exports the patch.
+  _full(e){
+    let b = document.getElementById('storeB');
+    if (!e){ if (b) b.remove(); return; }
+    if (b) return;
+    console.warn('[waves] could not save the patch', e);
+    b = document.createElement('button'); b.id = 'storeB'; b.type = 'button'; b.textContent = 'Can’t save: storage is full · tap to export the patch';
+    b.style.cssText = 'position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:1000; width:max-content; max-width:94vw; padding:10px 14px; font-weight:700; background:#b3261e; color:#fff; border:0; border-radius:6px';
+    b.addEventListener('click', () => this.exportTo()); document.body.append(b);
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
