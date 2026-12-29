@@ -30995,7 +30995,7 @@ const ncSongHost = () => ({
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 754): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
-  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); if (RCD.sync) rcdStep(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
+  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); if (RCD.sync) rcdStep(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); if (loopQ) syncLoop(); }
 });
 function tStart(mode, o){
   // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
@@ -31018,7 +31018,8 @@ function tStart(mode, o){
   if (!(o && o._warm) && !tp.on){ const slept = !!ctx && bgSus && ctx.state !== 'running'; rtInit(); const live = !bassOK.has(ctx) && (wkLazy() ? wkLiveWanted() : kit.voices.some((v, i) => v && isLivePad(i))), pend = playWaitFor(o), wake = slept ? ctx.resume().catch(() => {}) : null; if (live || pend || wake){ if (warmTok) return; const oo = Object.assign({}, o, {_warm:true}), tok = warmTok = {};
     Promise.race([Promise.all([...(live ? [bassReady(ctx)] : []), ...(pend || []), ...(wake ? [wake] : [])]), new Promise(r => setTimeout(r, pend ? FIRST_PLAY_WAIT_MS : 600))]).then(() => { if (warmTok === tok){ warmTok = null; if (!tp.on) tStart(mode, oo); } }); return; } }
   if (typeof varPrefetch === 'function') varPrefetch();   // MUT / GEN
-  if (mode === 'song' && loopPat && !(o && o.loop)){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
+  const lq = o && o.lq >= 0 ? o.lq : -1, lr = o && o.lr >= 0 && o.lr !== o.row ? o.lr : -1;   // (loopCarry: a queued loop stays queued; one moving to another row is set below, so the step carried on from is kept)
+  if (mode === 'song' && loopPat && !(o && o.loop) && lq < 0 && lr < 0){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
   const wasOn = tp.on;   // REC: no count-in when PLAY jumps somewhere else mid-song
   if (!wasOn) try { llwLatch(); } catch(e){ tpLog('low latency latch', e); }   // LOW LATENCY (web, build 777): taken here, from stopped, and never mid-song
   if (lk) lk.restart = true; try { tStop(true); } finally { if (lk) lk.restart = false; }   // ABLETON LINK: a restart is no STOP for the peers
@@ -31065,6 +31066,7 @@ function tStart(mode, o){
   met.next = 0; rec.hist = []; if (ci) countIn(t0start - ci, recS.cnt, seq.bpm);
   if ([...S.tfx, S.mfx].some(A => (A || []).some(f => f && f.on && f.type === 'tgate'))){ fxRestartN++; rtAllFx(); }
   tp.fb0 = seq.fb0; Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq.bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:t0start, lenTot:null, lenPre:0, hiRow:null});
+  if (lq >= 0){ loopQ = true; loopQY = lq; } else if (lr >= 0){ tp.loopV = 'pat'; seq.setLoop({v:'pat', y0:lr, y1:lr}); }   // (after tStop, which clears the queue)
   try { if (rt && rt.pl) rt.pl.pdcSync(true); moFxAt = -1e9; } catch(e){}   // LATENCY COMP AUTO: the delays come in with PLAY (before its first note sounds)
   try { pdcNotice(); } catch(e){}
   if (rsFirst){   // RESUME: the effect commands passed on the way, then the step it stopped on, now
@@ -31387,6 +31389,7 @@ function rkTick(){
 function pumpRun(){
   if (!tp.on) return;
   if (tp.stopAt != null && ctx.currentTime >= tp.stopAt - 0.005) return tStop();   // EXACT STOP: its time has come
+  if (loopQ) syncLoop();   // QUEUED LOOP (audit S9): draw() alone never saw it off the tracker screen or with the screen off
   if (tp.core) return corePump();   // THUNDER CORE: the audio thread steps the song; this tick only books MIDI clock, LFOs, clicks
   audioWake = performance.now();
   { const P = PB.pg || (PB.pg = {n:0, gap:0, lead:9, re:0, skip:0, rs:0, rsS:0, w:0}), w = Date.now() / 1000; if (P.w){ P.gap = Math.max(P.gap, w - P.w); if (w - P.w > 0.4) pbLog(`stall ${(w - P.w).toFixed(2)} s · last touch or key ${((performance.now() - workT) / 1000).toFixed(1)} s ago · ${tv} ${apF || ''} · ` + pbState()); } P.w = w; P.n++; if (tp.seq.alive()) P.lead = Math.min(P.lead, tp.seq.time - ctx.currentTime); }
@@ -31707,7 +31710,7 @@ function seqHandover(){
   const P = q ? q.pos : tp.pos; if (!P) return false;
   const ref = P.findIndex((p, i) => p && p.row >= 0 && i !== MT); if (ref < 0) return false;
   const rz = {ref, row:P[ref].row, step:P[ref].step, pos:P}, rzT = q ? q.t : null, t0 = ctx.currentTime, w0 = performance.now();
-  handing = {}; try { tStop(true); tStart('song', {row:rz.row, rz, rzT, page:true}); } finally { handing = null; }
+  const lc = loopCarry(); handing = {}; try { tStop(true); tStart('song', Object.assign({row:rz.row, rz, rzT, page:true}, lc)); } finally { handing = null; }
   // the core plays on up to the page's first step, then stops there and is unplugged
   const T0 = tp.q[0] ? tp.q[0].t : ctx.currentTime; PB.handT0 = T0; PB.handW = performance.now();
   try { core.node.port.postMessage({op:'stop', at:T0, rel:true}); } catch(e){}
@@ -31730,9 +31733,9 @@ function pbClock(){ if (!tp.on || !tp.core || !ctx || core.bad || ctx.state !== 
 function coreFail(self){
   core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; const P = posNow() || []; P.forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of P) if (q && q.row > row) row = q.row;
   const at = ref >= 0 ? P.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
-  const mode = tp.mode;
+  const mode = tp.mode, lc = loopCarry();
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
-  if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
+  if (row >= 0 && mode === 'song') tStart('song', Object.assign(at ? {row, at, atRef:ref} : {row}, lc));
   const moved = row >= 0 && mode === 'song';
   const err = !!(self && /^error:|^processor error$/.test(self.why)); if (err) core.err = true;   // a fault in the sequencer, not the clock: no coming back this session
   const back = !err && core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
@@ -36358,7 +36361,14 @@ let loopPat = false, patRow = -1, patCur = -1;
 // LOCKED AT THE PRESS (27 Dec, owner: "Lock to that row"): the row is taken once (loopQY); the cursor may move afterwards (you, or FOLLOW dragging it to the playing row) without moving the target. LOOP again cancels.
 let loopQ = false, loopQY = -1;
 function loopQPick(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
-function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
+function loopQReached(y){ const P = posNow(); if (P && P.some(q => q && q.phrase >= 0 && q.row === y)) return true;
+  // OFF SCREEN (audit S9): frame() isn't draining tp.q there, so tp.pos is old: each track's newest row already heard (of the last second)
+  const now = tp.nc ? performance.now() / 1000 : ctx ? ctx.currentTime : 0, seen = new Set();
+  for (let i = tp.q.length - 1; i >= 0; i--){ const e = tp.q[i]; if (e.t > now) continue; if (e.t < now - 1) break;
+    for (let t = 0; t < e.pos.length; t++){ const q = e.pos[t]; if (q && !seen.has(t)){ seen.add(t); if (q.phrase >= 0 && q.row === y) return true; } } }
+  return false; }
+// LOOP through a hand-over or a core that is let go (audit S9), as tStart's options: lq the row still queued, lr the row looping (it may not be the one playing yet)
+const loopCarry = () => ({lq:loopQ ? loopQY : -1, lr:tp.loopV === 'pat' ? patRow : -1});
 function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
