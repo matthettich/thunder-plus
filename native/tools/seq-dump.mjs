@@ -14,7 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { seqCoreText } from './webref.mjs';
+import { seqCoreText, webGoldenPath } from './webref.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const src = seqCoreText();   // the pinned beta copy (native/tests/web-ref, see web-pin.mjs); THUNDER_WEB_REF=root reads the repository root's older core/seq-core.js
@@ -84,7 +84,7 @@ const out = a[0] || '/tmp/seqdump-node'; fs.mkdirSync(out, { recursive: true });
 let bad = false;
 for (const C of SONGS) {
   const r = run(C); fs.writeFileSync(path.join(out, `seq-${C.id}.jsonl`), r.text);
-  const g = JSON.parse(fs.readFileSync(path.join(ROOT, `tests/golden/seq-${C.id}.json`), 'utf8'));
+  const g = JSON.parse(fs.readFileSync(webGoldenPath(C.id), 'utf8'));   // (the pin's copy when it has one)
   const ok = g.sha256 === r.sha256 && g.rows === r.rows.length; if (!ok) bad = true;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${C.id}: ${r.rows.length} rows, sha256 ${r.sha256}${ok ? '' : ' (golden ' + g.sha256 + ', ' + g.rows + ' rows)'}`);
 }

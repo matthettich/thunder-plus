@@ -12,7 +12,7 @@ const ROOT = path.resolve(process.argv[2] || path.join(path.dirname(fileURLToPat
 const REF = 'native/tests/web-ref', DRIFT = REF + '/KNOWN-DRIFT.json';
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
-const COPIES = { 'seq-core.js': 'core/seq-core.js', 'core-processor.js': 'core/core-processor.js', 'chains-worklet.js': 'chains/chains-worklet.js' };
+const COPIES = { 'seq-electro-cmds.json': 'tests/golden/seq-electro-cmds.json', 'seq-core.js': 'core/seq-core.js', 'core-processor.js': 'core/core-processor.js', 'chains-worklet.js': 'chains/chains-worklet.js' };
 const EXCERPTS = { 'index-excerpt.js': 'index.html', 'mix-excerpt.js': 'index.html', 'chains-wiring-excerpt.js': 'index.html', 'stretch-excerpt.js': 'index.html' };
 
 // An excerpt's pieces: the blocks under "// ==== index.html:A-B ====" heads, or (cut by name) each run of lines that starts in column 0 with something other than a closing bracket.

@@ -10,6 +10,7 @@
 //   (a) a REFERENCE: the same Seq options as the live play, run through a SeqSession with a takeOver at the same step (the path test_seq_takeover proves equal to the goldens), events and clock, EVERY row; and
 //   (b) the golden, row by row up to the first row that differs, which is printed; the test requires that prefix to cover at least 98 % of the rows or to end at the song's end (a reference-vs-golden difference).
 // The host runs 128 frames at a time with the sequencer's look-ahead at its minimum (0.05 s) so that two steps never share a quantum and a command lands exactly between two steps.
+#include "web_golden.h"
 #include "live_common.h"
 
 #include "rt/json.h"
@@ -165,7 +166,7 @@ int main() {
     struct Pl { const char* id; const std::string* text; int row; bool loop; int y0, y1, max; };
     const Pl pls[] = {{"electro", &electroT, 0, false, 0, 0, 0}, {"electro-mid", &electroT, 9, false, 0, 0, 0}, {"electro-loop", &electroT, 0, true, 4, 6, 800}, {"electro-cmds", &cmdsT, 0, false, 0, 0, 0}};
     for (const Pl& P : pls) {
-      const std::string gt = readFile(root + "/tests/golden/seq-" + P.id + ".json"); JsonDoc gd; gd.parse(gt); const int rows = P.max ? P.max : (int)gd.root().num("rows");
+      const std::string gt = readFile(webGolden(root, P.id)); JsonDoc gd; gd.parse(gt); const int rows = P.max ? P.max : (int)gd.root().num("rows");
       Host H(opts(THUNDER_LIVE_F_DUMP_STEPS, 128)); if (!H.h) return 1;
       thunder_live_play_opts po = playOpts(0); po.row = P.row; po.has_loop = P.loop; po.loop_y0 = P.y0; po.loop_y1 = P.y1; po.test_once = P.loop ? 0 : 1; po.test_sim = 1;   // the golden's options (test-only fields of thunder_live_play_opts)
       std::vector<Op> none; Out out; total++;

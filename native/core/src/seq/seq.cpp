@@ -935,6 +935,11 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   // the phrase a track is on: -1 when it has none (phrase mode: o.phrase); *ctsp: the chain row's transpose
   const auto pidOf = [&](const Tr& T, int t, int* cidOut, int* ctsp) { *ctsp = 0; if (phrase) { *cidOut = -1; return o_.phrase; } const int cid = sectId(T, t); *cidOut = cid; int ph = -1, ts = 0;
     if (!T.empty && cid >= 0 && chainRow(cid, T.cr, &ph, &ts)) { *ctsp = ts; return ph; } return -1; };
+  // TIC on a row due now changes the ticks a step from here on (for every track, like TPO), and counts already for this step: read before any track is sized
+  // (F4: read in the track loop, the tracks before it kept the old ticks under a groove and ran offset), and before GGR, whose 0 nibble is the ticks. Last wins.
+  for (int t = 0; t <= MT; t++) { const Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue; int cid, ctsp; const int16_t* r = rowOf(T, t, pidOf(T, t, &cid, &ctsp)); if (!r) continue;
+    int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; }
+    if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
   // GGR on a row due now grooves every track's step from this one
   for (int t = 0; t <= MT; t++) { const Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue; int cid, ctsp, g;
     if (cmdV(rowOf(T, t, pidOf(T, t, &cid, &ctsp)), GGR, &g)) { hasGrv_ = nHasGrv = g != 0; grv_[0] = ngrv[0] = (g >> 4) ? (g >> 4) : tks_; grv_[1] = ngrv[1] = (g & 15) ? (g & 15) : tks_; } }
@@ -946,9 +951,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue;
     int cid, ctsp; const int pid = pidOf(T, t, &cid, &ctsp);
     const double line = 60 / bpm_ / plpbOf(pid);
-    // TIC on this row changes the ticks a step from here on, and counts already for this row
-    { const int16_t* r = rowOf(T, t, pid); if (r) { int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; } if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
-      int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
+    { const int16_t* r = rowOf(T, t, pid); int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
     const double tick = line / tks_; const bool hasGv = T.hasGrv || hasGrv_; const int* gv = T.hasGrv ? T.grv : grv_;
     // (DIR / GTO: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
     const double dur = hasGv ? gv[T.g % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step, sw, swH);

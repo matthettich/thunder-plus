@@ -343,6 +343,14 @@ if(NOT MSVC)
   target_compile_options(test_seq_hld_hop PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq_hld_hop COMMAND test_seq_hld_hop)
+# TIC UNDER A GROOVE (web F4, 29 Dec): read for every row due now before any track is sized, so every track has the same step times
+add_executable(test_seq_tic_groove test_seq_tic_groove.cpp)
+target_link_libraries(test_seq_tic_groove PRIVATE thunder_core)
+target_include_directories(test_seq_tic_groove PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_tic_groove PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_tic_groove COMMAND test_seq_tic_groove)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -941,6 +949,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_seq_swing PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_tpo_beat PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_hld_hop PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_tic_groove PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 

@@ -239,6 +239,10 @@ const CASES = [
   mk('x-hld-hop', j => { sparse(j, 311, 2, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'PRB', 'DIR'], 0.5, 50); }, { opt: { once: false }, max: 1500 }),
   mk('x-hld-hop-live', j => { sprinkle(j, 312, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'NTH', 'CHA'], 0.6); }, { opt: { once: false, live: true }, max: 2000 }),
   mk('x-hld-hop-phrase', j => { sprinkle(j, 313, ['HLD', 'HOP', 'GTO', 'PUL', 'DIR'], 0.8); }, { mode: 'phrase', opt: { phrase: 9, track: 9, once: false }, max: 600 }),
+  // TIC UNDER A GROOVE (web F4, 29 Dec): read for every row due now before any track is sized and before GGR
+  mk('x-tic-groove', j => { sprinkle(j, 321, ['TIC', 'TIC', 'GGR', 'GGR', 'GRV', 'TPO'], 0.4); }, { opt: { once: false }, max: 2000 }),
+  mk('x-tic-groove-live', j => { sparse(j, 322, 3, ['TIC', 'GGR', 'GRV', 'HLD', 'PUL', 'LPB'], 0.5, 60); }, { opt: { once: false, live: true }, max: 1500 }),
+  mk('x-tic-groove-sect', j => { sprinkle(j, 323, ['TIC', 'GGR', 'GRV', 'DIR'], 0.7); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),

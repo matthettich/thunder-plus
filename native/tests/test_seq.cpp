@@ -6,6 +6,7 @@
 //   On a mismatch the first differing row is printed with the JS's row beside it when a dump is at hand
 //   (node native/tools/seq-dump.mjs writes /tmp/seqdump-node/; SEQ_DUMP_DIR names another folder).
 //   test_seq --case FILE.json DIR   one extra case (see seq-dump.mjs --case) against DIR/seq-<id>.json: ctest `seq_extra`.
+#include "web_golden.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -131,7 +132,7 @@ int main(int argc, char** argv) {
   cases[3].id = "electro-cmds"; cases[3].songText = cmds; cases[3].opt.once = true;
   int good = 0;
   for (Case& C : cases) { C.opt.sim = true;   // op:'test': {row, loop, once:!loop, sim:true}, Math.random seeded with 0x2545F491 (SeqOpts' default)
-    Stats st; const bool ok = runCase(C, root + "/tests/golden/seq-" + C.id + ".json", dumpDir + "/seq-" + C.id + ".jsonl", &st); if (ok) good++;
+    Stats st; const bool ok = runCase(C, webGolden(root, C.id), dumpDir + "/seq-" + C.id + ".jsonl", &st); if (ok) good++;
     std::printf("%s %s: %d rows; largest: %d events a step, %d arp pairs a step; %zu roll counters, %zu NTH / CND rows, %zu target ids\n", ok ? "ok  " : "FAIL", C.id.c_str(), st.rows, st.maxEvs, st.maxArp, st.rollPlaces, st.countRows, st.ids); }
   std::printf("%d of 4 sequencer goldens equal (every row hash and the overall sha256)\n", good);
   std::printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);

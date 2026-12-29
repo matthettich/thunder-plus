@@ -41,6 +41,10 @@
   },
   "seq-core.js": {
     "root": "595470a5eed6113d",
-    "why": "28 Dec: the pin is the web's core with the audit fixes S1 (every song row plays), S6 (LPB from the end of the step), S2 + S11 (one swing rule), S5 (the beat clock across a TPO) and S8 (HOP / GTO on an HLD row), moved ahead of the root's copy so that the native port is compared with them; the root here is still the core before them. No longer needed once the root is synced"
+    "why": "28 Dec: the pin is the web's core with the audit fixes S1 (every song row plays), S6 (LPB from the end of the step), S2 + S11 (one swing rule), S5 (the beat clock across a TPO), S8 (HOP / GTO on an HLD row) and F4 (TIC before any track is sized), moved ahead of the root's copy so that the native port is compared with them; the root here is still the core before them. No longer needed once the root is synced"
+  },
+  "seq-electro-cmds.json": {
+    "root": "7033211bc4aa91fc",
+    "why": "29 Dec: the web's golden after audit fix F4 (TIC read before any track is sized: step 20, track 2's note tick line/6 -> line/3), pinned ahead of the root's copy with the core; the sequencer tests read the pin's copy (native/tools/webref.mjs webGoldenPath, native/tests/web_golden.h). No longer needed once the root is synced"
   }
 }
