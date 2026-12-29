@@ -28813,6 +28813,11 @@ function makeSeq(S, mode, o){
       // KN1–KN8 (22 Nov, patch knobs): knob N of the track's chains patch, 00–FF as 0–1, on k1–k8 of its thunder-chains node (STOP: −1, the Knob's own Value)
       if (t < MT) for (let k = 1; k <= 8; k++){ const v = fx['KN' + k]; if (v != null) evs.push({type:'chc', t:at, track:t, p:'k' + k, v:v / 255}); }
     };
+    // TIC on a row due now changes the ticks a step from here on (for every track, like TPO), and counts already for this step: read before any track is sized
+    // (F4: read in the track loop, the tracks before it kept the old ticks under a groove and ran offset), and before GGR, whose 0 nibble is the ticks.
+    for (let t = 0; t <= MT; t++){ const T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue;
+      const cid = mode === 'phrase' ? -1 : sectId(T, t), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, mode === 'phrase' ? o.phrase : (!T.empty && chRow ? chRow[0] : -1));
+      const tc = r ? ticCmd(r) : null; if (tc != null) api.tks = tc ? clamp(tc, 1, 32) : clamp(S.ticks || TICKS, 1, 32); }
     // GGR on a row due now (any track, often the master column, which comes last) grooves every track's step from this one
     for (let t = 0; t <= MT; t++){ const T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue;
       const cid = mode === 'phrase' ? -1 : sectId(T, t), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null;
@@ -28877,8 +28882,6 @@ function makeSeq(S, mode, o){
       const cid = mode === 'phrase' ? -1 : sectId(T, t), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null;
       const pid = mode === 'phrase' ? o.phrase : (!T.empty && chRow ? chRow[0] : -1);
       const line = 60 / api.bpm / (api.lpb || plpbOf(S, pid));   // LPB: every track's lines per beat from here on
-      // TIC on this row changes the ticks a step from here on (for every track, like TPO), and counts already for this row.
-      if (r0(T, pid)){ const tc = ticCmd(r0(T, pid)); if (tc != null) api.tks = tc ? clamp(tc, 1, 32) : clamp(S.ticks || TICKS, 1, 32); }
       { const g = cmdV(r0(T, pid), GRVI); if (g != null) T.grv = grvOf(g, api.tks); }
       const tick = line / api.tks, gv = T.grv || api.grv;
     // The MPC shuffle: the off-beat step borrows (sw − 50%) of the swing pair and hands it to the beat.
@@ -31535,7 +31538,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1azxu24';
+const CORE_REV = 's4fmk5';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
