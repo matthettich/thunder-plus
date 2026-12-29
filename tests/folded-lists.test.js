@@ -1,4 +1,4 @@
-// FOLDED MIXER, FX, INST (GUI audit, 28 Dec): the Mobile setup under 600 px; the slot list's four-row cap goes by the room on phones. Source pins always; real page opt-in: TP_BROWSER_TESTS=1.
+// FOLDED MIXER, FX, INST (GUI audit, 28 Dec): the Mobile setup under 600 px. FX since 29 Dec (owner, option B): the cursor's slot opens in place, all slots stay listed (tests/fx-open-slot.test.js). Source pins always; real page opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
 const src = require('./helpers').read('index.html');
@@ -7,8 +7,8 @@ const opt = { skip: !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_T
 test('source: one rule for the folded screens, every style hangs on body.fmob', () => {
   assert.match(src, /const foldMob = \(\) => view === 'tracker' && isMobile\(\) && !mqUnfolded\.matches;/);
   for (const [, sel] of src.matchAll(/^(body[^{\n]*\[data-v=(?:mixer|fx|inst)\][^{\n]*)\{/gm)) assert.match(sel, /^body\.fmob/, sel);
-  assert.match(src, /if \(!foldMob\(\)\) rows\.push\(\{l:'› ADD TO SLOT '/);
-  assert.match(src, /if \(isMobile\(\) && !\(A && A\[cFxS\]\)\)\{/, 'the cap goes by the room on a phone, and only with the slot empty');
+  assert.match(src, /if \(!isMobile\(\)\) rows\.push\(\{l:'› ADD TO SLOT '/);
+  assert.match(src, /const foldList = \(\) => foldMob\(\) && \(tv === 'inst' \|\| tv === 'fx'\);/);
 });
 async function open(width, height, passport) {
   process.env.PLAYWRIGHT = PW;
@@ -37,15 +37,15 @@ for (const [w, h, pp] of [[475, 694, true], [380, 850, false]]) test(`${w}x${h}:
     assert.deepEqual(await ev('[cs.mixer.x, cs.mixer.y, mixFv()]'), [5, 6, true]);
     // FX: eight ruled rows, one tap adds from anywhere on the row
     await ev("cs.mixer.x = 0; cs.mixer.y = 0; cFxT = 0; go('fx'); cs.fx.y = 1; draw(); 0"); await wait();
-    const F = JSON.parse(await ev(`(() => { const p = grid.querySelector('.fxpane').getBoundingClientRect(), r = [...grid.querySelectorAll('.ln.fxrow')].map(l => l.getBoundingClientRect()), eq = [...grid.querySelectorAll('.ln')].find(l => /EQ WINDOW/.test(l.textContent)).getBoundingClientRect();
+    const F = JSON.parse(await ev(`(() => { const p = grid.getBoundingClientRect(), r = [...grid.querySelectorAll('.ln.fxrow')].map(l => l.getBoundingClientRect()), eq = [...grid.querySelectorAll('.ln')].find(l => /EQ WINDOW/.test(l.textContent)).getBoundingClientRect();
       return JSON.stringify({ n: r.filter(b => b.bottom <= p.bottom + 1).length, h: r[0].height, eq: eq.bottom - grid.getBoundingClientRect().bottom, add: /ADD TO SLOT/.test(grid.textContent), info: $('tInfo').offsetHeight }); })()`));
     assert.equal(F.n, 8); assert.equal(Math.round(F.h), 28); assert.ok(F.eq <= .5, 'EQ WINDOW in view: ' + F.eq); assert.equal(F.add, false); assert.equal(F.info, 0, 'no empty-slot hint under the button');
     await ev('cs.fx.y = 0; draw(); 0'); await wait();
     await tapAt(B, '#tGrid .ln.fxrow', 0, (l, t) => [l + 3, t + 3]);
     assert.deepEqual(await ev('[fxp.open, cs.fx.y]'), [true, 1]); await ev('fxpClose(); 0'); await wait();
-    // controls open: four compact slots
-    await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); draw(); 0"); await wait();
-    assert.equal(await ev(`(() => { const p = grid.querySelector('.fxpane').getBoundingClientRect(); return [...grid.querySelectorAll('.fxpane span.lb[data-x="0"]')].filter(e => /SLOT/.test(e.textContent) && e.getBoundingClientRect().bottom <= p.bottom + 1).length; })()`), 4);
+    // a filled slot: the same ruled rows, its controls under it
+    await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); cs.fx.y = 1; draw(); 0"); await wait();
+    assert.deepEqual(await ev("[grid.querySelectorAll('.fxrow').length, Math.round(grid.querySelector('.fxblk .fxrow').getBoundingClientRect().height), Math.round(grid.querySelector('.fxprm').getBoundingClientRect().height), !!grid.querySelector('.fxpane')]"), [8, 28, 28, false]);
     // INST, straight from Phrase (no Mixer visit first)
     await ev("go('phrase'); 0"); await wait(); await ev("go('inst'); 0"); await wait();
     const I = () => ev(`(() => { const g = grid.getBoundingClientRect(), r = [...grid.querySelectorAll('.ln.fmrow')].map(l => l.getBoundingClientRect()), v = r.filter(b => b.bottom > g.top + 1 && b.top < g.bottom - 1), c = grid.querySelector('.cur').getBoundingClientRect();
@@ -61,28 +61,32 @@ for (const [w, h, pp] of [[475, 694, true], [380, 850, false]]) test(`${w}x${h}:
     assert.deepEqual(takeErrors(B.errors), []);
   } finally { await B.close(); }
 });
-test('unfolded phone: an empty slot shows all eight', opt, async () => {
+test('unfolded phone: all eight slots, empty or filled', opt, async () => {
   const { B, ev, wait, takeErrors } = await open(690, 960, false);
   try {
     await ev("go('fx'); cs.fx.y = 1; draw(); 0"); await wait();
-    const n = () => ev(`(() => { const p = grid.querySelector('.fxpane').getBoundingClientRect(); return [...grid.querySelectorAll('.fxpane span.lb[data-x="0"]')].filter(e => /SLOT/.test(e.textContent) && e.getBoundingClientRect().bottom <= p.bottom + 1).length; })()`);
-    assert.equal(await n(), 8); assert.equal(await ev("grid.querySelectorAll('.fxrow').length"), 0, 'ruled rows are for folded only');
-    await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); draw(); 0"); await wait(); assert.equal(await n(), 4);
+    const n = () => ev("[grid.querySelectorAll('.fxrow').length, grid.querySelectorAll('.fxprm').length > 0, !!grid.querySelector('.fxpane')]");
+    assert.deepEqual(await n(), [8, true, false], 'EQ WINDOW is a ruled row too');
+    await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); draw(); 0"); await wait(); assert.deepEqual(await n(), [8, true, false]);
     assert.deepEqual(takeErrors(B.errors), []);
   } finally { await B.close(); }
 });
-// Visible control lines under the slot list with the cursor's slot filled: the old build's numbers (c2fd9402), measured by these same steps.
-const CTL = `(() => { const g = grid.getBoundingClientRect(); return [...grid.querySelectorAll(':scope > .ln:not(.fxcue)')].filter(l => { const r = l.getBoundingClientRect(); return l.textContent && !/EQ WINDOW|ADD TO SLOT/.test(l.textContent) && r.top >= g.top - .5 && r.bottom <= g.bottom + .5; }).length; })()`;
-for (const [w, h, pp, was] of [[475, 694, true, 10], [380, 850, false, 12]]) test(`${w}x${h}: with a slot's controls open, no fewer control lines than before, and the cursor stays through the switch`, opt, async () => {
+// The open slot in place (29 Dec): the cursor's row is in view all the way down and up a long effect, the open slot's row stays at the top, and a tap picks a row.
+const SEEN = `(() => { const g = grid.getBoundingClientRect(), c = grid.querySelector('.cur').closest('.ln').getBoundingClientRect(), b = grid.querySelector('.fxblk'), h = b && b.firstElementChild.getBoundingClientRect();
+  return JSON.stringify({ cur: c.top >= g.top - 1 && c.bottom <= g.bottom + 1, under: !b || !b.contains(grid.querySelector('.cur')) || c.top >= h.bottom - 1 || grid.querySelector('.cur').closest('.ln') === b.firstElementChild,
+    head: !b || !b.contains(grid.querySelector('.cur')) || h.top >= g.top - 1, rows: grid.querySelectorAll('.fxrow').length }); })()`;
+for (const [w, h, pp] of [[475, 694, true], [380, 850, false], [843, 543, false]]) test(`${w}x${h}: up and down through open slots keeps the cursor and the open slot in view; a tap picks a row`, opt, async () => {
   const { B, ev, wait, takeErrors } = await open(w, h, pp);
   try {
-    await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); go('fx'); cs.fx.y = 1; draw(); 0"); await wait();
-    const n = await ev(CTL); assert.ok(n >= was, n + ' control lines, was ' + was);
-    assert.equal(await ev("grid.querySelectorAll('.fxrow').length"), 0, 'compact rows');
-    await ev('cs.fx.y = 2; draw(); 0'); await wait();
-    assert.deepEqual(await ev("[cs.fx.y, grid.querySelectorAll('.fxrow').length, !!grid.querySelector('.fxadd'), grid.scrollTop, grid.querySelector('.fxpane').scrollTop]"), [2, 8, true, 0, 0]);
+    await ev("['eq','comp','filter'].forEach((t, i) => S.tfx[0][i * 3] = freshTfx(t)); fxChanged(0); go('fx'); cs.fx.y = 1; draw(); 0"); await wait();
+    for (const d of [1, -1]) for (let i = 0; i < 60; i++){
+      await ev(`move(0, ${d}); 0`); const s = JSON.parse(await ev(SEEN));
+      assert.deepEqual(s, { cur: true, under: true, head: true, rows: 8 }, `${d} step ${i}, row ${await ev('cs.fx.y')} of slot ${await ev('cFxS + 1')}`);
+    }
+    assert.equal(await ev('cs.fx.y'), 0);
     await ev('cs.fx.y = 1; draw(); 0'); await wait();
-    assert.deepEqual(await ev("[cs.fx.y, grid.querySelectorAll('.fxrow').length, grid.scrollTop, grid.querySelector('.fxpane').scrollTop]"), [1, 0, 0, 0]); assert.equal(await ev(CTL), n);
+    await tapAt(B, '#tGrid .fxblk .fxprm', 1, (l, t, wd, ht) => [l + wd / 2, t + ht / 2]);
+    assert.equal(await ev('cs.fx.y'), 10, 'the second row under the slot');
     assert.deepEqual(takeErrors(B.errors), []);
   } finally { await B.close(); }
 });
