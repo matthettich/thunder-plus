@@ -11351,7 +11351,7 @@ function buffer(i){
    pushing it). Rebuilt if the audio context is. */
 let padBus = null;
 function padOut(){
-  if (padBus && padBus.ctx === ctx && padBus.master === master){ padRoute(); return padBus.in; }
+  if (padBus && padBus.ctx === ctx && padBus.master === master){ padRoute(); if (padBus.lim._again) padBus.lim._again(); return padBus.in; }
   if (padBus && padBus.lim._drop) padBus.lim._drop();   // a rebuilt context or master: the old limiter goes
   const inp = ctx.createGain(), lim = safeLim(ctx, master), an = ctx.createAnalyser(); an.fftSize = 1024;
   inp.connect(an);
@@ -11361,6 +11361,7 @@ function padOut(){
 function padRoute(){
   const b = padBus, to = S.limiter !== false ? b.lim : b.master; if (b.to === to) return;
   try { b.in.disconnect(); } catch(e){} b.in.connect(b.an); b.in.connect(to); b.to = to;
+  sumRoute();
 }
 function padLevel(){
   const nd = dryLvl(); if (!padBus || padBus.ctx !== ctx) return nd;   // N2: the native engine's dry notes, or the page's own bus
@@ -19758,11 +19759,11 @@ function toastAct(msg, label, fn){
 async function deliver(filename, blob){ const to = await pickOut(filename); if (to) await writeOut(to, filename, blob); }
 /* RENDER PROGRESS (owner, 31 Oct): a window with what is rendering and a bar that follows the audio being rendered (each
    offline pass reports how far it has got; the passes, the mix then each stem, share the bar). */
-/* CANCEL (owner, 1 Nov): Cancel (or Esc) stops the render. An offline render can't be aborted part-way, so it stops at its
-   next progress stop (every ~2 % of the audio: it isn't resumed, and the suspended context is let go) or between steps
-   (pads, the mix, each stem). Nothing is saved; the song and kit are untouched. */
+/* CANCEL (owner, 1 Nov): Cancel (or Esc) stops the render: the caller hears at once (in a pass) or at the next step (pads,
+   the mix, each stem). An offline render can't be aborted part-way, and one left suspended is never collected, so pass()
+   unplugs its output and lets it run out unread (rprog.halt). Nothing is saved; the song and kit are untouched. */
 const RENDER_CANCEL = 'render-cancelled';
-const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false, cancelP:null, _cancel:null, _key:null,
+const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false, cancelP:null, _cancel:null, _key:null, halt:null,
   open(title, n){ this.close(); this.n = Math.max(1, n || 1); this.i = 0; this.cancelled = false;
     this.cancelP = new Promise((_, rej) => { this._cancel = () => rej(new Error(RENDER_CANCEL)); }); this.cancelP.catch(() => {});
     const w = el('div', 'ask rprog'), b = el('div', 'askbox'); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
@@ -19773,7 +19774,7 @@ const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false,
     this._key = e => { if (e.key === 'Escape' && this.el){ e.preventDefault(); e.stopImmediatePropagation(); this.cancel(); } };
     document.addEventListener('keydown', this._key, true);
     w.append(b); document.body.append(w); this.el = w; },
-  cancel(){ if (this.cancelled || !this.el) return; this.cancelled = true; if (this.lab) this.lab.textContent = 'Stopping…'; const x = this.el.querySelector('.rpx'); if (x) x.disabled = true; if (this._cancel) this._cancel(); },
+  cancel(){ if (this.cancelled || !this.el) return; this.cancelled = true; if (this.lab) this.lab.textContent = 'Stopping…'; const x = this.el.querySelector('.rpx'); if (x) x.disabled = true; if (this.halt) this.halt(); if (this._cancel) this._cancel(); },
   check(){ if (this.cancelled) throw new Error(RENDER_CANCEL); },
   step(i, label){ this.i = i; if (this.lab && label) this.lab.textContent = label; this.set(0); },
   set(f){ if (!this.bar) return; const v = Math.max(0, Math.min(1, (this.i + Math.max(0, Math.min(1, f))) / this.n)); this.bar.style.width = (v * 100).toFixed(1) + '%'; this.pct.textContent = Math.floor(v * 100) + '%'; },
@@ -21653,6 +21654,7 @@ function rcdMsg(m){
   if (m.ch && m.ch.length){ if (!RCD.chunks.length) RCD.firstF = m.f0; RCD.chunks.push({f0:m.f0, ch:m.ch}); }
   if (RCD.on && RCD.chunks.length && !RCD.sync){   // FREE: the longest sample there can be
     const n = RCD.chunks.reduce((a, c) => a + c.ch[0].length, 0); if (n >= SMP_MAX * ctx.sampleRate){ toast(`Stopped at ${SMP_MAX} s, the longest a sample can be.`); rcdStop(); } }
+  const R = RCD.sync; if (R && R.phase === 'rec' && m.ch && rcdNowR(R) - R.t0 >= SMP_MAX){ toast(`Stopped at ${SMP_MAX} s, the longest a sample can be.`); rcdEndAt(R.t0 + SMP_MAX); }   // PATTERN: the take ends there, the song plays on
   if (m.done && RCD.onDone){ const f = RCD.onDone; RCD.onDone = null; f(); }
 }
 // The take from frames [fa, fb) of the clock (null: everything captured)
@@ -21742,7 +21744,7 @@ function rcdNatCut(R, t0, t1){   // {fa, fb} (frames of the take) or null when t
   const fa = fr(t0), fb = fr(t1); return fa == null || fb == null ? null : {fa, fb};
 }
 function rcdEndAt(t1){
-  const R = RCD.sync; if (!R || R.phase !== 'rec') return; R.phase = 'closing'; R.t1 = t1; rcdUi();
+  const R = RCD.sync; if (!R || R.phase !== 'rec') return; t1 = Math.min(t1, R.t0 + SMP_MAX); R.phase = 'closing'; R.t1 = t1; rcdUi();   // (an edge past the longest sample: cut at the limit)
   const nat = !!R.nat, lat = nat ? Math.max(0, (RCD.io && RCD.io.opened ? RCD.io.opened.latencyMs / 1000 : 0) + rcdLat()) : rcdLat();
   const wait = () => { if (!RCD.sync) return; if ((nat ? performance.now() / 1000 - rcdPerfS(R, t1) : ctx.currentTime - t1) < lat + 0.06) return void setTimeout(wait, 40);
     RCD.onDone = () => { const sr = RCD.natSr || ctx.sampleRate; let t;
@@ -26804,6 +26806,9 @@ let tfxMod = null, pumpWasmMod = null;   // the compiled modules (null: not comp
 let tfxModDone = null; const tfxModLoad = new Promise(r => { tfxModDone = r; });   // settled once the page's compile of tfx.wasm has finished (or failed)
 let tfxLoadDone = null; const tfxLoad = new Promise(r => { tfxLoadDone = r; });   // settled by the wasm loader (fetched, or failed)
 const tfxLoaded = new WeakMap();
+/* A MODULE THAT DIDN'T LOAD (audit A6: flaky network, offline): its "no" stands for WK_RETRY_MS, then it is forgotten and the next use asks again (wkAgain). It was kept for good. The browser remembers a failed address too, so a retry uses a new one. */
+const WK_RETRY_MS = 3000;
+const wkRetry = (map, ac) => { setTimeout(() => map.delete(ac), WK_RETRY_MS); };
 /* chains host: one thunder-chains node per track (chains/chains-worklet.js).
    Loaded lazily per AudioContext, reusing the same tfx.wasm bytes as the track FX. */
 let chnURL = null;
@@ -26819,12 +26824,13 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const src = await (await fetch('chains/chains-worklet.js?v=69')).text();
+        const res = await fetch('chains/chains-worklet.js?v=69'); if (!res.ok) throw new Error('chains module ' + res.status);
+        const src = await res.text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
       wkNote(ac, 'chains'); await ac.audioWorklet.addModule(chnURL);
       return true;
-    })().catch(() => false));
+    })().catch(e => { tpLog('chains module', e); chnURL = null; wkRetry(chnLoaded, ac); return false; }));
   }
   return chnLoaded.get(ac);
 }
@@ -27290,7 +27296,7 @@ function tfxReady(ac){
       if (!tfxURL) tfxURL = URL.createObjectURL(new Blob([rvMix.toString() + '\n' + DegradeCore.toString() + '\n' + VSampCore.toString() + '\n' + StemCore.toString() + '\n' + ResonCore.toString() + '\n' + PitchFxCore.toString() + '\n' + clkSpb.toString() + '\n' + FlexCore.toString() + '\n' + StepGateCore.toString() + '\n' + RetrigCore.toString() + '\n' + beatLock.toString() + '\n' + bkHash.toString() + '\n' + GrainsCore.toString() + '\n' + ScrambleCore.toString() + '\n' + GlitchCore.toString() + '\n' + TFX_SRC], {type:'application/javascript'}));
       wkNote(ac, 'tfx'); await ac.audioWorklet.addModule(tfxURL);
       return true;
-    })().catch(() => false));
+    })().catch(e => { tpLog('effects module', e); tfxURL = null; wkRetry(tfxLoaded, ac); return false; }));
   }
   return tfxLoaded.get(ac);
 }
@@ -30197,20 +30203,39 @@ function softClip(ac){
   const w = ac.createWaveShaper(); w.curve = softCurve; return w;
 }
 const safeLims = new Set();
+/* THE SUM (audit A5): the pads' limiter and the song's each hold their own path, but the two are added at `master`, so together they could pass full scale and clip. One more of the same limiter sits after the sum: ceiling 0 dB, no look-ahead
+   (one sample) and no true-peak estimate, so a path already under its own ceiling passes unchanged. LIMITER off: out of the path. */
+const SUM_LIM = {lim:{on:true, drive:0, ceil:0, rel:120, look:0, tp:false}};
+let sumLim = null;   // {m: the master it follows, out: the device, node, dead, on}
+function sumMake(){
+  if (!master || (sumLim && sumLim.m === master)) return;
+  if (sumLim) try { sumLim.node.port.postMessage({dispose:true}); sumLim.node.disconnect(); } catch(e){}   // (the master before a reset)
+  try {
+    const node = new AudioWorkletNode(ctx, 'thunder-master', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], channelCount:2, channelCountMode:'explicit', processorOptions:{set:SUM_LIM, meters:false}});
+    const F = sumLim = {m:master, out:ctx.destination, node, dead:false, on:false}; node.connect(F.out);
+    node.onprocessorerror = () => { F.dead = true; sndNote('output limiter: its worklet stopped (processor error)'); sumRoute(); };   // (a dead processor outputs silence: master goes straight out again)
+    sumRoute();
+  } catch(e){ tpLog('output limiter', e); }
+}
+function sumRoute(){
+  const F = sumLim; if (!F || F.m !== master) return; const on = !F.dead && S.limiter !== false; if (on === F.on) return;
+  try { F.m.disconnect(F.on ? F.node : F.out); F.m.connect(on ? F.node : F.out); F.on = on; } catch(e){ tpLog('output limiter route', e); }   // (only that connection: the meters' tap on master stays)
+}
 function safeLim(ac, dest){
   const inp = ac.createGain(), stand = mkLimiter(ac), sc = softClip(ac); inp.connect(stand); stand.connect(sc); sc.connect(dest);
-  let wk = null, dead = false, up = false; const extra = [], who = dest === master ? 'pad limiter: ' : 'song limiter: '; inp._st = 'stand-in';   // (_st: which limiter this is, for the playback report's hand-played lines)
+  let wk = null, dead = false, up = false; let failed = false; const extra = [], who = dest === master ? 'pad limiter: ' : 'song limiter: '; inp._st = 'stand-in';   // (_st: which limiter this is, for the playback report's hand-played lines)
   // The worklet limiter takes over. On a phone this happens once, when another module has loaded (the context is on the second
   // thread anyway), so it fades over 40 ms from the stand-in; on a computer it is the swap at start-up, as before.
   const upgrade = fade => { if (up || dead) return; up = true;
-    mwReady(ac).then(ok => { if (!ok && !dead){ const off = wkOff(ac); inp._st = off ? 'stand-in (Worklets is off)' : 'stand-in (the worklet did not load)'; if (ac === ctx && !off) sndNote(who + 'its worklet did not load, the stand-in stays'); } if (!ok || dead) return; try { wk = safeWk(ac);
-      inp._st = 'worklet'; wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote(who + 'its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
+    mwReady(ac).then(ok => { if (!ok && !dead){ const off = wkOff(ac); inp._st = off ? 'stand-in (Worklets is off)' : 'stand-in (the worklet did not load)'; if (ac === ctx && !off) sndNote(who + 'its worklet did not load, the stand-in stays'); } if (!ok && !wkOff(ac)){ up = false; failed = true; } if (!ok || dead) return; try { wk = safeWk(ac);
+      inp._st = 'worklet'; if (ac === ctx) sumMake(); wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote(who + 'its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
       if (!fade){ inp.disconnect(); sc.disconnect(); inp.connect(wk); wk.connect(dest); return; }
       const gs = ac.createGain(), gw = ac.createGain(), t = ac.currentTime; extra.push(gs, gw);
       sc.disconnect(); sc.connect(gs); gs.connect(dest); gw.gain.value = 0; inp.connect(wk); wk.connect(gw); gw.connect(dest);
       gs.gain.setValueAtTime(1, t); gs.gain.linearRampToValueAtTime(0, t + 0.04); gw.gain.setValueAtTime(0, t); gw.gain.linearRampToValueAtTime(1, t + 0.04);
       setTimeout(() => { if (dead) return; try { inp.disconnect(stand); stand.disconnect(); sc.disconnect(); gs.disconnect(); } catch(e){} }, 120);
     } catch(e){ wk = null; inp._st = 'swap failed: ' + ((e && e.message) || e); if (!dead && ac === ctx) sndNote(who + inp._st); } }); };
+  inp._again = () => { if (failed && !mwLoad.has(ac)){ failed = false; upgrade(true); } };   // (A6)
   inp._up = () => upgrade(true); inp._look = look => { if (wk) try { wk.port.postMessage({set:safeSet(look)}); } catch(e){} }; safeLims.add(inp);
   if (!(wkLazy() && ac === ctx)) upgrade(false); else if (wkUsed(ac).size) upgrade(true);
   inp._drop = () => { dead = true; safeLims.delete(inp); try { inp.disconnect(); sc.disconnect(); } catch(e){} for (const n of extra) try { n.disconnect(); } catch(e){} if (wk){ try { wk.port.postMessage({dispose:true}); wk.disconnect(); } catch(e){} } };
@@ -30315,12 +30340,20 @@ async function audReloadSafe(){
    so asking for tfx asks for chains too. */
 function rtTfxLoad(){
   if (!rt || rt.fxAsk) return; rt.fxAsk = true;
-  rtPending(tfxReady(ctx).then(ok => { if (!rt) return; rt.fxOk = ok; rtAllFx(); if (!ok && !NOWK && (S.tfx.some(fxCount) || fxCount(S.mfx))) toastErr('Track effects need a newer browser here.'); }));
+  rtPending((rt.fxP = tfxReady(ctx)).then(ok => { if (!rt) return; rt.fxOk = ok; rtAllFx(); if (!ok && !NOWK && (S.tfx.some(fxCount) || fxCount(S.mfx))) toastErr(!ctx.audioWorklet || !window.AudioWorkletNode ? 'Track effects need a newer browser here.' : !tfxBin() ? 'Track effects didn’t load. Reload to try again.' : 'Track effects didn’t load: will try again.'); }));
   rtChnLoad();
 }
 function rtChnLoad(){
   if (!rt || rt.chnAsk) return; rt.chnAsk = true;
-  rtPending(chainsReady(ctx).then(ok => { if (!rt) return; rt.chnOk = ok; if (ok){ chnSync.add(ctx); rtAllFx(); } else if ((S.chainOn || []).some(Boolean) && !NOWK) toastErr('chains needs a newer browser here.'); }));
+  rtPending((rt.chnP = chainsReady(ctx)).then(ok => { if (!rt) return; rt.chnOk = ok; if (ok){ chnSync.add(ctx); rtAllFx(); } else if ((S.chainOn || []).some(Boolean) && !NOWK) toastErr(!ctx.audioWorklet || !window.AudioWorkletNode ? 'chains needs a newer browser here.' : !chnBin() ? 'chains didn’t load. Reload to try again.' : 'chains didn’t load: will try again.'); }));
+}
+// A NEXT USE after a failed load (effect edits and song loads through rtFx, PLAY): asks again once the back-off has dropped the failed answer (A6)
+function wkAgain(){
+  if (!rt || !ctx || NOWK) return;
+  if (rt.fxAsk && !rt.fxOk && tfxLoaded.get(ctx) !== rt.fxP){ rt.fxAsk = false; rtTfxLoad(); }
+  if (rt.chnAsk && !rt.chnOk && chnLoaded.get(ctx) !== rt.chnP){ rt.chnAsk = false; rtChnLoad(); }
+  for (const f of safeLims) if (f._again) f._again();
+  if (S.mst && S.mst.on && mstNeedsWk(S.mst) && rt.mst && !rt.mst.wk && !mwLoad.has(ctx)) mstSync();
 }
 /* FIRST PLAY WAITS FOR THE EFFECT MODULES (10 Nov, audio review): the `.then` handlers above run rtAllFx (every track's chain and effect
    nodes, 0.5 s of main thread) the moment the tfx / chains modules arrive, which on a PLAY as the first touch was 1-4 bars into the
@@ -30723,7 +30756,9 @@ function livePush(i){ dryLiveEdit(i); const v = kit.voices[i], vx = isVoxV(v), l
       if (b.lanes) for (let sl = 0; sl < Math.max(fs.length, was.length); sl++) if ((fs[sl] || null) !== (was[sl] || null)) ch.push(sl);
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
 const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
-function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? ac.audioWorklet.addModule(MW_URL).then(() => true, () => false) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
+let mwAgain = false;   // once a load has failed, a retry reads the file itself (from the offline cache too) and loads that copy
+const mwAdd = ac => !mwAgain ? ac.audioWorklet.addModule(MW_URL) : fetch(MW_URL).then(async r => { if (!r.ok) throw new Error('master module ' + r.status); await addModuleSrc(ac, await r.text()); });
+function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? mwAdd(ac).then(() => true, e => { tpLog('master module', e); mwAgain = true; wkRetry(mwLoad, ac); return false; }) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
 const mstNeedsWk = M => M.sup.on || M.comp.on || M.lim.on;
 // Samples the chain delays the sound by (the suppressor's FFT and the limiter's lookahead); renders trim it off.
@@ -30800,6 +30835,7 @@ function rtRoute(){
   const into = ms ? ms.input : dest;
   if (rt.mfx){ try { rt.mfx.disconnect(); } catch(e){} rt.out.connect(rt.mfx); rt.mfx.connect(into); } else rt.out.connect(into);
   rt.out.gain.value = curve(S.master);
+  sumRoute();
   moApply();
 }
 // The master OUT fader's level to the live graph (GAIN STAGING, 27 Oct). Gliding, and without rtRoute's rewire, so a drag
@@ -30807,7 +30843,7 @@ function rtRoute(){
 function moApply(){ if (rt && rt.mo && ctx) rt.mo.gain.setTargetAtTime(curve(S.mout == null ? 255 : S.mout), ctx.currentTime, 0.012); }
 // Sends a track's (or with t = NT, the master's) effect list to the live worklets.
 function rtFx(t){
-  if (!rt) return;
+  if (!rt) return; wkAgain();
   if (wkLazy()) wkFxAsk(t);   // phones: the effects / chains modules load when something needs them
   if (t < NT) return rt.pl.setFx(t, tfxChain(S.tfx[t], ctx.sampleRate, S.bpm), rt.fxOk);
   // (setFx re-seats inp -> [chains?] -> [fx?] -> g, and retries when the chains module finishes loading.)
@@ -31087,7 +31123,7 @@ function tStart(mode, o){
   // LIVE WARM-UP: the first PLAY of a session starts the audio engine; with live engine pads in the kit it waits (once, at
   // most 600 ms) for their worklets, so their nodes can be made before the first notes instead of on them
   // 10 Nov: and for the effect and chains modules' handlers still to run (playWaitFor), so rtAllFx is not 1-4 bars into the song
-  if (!(o && o._warm) && !tp.on){ const slept = !!ctx && bgSus && ctx.state !== 'running'; rtInit(); const live = !bassOK.has(ctx) && (wkLazy() ? wkLiveWanted() : kit.voices.some((v, i) => v && isLivePad(i))), pend = playWaitFor(o), wake = slept ? ctx.resume().catch(() => {}) : null; if (live || pend || wake){ if (warmTok) return; const oo = Object.assign({}, o, {_warm:true}), tok = warmTok = {};
+  if (!(o && o._warm) && !tp.on){ const slept = !!ctx && bgSus && ctx.state !== 'running'; rtInit(); wkAgain(); const live = !bassOK.has(ctx) && (wkLazy() ? wkLiveWanted() : kit.voices.some((v, i) => v && isLivePad(i))), pend = playWaitFor(o), wake = slept ? ctx.resume().catch(() => {}) : null; if (live || pend || wake){ if (warmTok) return; const oo = Object.assign({}, o, {_warm:true}), tok = warmTok = {};
     Promise.race([Promise.all([...(live ? [bassReady(ctx)] : []), ...(pend || []), ...(wake ? [wake] : [])]), new Promise(r => setTimeout(r, pend ? FIRST_PLAY_WAIT_MS : 600))]).then(() => { if (warmTok === tok){ warmTok = null; if (!tp.on) tStart(mode, oo); } }); return; } }
   if (typeof varPrefetch === 'function') varPrefetch();   // MUT / GEN
   const lq = o && o.lq >= 0 ? o.lq : -1, lr = o && o.lr >= 0 && o.lr !== o.row ? o.lr : -1;   // (loopCarry: a queued loop stays queued; one moving to another row is set below, so the step carried on from is kept)
@@ -32549,6 +32585,8 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   } else head.connect(mo);
   if (evs.some(e => e.type === 'note' && isLivePad(e.pad))) await bassReady(oc);
   await sfPrepare(evs);   // SoundFont pads: fonts loaded and their presets decoded before the render starts
+  if (passProg) rprog.check();   // cancelled while the modules loaded: nothing is built or started
+  let quit = false;
   const pl = makePlayer(oc, out, getB, false, mo);
   pl.setMfx(mNode);
   pl.applyMix(t => keep.has(t));       // every track plays (so chokes match the mix), only `keep` is heard
@@ -32564,8 +32602,12 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   // RENDER PROGRESS: a stop every ~2 % of the render reports how far it has got (a moment a tempo change already stops at
   // can't take a second stop: that report is skipped)
   if (passProg){ const pg = passProg, tot = oc.length / sr, q = 128 / sr, k = Math.max(1, Math.ceil(tot / 50 / q)) * q;
-    for (let t = k; t < tot - q; t += k){ const at = t, p = oc.suspend(at); if (p && p.then) p.then(() => { if (rprog.cancelled) return; try { pg(at / tot); } catch(e){} return oc.resume(); }).catch(() => {}); } }   // CANCEL: stays suspended
-  const b = passProg && rprog.cancelP ? await Promise.race([oc.startRendering(), rprog.cancelP]) : await oc.startRendering();
+    for (let t = k; t < tot - q; t += k){ const at = t, p = oc.suspend(at); if (p && p.then) p.then(() => { if (!quit) try { pg(at / tot); } catch(e){} return oc.resume(); }).catch(() => {}); } }   // (resumed after Cancel too: see below)
+  let b;
+  if (passProg){   // CANCEL: unplugged, there is nothing left to compute, so it runs out in a moment and is freed. (Its own promise: a race with cancelP kept every finished pass's buffer until the next render.)
+    try { b = await new Promise((ok, no) => { rprog.halt = () => { quit = true; try { mo.disconnect(); } catch(e){} no(new Error(RENDER_CANCEL)); }; oc.startRendering().then(ok, no); }); }
+    finally { rprog.halt = null; }
+  } else b = await oc.startRendering();
   if (tfxErrAc.has(oc)) throw new Error(RENDER_FX_FAIL);   /* an effect node never started: the render is silent where it plays, so it is not kept */
   return [b.getChannelData(0).slice(lat, lat + N), b.getChannelData(1).slice(lat, lat + N)];   // the latency (mastering, the limiter's lookahead) trimmed off
 }
