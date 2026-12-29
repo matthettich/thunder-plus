@@ -38892,7 +38892,7 @@ const scr = $('tScr'), grid = $('tGrid');
    still picks the slot; a drag only starts after the pointer moves 6 px, and its click is swallowed. */
 grid.addEventListener('pointerdown', e => {
   if (tv !== 'fx' || e.button || e.pointerType === 'touch') return;
-  const c0 = e.target.closest && e.target.closest('[data-y]'), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;
+  const c0 = e.target.closest && (e.target.closest('[data-y]') || (fxInline() ? foldRowCell(e.target) : null)), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;   // (a phone: a press on the row's own padding is a press on the row, as gridDown reads it; the release below picks the slot)
   const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (!A || !A[y0 - 1]) return;
   const px = e.clientX, py = e.clientY; let on = false, tgtLn = null, to = -1; const ln0 = c0.closest('.ln');
   const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
