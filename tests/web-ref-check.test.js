@@ -16,7 +16,7 @@ test('web pin: a new web change to a pinned file or excerpt fails, also where dr
     const passes = () => { const r = run(tmp); assert.equal(r.status, 0, r.stderr); };
     passes();
     for (const [f, from, to, re] of [
-      ['core/seq-core.js', 'SPACE_SIZE_MAX = 0.90', 'SPACE_SIZE_MAX = 0.80', /core\/seq-core\.js has changed AGAIN/],
+      ['core/seq-core.js', 'SPACE_SIZE_MAX = 0.90', 'SPACE_SIZE_MAX = 0.80', /core\/seq-core\.js (has changed AGAIN|differs from the pin)/],
       ['index.html', 'const OS_RAMPS = ', 'const OS_RAMPS =  ', /stretch-excerpt\.js/],
       ['index.html', 'function busPlan(){', 'function busPlan(){ /* x */', /chains-wiring-excerpt\.js/],
     ]){
