@@ -84,19 +84,53 @@ test('save: no same-named file -> multipart create in the folder, remembers id +
   assert.equal(JSON.parse(t.store['thunderplus-drive-v1']).seen.N1, '2026-11-23T12:00:00Z'); assert.match(t.toasts.at(-1), /Saved My Song\.thunder to Drive/);
   const text = await new Response(c.opt.body).text().catch(() => null); if (text) { assert.match(text, /"name":"My Song\.thunder"/); assert.match(text, /"parents":\["F1"\]/); }
 });
-test('save: an editable same-named file this device has seen is updated in place (PATCH media), no confirm', async () => {
-  let asked = 0;
-  const t = make({ routes: [folderRoute, listReply([{ id: 'E1', name: 'My Song.thunder', modifiedTime: '2026-11-23T10:00:00Z', capabilities: { canEdit: true } }]), { test: (u, o) => o.method === 'PATCH', reply: () => ({ body: { id: 'E1', modifiedTime: '2026-11-23T12:00:00Z' } }) }] });
-  t.sb.askYes = async () => { asked++; return true; };
-  t.store['thunderplus-drive-v1'] = JSON.stringify({ seen: { E1: '2026-11-23T10:00:00Z' } });
-  await t.x.driveRun(t.x.driveSave);
-  const p = t.calls.find(c => c.opt.method === 'PATCH'); assert.ok(p.url.includes('/upload/drive/v3/files/E1?uploadType=media')); assert.equal(asked, 0);
-  assert.equal(JSON.parse(t.store['thunderplus-drive-v1']).seen.E1, '2026-11-23T12:00:00Z');
+const PROJ = 'thunderplus-drive-proj-v1';
+const E1 = (over) => Object.assign({ id: 'E1', name: 'My Song.thunder', modifiedTime: '2026-11-23T10:00:00Z', capabilities: { canEdit: true } }, over);
+const metaRoute = f => ({ test: (u, o) => u.includes('/files/E1?fields=') && !o.method, reply: () => (f ? { body: f } : { status: 404, body: {} }) });
+const patchRoute = { test: (u, o) => o.method === 'PATCH', reply: () => ({ body: { id: 'E1', modifiedTime: '2026-11-23T12:00:00Z' } }) };
+const createRoute = { test: u => u.includes('uploadType=multipart'), reply: () => ({ body: { id: 'N2', modifiedTime: '2026-11-23T12:00:00Z' } }) };
+const writes = t => t.calls.filter(c => c.opt.method === 'PATCH' || c.url.includes('multipart')).map(c => c.opt.method === 'PATCH' ? 'patch ' + c.url.split('/files/')[1].split('?')[0] : 'create');
+// remembered: this project was opened from / saved to E1; seen: the time this device last saw it
+function saveWorld({ routes, remembered, seen, pick, yes = true, link = 'p1' }) {
+  const t = make({ confirm: yes, routes: [folderRoute, ...routes] }), asked = [];
+  t.sb.projLink = link; t.sb.askYes = async m => { asked.push(m); return yes; }; t.sb.askPick = async (m, l) => { asked.push({ m, l: Array.from(l) }); return pick; };
+  if (remembered) t.store[PROJ] = JSON.stringify({ id: 'E1', f: 'F1', k: 'p1' });
+  if (seen) t.store['thunderplus-drive-v1'] = JSON.stringify({ seen: { E1: seen } });
+  return { t, asked };
+}
+test('save (audit D2): a same-named file this project did not come from is not replaced without asking, even when this device has seen it', async () => {
+  const mk = pick => saveWorld({ pick, seen: '2026-11-23T10:00:00Z', routes: [listReply([E1()]), patchRoute, createRoute] });
+  let w = mk(-1); await w.t.x.driveRun(w.t.x.driveSave); assert.equal(w.asked.length, 1, 'asks'); assert.deepEqual(w.asked[0].l, ['Keep both', 'Replace it']); assert.deepEqual(writes(w.t), [], 'dismissed: nothing written');
+  w = mk(0); await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['create']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'N2', 'the new file is the project’s');
+  w = mk(1); await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['patch E1']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'E1');
 });
-test('save: a copy on Drive newer than the one this device saw asks first; No leaves Drive untouched, Yes updates', async () => {
-  const mk = confirm => { const t = make({ confirm, routes: [folderRoute, listReply([{ id: 'E1', name: 'My Song.thunder', modifiedTime: '2026-11-23T11:00:00Z', capabilities: { canEdit: true } }]), { test: (u, o) => o.method === 'PATCH', reply: () => ({ body: { id: 'E1', modifiedTime: '2026-11-23T12:00:00Z' } }) }] }); t.store['thunderplus-drive-v1'] = JSON.stringify({ seen: { E1: '2026-11-23T10:00:00Z' } }); return t; };
-  let t = mk(false); await t.x.driveRun(t.x.driveSave); assert.ok(!t.calls.some(c => c.opt.method === 'PATCH' || c.opt.method === 'POST'));
-  t = mk(true); await t.x.driveRun(t.x.driveSave); assert.ok(t.calls.some(c => c.opt.method === 'PATCH'));
+test('save (audit D2): the remembered file is updated in place without a question', async () => {
+  const w = saveWorld({ remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1()), patchRoute] });
+  await w.t.x.driveRun(w.t.x.driveSave);
+  assert.equal(w.asked.length, 0); assert.deepEqual(writes(w.t), ['patch E1']); assert.equal(w.t.toasts.at(-1), 'Saved My Song.thunder to Drive (Thunder Plus).');
+  assert.equal(JSON.parse(w.t.store['thunderplus-drive-v1']).seen.E1, '2026-11-23T12:00:00Z');
+});
+test('save: a remembered copy newer than the one this device saw asks first; No leaves Drive untouched, Yes updates', async () => {
+  const mk = yes => saveWorld({ yes, remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1({ modifiedTime: '2026-11-23T11:00:00Z' })), patchRoute] });
+  let w = mk(false); await w.t.x.driveRun(w.t.x.driveSave); assert.equal(w.asked.length, 1); assert.deepEqual(writes(w.t), []);
+  w = mk(true); await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['patch E1']);
+});
+test('save (audit D2): another project (New / Open) or another folder forgets the remembered file; a trashed or deleted one is not written', async () => {
+  const other = saveWorld({ remembered: true, pick: -1, link: 'p2', routes: [listReply([E1()]), patchRoute] });
+  await other.t.x.driveRun(other.t.x.driveSave); assert.equal(other.asked.length, 1); assert.deepEqual(writes(other.t), []);
+  const folder = saveWorld({ remembered: true, routes: [listReply([]), createRoute] }); folder.t.store[PROJ] = JSON.stringify({ id: 'E1', f: 'ELSEWHERE', k: 'p1' });
+  await folder.t.x.driveRun(folder.t.x.driveSave); assert.deepEqual(writes(folder.t), ['create']);
+  for (const gone of [E1({ trashed: true }), null]) {
+    const w = saveWorld({ remembered: true, routes: [metaRoute(gone), listReply([]), createRoute] });
+    await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['create']);
+  }
+  const ro = saveWorld({ remembered: true, routes: [metaRoute(E1({ capabilities: { canEdit: false } })), createRoute] });
+  await ro.t.x.driveRun(ro.t.x.driveSave); assert.deepEqual(writes(ro.t), ['create']); assert.match(ro.t.toasts.at(-1), /new copy/);
+});
+test('open from Drive remembers the file for the project (audit D2)', async () => {
+  const t = make({ routes: [folderRoute, { test: u => u.includes('orderBy'), reply: () => ({ body: { files: [E1()] } }) }, { test: u => u.includes('alt=media'), reply: () => ({ body: '{}' }) }] });
+  t.sb.projLink = 'p1'; await t.x.driveRun(t.x.driveOpenLatest);
+  assert.deepEqual(JSON.parse(t.store[PROJ]), { id: 'E1', f: 'F1', k: 'p1' });
 });
 test('save: a file that cannot be edited (canEdit false) is not patched; a new copy is created', async () => {
   const t = make({ routes: [folderRoute, listReply([{ id: 'R1', name: 'My Song.thunder', modifiedTime: '2026-11-23T11:00:00Z', capabilities: { canEdit: false } }]), { test: u => u.includes('uploadType=multipart'), reply: () => ({ body: { id: 'N2', modifiedTime: '2026-11-23T12:00:00Z' } }) }] });
@@ -164,4 +198,9 @@ test('folder: a stored choice is verified once per session; gone (404) or trashe
     assert.ok(t.toasts.some(m => /“Old” is gone or in the trash: using “Thunder Plus”/.test(m))); assert.match(dec(t.calls.find(c => c.url.includes('orderBy=modifiedTime')).url), /'F1' in parents/);
     assert.equal(JSON.parse(t.store[LS]).folder, undefined); assert.equal(JSON.parse(t.store[LS]).consented, true); assert.equal(t.x.driveItems()[3].l, 'Drive folder: Thunder Plus…');
   }
+});
+test('save (audit D2, lead): a project renamed since it was saved makes a new file; the old version on Drive is not replaced', async () => {
+  const w = saveWorld({ remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1({ name: 'Old name.thunder' })), listReply([]), createRoute] });
+  await w.t.x.driveRun(w.t.x.driveSave);
+  assert.equal(w.asked.length, 0); assert.deepEqual(writes(w.t), ['create']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'N2', 'the new file is the project’s from now on');
 });

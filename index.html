@@ -27766,7 +27766,15 @@ let S = (() => {
 // A song that could not be read is kept three ways before anything can write over it: the song key itself is not written (songStore), a copy goes into IndexedDB as a project the File menu's
 // Restore a backup… lists (never rotated out by the 10 newest backups), and a small one also into a second localStorage key. A message stays on screen until it is clicked.
 function songHash(t){ let h = 0x811c9dc5 >>> 0; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16) + '-' + t.length; }
-function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))); }   // true: stored, or deliberately skipped
+// WHICH PROJECT THE STORED SONG IS (audit D9): the file Save writes to is kept apart from the autosaved song, and two tabs could leave one of each. Both carry this id;
+// a remembered file is only taken back when they match.
+const PJK = 'thunderplus-projlink-v1';
+var projLink = (() => { try { return localStorage.getItem(PJK) || ''; } catch(e){ return ''; } })();
+function projLinkStore(){ try { if ((localStorage.getItem(PJK) || '') !== projLink) localStorage.setItem(PJK, projLink); } catch(e){ tpLog('the project link could not be kept', e); } return true; }
+// keep: the same project under a new id (it was saved to a file here), so the Drive file it is remembered with (audit D2) comes along; without it that memory is left behind.
+function projLinkNew(keep){ const old = projLink; projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (keep) try { const r = JSON.parse(localStorage.getItem('thunderplus-drive-proj-v1') || 'null'); if (r && r.k === old){ r.k = projLink; localStorage.setItem('thunderplus-drive-proj-v1', JSON.stringify(r)); } } catch(e){} }
+function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))) && projLinkStore(); }   // true: stored, or deliberately skipped
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'input', 'wheel', 'paste']) addEventListener(ev, () => { START.inT = performance.now(); }, true);   // a deliberate change follows a touch, click or key within a moment
 function songRelease(why){ if (!START.held) return; START.held = false; START.then = (START.then ? START.then + '; ' : '') + 'autosave back on (' + why + ')'; try { tpLog('song autosave released', why); } catch(e){} startShow(); }
 function startHow(how, note){ if (Date.now() - START.t0 < 20000){ START.how = how; START.note = note || ''; } else START.then = note || how; startShow(); }
@@ -32751,7 +32759,7 @@ function projLooseSet(f, keepMeta){ projUriSet(null); projLoose = f ? {f:String(
 try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
-if (!DESK && canFS) kvGet('cur').then(h => { if (h && !projFile){ projFile = h; try { msMeta(); } catch(e){} } });
+if (!DESK && canFS) Promise.all([kvGet('cur'), kvGet('curk')]).then(([h, k]) => { if (h && !projFile && (k || '') === projLink){ projFile = h; try { msMeta(); } catch(e){} } });
 const projLabel = () => projPath ? projPath.split(/[\\/]/).pop() : projFile ? projFile.name : '';
 const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? projLoose.f : '');
 /* THE SONG'S NAME FROM ITS FILE (14 Nov, owner: "the program still thinks every track I load is called 'song 1' instead of the file name"): a song still
@@ -32762,7 +32770,8 @@ const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replac
 function projSet(path, handle){
   projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
-  if (!DESK && canFS) kvSet('cur', projFile || null);
+  projLinkNew(true); try { songStore(); } catch(e){ tpLog('the song could not be stored with its file', e); }   // the song and its file are stored as a pair (audit D9)
+  if (!DESK && canFS){ kvSet('cur', projFile || null); kvSet('curk', projLink); }
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
   try { msMeta(); } catch(e){}   // the notification's title follows the file
   try { dirtyShow(); } catch(e){}   // and so does the window title (Save as: setDirty ran before the file changed)
@@ -32781,18 +32790,22 @@ function dirtyShow(){
     const b = $('bFile'); if (b){ b.classList.toggle('dirty', projDirty); b.title = 'File: new, open, save, share, render and export' + (projDirty ? ' · the project has unsaved changes' : ''); } } catch(e){}
 }
 // Before anything replaces the song: true when that's fine (nothing unsaved, it was saved now, or the person chose not to).
-// A backup of what was there is made either way, so even "Don't save" can be brought back (File ▾ → Restore a backup…).
+// "Don't save" goes on only once a backup of what was there is written, so it can be brought back (File ▾ → Restore a backup…).
 async function okToLeave(what){
   if (!projDirty) return true;
   // CLEARER (owner, 6 Nov: closing with recorded samples "pops up a very confusing message"; it read "…, and closing the app
   // replaces it"): says what isn't saved (new samples, or song changes) and what's about to happen, and asks to save
   const nm = '“' + (S.name || 'Song') + '”', lbl = projLabel() ? ' (' + projLabel() + ')' : '';
-  const i = await askPick(smpNew
+  let i = await askPick(smpNew
     ? {title:'You have unsaved samples', body:'Samples you recorded or loaded aren’t saved in a project file yet. Save the project' + lbl + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'}
     : {title:'Save changes to ' + nm + '?', body:'The project has changes that aren’t saved in a file yet' + lbl + '. Save the project' + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'},
     ['Save project', 'Don’t save']);
+  while (i === 1){
+    if (await backupNow(true)) return true;
+    i = await askPick({title:'No backup was made', body:'The backup of ' + nm + ' couldn’t be written (the browser’s storage may be full, or samples are still loading), so nothing has been replaced. Save the project to a file, try the backup again, or go on without one.'}, ['Save project', 'Try the backup again', 'Go on without a backup']);
+    if (i === 2) return true;   // said in so many words: a browser with its storage blocked could otherwise never leave without a file
+  }
   if (i < 0) return false;
-  if (i === 1){ await backupNow(true); return true; }
   return await saveProj(false);
 }
 const guardLeave = (what, fn) => async () => { if (await okToLeave(what)) fn(); };
@@ -32957,6 +32970,12 @@ const driveFolderName = () => drv.folderName || (driveChosen() || {}).name || DR
 const driveSeenSet = (id, mt) => { try { const o = driveSeenGet(); o.seen = o.seen || {}; o.seen[id] = mt; localStorage.setItem(DRIVE_LS, JSON.stringify(o)); } catch(e){} };
 const driveAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const driveQ = x => String(x).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+// THE DRIVE FILE THIS PROJECT IS (audit D2): the one it was opened from or last saved to is the only one replaced without asking. A device setting, not part of the song:
+// {id, f: the folder it was in, k: the project's link id}, so New project, opening another project or choosing another folder leaves it behind.
+const DRIVE_PROJ = 'thunderplus-drive-proj-v1';
+const driveLink = () => typeof projLink === 'string' ? projLink : '';
+const driveProjGet = () => { try { const r = JSON.parse(localStorage.getItem(DRIVE_PROJ) || 'null'); return r && r.id && r.k === driveLink() ? r : null; } catch(e){ return null; } };
+const driveProjSet = (id, f) => { try { localStorage.setItem(DRIVE_PROJ, JSON.stringify({id, f, k:driveLink()})); } catch(e){} };
 class DriveErr extends Error { constructor(m, status, quiet){ super(m); this.status = status; this.quiet = !!quiet; } }
 // The sign-in script, injected once (File ▾ opening starts it, so it is ready before the click that needs the popup).
 function driveLoadGsi(){
@@ -33037,29 +33056,50 @@ async function driveRun(fn){
   try { return await fn(); }
   catch(e){ if (e && e.quiet) return toast(e.message); try { toastErr((e && e.message) || 'Google Drive didn’t work.', 6000); } catch(_){} }
 }
+// The remembered file as Drive has it now; null when there is none, it is in the trash or gone, or it was remembered in another folder.
+async function driveProjFile(fid){
+  const r = driveProjGet(); if (!r || r.f !== fid) return null;
+  let g; try { g = await driveJson(DRIVE_API + '/' + r.id + '?fields=' + encodeURIComponent('id,name,modifiedTime,trashed,capabilities/canEdit') + '&supportsAllDrives=true'); }
+  catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; return null; }
+  return g && g.id && !g.trashed ? g : null;
+}
 async function driveSave(){
   await driveToken();   // first, so the sign-in popup is still inside the click
   flushSong(); await presetSmpFill();
   if (!await smpSaveGate()) return;
-  const name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
-  const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
-  const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
-  const mine = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
-  if (mine){
-    const seen = (driveSeenGet().seen || {})[mine.id];
-    if (!seen || Date.parse(mine.modifiedTime) > Date.parse(seen)){
-      if (!await askYes({title:'Replace the newer copy on Drive?', body:name + ' on Drive was saved ' + driveAgo(Date.parse(mine.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+  const song = typeof S === 'undefined' ? null : S, name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
+  const done = j => { driveSeenSet(j.id, j.modifiedTime); if (song === (typeof S === 'undefined' ? null : S)) driveProjSet(j.id, fid); };   // not when another project was opened while this one uploaded
+  const known0 = await driveProjFile(fid), known = known0 && known0.name === name ? known0 : null;   // a renamed project is a new file, as it always was (a version saved under a new name must not replace the old one)
+  let target = null, readOnly = false;
+  if (known){
+    if (!known.capabilities || !known.capabilities.canEdit) readOnly = true;
+    else {
+      const seen = (driveSeenGet().seen || {})[known.id];
+      if (!seen || Date.parse(known.modifiedTime) > Date.parse(seen)){
+        if (!await askYes({title:'Replace the newer copy on Drive?', body:known.name + ' on Drive was saved ' + driveAgo(Date.parse(known.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+      }
+      target = known;
     }
+  } else {   // a same-named file this project did not come from may be another song (every new project is "Song 1"): ask
+    const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
+    const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
+    const other = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
+    if (other){
+      const k = await askPick({title:name + ' is already on Drive', body:'It was saved ' + driveAgo(Date.parse(other.modifiedTime)) + ', and this project wasn’t opened from it or saved to it here. Keep both, or replace that file?'}, ['Keep both', 'Replace it']);
+      if (k < 0) return;
+      if (k === 1) target = other;
+    }
+  }
+  if (target){
     let r = null;
-    try { r = await driveFetch(DRIVE_UP + '/' + mine.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
-    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
-    if (r){ const j = await r.json(); driveSeenSet(j.id, j.modifiedTime); return toast('Saved ' + name + ' to Drive (' + fn + ').'); }
+    try { r = await driveFetch(DRIVE_UP + '/' + target.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
+    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; readOnly = true; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
+    if (r){ done(await r.json()); return toast('Saved ' + target.name + ' to Drive (' + fn + ').'); }
   }
   const bd = 'tpdrive' + Date.now();
   const body = new Blob(['--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({name, parents:[fid]}) + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n', blob, '\r\n--' + bd + '--'], {type:'multipart/related; boundary=' + bd});
-  const j = await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body});
-  driveSeenSet(j.id, j.modifiedTime);
-  toast(mine ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', mine ? 6000 : undefined);
+  done(await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body}));
+  toast(readOnly ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', readOnly ? 6000 : undefined);
 }
 async function driveList(n){
   const fid = await driveFolderId();
@@ -33070,7 +33110,7 @@ async function driveList(n){
 async function driveOpenFile(f){
   const r = await driveFetch(DRIVE_API + '/' + f.id + '?alt=media');
   const file = new File([await r.blob()], f.name, {type:'application/json'});
-  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
+  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); driveProjSet(f.id, drv.folder); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
 }
 async function driveOpenLatest(){
   await driveToken();
@@ -33168,7 +33208,7 @@ async function backupNow0(force){
     idx.unshift({k, at:Date.now(), name:S.name || 'Song', kb:Math.round(text.length / 1024), refs});
     while (idx.length > BK_N){ const o = idx.pop(); await kvDel(o.k); }
     if (!await kvSet('bkIndex', idx)) throw new Error('the browser would not store the backup list');
-    bkBad = false;
+    bkBad = false; return true;   // true: written (okToLeave waits for it)
   } catch(e){ bkDirty = true; tpLog('backup failed', e); if (!bkBad){ bkBad = true; toastErr('Backups are failing. Export a project file to keep your work (File → Save).', 8000); } }
 }
 setInterval(() => { if (!rendering && !tp.on) backupNow(false); }, BK_MS);   // not mid-render or while playing (a big kit takes a moment)
@@ -33506,7 +33546,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projLinkNew(); } catch(e){} try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
