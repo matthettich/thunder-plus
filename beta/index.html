@@ -20246,6 +20246,7 @@ function editItems(){
 }
 function geditToggle(open = $('gedit').hidden){
   if (open){ if (gsetOpen()) gsetToggle(false); if (!$('gfile').hidden) gfileToggle(false); sxMenuClose(); }
+  clearTimeout(edHover);   // (build 923) a hover still waiting must not reach into a menu that has closed
   const host = $('gedit'); host.replaceChildren();
   // EDIT ▾ (menu audit, 2 Nov): the value steps, previous / next, play and "start a selection" are keys, not menu commands
   const KEYONLY = new Set(['b:16', 'b:1', 'b:-1', 'b:-16', 'prev', 'next', 'song', 'sel']);
@@ -20295,7 +20296,7 @@ function editFlyouts(host){
   for (const b of host.querySelectorAll(':scope > button')){
     const sub = rows.includes(b);
     b.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(edHover);
-      const go = () => { if (!sub) show(null, false); else if (b.nextElementSibling.hidden) show(b, true); };
+      const go = () => { if (!b.isConnected) return; if (!sub) show(null, false); else if (b.nextElementSibling.hidden) show(b, true); };
       if (rows.some(o => o !== b && !o.nextElementSibling.hidden)) edHover = setTimeout(go, 220); else go(); });   // (a moment's grace: the way to an open box crosses the rows between)
     if (!sub) continue;
     // a mouse click on an open row leaves it open (hover had opened it); a tap or Enter opens and closes, and Enter goes to the first item
@@ -30513,7 +30514,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=922', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=923', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33594,7 +33595,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 922;
+const BUILD = 923;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45555,6 +45556,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [923, '28 Dec', ['Computers: picking from the Edit menu with the mouse no longer leaves an error behind in the log']],
   [922, '28 Dec', ['Computers: the top bar fits on one row, the bottom panel is a one-line bar until the track has an effect (FOLD and EXPAND are remembered), the key hints are behind ? (Settings › Screen › KEY HINTS pins them), and Pattern view shows more rows and tracks on a large screen.', 'Computers: the Edit menu fits the window, with submenus for Rows, Song blocks, Track, Make, Move and Play. On a short window the Synth page draws the waveform behind the Shape, and the spectrum and the dogs show there too.', 'Folded phone: the Mixer uses the full width, FX shows all 8 slots with + ADD EFFECT, and Inst has taller rows.', 'Unfolded phone: larger text in Phrase and wider strips in the Mixer. In Flat grip, the folder, settings, play and CPU buttons stay in one place on every screen. Half open with Flex with Arrange, the Synth page keeps clear of the hinge.']],
   [921, '28 Dec', ['In the native apps the playback report’s list of sounds the page still plays itself now survives closing the app, so one report covers several days.']],
   [920, '28 Dec', ['Native apps, a test that is off by default: Settings › Sound › Advanced › Page audio engine › Sleeps. The page’s own sound engine then runs only while it has something to play that the native engine cannot.']],
