@@ -22609,6 +22609,7 @@ function onMidi(e, src){
   const ty = st & 0xf0, ch = st & 0x0f;
   if (midi.inCh >= 0 && ch !== midi.inCh) return;
   idleFadeWake();   // FADE OUT WHEN IDLE: input is what gets this far (and Start / Continue above); not clock, active sensing or another port / channel
+  const inp = midi.access && midi.access.inputs.get(src);   // whose key or pedal this is (midiInGone)
   if (ty === 0xb0){
     const k = ch + ':' + d1;
     if (midi.learn && midi.ccTarget){
@@ -22618,16 +22619,16 @@ function onMidi(e, src){
     }
     if (ccMove(k, d2)) return;   // a learned knob works its slider
     if (midi.learn){ toast('Touch a slider first, then turn the knob.'); return; }
-    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))) kbCC(d1, d2);   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
+    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))){ if (d1 === 64) kb.susFrom = d2 >= 64 ? inp : null; kbCC(d1, d2); }   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
     return;
   }
   const on = ty === 0x90 && d2 > 0, off = ty === 0x80 || (ty === 0x90 && !d2);
   // LIVE TRANSPOSE (in the tracker): the transposing keys only transpose (latched). Note-offs of keys already sounding
   // still end them (below), so switching it on with a key down can't leave that note hanging.
   if (on && lxp.mode && !midi.learn && view === 'tracker' && lxpIs(d1)){ lxpKey(d1); return; }
-  if (off){ if (kb.held.has(d1)){ kbOff(d1); return; } const h = midiHeld.get(d1); if (h){ midiHeld.delete(d1); [].concat(h).forEach(x => releaseNote(x)); } return; }
+  if (off){ midiKeyUp(d1); return; }
   if (!on){ if (kbActive()) kbPass(ty, d1, d2); return; }   // bend, aftertouch, program change: through to a MIDI instrument
-  if (kbActive()){ kbOn(d1, d2, e.timeStamp || performance.now()); return; }
+  if (kbActive()){ midiFrom.set(d1, inp); kbOn(d1, d2, e.timeStamp || performance.now()); return; }
   if (midi.learn && midi.target >= 0){
     const t = midi.target; while (midi.notes.length <= t) midi.notes.push(-1);   // slots past 16 (SLOTS, a voice per track) learn too
     midi.notes = midi.notes.map((n, i) => i === t ? d1 : (n === d1 ? -1 : n));
@@ -22640,9 +22641,16 @@ function onMidi(e, src){
     if (isSyn(i)) held.push(holdNote(i, 0, vel)); else play(i, vel); });   // synth pads sound until the key is let go
   // Notes that aren't mapped to a pad play the selected synth slot, middle C (60) at its own pitch.
   if (!hit && isSyn(cur)) held.push(holdNote(cur, d1 - 60, vel));
-  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); }
+  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); midiFrom.set(d1, inp); }
 }
-const midiHeld = new Map();
+const midiHeld = new Map(), midiFrom = new Map();   // midiFrom: the input each key was last pressed on
+function midiKeyUp(n){ if (kb.held.has(n)){ kbOff(n); return; } const h = midiHeld.get(n); if (h){ midiHeld.delete(n); [].concat(h).forEach(x => releaseNote(x)); } }
+/* AN INPUT WENT AWAY (audit U2: unplugged, its port closed, the MIDI engine switched). Its note-offs can't come any more, so its keys
+   and its sustain pedal let go as a key-up would. `here`: the inputs still there. */
+function midiInGone(here){
+  if (kb.susFrom && !here.has(kb.susFrom)){ kb.susFrom = null; kbCC(64, 0); }   // the pedal first, so the keys below end at once
+  for (const [n, inp] of midiFrom) if (inp && !here.has(inp)){ midiFrom.delete(n); midiKeyUp(n); }
+}
 /* ---------- KEYS PLAY (20 Oct): a MIDI keyboard plays the tracker's current instrument ----------
    Settings → MIDI → Keys play. In the tracker the keyboard plays the instrument you are on (the INST screen's, the cursor
    row's in a phrase, else the one a new note would get): its pad, pitched (C-4 = MIDI 60, TRANSPOSE added), held while the
@@ -22727,8 +22735,10 @@ function kbPass(ty, d1, d2){
   else return;
   mx.used.add(k);
 }
-function hookInputs(){
-  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; });
+function hookInputs(ev){
+  const shut = ev && ev.port && ev.port.connection === 'closed' ? ev.port : null, here = new Set();
+  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; if (inp !== shut && inp.state !== 'disconnected') here.add(inp); });
+  midiInGone(here);
   moPorts(); miPorts(); pgKeep();
   midiStatus((n ? `${n} controller${n > 1 ? 's' : ''} connected` : 'No controller found. Plug one in.') + (midi.access.native ? ' · native' : ''));
 }
@@ -22746,7 +22756,7 @@ function miPorts(){
 let midiConnecting = null;
 function connectMidi(){ if (!midiConnecting) midiConnecting = connectMidi1().finally(() => { midiConnecting = null; }); return midiConnecting; }
 // ENGINE CHANGED MID-CONNECT (review): the connect in flight belongs to the old engine; once it's in, it is dropped and the new one connects
-function midiAccessDrop(){ const a = midi.access; midi.access = null; if (!a) return;
+function midiAccessDrop(){ const a = midi.access; if (a) try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; if (!a) return;
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){} if (a.ncore) ncMidiClose(a); else if (a.native) nmClose(); }
 async function connectMidi1(){
   if (midi.access && (midi.access.ncore ? !natMidi() : !!midi.access.native !== nmWanted())){ try { moRelease(); } catch(e){} midiAccessDrop(); }
@@ -22927,6 +22937,12 @@ function offOne(h, at){ if (h.end <= at) return; msend([0x80 | h.ch, h.n, 0], Ma
 // A poly column's OFF: only the notes started from those columns (moNote tags each held note with its column).
 function moOffCols(t, cols, at){ pendAt(t, at); const H = mx.held[t]; if (!H) return; for (const h of [...H]) if (cols.includes(h.col) && h.end > at) offNote(t, h.nid, at); }
 function moOff(t, at){ pendAt(t, at); const H = mx.held[t]; if (!H || !H.length) return; for (const h of H) offOne(h, at); mx.held[t] = H.filter(h => h.end > at); }
+/* TRACKS RENUMBERED WHILE PLAYING (audit C2): held MIDI notes and waiting ARP returns are filed by track number, so a moved track's note-off
+   never found them and the gear hung. They let go, as that track's own voices do. was: S.tid before the change. */
+function moTracksMoved(was){
+  for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
+    mx.pend[t] = []; if (ctx) moOff(t, ctx.currentTime); }
+}
 // Pitch bend, `st` semitones on a channel whose gear bends `rng` semitones at full throw (the whole channel bends).
 // A channel never bent counts as centred, and a value already sent isn't sent again, so gear only sees bends when a
 // song uses them.
@@ -23604,7 +23620,7 @@ function nmPort(id, name, port, out){
 function nmLost(){
   const a = NM.acc; if (!a) return; NM.acc = null; NM.miss = 0; clearInterval(NM.scanT); clearInterval(NM.clkT); IOH.onMidi = null; NM.byPort.clear();
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){}
-  if (midi.access === a){ midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
+  if (midi.access === a){ try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
   if (IOH.port){ try { IOH.port.onmessage = null; IOH.port.close(); } catch(e){} }
   iohPend.forEach(r => r(null)); iohPend.clear();
   Object.assign(IOH, {state:'off', port:null, midi:false, clk:null, clkT:0});
@@ -27940,6 +27956,7 @@ function undoStep(dir){
   }
   const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
   const rowsWas = S.song.map(r => r.join());
+  const tidWas = S.tid;
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
@@ -27954,6 +27971,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveSong(); } finally { undo.busy = false; }
+  if (typeof tp !== 'undefined' && tp.on) try { moTracksMoved(tidWas); } catch(e){ tpLog('undo: MIDI notes', e); }   // an undone MONO / POLY change renumbers too
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -30768,6 +30786,21 @@ function rtResync({patch, pump, route, master}){
   rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
 }
 function fxChanged(t){ pumpSyncT(t); saveSong(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
+/* TARGETS FOLLOW THE EFFECT (audit U3; owner, 28 Dec: "they'd move with the effect"). Scenes, macros, LK locks, LFOs and PERFORM parts
+   name an effect by its slot, so a move renames them with it. at[old slot] = its new slot. FXS / FXV commands in patterns stay slot numbers. */
+function perfSlotsMoved(t, at){
+  const rid = id => { if (typeof id !== 'string') return id; const a = id.split(':'); if (a[0] !== 'fx' || +a[1] !== t || at[+a[2]] == null) return id; a[2] = String(at[+a[2]]); return a.join(':'); };
+  const pf = S.perf;
+  if (pf && typeof pf === 'object'){
+    if (Array.isArray(pf.sc)) for (const sc of pf.sc) if (sc && sc.v){ const r = {}; for (const k in sc.v) r[rid(k)] = sc.v[k]; sc.v = r; }
+    if (Array.isArray(pf.mac)) for (const m of pf.mac) if (m && Array.isArray(m.tg)) for (const g of m.tg) if (g) g.id = rid(g.id);
+    for (const k in pf.lk || {}) if (Array.isArray(pf.lk[k])) pf.lk[k] = pf.lk[k].map(rid);
+    for (const k in pf.lfo || {}) if (Array.isArray(pf.lfo[k])) for (const L of pf.lfo[k]) if (L) L.id = rid(L.id);
+  }
+  if (Array.isArray(S.parts)) for (const p of S.parts){ if (!p || !p.fx || typeof p.fx !== 'object') continue;
+    const r = {}; for (const k in p.fx){ const a = k.split(':'); if (+a[0] === t && at[+a[1]] != null) a[1] = String(at[+a[1]]); r[a.join(':')] = p.fx[k]; } p.fx = r; }
+  try { perfLive.sent.clear(); } catch(e){}   // what was sent is kept by slot: send it again
+}
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
 function fxMove(t, from, to){
@@ -30775,6 +30808,7 @@ function fxMove(t, from, to){
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
   stemMoved(t, A);   // (STEM: a move is this track's own; nothing is copied to the group)
+  { const was = Array.from({length:FXSLOTS}, (_, k) => k), at = []; was.splice(to, 0, was.splice(from, 1)[0]); was.forEach((o, k) => { at[o] = k; }); perfSlotsMoved(t, at); }
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
@@ -32534,14 +32568,15 @@ async function renderPipe(o){
   const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr);
   if (pg){ pg.step(0.15, `Rendering the mix (${(N0 / sr).toFixed(1)} s${tail ? ' + effect tails' : ''})…`); await idle(); pg.check(); passProg = f => pg.set(f); }
   let chs; try { chs = await pass(o.only ? evs.filter(e => e.track == null || o.only.includes(e.track) || e.track === MT) : evs, new Set(tracks), N, sr, getB, o.master && S.limiter, o.master); } finally { passProg = null; }
-  let len = N;
+  let len = N, ring = false;   // ring: still sounding where the 8 s of tail run out
   if (tail){
     let pk0 = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
     const th = Math.max(pk0 * 1e-4, 1e-6); let last = N0;
     for (const ch of chs) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > th){ last = i; break; }
-    len = Math.min(N, last + Math.round(sr * 0.05));
+    len = Math.min(N, last + Math.round(sr * 0.05)); ring = last + Math.round(sr * 0.05) >= N;
   }
-  const cut = c => { if (len === N) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * 0.02));
+  // A tail still ringing at the limit fades over its last second (audit A2: it stopped dead, as the short fade was skipped just then).
+  const cut = c => { if (len === N && !ring) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * (ring ? 1 : 0.02)));
     for (const ch of out) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; return out; };
   chs = cut(chs);
   let pk = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
@@ -34153,6 +34188,7 @@ function setTracks(mono, poly){
    the song goes to the core now (not at its 100 ms) and the voices still sounding at a number that now holds another track are cut: they would ring through its
    effects, or none. The sequencers move their per-track state by S.tid. (The native engine does the same when it takes the song: live_host.cpp.) */
 function tracksMovedLive(was){
+  try { moTracksMoved(was); } catch(e){ tpLog('tracks moved: MIDI notes', e); }
   try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); } } catch(e){ tpLog('tracks moved: core', e); }
   for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
     try { if (rt && rt.pl && ctx) rt.pl.play({type:'stp', t:ctx.currentTime, track:t}); } catch(e){ tpLog('tracks moved: voices', e); }
