@@ -21648,6 +21648,7 @@ function rcdMsg(m){
   if (m.ch && m.ch.length){ if (!RCD.chunks.length) RCD.firstF = m.f0; RCD.chunks.push({f0:m.f0, ch:m.ch}); }
   if (RCD.on && RCD.chunks.length && !RCD.sync){   // FREE: the longest sample there can be
     const n = RCD.chunks.reduce((a, c) => a + c.ch[0].length, 0); if (n >= SMP_MAX * ctx.sampleRate){ toast(`Stopped at ${SMP_MAX} s, the longest a sample can be.`); rcdStop(); } }
+  const R = RCD.sync; if (R && R.phase === 'rec' && m.ch && rcdNowR(R) - R.t0 >= SMP_MAX){ toast(`Stopped at ${SMP_MAX} s, the longest a sample can be.`); rcdEndAt(R.t0 + SMP_MAX); }   // PATTERN: the take ends there, the song plays on
   if (m.done && RCD.onDone){ const f = RCD.onDone; RCD.onDone = null; f(); }
 }
 // The take from frames [fa, fb) of the clock (null: everything captured)
@@ -21737,7 +21738,7 @@ function rcdNatCut(R, t0, t1){   // {fa, fb} (frames of the take) or null when t
   const fa = fr(t0), fb = fr(t1); return fa == null || fb == null ? null : {fa, fb};
 }
 function rcdEndAt(t1){
-  const R = RCD.sync; if (!R || R.phase !== 'rec') return; R.phase = 'closing'; R.t1 = t1; rcdUi();
+  const R = RCD.sync; if (!R || R.phase !== 'rec') return; t1 = Math.min(t1, R.t0 + SMP_MAX); R.phase = 'closing'; R.t1 = t1; rcdUi();   // (an edge past the longest sample: cut at the limit)
   const nat = !!R.nat, lat = nat ? Math.max(0, (RCD.io && RCD.io.opened ? RCD.io.opened.latencyMs / 1000 : 0) + rcdLat()) : rcdLat();
   const wait = () => { if (!RCD.sync) return; if ((nat ? performance.now() / 1000 - rcdPerfS(R, t1) : ctx.currentTime - t1) < lat + 0.06) return void setTimeout(wait, 40);
     RCD.onDone = () => { const sr = RCD.natSr || ctx.sampleRate; let t;
