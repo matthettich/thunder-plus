@@ -31549,7 +31549,7 @@ document.addEventListener('visibilitychange', coreLead);
 // After an edit: the song again (in place, so the running sequencer reads it), at most every 40 ms
 function coreSong(){ if (!tp.core || !core.mir || core.sT) return;   // only while the core plays (BATTERY): PLAY syncs the rest
   core.sT = setTimeout(() => { core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); }, 100); }
-const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect', 'fx0']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
+const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect', 'fx0', 'at', 'atRef']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // at / atRef: RESUME's positions, each track on its own row (the page's sequencer has them). freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
 /* RESUME_PREP: a RESUME's replay up to the step the song stopped on was run in the core's PLAY message (the audio thread, up
    to 4096 steps in one go). The core is told first, before this page's own replay, and runs its copy a millisecond a block
    meanwhile (core-processor.js RESUME_SPREAD); PLAY then finds it done, or finishes it as before. false: as before. */
