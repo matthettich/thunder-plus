@@ -415,7 +415,10 @@ const TrackIn = {
 
 /* Resample: passes its input straight through, and when Record is set to Armed it waits for the next bar of the
    playing song, records Bars bars, and hands the take to the host, which loads it into a pad as a sample, cut into
-   Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo. */
+   Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo.
+   The take's buffers (inst.rs) are made between blocks by the message that arms it (ChainsEngine._rsPrep), never in process(). They are
+   RS_MAX seconds, the longest take, so a tempo or Bars change before the downbeat needs nothing new; the host cuts them to `len`. */
+const RS_MAX = 32;
 const RS_BARS = [1, 2, 4, 8], RS_SLICES = [0, 4, 8, 16, 32];
 const Resample = {
   type:'resample', scope:'mono', cost:.03, tempo:true,
@@ -435,14 +438,15 @@ const Resample = {
     let from = 0;
     if (st.arm){
       const nb = Math.ceil(st.t / barLen) * barLen, off = nb - st.t;
-      if (off < B){ st.arm = false; st.len = Math.min(ctx.sr * 32, barLen * RS_BARS[io.p.bars | 0]); st.L = new Float32Array(st.len); st.R = new Float32Array(st.len); st.n = 0; from = off; }
+      const buf = io.inst.rs;   // (not there yet: stays armed for a later bar)
+      if (off < B && buf){ st.arm = false; st.len = Math.min(buf.L.length, barLen * RS_BARS[io.p.bars | 0]); st.L = buf.L; st.R = buf.R; st.n = 0; from = off; }
     }
     if (st.L){
       const k = Math.min(B - from, st.len - st.n);
       st.L.set(inL.subarray(from, from + k), st.n); st.R.set(inR.subarray(from, from + k), st.n); st.n += k;
       if (st.n >= st.len){
         const cb = ctx.engine && ctx.engine.onResample;
-        if (cb) cb({ id:st._id, L:st.L, R:st.R, sr:ctx.sr, bars:RS_BARS[io.p.bars | 0], tempo:tr.tempo, pad:io.p.pad | 0, slices:RS_SLICES[io.p.slices | 0] });
+        if (cb){ io.inst.rs = null; io.inst.rsTook = true; cb({ id:st._id, L:st.L, R:st.R, len:st.len, sr:ctx.sr, bars:RS_BARS[io.p.bars | 0], tempo:tr.tempo, pad:io.p.pad | 0, slices:RS_SLICES[io.p.slices | 0] }); }   // (the buffers go with the take)
         st.L = st.R = null; st.n = 0; st.done = true;   // no more takes until Record goes back to Off
       }
     }
@@ -6222,16 +6226,40 @@ class ChainsEngine {
     if ([...g.mods.values()].some(m => m.def === SidechainOut)){
       const nb = new Map(); for (const id of g.mods.keys()) nb.set(id, []);
       for (const c of g.cables){ if (nb.has(c.a[0]) && nb.has(c.b[0])){ nb.get(c.a[0]).push(c.b[0]); nb.get(c.b[0]).push(c.a[0]); } }
+      const lowest = from => {
+        const seen = new Set([from]), w = [from]; let low = CHAN_COUNT;
+        while (w.length){ const id = w.pop(), x = g.mods.get(id); if (x && x.def === ChainOut) low = Math.min(low, clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1)); for (const y of nb.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
+        return low;
+      };
+      // SEND / RECEIVE: a Sidechain Out whose drawn cables reach no Chain Out (it ran nowhere) looks again with the pairs as cables (g.inc). The drawn answer
+      // stands where there is one, so a patch that played keeps its node.
+      const low = new Map(), alone = [];
       for (const m of g.mods.values()){
         if (m.def !== SidechainOut || act.has(m.id)) continue;
-        const seen = new Set([m.id]), w = [m.id]; let low = CHAN_COUNT;
-        while (w.length){ const id = w.pop(), x = g.mods.get(id); if (x && x.def === ChainOut) low = Math.min(low, clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1)); for (const y of nb.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-        if (low === this.focus){ act.add(m.id); q.push(m.id); }
+        const l = lowest(m.id); if (l < CHAN_COUNT) low.set(m.id, l); else alone.push(m.id);
       }
+      if (alone.length){
+        for (const cs of g.inc.values()) for (const c of cs) if (nb.has(c.a[0]) && nb.has(c.b[0])){ nb.get(c.a[0]).push(c.b[0]); nb.get(c.b[0]).push(c.a[0]); }
+        for (const id of alone) low.set(id, lowest(id));
+      }
+      for (const [id, l] of low) if (l === this.focus){ act.add(id); q.push(id); }
     }
     if (tel) for (const m of g.mods.values()) if ((m.def === SidechainIn || m.def.probe === true) && !act.has(m.id)){ act.add(m.id); q.push(m.id); }   // (a probe, the Scope, has no output to reach a Chain Out by: it runs while the editor watches, with whatever feeds it)
       // its meter shows before it's patched
-    while (q.length){ for (const c of g.inc.get(q.pop()) || []) if (!act.has(c.a[0])){ act.add(c.a[0]); q.push(c.a[0]); } }
+    const grow = () => { while (q.length){ for (const c of g.inc.get(q.pop()) || []) if (!act.has(c.a[0])){ act.add(c.a[0]); q.push(c.a[0]); } } };
+    grow();
+    // RESAMPLE as a side tap (inputs patched, outputs going nowhere): it runs where its audio does, that is when something that already runs here, or this
+    // track's own Track In, is upstream of its inputs (cables into its settings do not count).
+    for (const m of g.mods.values()){
+      if (m.def !== Resample || act.has(m.id)) continue;
+      const seen = new Set([m.id]), w = [m.id]; let fed = false;
+      while (w.length && !fed) for (const c of g.inc.get(w.pop()) || []){
+        const id = c.a[0], x = g.mods.get(id); if (isParamPort(c.b[1]) || !x) continue;
+        if (act.has(id) || (x.def === TrackIn && clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1) === this.focus)){ fed = true; break; }
+        if (!seen.has(id)){ seen.add(id); w.push(id); }
+      }
+      if (fed){ act.add(m.id); q.push(m.id); grow(); }
+    }
     this._act = act; this._actKey = key; return act;
   }
   /* BATCH (macros M1, docs/plans/MACROS-DESIGN.md 3.6): many edits, ONE compile. Each add, remove, connect and disconnect compiles the whole graph on the audio
@@ -6283,10 +6311,23 @@ class ChainsEngine {
     } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     for (const c of trackInStereoCables(doc)) this.connect(c.from, c.to);   // TRACK IN STEREO: the same for a Track In's right side
+    this._rsPrep();   // RESAMPLE: a patch loaded Armed
     // SONG TEMPO (F4): under a host the patch's saved tempo is left out (after an undo, an import or a node made during play the chain's synced modules ran at the
     // patch's tempo until the next PLAY or tempo change); whatever else a patch's transport carries is taken as before. (No object is made: audio thread.)
     if (doc.transport){ const t = this.transport.tempo; this.setTransport(doc.transport); if (this.songTempo) this.transport.tempo = t; }
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
+  }
+  /* RESAMPLE: give every Resample that can record in this node (Record Armed, or a cable into Record) its take buffers, and drop them
+     when it cannot. Called after a message, between blocks: this is where the megabytes are allocated. */
+  _rsPrep(){
+    for (const m of this.graph.mods.values()){
+      if (m.def !== Resample) continue;
+      const inst = m.inst, cv = (this.graph.inc.get(m.id) || NO_CABLES).some(c => c.b[1] === 'p:rec');
+      if (!(inst.params.rec | 0) && !cv){ inst.rs = null; inst.rsTook = false; continue; }
+      if (inst.rs || (inst.rsTook && !cv)) continue;   // (a take just left: nothing more until Record has been Off)
+      const act = this._active(); if (act && !act.has(m.id)) continue;
+      inst.rs = { L:new Float32Array(this.sr * RS_MAX), R:new Float32Array(this.sr * RS_MAX) };
+    }
   }
   setTrackInputs(L, R){ this.trackInL = L; this.trackInR = R; }
   /* The host feeds the sidechain bus here each block (stereo; n frames). scOn says whether any track is
@@ -6455,6 +6496,10 @@ class ChainsEngine {
     return { load:this.load, quality:this.quality, buses, mods, shows, jacks, byp, wasm:{ tfx:!!WASM.tfxX }, nanScrubs:this.nanScrubs, nanLast:this.nanLast };
   }
   handleMessage(m){
+    this._apply(m);
+    if (m.op !== 'transport' && !this._batch) this._rsPrep();   // (transport: Thunder Core delivers it inside process(), and it changes nothing here)
+  }
+  _apply(m){
     switch (m.op){
       case 'patch': return this.loadPatch(m.value);
       case 'add': return this.addModule(m.id, m.type, m);
