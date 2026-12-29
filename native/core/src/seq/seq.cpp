@@ -206,6 +206,7 @@ struct Seq::Tr {
   int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value, a muted block's too, -1 none
   int16_t fxvh[16][16];   // the last FXV value (slot, param) SENT, -1 none: not in fresh (makeSeq's T.fxvh; CHASE)
   int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
+  int hhop = -1, hgto = -1;   // S8: an HLD row's HOP / GTO, kept from its one read for the step the hold ends on (T.hhop / T.hgto: not in fresh)
   Tr() { std::memset(fxvh, 0xff, sizeof fxvh); }
 };
 struct Seq::Fx {
@@ -1181,6 +1182,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     // DIR: backwards, ping-pong or random steps; a pass still lasts L steps
     int dirGo = 0, dirRow = 0;   // dirGo: 0 the top (-1 in the JS), 1 the bottom (Infinity), 2 a random row (-2), 3 the row dirRow
     bool newRow = false;
+    if (T.phh) { if (T.phv) { hop = T.hhop; gto = T.hgto; } else { T.hhop = hop; T.hgto = gto; } }   // S8: a held row is read once; its HOP / GTO happen when the hold ends
     if (T.ph > 0) { T.ph--; T.phv = 1; T.xs++; }   // PUL / HLD: this row again (the pass count, T.cnt, waits with it)
     else { T.ph = -1; T.phv = 0; T.phh = false; T.cnt++;
     // GTO: the next row is XX; from then on this pass counts its steps (T.cnt) as DIR does, so it still lasts L steps

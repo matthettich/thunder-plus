@@ -235,6 +235,10 @@ const CASES = [
   // THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): the beat events, the LFOs and the FREE clock count each stretch at the tempo its step was timed with
   mk('x-tpo-beat', j => { lfoB2(j, 4, 301, 0.3); sprinkle(j, 302, ['TPO', 'TPO', 'TPO', 'LPB', 'PDL'], 0.4); }, { opt: { once: false }, max: 2000 }),
   mk('x-tpo-free-live', j => { lfoB3(j, 8, 303); sprinkle(j, 304, ['TPO', 'TPO', 'RLF', 'LD1'], 0.5); }, { opt: { once: false, live: true, freeBt: 3.25 }, max: 2000 }),
+  // HOP / GTO ON AN HLD ROW (web S8, 28 Dec): kept from the row's one read, done when the hold ends
+  mk('x-hld-hop', j => { sparse(j, 311, 2, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'PRB', 'DIR'], 0.5, 50); }, { opt: { once: false }, max: 1500 }),
+  mk('x-hld-hop-live', j => { sprinkle(j, 312, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'NTH', 'CHA'], 0.6); }, { opt: { once: false, live: true }, max: 2000 }),
+  mk('x-hld-hop-phrase', j => { sprinkle(j, 313, ['HLD', 'HOP', 'GTO', 'PUL', 'DIR'], 0.8); }, { mode: 'phrase', opt: { phrase: 9, track: 9, once: false }, max: 600 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
