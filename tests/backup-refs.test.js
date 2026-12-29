@@ -20,7 +20,7 @@ function world({ failSet = false } = {}) {
     tpLog: (w, e) => logs.push(w + '|' + (e && e.message)), toastErr: m => toasts.push(m), BUILD: 1, kvDb: () => { throw new Error('no db'); },
     kit: { name: 'K', slots: 16, voices: [{ name: 'p', layers: [{ type: 'sine', sample: { id: 'live', sr: 48000, name: 'x', data: new Float32Array([0.5, -0.5, 0.25]) } }] }] },
     S: { name: 'Song', presets: { voices: [], layers: [] }, irs: [] }, SP: () => c.S.presets, songOut: s => ({ name: s.name }), fullPresets: () => ({ voices: [], layers: [] }), irsFull: () => [],
-    sdbOk: true, smpStored: new Set(), smpHeld: new Map(), IRDATA: new Map(), smpId: () => 'newid', smbRecent: () => [], KEY: 'k', TK: 't', DSK: 'd', localStorage: { getItem: () => '' },
+    sdbOk: true, smpStored: new Set(), smpHeld: new Map(), IRDATA: new Map(), smpId: () => 'newid', smbRecent: () => [], KEY: 'k', TK: 't', DSK: 'd', KIT_RESCUE: 'r', localStorage: { getItem: () => '' },
     flushSong() {}, presetSmpFill: async () => {}, smpSaveGate: async () => true, smpPut: async s => { c.smpStored.add(s.id); }, bkDirty: false, rendering: false, otherTabs: async () => false,
     kvGet: async k => kv.get(k), kvDel: async k => { kv.delete(k); },
     smpDb: async () => ({ transaction: () => { const q = { }; const st = { getAllKeys: () => { setImmediate(() => { q.result = idbKeys.slice(); q.onsuccess(); }); return q; }, delete: k => smpDel.push(k) }; return { objectStore: () => st }; } }) });

@@ -10516,6 +10516,9 @@ const inAI = !!(window.claude && typeof window.claude.use === 'function');
 const KEY = 'thunderplus-kit-v1', OLD_KEY = 'thunder-kit-v1';
 // the default project (File ▾ › Save as default project…); declared here because the sample tidy reads it
 const DSK = 'thunderplus-default-song-v1';
+// a saved kit that could not be read: its text (kitRescue). kitUnread: that text this start; kitHeld: no copy could be made, so the kit key is not written
+const KIT_RESCUE = 'thunderplus-kit-rescue-v1';
+let kitUnread = null, kitHeld = false;
 
 /* ---------- parameter definitions ---------- */
 const st = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + ' st';
@@ -19469,7 +19472,7 @@ setInterval(() => {
     for (const e of undo.past.concat(undo.future)) if (e && e.j) for (const m of e.j.matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]);
     for (const m of JSON.stringify(S.presets || {}).matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]);
     for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) keep.add(c.ref);
-    try { for (const m of (localStorage.getItem(DSK) || '').matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]); } catch(e){ tpLog('default project sample refs', e); }   // the default project names audio too
+    try { for (const k of [DSK, KIT_RESCUE]) for (const m of (localStorage.getItem(k) || '').matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]); } catch(e){ tpLog('default project / rescued kit sample refs', e); }   // the default project and a rescued kit name audio too
     for (const id of [...smpHeld.keys()]) if (!keep.has(id)) smpHeld.delete(id);
     // IRDATA (the decoded impulse responses) is a second reference to the same audio, and was never pruned: every project
     // opened with IRs in it added a few MB that lived until the page reloaded. An id outside `keep` (the current song's IRs,
@@ -19566,7 +19569,7 @@ function smpTidy(){
   for (const r of smbRecent()) used.add(r.id);   // SAMPLE BROWSER: RECENT keeps its samples
   try { for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) used.add(c.ref); } catch(e){}
   try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); } catch(e){}
-  try { for (const k of [KEY, TK, DSK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
+  try { for (const k of [KEY, TK, DSK, KIT_RESCUE]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
   otherTabs().then(busy => { if (busy) return;
     Promise.all([kvGet('bkIndex'), kvGet('rescueIndex')]).then(ix => { for (const l of ix) for (const e of l || []) for (const id of (e && e.refs) || []) used.add(id); return smpDb(); }).then(db => { const tx = db.transaction('smp', 'readwrite'), st = tx.objectStore('smp'), q = st.getAllKeys();
       q.onsuccess = () => { for (const k of q.result) if (!used.has(k)){ st.delete(k); smpStored.delete(k); } }; }).catch(() => {}); });
@@ -19576,6 +19579,7 @@ function smpTidy(){
 // until each key that failed has been written again, and tapping it exports the project.
 var storeBad;   // the keys whose last write failed: the banner shows while any is left. var, no initial value: saveKit() can run before this part of the script
 function storeWrite(key, json){
+  if (kitHeld && key === KEY) return true;   // (kitRescue: the only copy of an unreadable kit is in that key)
   try { localStorage.setItem(key, json); if (storeBad && storeBad.delete(key) && !storeBad.size){ const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
   catch(e){
     if (!storeBad) storeBad = new Set();
@@ -19598,7 +19602,17 @@ function saveKit(){
     if (storeWrite(KEY, JSON.stringify(kitToJSON(true))) && typeof toast === 'function') toastErr('Storage full: kit saved without its samples. Export a kit or project file to keep them.');
   }
 }
-function loadSaved(){ try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); return null; } }
+function loadSaved(){ let s = null; try { s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); if (s) kitRescue(s); return null; } }
+// An unreadable saved kit is copied aside here, at once: the factory kit that replaces it is saved over it by the first pad edit.
+function kitRescue(raw){ kitUnread = raw; try { localStorage.setItem(KIT_RESCUE, raw); } catch(e){ kitHeld = true; console.warn('Couldn’t copy the unreadable kit', e); } }
+function kitRescueShow(){
+  if (!kitUnread) return;
+  const b = document.createElement('button'); b.className = 'updb storeb'; b.id = 'kitRescueB'; b.type = 'button';
+  b.textContent = 'Your last kit could not be opened, so this is the factory kit. ' + (kitHeld ? 'Kit changes are not saved until you save a copy of yours · tap to save it' : 'Yours is kept · tap to save a copy of it');
+  b.addEventListener('click', async () => { try { const n = 'thunder-unreadable-kit.json', to = await pickOut(n); if (!to) return; await writeOut(to, n, new Blob([kitUnread], {type:'application/json'})); } catch(e){ return toastErr('Couldn’t save that text.'); } kitHeld = false; b.remove(); });
+  document.body.append(b);
+}
+setTimeout(() => { try { kitRescueShow(); } catch(e){ console.warn('kit rescue message', e); } }, 1200);
 // The whole kit as undo keeps it: settings as JSON, samples by id (their audio stays in smpHeld for the session).
 function kitUndoJSON(){ for (const v of kit.voices) try { vSnap(v); } catch(e){} return JSON.stringify(kitToJSON('ref')); }
 // Replaces the kit. Undo puts the previous kit back (one step), samples and all, until the app is closed.
