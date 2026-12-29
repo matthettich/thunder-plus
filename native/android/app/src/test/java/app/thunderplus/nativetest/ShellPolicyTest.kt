@@ -27,6 +27,13 @@ class ShellPolicyTest {
         assertEquals("true", attr("enableOnBackInvokedCallback"))
     }
 
+    @Test fun aSecondRendererDeathWithinTheWindowIsNotReloaded() {
+        val d = RendererDeaths(10_000L)
+        assertTrue(d.reload(5_000L))
+        assertFalse(d.reload(14_999L))
+        assertTrue(d.reload(24_999L))
+    }
+
     @Test fun backNeverFinishesTheApp() {
         assertEquals(ShellPolicy.Back.WEB_BACK, ShellPolicy.back(true))
         assertEquals(ShellPolicy.Back.TO_BACKGROUND, ShellPolicy.back(false))

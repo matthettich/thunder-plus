@@ -51,6 +51,22 @@ object LiveBridge {
         try { val st = LiveEngine.status().state; if (st == LiveState.PLAYING || st == LiveState.HELD) LiveNative.nativeTransportStop(-1L) } catch (e: Throwable) { }
     }
 
+    /** N4: the page's renderer process died (MainActivity). Nothing is left to send STOP or note.off, so the run ends here (the core sends the MIDI notes off with it), with the dry notes, the buffer player's clips and an open
+     *  input. The reloaded page says hello as on a normal start. */
+    fun pageLost() {
+        exec.execute {
+            try {
+                LiveEngine.stop()   // transport stop + focus given up + a remembered resume dropped (nothing with the engine off)
+                if (LiveEngine.active) {
+                    LiveNative.nativeNoteOffDry(0xFFFFFFFFL, true, BridgeTranslator.NOW)   // a stop leaves dry notes alone: a held one would sound for ever
+                    if ((LiveNative.caps2() and 0x100) != 0) LiveNative.nativePlayerClose(-1)
+                }
+                playerForget(); playerHdr = null; fontHdr = null; puts.clear()
+                RecInput.closeAll()
+            } catch (e: Throwable) { Log.i(TAG, "page lost: $e") }
+        }
+    }
+
     /** H1c: the shell's own events (device change, focus) to the page. */
     fun send(json: String) = emit(json)
     private fun err(where: String, msg: String) = emit(JSONObject().put("t", "err").put("where", where).put("msg", msg).put("fatal", false).toString())

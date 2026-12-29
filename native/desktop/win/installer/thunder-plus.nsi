@@ -18,6 +18,7 @@ Unicode true
 !define APPNAME "Thunder Plus (native)"
 !define EXENAME "Thunder Plus.exe"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ThunderPlusNative"
+!define APPMUTEX "Local\ThunderPlusNative.SingleInstance"   ; = kMutexName in win/main_win.cpp: held while the app runs
 
 Name "${APPNAME}"
 OutFile "${OUTFILE}"
@@ -41,7 +42,23 @@ BrandingText "Thunder Plus native desktop ${VERSION} (unsigned)"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; A running app holds its exe and DLLs open: an upgrade would leave a mix of old and new files, an uninstall would leave them behind with the Settings > Apps entry already gone.
+; Asked before any file is touched. A silent run (/S) cannot ask: it stops with exit code 2.
+!macro CheckAppClosed
+  ${Do}
+    System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "${APPMUTEX}") p .r0'
+    ${If} $0 P= 0
+      ${ExitDo}
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Thunder Plus is running. Close it, then press Retry." /SD IDCANCEL IDRETRY +3
+    SetErrorLevel 2
+    Abort "Thunder Plus is running."
+  ${Loop}
+!macroend
+
 Section "Install"
+  !insertmacro CheckAppClosed
   SetOutPath "$INSTDIR"
   ; only the app (the build folder also holds the test programs and .lib files, which are not shipped); keep in step with the Uninstall section and the zip step in native-desktop.yml
   File "${SRC}\${EXENAME}"
@@ -76,6 +93,7 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro CheckAppClosed
   ; take the association out first (the installed exe still exists); only OUR keys go, another app's .thunder entries stay
   IfFileExists "$INSTDIR\${EXENAME}" 0 +2
     ExecWait '"$INSTDIR\${EXENAME}" --unregister-file-type' $0

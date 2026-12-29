@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -40,6 +41,11 @@ object SongFiles {
     private const val MAX_TEXT = SaveRules.MAX_TEXT        // 16 MiB: what a WebMessage and a phone's heap carry (H3-3)
     private const val MAX_SAMPLE = SaveRules.MAX_SAMPLE
     private const val KEEP_BACKUPS = 3
+    private const val K_REQ = "songfiles.req"
+    private const val K_KIND = "songfiles.kind"
+    private const val K_NAME = "songfiles.name"
+    private const val K_BOM = "songfiles.bom"
+    private const val PENDING_TEXT = "pending-save-as.tmp"   // N6: the song a "save as" dialog is open for (too big for the instance state)
     private const val MAX_FILE_GRANTS = 8                  // H3-7: persisted grants of single files that stay (the folder grants always stay)
 
     private val exec = Executors.newSingleThreadExecutor { Thread(it, "thunder-files").also { t -> t.isDaemon = true } }          // the dispatcher: order
@@ -54,7 +60,7 @@ object SongFiles {
     private val sessions = LruMap<String, Session>(32)   // P3-5: bounded; a save/open in flight holds its own Session and re-inserts at its end
 
     /** A request waiting for a picker (the answer comes in onActivityResult). */
-    private class Pending(val req: Int, val id: Int, val kind: String, val text: String?, val name: String?, val bom: Boolean)
+    private class Pending(val req: Int, val id: Int, val kind: String, val text: String?, val name: String?, val bom: Boolean, val restored: Boolean = false)
     @Volatile private var pending: Pending? = null
 
     private val opened = ArrayList<JSONObject>()   // files opened from a file manager, waiting for the page's `file.ready`
@@ -65,9 +71,42 @@ object SongFiles {
     /** MainActivity.onDestroy: a picker the destroyed Activity owned never answers; clear `pending` (A-02) so later picks are not refused with "another picker is open". Only for the attached Activity. */
     fun onActivityDestroyed(a: Activity) {
         if (act?.get() !== a) return
+        if (!a.isFinishing) return   // N6: it is re-created and gets the picker's answer ([restoreState])
         val p = pending ?: return
         pending = null
         try { reply(p.id, JSONObject().put("ok", false).put("cancelled", true)) } catch (e: Throwable) { }
+    }
+
+    fun saveState(out: Bundle) {
+        val p = pending ?: return
+        out.putInt(K_REQ, p.req); out.putString(K_KIND, p.kind); out.putString(K_NAME, p.name); out.putBoolean(K_BOM, p.bom)
+    }
+
+    /** MainActivity.onCreate: a picker asked for before this Activity. The page that asked is gone, so no reply id (-1). */
+    fun restoreState(st: Bundle?) {
+        pending = if (st == null || !st.containsKey(K_REQ)) null
+            else Pending(st.getInt(K_REQ), -1, st.getString(K_KIND) ?: "songs", null, st.getString(K_NAME), st.getBoolean(K_BOM), restored = true)
+    }
+
+    private fun keepPendingText(ctx: Context, bytes: ByteArray) {
+        val f = File(ctx.filesDir, PENDING_TEXT)
+        try { f.writeBytes(bytes) } catch (e: Exception) { Log.i(TAG, "keep pending: $e"); f.delete() }   // not kept: a restart then says "not saved"
+    }
+
+    /** N6: the picker's answer for a page that is gone. A save is finished from the kept copy and the owner told; an opened file reaches the new page the way a tapped file does. */
+    private fun finishRestored(ctx: Context, p: Pending, uri: Uri) {
+        if (p.req == REQ_OPEN) {
+            val r = openUri(ctx, uri.toString(), uri).put("t", "file.opened").put("writable", true)
+            synchronized(opened) { opened.add(r) }
+            flushOpened()
+            return
+        }
+        if (p.req != REQ_CREATE) return
+        val text = try { File(ctx.filesDir, PENDING_TEXT).readText(Charsets.UTF_8) } catch (e: Exception) { null }
+        val r = if (text.isNullOrEmpty()) null else writeNew(ctx, uri, text, p.bom, keepRecovery = true)   // the recovery copy stays: the new page does not hold this song
+        val msg = if (r != null && r.optBoolean("ok", false)) SaveMessages.saved(r.optString("name"))
+            else SaveMessages.failed(p.name ?: "the song", r?.optString("error")?.ifEmpty { null } ?: "the app restarted, save it again")
+        android.os.Handler(android.os.Looper.getMainLooper()).post { try { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show() } catch (e: Throwable) { } }
     }
 
     /** The page was (re)loaded: it has to say `file.ready` again before it gets `file.opened`. */
@@ -170,6 +209,7 @@ object SongFiles {
             try {
                 if (uri == null) { reply(p.id, JSONObject().put("ok", false).put("cancelled", true)); return@bounded }
                 try { cr(ctx).takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { Log.i(TAG, "persist: $e") }
+                if (p.restored && p.req != REQ_TREE) { finishRestored(ctx, p, uri); trimGrants(ctx); return@bounded }
                 when (p.req) {
                     REQ_TREE -> {
                         val k = if (p.kind == "samples") "samplesTree" else "songsTree"
@@ -183,6 +223,7 @@ object SongFiles {
                 }
                 trimGrants(ctx)
             } catch (t: Throwable) { Log.i(TAG, "result: $t"); reply(p.id, FileProtocol.error(SaveRules.describe(t))) }
+            finally { if (p.req == REQ_CREATE) File(ctx.filesDir, PENDING_TEXT).delete() }
         } }
     }
 
@@ -365,6 +406,7 @@ object SongFiles {
             val a = act?.get() ?: run { reply(id, FileProtocol.error("no activity to show the save dialog").put("needFolder", !dialog)); return }
             if (pending != null) { reply(id, FileProtocol.error("another picker is open")); return }
             pending = Pending(REQ_CREATE, id, "songs", text, name, false)
+            keepPendingText(ctx, bytes)
             a.runOnUiThread {
                 val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name)
                 try { a.startActivityForResult(i, REQ_CREATE) } catch (e: Exception) { pending = null; reply(id, FileProtocol.error("no save dialog on this device")) }
@@ -383,7 +425,7 @@ object SongFiles {
 
     /** Writes what "save as" points at and opens a session on it. [made]: the shell has just created this document itself. The system's save dialog can also hand back a song that is ALREADY THERE, so only a document
      *  that holds nothing before the write counts as new. H3-5: when the write fails, such an empty new file is deleted again (it would sit at the top of the song list); a file that was there is never deleted. */
-    private fun writeNew(ctx: Context, uri: Uri, text: String, bom: Boolean, made: Boolean = false): JSONObject {
+    private fun writeNew(ctx: Context, uri: Uri, text: String, bom: Boolean, made: Boolean = false, keepRecovery: Boolean = false): JSONObject {
         val fresh = made || holdsNothing(ctx, uri)   // asked BEFORE anything is written
         fun discard() { if (fresh) deleteNew(ctx, uri) }
         val bytes = TextCodec.encode(text, bom) ?: run { discard(); return FileProtocol.error("the song contains text that is not valid Unicode") }
@@ -404,7 +446,7 @@ object SongFiles {
         val name = nameOf(ctx, uri)
         val st = stampOf(ctx, uri) ?: Stamp(0, bytes.size.toLong())
         sessions[key] = Session(st, bom, name)
-        Recovery.onSaved(ctx, key)
+        if (!keepRecovery) Recovery.onSaved(ctx, key)
         setCurrent(ctx, key)
         return JSONObject().put("ok", true).put("uri", key).put("name", name).put("mtime", st.mtime).put("size", bytes.size)
     }

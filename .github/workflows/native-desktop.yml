@@ -413,12 +413,12 @@ jobs:
   # It is ONE rolling pre-release with the fixed tag `desktop-native-test`, updated in place (gh release upload --clobber). The tag is NOT v<digit>: the Electron desktop updater
   # (electron/updater.js, and the shells own update check) only follows tags of the form v<digit>, /releases/latest never returns a pre-release, and the Android app's Check for new build only
   # matches ^native-android-(stable|beta|test)-<N>$. Never move this tag onto such a form. Same rules as android-beta-test-link in native-android.yml.
-  # Runs for pushes to native and manual runs ONLY, after BOTH shells built and passed. NOT for pull requests (owner, 10 Dec): a draft PR's CI used to overwrite the link, so for
+  # Runs for pushes to native and manual runs ON native ONLY (a manual run on another branch builds, it does not touch the links), after BOTH shells built and passed. NOT for pull requests (owner, 10 Dec): a draft PR's CI used to overwrite the link, so for
   # hours it served unreviewed code. A PR's builds are still the run's artifacts (thunder-plus-desktop-*-unsigned).
   desktop-test-link:
     name: Rolling desktop test builds
     needs: [windows, macos]
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.ref == 'refs/heads/native' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

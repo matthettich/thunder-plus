@@ -21,3 +21,9 @@ object ShellPolicy {
     /** The back gesture / button. The activity is never finished by Back: a producer swiping back by habit must not lose the page or stop the song (owner decision to change: N2-NOTES H5). */
     fun back(webCanGoBack: Boolean): Back = if (webCanGoBack) Back.WEB_BACK else Back.TO_BACKGROUND
 }
+
+/** N4: a WebView renderer died. true: load the page again; false: it died less than [windowMs] before too (a reload loop). */
+class RendererDeaths(private val windowMs: Long) {
+    private var last = -1L
+    fun reload(now: Long): Boolean { val loop = last >= 0 && now - last < windowMs; last = now; return !loop }
+}

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -29,6 +30,7 @@ import androidx.webkit.WebViewAssetLoader
 class MainActivity : Activity() {
     private val kFrontGraceMs = 4000L   // F4d: how long the background ring depth is kept after the app is visible again (GUESS)
     private lateinit var webView: WebView
+    private var webGone = false   // N4: the renderer died and webView is destroyed: nothing may touch it (recreate() builds the next one)
     private lateinit var bridge: Bridge
     private lateinit var fold: FoldPosture.Tracker   // fold posture -> window.tpSetFold (FoldPosture.kt)
     private val ui = Handler(Looper.getMainLooper())
@@ -36,6 +38,8 @@ class MainActivity : Activity() {
 
     private lateinit var overlay: DebugOverlay
     private lateinit var root: FrameLayout
+
+    private companion object { val rendererDeaths = RendererDeaths(10_000L) }   // N4: process-wide, so it survives recreate()
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -55,7 +59,7 @@ class MainActivity : Activity() {
         root = FrameLayout(this)
         webView = WebView(this)
         root.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        overlay = DebugOverlay(this, { page -> webView.loadUrl(base + page) }, { verbose -> runUpdateCheck(verbose) })
+        overlay = DebugOverlay(this, { page -> if (!webGone) webView.loadUrl(base + page) }, { verbose -> runUpdateCheck(verbose) })
         root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))   // DebugOverlay switches width / gravity itself when opened
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)   // the insets above place the content (already so on Android 15)
         setContentView(root)
@@ -81,6 +85,8 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 return true
             }
+            // N4: without this Android kills the whole app (the sound too) when the page's renderer process dies
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { rendererGone(view, detail.didCrash()); return true }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { bridge.pageStarted(); WebFiles.injectTracker(view, "pageStarted") }
             override fun onPageCommitVisible(view: WebView, url: String) { WebFiles.injectTracker(view, "commitVisible") }
@@ -98,12 +104,39 @@ class MainActivity : Activity() {
         WebFiles.floorHook = { on -> saveHold = on; applyFloor() }   // main thread (WebFiles posts it)
         WebFiles.attachWeb(webView)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
+        WebFiles.restoreState(savedInstanceState); SongFiles.restoreState(savedInstanceState)   // N6: a picker asked for before this Activity; its result comes after onStart
         DriveAuth.install(this, webView)  // n1/android-drive-oauth: only with a Drive client id (empty = nothing added)
         if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND); the Drive sign-in redirect is not one
         if (Build.VERSION.SDK_INT >= 33) registerBack()
         fold = FoldPosture.Tracker(this, webView); fold.start()
         webView.loadUrl(base + "index.html")
         if (UpdateCheck.startupDue(this)) runUpdateCheck(false)   // default on, at most once per 12 h, background thread, silent when offline
+    }
+
+    /** N4: the dead WebView cannot be used again. The run ends (no page is left to stop it), the view goes, and recreate() runs the normal start: a new WebView, the bridge and JS interfaces attached to it, the page's
+     *  hello and its own stored song. A second death within 10 s shows a tap-to-load message instead (no reload loop). Main thread. */
+    private fun rendererGone(view: WebView, crashed: Boolean) {
+        if (webGone || view !== webView) return
+        webGone = true
+        android.util.Log.w("ThunderShell", "WebView renderer gone (" + (if (crashed) "crash" else "killed by the system") + ")")
+        LiveBridge.pageLost()
+        SongFiles.pageAttached()   // the dead page's file.ready no longer counts: a tapped file waits for the next page
+        try { bridge.close() } catch (e: Throwable) { }
+        try { fold.stop() } catch (e: Throwable) { }
+        DriveAuth.detach()
+        root.removeView(view)
+        try { view.destroy() } catch (e: Throwable) { }
+        if (isFinishing || isDestroyed) return
+        if (rendererDeaths.reload(SystemClock.elapsedRealtime())) recreate() else showPageError()
+    }
+
+    private fun showPageError() {
+        val t = android.widget.TextView(this).apply {
+            text = "The screen stopped twice in a row. Tap to load it again."
+            setTextColor(0xFFFFFFFF.toInt()); setBackgroundColor(0xFF111111.toInt()); textSize = 16f; gravity = Gravity.CENTER; setPadding(48, 48, 48, 48)
+            setOnClickListener { recreate() }
+        }
+        root.addView(t, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     /** The "new build" check. [verbose]: say "up to date" too (the button); the start-up check speaks only when there IS a new build. A new build: a dialog that opens the release page in the browser. */
@@ -147,6 +180,9 @@ class MainActivity : Activity() {
         if (WebFiles.onResult(requestCode, resultCode, data)) return
         SongFiles.onResult(applicationContext, requestCode, resultCode, data)
     }
+
+    // N6: Android may kill the app (or re-create the Activity) behind a picker: what the picker was for has to survive that
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); WebFiles.saveState(outState); SongFiles.saveState(outState) }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
     // 30 Nov (build 600, the Fold): a small click switching apps (9 short reads after one PLAY, 6 under the background floor). onPause comes a few hundred ms before onStop, while the switch animation and the
@@ -196,7 +232,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) unregisterBack()
         if (OutputRoute.floorListener === routeListener) OutputRoute.floorListener = null
-        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed(this); SongFiles.onActivityDestroyed(this) } catch (e: Throwable) { }; bridge.close(); try { fold.stop() } catch (e: Throwable) { }; DriveAuth.detach(); webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
+        try { WebFiles.floorHook = null; WebFiles.onActivityDestroyed(this); SongFiles.onActivityDestroyed(this) } catch (e: Throwable) { }; try { bridge.close() } catch (e: Throwable) { }; try { fold.stop() } catch (e: Throwable) { }; DriveAuth.detach(); if (!webGone) webView.destroy(); super.onDestroy()   // the engine and the service are NOT touched: a song keeps playing when the screen is closed
     }
 
     /** N2 H5: fold / unfold, rotation, split screen, a keyboard attached, dark mode, font size: the Activity is NOT re-created (android:configChanges), the same WebView just resizes; the engine is not restarted, only its ring runs deeper for a few seconds ([busyFloor]). */
@@ -235,7 +271,7 @@ class MainActivity : Activity() {
         onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
     }
     @android.annotation.TargetApi(33) private fun unregisterBack() { (backCb as? android.window.OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; backCb = null }
-    private fun handleBack() { when (ShellPolicy.back(webView.canGoBack())) { ShellPolicy.Back.WEB_BACK -> webView.goBack(); ShellPolicy.Back.TO_BACKGROUND -> moveTaskToBack(true) } }
+    private fun handleBack() { when (ShellPolicy.back(!webGone && webView.canGoBack())) { ShellPolicy.Back.WEB_BACK -> webView.goBack(); ShellPolicy.Back.TO_BACKGROUND -> moveTaskToBack(true) } }
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { handleBack() }   // Android 12 and older (and 13+ when the dispatcher is not used)
 }
