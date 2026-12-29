@@ -22609,6 +22609,7 @@ function onMidi(e, src){
   const ty = st & 0xf0, ch = st & 0x0f;
   if (midi.inCh >= 0 && ch !== midi.inCh) return;
   idleFadeWake();   // FADE OUT WHEN IDLE: input is what gets this far (and Start / Continue above); not clock, active sensing or another port / channel
+  const inp = midi.access && midi.access.inputs.get(src);   // whose key or pedal this is (midiInGone)
   if (ty === 0xb0){
     const k = ch + ':' + d1;
     if (midi.learn && midi.ccTarget){
@@ -22618,16 +22619,16 @@ function onMidi(e, src){
     }
     if (ccMove(k, d2)) return;   // a learned knob works its slider
     if (midi.learn){ toast('Touch a slider first, then turn the knob.'); return; }
-    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))) kbCC(d1, d2);   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
+    if (kbActive() || (d1 === 64 && d2 < 64 && (kb.susTo || kb.sus))){ if (d1 === 64) kb.susFrom = d2 >= 64 ? inp : null; kbCC(d1, d2); }   // KEYS PLAY: sustain, and the rest to a MIDI instrument's gear
     return;
   }
   const on = ty === 0x90 && d2 > 0, off = ty === 0x80 || (ty === 0x90 && !d2);
   // LIVE TRANSPOSE (in the tracker): the transposing keys only transpose (latched). Note-offs of keys already sounding
   // still end them (below), so switching it on with a key down can't leave that note hanging.
   if (on && lxp.mode && !midi.learn && view === 'tracker' && lxpIs(d1)){ lxpKey(d1); return; }
-  if (off){ if (kb.held.has(d1)){ kbOff(d1); return; } const h = midiHeld.get(d1); if (h){ midiHeld.delete(d1); [].concat(h).forEach(x => releaseNote(x)); } return; }
+  if (off){ midiKeyUp(d1); return; }
   if (!on){ if (kbActive()) kbPass(ty, d1, d2); return; }   // bend, aftertouch, program change: through to a MIDI instrument
-  if (kbActive()){ kbOn(d1, d2, e.timeStamp || performance.now()); return; }
+  if (kbActive()){ midiFrom.set(d1, inp); kbOn(d1, d2, e.timeStamp || performance.now()); return; }
   if (midi.learn && midi.target >= 0){
     const t = midi.target; while (midi.notes.length <= t) midi.notes.push(-1);   // slots past 16 (SLOTS, a voice per track) learn too
     midi.notes = midi.notes.map((n, i) => i === t ? d1 : (n === d1 ? -1 : n));
@@ -22640,9 +22641,16 @@ function onMidi(e, src){
     if (isSyn(i)) held.push(holdNote(i, 0, vel)); else play(i, vel); });   // synth pads sound until the key is let go
   // Notes that aren't mapped to a pad play the selected synth slot, middle C (60) at its own pitch.
   if (!hit && isSyn(cur)) held.push(holdNote(cur, d1 - 60, vel));
-  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); }
+  if (held.length){ const old = midiHeld.get(d1); if (old) [].concat(old).forEach(x => releaseNote(x)); midiHeld.set(d1, held); midiFrom.set(d1, inp); }
 }
-const midiHeld = new Map();
+const midiHeld = new Map(), midiFrom = new Map();   // midiFrom: the input each key was last pressed on
+function midiKeyUp(n){ if (kb.held.has(n)){ kbOff(n); return; } const h = midiHeld.get(n); if (h){ midiHeld.delete(n); [].concat(h).forEach(x => releaseNote(x)); } }
+/* AN INPUT WENT AWAY (audit U2: unplugged, its port closed, the MIDI engine switched). Its note-offs can't come any more, so its keys
+   and its sustain pedal let go as a key-up would. `here`: the inputs still there. */
+function midiInGone(here){
+  if (kb.susFrom && !here.has(kb.susFrom)){ kb.susFrom = null; kbCC(64, 0); }   // the pedal first, so the keys below end at once
+  for (const [n, inp] of midiFrom) if (inp && !here.has(inp)){ midiFrom.delete(n); midiKeyUp(n); }
+}
 /* ---------- KEYS PLAY (20 Oct): a MIDI keyboard plays the tracker's current instrument ----------
    Settings → MIDI → Keys play. In the tracker the keyboard plays the instrument you are on (the INST screen's, the cursor
    row's in a phrase, else the one a new note would get): its pad, pitched (C-4 = MIDI 60, TRANSPOSE added), held while the
@@ -22727,8 +22735,10 @@ function kbPass(ty, d1, d2){
   else return;
   mx.used.add(k);
 }
-function hookInputs(){
-  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; });
+function hookInputs(ev){
+  const shut = ev && ev.port && ev.port.connection === 'closed' ? ev.port : null, here = new Set();
+  let n = 0; midi.access.inputs.forEach(inp => { inp.onmidimessage = e => onMidi(e, inp.id); n++; if (inp !== shut && inp.state !== 'disconnected') here.add(inp); });
+  midiInGone(here);
   moPorts(); miPorts(); pgKeep();
   midiStatus((n ? `${n} controller${n > 1 ? 's' : ''} connected` : 'No controller found. Plug one in.') + (midi.access.native ? ' · native' : ''));
 }
@@ -22746,7 +22756,7 @@ function miPorts(){
 let midiConnecting = null;
 function connectMidi(){ if (!midiConnecting) midiConnecting = connectMidi1().finally(() => { midiConnecting = null; }); return midiConnecting; }
 // ENGINE CHANGED MID-CONNECT (review): the connect in flight belongs to the old engine; once it's in, it is dropped and the new one connects
-function midiAccessDrop(){ const a = midi.access; midi.access = null; if (!a) return;
+function midiAccessDrop(){ const a = midi.access; if (a) try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; if (!a) return;
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){} if (a.ncore) ncMidiClose(a); else if (a.native) nmClose(); }
 async function connectMidi1(){
   if (midi.access && (midi.access.ncore ? !natMidi() : !!midi.access.native !== nmWanted())){ try { moRelease(); } catch(e){} midiAccessDrop(); }
@@ -22927,6 +22937,12 @@ function offOne(h, at){ if (h.end <= at) return; msend([0x80 | h.ch, h.n, 0], Ma
 // A poly column's OFF: only the notes started from those columns (moNote tags each held note with its column).
 function moOffCols(t, cols, at){ pendAt(t, at); const H = mx.held[t]; if (!H) return; for (const h of [...H]) if (cols.includes(h.col) && h.end > at) offNote(t, h.nid, at); }
 function moOff(t, at){ pendAt(t, at); const H = mx.held[t]; if (!H || !H.length) return; for (const h of H) offOne(h, at); mx.held[t] = H.filter(h => h.end > at); }
+/* TRACKS RENUMBERED WHILE PLAYING (audit C2): held MIDI notes and waiting ARP returns are filed by track number, so a moved track's note-off
+   never found them and the gear hung. They let go, as that track's own voices do. was: S.tid before the change. */
+function moTracksMoved(was){
+  for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
+    mx.pend[t] = []; if (ctx) moOff(t, ctx.currentTime); }
+}
 // Pitch bend, `st` semitones on a channel whose gear bends `rng` semitones at full throw (the whole channel bends).
 // A channel never bent counts as centred, and a value already sent isn't sent again, so gear only sees bends when a
 // song uses them.
@@ -23604,7 +23620,7 @@ function nmPort(id, name, port, out){
 function nmLost(){
   const a = NM.acc; if (!a) return; NM.acc = null; NM.miss = 0; clearInterval(NM.scanT); clearInterval(NM.clkT); IOH.onMidi = null; NM.byPort.clear();
   try { a.onstatechange = null; a.inputs.forEach(i => { i.onmidimessage = null; }); } catch(e){}
-  if (midi.access === a){ midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
+  if (midi.access === a){ try { midiInGone(new Set()); } catch(e){ tpLog('MIDI: held keys', e); } midi.access = null; try { mx.held = []; mx.pend = []; } catch(e){} }
   if (IOH.port){ try { IOH.port.onmessage = null; IOH.port.close(); } catch(e){} }
   iohPend.forEach(r => r(null)); iohPend.clear();
   Object.assign(IOH, {state:'off', port:null, midi:false, clk:null, clkT:0});
@@ -27143,6 +27159,7 @@ function chainsNode(ac, track, patch, tempo, cid){
 const rsPend = new Map();
 function resampleIn(v){
   if (!v || !v.L || !v.R) return;
+  if (v.len < v.L.length){ v.L = v.L.slice(0, v.len); v.R = v.R.slice(0, v.len); }   // the worklet's buffers are the longest take's size
   const peak = a => { let p = 0; for (let i = 0; i < a.length; i += 7){ const x = Math.abs(a[i]); if (x > p) p = x; } return p; };
   v.peak = Math.max(peak(v.L), peak(v.R));
   let e = rsPend.get(v.id); if (!e){ e = {best:null}; rsPend.set(v.id, e); setTimeout(() => { rsPend.delete(v.id); resampleApply(e.best); }, 350); }
@@ -27940,6 +27957,7 @@ function undoStep(dir){
   }
   const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
   const rowsWas = S.song.map(r => r.join());
+  const tidWas = S.tid;
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
@@ -27954,6 +27972,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveSong(); } finally { undo.busy = false; }
+  if (typeof tp !== 'undefined' && tp.on) try { moTracksMoved(tidWas); } catch(e){ tpLog('undo: MIDI notes', e); }   // an undone MONO / POLY change renumbers too
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -28482,10 +28501,14 @@ function makeSeq(S, mode, o){
   };
   const rand = () => { if (!seeded) return Math.random(); let x = seeded.s += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; };
   const sectId = (T, t) => mode === 'song' ? (T.row < 256 ? S.song[T.row][t] : -1) : o.sect;
-  // Where in the swing pair this track's current step sits, counting phrase rows from the start of the
-  // song cell (so a 2-row pattern swings exactly like two rows of a longer one would).
-  const offInSong = (T, t) => { let k = 0; const pid = (T, t) => ((S.chains[sectId(T, t)] || [])[T.cr] || [-1])[0];
-    const c0 = T.cr; while (T.cr > 0){ T.cr--; if (pid(T, t) >= 0) k += lenOf(pid(T, t)); } T.cr = c0; return k + T.step; };
+  // How long this step lasts under swing, in lines (S2, 28 Dec: one rule for a song, a chain and a phrase; the song counted the step twice). h steps of 2 x SWING, then h of
+  // 2 x (1 - SWING), counted from the start of the song cell (so a 2-row pattern swings exactly like two rows of a longer one would) over its m steps; the ones left at its end
+  // that don't fill a pair of h's are straight, so a row always lasts m lines. n: the steps played in this phrase. xs: rows held by PUL / HLD count too (the other tracks went on).
+  // A LOOP inside a phrase or chain (b: the steps above it) keeps the swing its steps have without it, and its own end straight, so it lasts its own number of lines.
+  const swingLines = (T, t, n, sw, h) => { let k = 0, b = 0, m = 0;
+    if (mode === 'phrase'){ m = lenOf(o.phrase); if (loop && loop.y0 < m){ b = loop.y0; m = Math.min(loop.y1 + 1, m) - b; } }
+    else { const c = S.chains[sectId(T, t)] || [], lp = mode === 'sect' && loop; for (let q = 0; q < c.length && c[q] && c[q][0] >= 0; q++){ const L = lenOf(c[q][0]); if (q < T.cr) k += L; if (lp && q < loop.y0) b += L; else if (!lp || q <= loop.y1) m += L; } if (!m) m = emptyLen(); }
+    const i = (((n + k - b + T.xs) % m) + m) % m; return i >= m - m % (2 * h) ? 1 : 2 * ((i + b) % (2 * h) < h ? sw : 1 - sw); };
   // Moves a track forward until it points at a sect row with a phrase (song: loops back to the top of
   // the block of filled rows; renders stop at the first empty row instead). With a selection loop,
   // song rows stay inside the loop (every track follows the same rows: a row where nobody has a block is skipped forward, wrapping; a track with no block on a row waits) and sects restart
@@ -28533,6 +28556,16 @@ function makeSeq(S, mode, o){
   if (mode === 'song'){ for (let t = 0; t <= MT; t++){ const T = tr[t]; T.row = loop ? clamp(o.row, loop.y0, loop.y1) : o.row; if ((t < (S.ntr || 16) || t === MT) && S.song[T.row][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } } }   // o.only: BUS PLAY's tracks
   else if (mode === 'sect'){ const T = tr[o.track]; T.on = true; if (loop) T.cr = loop.y0; settle(T, o.track); }
   else { const T = tr[o.track]; T.on = true; if (loop) T.step = loop.y0; settle(T, o.track); }
+  /* CHASE (running state, audit S4): a song started below the top also takes what the rows above set for the sequencer itself: tempo (TPO), ticks (TIC, which
+     grooves count in), LPB, groove (GGR for the song, GRV a track) and each track's last instrument (rows with a blank one play it). chaseEvs reads it from its
+     silent run (stOut, as the reaching step begins) and hands it on as o.st0, or by stIn. null: the rows above changed none of them. */
+  api.stOut = () => { const s = {}, L = []; if (api.bpm !== S.bpm) s.bpm = api.bpm; if (api.tks !== clamp(S.ticks || TICKS, 1, 32)) s.tks = api.tks; if (api.lpb) s.lpb = api.lpb; if (api.grv) s.grv = api.grv.slice();
+    for (let t = 0; t <= MT; t++){ const T = tr[t]; if (T.on && (T.inst || T.grv)) L.push([t, T.inst, T.grv && T.grv.slice()]); }   // (T.on: a silent track wakes with none)
+    if (L.length) s.tr = L; return Object.keys(s).length ? s : null; };
+  api.stIn = s => { if (mode !== 'song' || !o || !((o.row | 0) > 0) || !s) return;
+    if (s.bpm > 0) api.bpm = s.bpm; if (s.tks) api.tks = s.tks; if (s.lpb) api.lpb = s.lpb; if (s.grv) api.grv = s.grv.slice();
+    for (const q of s.tr || []) if (tr[q[0]]){ tr[q[0]].inst = q[1] | 0; tr[q[0]].grv = q[2] ? q[2].slice() : null; } };
+  if (o && o.st0) api.stIn(o.st0);
   // EACH TRACK WHERE IT WAS (12 Nov, owner: "please fix"; found with the wrap bug): a hand-over to the page sequencer, a core that is let go and
   // RESUME started every track on the reference track's song row, so a track that had run ahead (its patterns are shorter) jumped back. o.at is
   // the positions the song had ({row, phrase, step} per track, tp.pos), o.atRef the reference track (it starts at the top of o.row, as before).
@@ -28540,7 +28573,7 @@ function makeSeq(S, mode, o){
   if (mode === 'song' && o.at && !loop && !o.only){ const R = o.at[o.atRef];
     if (R && R.row === o.row) for (let t = 0; t <= MT; t++){ const q = o.at[t], T = tr[t];
       if (!q || t === o.atRef || !(q.row >= 0 && q.row < 256) || q.row === R.row || !(t < (S.ntr || 16) || t === MT)) continue;
-      Object.assign(T, fresh(), {row:q.row}); const cid = S.song[q.row] ? S.song[q.row][t] : -1, c = cid >= 0 ? S.chains[cid] : null; if (!c) continue;
+      Object.assign(T, fresh(), {row:q.row, inst:T.inst, grv:T.grv}); const cid = S.song[q.row] ? S.song[q.row][t] : -1, c = cid >= 0 ? S.chains[cid] : null; if (!c) continue;
       // (review) the chain row it was on (q.cr) when that row still holds its phrase, else the first row with that phrase (a chain can hold a phrase twice)
       let cr = 0; if (q.cr >= 0 && c[q.cr] && c[q.cr][0] === q.phrase && q.phrase >= 0) cr = q.cr; else for (let k = 0; k < c.length; k++) if (c[k] && c[k][0] === q.phrase && q.phrase >= 0){ cr = k; break; }
       // (review) by time, not by step counts: phrases can have different lines per beat, so each side's steps are turned into seconds first
@@ -28643,9 +28676,9 @@ function makeSeq(S, mode, o){
   const grvOf = (v, tks) => v ? [(v >> 4) || tks, (v & 15) || tks] : null;
   // Each call plays the next line of every track that is due. Tracks keep their own clocks, so a phrase
   // can use its own lines per beat (LPB) and every track its own groove.
-  // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
-  // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
-  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // The MPC swing factor (50–75%): how late the off-beat lands. SWING NOTE picks how many steps go long, then short
+  // (h: half its number, rounded up): 8ths and 16ths every other step, Triplet and Dotted-8th two by two, and so on.
+  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, h:Math.ceil(clamp(S.swingB || 2, 1, 7) / 2)}; }
   // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
   // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
   let tid = S.tid ? S.tid.slice() : null;
@@ -28672,10 +28705,10 @@ function makeSeq(S, mode, o){
         else { const y = jc.to; for (let t = 0; t <= MT; t++){ const T = tr[t]; Object.assign(T, fresh()); T.row = y; T.rel = rel0; T.r0 = rel0;
             if ((t < (S.ntr || 16) || t === MT) && S.song[y] && S.song[y][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } }
           chaseChance(y); } } }   /* (CHANCE: the seeds and track chances as a PLAY from that row would have them) */
-    const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
+    const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, h:swH} = swingOf();
     if (api.fxTap) api.fxTap(api.fxOut());
     if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
-    let nb = api.bpm, ngrv = api.grv, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits
+    let nb = api.bpm, ngrv = api.grv, nlpb = api.lpb, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits; nlpb: LPB, from the end of the step for every track, as nb (TPO)
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
     if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.bpm / 60; api.btT = t0; }
     evs.push({type:'beat', t:t0, b:api.bt});
@@ -28780,13 +28813,9 @@ function makeSeq(S, mode, o){
       const tick = line / api.tks, gv = T.grv || api.grv;
     // The MPC shuffle: the off-beat step borrows (sw − 50%) of the swing pair and hands it to the beat.
     // sw = 50%: every step lasts one line (straight). sw = 66⅔% on 16ths: the classic triplet feel.
-    // Pair assignment follows the phrase, not a global count (T.g counts steps only while this track runs),
-    // so a 2-row pattern still swings exactly like two rows of a longer one would.
+    // The pairs follow the song row or phrase, not a global count (swingLines), so a 2-row pattern still swings exactly like two rows of a longer one would.
     // (DIR: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
-    const pair = 2 * swB, slot = (((T.dir || T.gj) && !(loop && mode === 'phrase') ? T.cnt : T.step) + (mode === 'song' ? offInSong(T, t) : 0) + T.xs) % pair, offB = slot >= swB;
-    // Each row averages one line: the on-beat half of the swing window is stretched by 2·sw and the off-beat half squeezed
-    // by 2·(1 − sw). (Before song v6 this was pair·line·…, so every row lasted swB lines: SWING NOTE changed the speed.)
-    const dur = gv ? gv[(T.g || 0) % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
+    const dur = gv ? gv[(T.g || 0) % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(loop && mode === 'phrase') ? T.cnt : T.step, sw, swH);
       const ctsp = !T.empty && chRow ? chRow[1] : 0;
       pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid, dur};
       // A muted song block still runs its rows (so tempo and timing carry on) but its notes are dropped.
@@ -28825,7 +28854,7 @@ function makeSeq(S, mode, o){
         if (fx.SKP != null) T.skp = fx.SKP ? 1 : 0;
         if (fx.CHD != null) T.chd = fx.CHD ? 1 : 0;
         if (fx.TSP != null) T.tsp = s8(fx.TSP);
-        if (fx.LPB != null) api.lpb = fx.LPB ? clamp(fx.LPB, 1, 16) : 0;
+        if (fx.LPB != null) nlpb = fx.LPB ? clamp(fx.LPB, 1, 16) : 0;
         if (fx.PDL) pdl = Math.max(pdl, fx.PDL * line);
         /* SWP XY (28 Nov, the OP-Z's sweep): this row's TVL, TPN and FXV glide to their value over XY ticks (00: across the step) from
            where the last one left them, in steps of a tick (at most 32); the first one a track is given jumps, as without SWP. */
@@ -29018,14 +29047,14 @@ function makeSeq(S, mode, o){
       else if (T.cnt >= L){ dirGo = T.dir === 1 ? Infinity : T.dir === 3 ? -2 : T.dir ? dirNext(T, T.step, L) : -1; T.step = L; }
       else T.step = T.dir ? dirNext(T, T.step, L) : T.step + 1 < L ? T.step + 1 : 0;
       // A phrase selection loops mid-phrase: wrap as soon as the step passes the loop's last row.
-      if (mode === 'phrase' && loop && T.next < 0 && (T.step > loop.y1 || T.step < loop.y0)) T.step = loop.y0;
+      if (mode === 'phrase' && loop && T.next < 0 && (T.step > loop.y1 || T.step < loop.y0)){ T.step = loop.y0; T.xs = 0; }
       if (T.step >= L){
         T.cnt = 0; T.gj = 0;
         T.step = T.next >= 0 ? T.next : 0; T.next = -1;
-        if (mode === 'phrase'){ if (loop && T.step >= loop.y1 + 1) T.step = loop.y0; }
+        if (mode === 'phrase'){ T.xs = 0; if (loop && T.step >= loop.y1 + 1) T.step = loop.y0; }   // (xs: S11, the pass starts over, so its swing does)
         else { T.cr++;
           if (loop && mode === 'sect' && (T.cr > loop.y1 || T.cr < loop.y0)) T.cr = loop.y0;
-          settle(T, t); newRow = T.cr === 0; }
+          settle(T, t); newRow = T.cr === 0; if (mode === 'sect' && T.cr === (loop ? loop.y0 : 0)) T.xs = 0; }
       }
       // The row just moved to: an empty numbered song cell counts as an empty pattern, so its steps
       // run to emptyLen() rather than the plain default.
@@ -29037,6 +29066,15 @@ function makeSeq(S, mode, o){
       if (newRow) T.r0 = T.rel;   // LIVE SONG EDITS: the song row starts here (what a waking track lines up with)
     }
     // TPO or TIC on this row: tell the player, so tempo-synced chains modules follow (live and in renders).
+    /* EVERY SONG ROW PLAYS (S1, 28 Dec): wake() follows a track that is still on, so a row none of the tracks before it carries on into (track 1 alone, then track 2 alone) was
+       never looked at: the song wrapped too early, a render ended there and a LOOP stopped. When every track waits, the song goes on at once from the row the last of them stopped on
+       (the lowest, if they stopped together on different rows), and on to the next rows while only tracks that ran ahead have a block there (wr: they have played it; a LOOP's rows
+       come round again, so there it does not count, as in wake). An entirely empty row still ends the section. Each track starts as after a gap (wake). */
+    if (mode === 'song' && !tr.some(T => T.on)){ let re = -Infinity, y = 256; for (const T of tr) if (T.wr && T.rel > re) re = T.rel; for (const T of tr) if (T.wr && T.rel >= re - 1e-9 && T.wr - 1 < y) y = T.wr - 1;
+      for (let go = false, any = true; any && !go && y < 256 && !(loop && (y < loop.y0 || y > loop.y1)); y++){ any = false;
+        for (let t = 0; t <= MT; t++){ const T = tr[t]; if (!(t < (S.ntr || 16) || t === MT) || (o.only && !o.only.has(t)) || !(S.song[y] && S.song[y][t] >= 0)) continue;
+          any = true; if ((!loop || once) && T.wr && y < T.wr) continue;
+          Object.assign(T, fresh(), {on:true, row:y, rel:re, r0:re, seed:T.seed, tch:T.tch, skp:T.skp, chd:T.chd}); settle(T, t); go = true; } } }
     // ONE WRAP FOR THE WHOLE SONG (12 Nov, see settle): every track has run off its blocks, so they all start again together, at the moment the
     // last one ended, from the top of the run of song rows that hold a block on any track (an entirely empty row still divides sections, as
     // an empty cell divided a track's before). Tracks with no block there wait for wake(). Not a render (once), not under LOOP.
@@ -29044,7 +29082,7 @@ function makeSeq(S, mode, o){
       if (!any && w){ const ok = t => (t < (S.ntr || 16) || t === MT) && (!o.only || o.only.has(t)), has = y => { const r = S.song[y]; if (!r) return false; for (let t = 0; t <= MT; t++) if (ok(t) && r[t] >= 0) return true; return false; };
         let y = clamp(w - 2, 0, 255); while (y > 0 && has(y - 1)) y--;
         // (review) only where it is in the song is reset: what its commands set (NTH counts, the instrument, TSP, ARC, DIR...) carries over the wrap, as it did when a track went back on its own
-        for (let t = 0; t <= MT; t++){ const T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.rel = re; T.r0 = re; if (ok(t) && S.song[y][t] >= 0){ T.on = true; settle(T, t); } } } }
+        for (let t = 0; t <= MT; t++){ const T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.rel = re; T.r0 = re; if (ok(t) && S.song[y][t] >= 0){ T.on = true; settle(T, t); } } } }
     if (pdl) for (const T of tr) if (T.on) T.rel += pdl;   // PDL: the whole song waits
     let nx = Infinity; for (const T of tr) if (T.on && T.rel < nx) nx = T.rel;
     /* LFOs ALWAYS RUN (owner, 10 Nov): a track with no pattern on this song row (or the master with no MST cell) still moves its
@@ -29059,7 +29097,7 @@ function makeSeq(S, mode, o){
         if (ld && t < MT && blockMuted(S, ld.row, t)) continue;
         lfoEvs(t, t0, dI); } }
     if (nb !== api.bpm || api.tks !== tks0) evs.push({type:'tempo', t:t0, bpm:nb, tks:api.tks});
-    api.bpm = nb; api.grv = ngrv;
+    api.bpm = nb; api.grv = ngrv; api.lpb = nlpb;
     api.time = api.base + (nx === Infinity ? rel0 : nx);
     return {t:t0, evs, pos, tks:api.tks, line:60 / api.bpm / (S.lpb || 4)};
   };
@@ -30564,7 +30602,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=924', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=925', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -30759,6 +30797,21 @@ function rtResync({patch, pump, route, master}){
   rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
 }
 function fxChanged(t){ pumpSyncT(t); saveSong(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
+/* TARGETS FOLLOW THE EFFECT (audit U3; owner, 28 Dec: "they'd move with the effect"). Scenes, macros, LK locks, LFOs and PERFORM parts
+   name an effect by its slot, so a move renames them with it. at[old slot] = its new slot. FXS / FXV commands in patterns stay slot numbers. */
+function perfSlotsMoved(t, at){
+  const rid = id => { if (typeof id !== 'string') return id; const a = id.split(':'); if (a[0] !== 'fx' || +a[1] !== t || at[+a[2]] == null) return id; a[2] = String(at[+a[2]]); return a.join(':'); };
+  const pf = S.perf;
+  if (pf && typeof pf === 'object'){
+    if (Array.isArray(pf.sc)) for (const sc of pf.sc) if (sc && sc.v){ const r = {}; for (const k in sc.v) r[rid(k)] = sc.v[k]; sc.v = r; }
+    if (Array.isArray(pf.mac)) for (const m of pf.mac) if (m && Array.isArray(m.tg)) for (const g of m.tg) if (g) g.id = rid(g.id);
+    for (const k in pf.lk || {}) if (Array.isArray(pf.lk[k])) pf.lk[k] = pf.lk[k].map(rid);
+    for (const k in pf.lfo || {}) if (Array.isArray(pf.lfo[k])) for (const L of pf.lfo[k]) if (L) L.id = rid(L.id);
+  }
+  if (Array.isArray(S.parts)) for (const p of S.parts){ if (!p || !p.fx || typeof p.fx !== 'object') continue;
+    const r = {}; for (const k in p.fx){ const a = k.split(':'); if (+a[0] === t && at[+a[1]] != null) a[1] = String(at[+a[1]]); r[a.join(':')] = p.fx[k]; } p.fx = r; }
+  try { perfLive.sent.clear(); } catch(e){}   // what was sent is kept by slot: send it again
+}
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
 function fxMove(t, from, to){
@@ -30766,6 +30819,7 @@ function fxMove(t, from, to){
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
   stemMoved(t, A);   // (STEM: a move is this track's own; nothing is copied to the group)
+  { const was = Array.from({length:FXSLOTS}, (_, k) => k), at = []; was.splice(to, 0, was.splice(from, 1)[0]); was.forEach((o, k) => { at[o] = k; }); perfSlotsMoved(t, at); }
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
@@ -30985,7 +31039,7 @@ const ncSongHost = () => ({
   note:e => { if (tp.nc && tp.on && e) padBlink(e); },
   // PC5 (the playhead): one step of the engine's `rows` as the page's own queue item {t, pos[], bpm, tks, line}; t is seconds on performance.now() (the client worked the engine's frame to the page clock and added the output latency). frame() drains it as it drains the page engines' items. Kept in time order (a late clock map can reorder); capped when nothing drains it (another screen, the app hidden), as the page engines' queues are.
   cpuIn:(l, a) => { const now = performance.now(), p = cpu.nat; if (typeof l !== 'number' || !isFinite(l) || l < 0) return; const hasAvg = typeof a === 'number' && isFinite(a) && a >= 0, x = hasAvg ? a : l; cpu.nat = {v:p && now - p.t < 1500 ? p.v + (x - p.v) * 0.3 : x, pk:l, avg:hasAvg, t:now}; },   // NATIVE CPU (build 717; 5 Dec build 754): the clock event's load (the PEAK hold) and loadAvg (a ~1 s average, newer shells). The header shows the average, eased (0.3) so it does not jump; an older shell sends only the peak, which is then shown as before
-  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); if (RCD.sync) rcdStep(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); }
+  row:it => { if (!tp.nc || !tp.on || !it) return; if (rec.on) recHistNat(it); if (RCD.sync) rcdStep(it); const q = tp.q; let i = q.length; while (i > 0 && q[i - 1].t > it.t) i--; if (i === q.length) q.push(it); else q.splice(i, 0, it); if (q.length > 96 && (view !== 'tracker' || document.hidden)) q.splice(0, q.length - 96); if (loopQ) syncLoop(); }
 });
 function tStart(mode, o){
   // LOOP SEL STAYS ON (5 Dec, build 760): a song PLAY that has no loop of its own loops the rows LOOP SEL holds, whichever button or key started it; the native engine gets the same range through o.loop
@@ -31008,7 +31062,8 @@ function tStart(mode, o){
   if (!(o && o._warm) && !tp.on){ const slept = !!ctx && bgSus && ctx.state !== 'running'; rtInit(); const live = !bassOK.has(ctx) && (wkLazy() ? wkLiveWanted() : kit.voices.some((v, i) => v && isLivePad(i))), pend = playWaitFor(o), wake = slept ? ctx.resume().catch(() => {}) : null; if (live || pend || wake){ if (warmTok) return; const oo = Object.assign({}, o, {_warm:true}), tok = warmTok = {};
     Promise.race([Promise.all([...(live ? [bassReady(ctx)] : []), ...(pend || []), ...(wake ? [wake] : [])]), new Promise(r => setTimeout(r, pend ? FIRST_PLAY_WAIT_MS : 600))]).then(() => { if (warmTok === tok){ warmTok = null; if (!tp.on) tStart(mode, oo); } }); return; } }
   if (typeof varPrefetch === 'function') varPrefetch();   // MUT / GEN
-  if (mode === 'song' && loopPat && !(o && o.loop)){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
+  const lq = o && o.lq >= 0 ? o.lq : -1, lr = o && o.lr >= 0 && o.lr !== o.row ? o.lr : -1;   // (loopCarry: a queued loop stays queued; one moving to another row is set below, so the step carried on from is kept)
+  if (mode === 'song' && loopPat && !(o && o.loop) && lq < 0 && lr < 0){ o = Object.assign({}, o, {loop:{v:'pat', y0:o.row, y1:o.row}}); patRow = o.row; patCur = cs.song.y; loopQ = false; }   // LOOP: the pattern
   const wasOn = tp.on;   // REC: no count-in when PLAY jumps somewhere else mid-song
   if (!wasOn) try { llwLatch(); } catch(e){ tpLog('low latency latch', e); }   // LOW LATENCY (web, build 777): taken here, from stopped, and never mid-song
   if (lk) lk.restart = true; try { tStop(true); } finally { if (lk) lk.restart = false; }   // ABLETON LINK: a restart is no STOP for the peers
@@ -31019,7 +31074,7 @@ function tStart(mode, o){
   if (resume) o = Object.assign({}, o, {row:pz.row, at:pz.pos || null, atRef:pz.ref});   // (12 Nov) at: each track where it was (makeSeq)
   const r = rtInit(); if (wkLazy()) for (let t = 0; t <= NT; t++) wkFxAsk(t);   // phones: the effects a pattern command may use (a command typed since the last touch)
   // CHASE: the effect commands before the start row (the silent run, before the start time is set; what it found plays below, at the start)
-  let chs = null; if (mode === 'song' && o && (o.row | 0) > 0) try { const fx = {}; chs = chaseEvs(o.row | 0, 0, undefined, fx); if (fx.fx0) o = Object.assign({}, o, {fx0:fx.fx0}); } catch(e){ tpLog('chase', e); }   // (fx0: what FXS / FXV left, for the sequencer here and on the audio thread)
+  let chs = null; if (mode === 'song' && o && (o.row | 0) > 0) try { const fx = {}; chs = chaseEvs(o.row | 0, 0, undefined, fx); if (fx.fx0) o = Object.assign({}, o, {fx0:fx.fx0}); if (fx.st0) o = Object.assign({}, o, {st0:fx.st0}); } catch(e){ tpLog('chase', e); }   // (fx0: what FXS / FXV left, st0: tempo, LPB, groove, instruments; for the sequencer here and on the audio thread)
   const seq = makeSeq(S, mode, Object.assign({}, o, {live:true, freeBt}));   // live: chops never render on this thread (ensurePlay). freeBt: the FREE LFOs' persistent clock (build 736)
   if (!seq.alive()){ toast(mode === 'song' ? `Row ${rS(o.row, 3)} is empty. Put a sect on it, or move to a row that has some.` : 'Nothing to play here yet.'); draw(); return; }
   // Up to date, or the last render while the Worker finishes. A pad with no render at all (PLAY pressed straight
@@ -31055,6 +31110,7 @@ function tStart(mode, o){
   met.next = 0; rec.hist = []; if (ci) countIn(t0start - ci, recS.cnt, seq.bpm);
   if ([...S.tfx, S.mfx].some(A => (A || []).some(f => f && f.on && f.type === 'tgate'))){ fxRestartN++; rtAllFx(); }
   tp.fb0 = seq.fb0; Object.assign(tp, {on:true, mode, seq, q:[], pos:null, snd:null, bpm:seq.bpm, tks:seq.tks, st:0, loopV:o.loop ? o.loop.v : '', row0:mode === 'song' ? (o.row | 0) : 0, t0:t0start, lenTot:null, lenPre:0, hiRow:null});
+  if (lq >= 0){ loopQ = true; loopQY = lq; } else if (lr >= 0){ tp.loopV = 'pat'; seq.setLoop({v:'pat', y0:lr, y1:lr}); }   // (after tStop, which clears the queue)
   try { if (rt && rt.pl) rt.pl.pdcSync(true); moFxAt = -1e9; } catch(e){}   // LATENCY COMP AUTO: the delays come in with PLAY (before its first note sounds)
   try { pdcNotice(); } catch(e){}
   if (rsFirst){   // RESUME: the effect commands passed on the way, then the step it stopped on, now
@@ -31064,6 +31120,8 @@ function tStart(mode, o){
     tp.q.push({t:t0start, pos:rsFirst.pos, bpm:seq.bpm, tks:rsFirst.tks, line:rsFirst.line}); rcdStep(tp.q[tp.q.length - 1]);
   }
   if (chs) try { for (const e of chs){ e.t = seq.time; rt.pl.play(e); } } catch(e){ tpLog('chase', e); }   // CHASE: the effect commands before the start row
+  // ... and the tempo the song has there (TPO above the start row, or passed by RESUME's replay): the sequencer only tells the player of a change. Not under Link, which sets it.
+  if ((chs || rsFx) && !lkp && (seq.bpm !== S.bpm || seq.tks !== clamp(S.ticks || TICKS, 1, 32))) rt.pl.play({type:'tempo', t:t0start, bpm:seq.bpm, tks:seq.tks});
   tp.core = false;
   if (coreWanted() && core.ready && !core.bad && !(o && o.page)) coreStart(mode, o, t0start, rsFirst ? {ref:pz.ref, row:pz.row, step:pz.step} : null);
   pbStopCancel(); rkReset(); pbLog('PLAY ' + mode + ' · ' + pbState()); pbLvReset(); pbTracks('PLAY'); setTimeout(() => { if (tp.on) pbLog(`4 s into PLAY: level ${pbLevel()}`); }, 4000);   // (9 Nov: to compare Latency settings)   // not loaded yet: this PLAY as before, the core loads at STOP
@@ -31100,13 +31158,13 @@ const CHN_RESET = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 
 const CHASE_T = new Set(['fxc', 'chc', 'mvol', 'tvl', 'tpn', 'eng']);   // (eng: a live engine's commanded / modulated state, 10 Nov)
 function chaseEvs(row, at, seed, fx){
   const pre = makeSeq(S, 'song', {row:0, once:true, seed}); if (!pre.alive()) return [];
-  const last = new Map(); let guard = 0, st = null, hit = false; if (fx) pre.fxTap = v => { st = v; };
+  const last = new Map(); let guard = 0, st = null, run = null, hit = false; if (fx) pre.fxTap = v => { st = v; run = pre.stOut(); };
   while (pre.alive() && guard++ < 20000){
     const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
     if (rows.length && Math.min(...rows) >= row){ hit = true; break; }
     for (const e of r.evs) if (CHASE_T.has(e.type)) last.set(e.type + ':' + e.track + ':' + (e.p || ''), e);
   }
-  if (fx){ if (!hit) st = pre.fxOut(); if (st) fx.fx0 = st; }   // FXS / FXV (22 Dec): the sequencer's own state as the step that reaches the row begins (its own commands are not counted, a wake or a JMP onto the row is), for the sequencer that starts there (makeSeq: o.fx0 / fxIn)
+  if (fx){ if (!hit){ st = pre.fxOut(); run = pre.stOut(); } if (st) fx.fx0 = st; if (run) fx.st0 = run; }   // FXS / FXV (22 Dec): the sequencer's own state as the step that reaches the row begins (its own commands are not counted, a wake or a JMP onto the row is), for the sequencer that starts there (makeSeq: o.fx0 / fxIn)
   return [...last.values()].map(e => Object.assign({}, e, {t:at}));
 }
 // RESUME and the hand-over (tStart) keep the last of each of these that their replay passes, and (22 Dec) the last fxp of each track, slot and setting (FXV, and what the replay's first step carried over)
@@ -31375,6 +31433,7 @@ function rkTick(){
 function pumpRun(){
   if (!tp.on) return;
   if (tp.stopAt != null && ctx.currentTime >= tp.stopAt - 0.005) return tStop();   // EXACT STOP: its time has come
+  if (loopQ) syncLoop();   // QUEUED LOOP (audit S9): draw() alone never saw it off the tracker screen or with the screen off
   if (tp.core) return corePump();   // THUNDER CORE: the audio thread steps the song; this tick only books MIDI clock, LFOs, clicks
   audioWake = performance.now();
   { const P = PB.pg || (PB.pg = {n:0, gap:0, lead:9, re:0, skip:0, rs:0, rsS:0, w:0}), w = Date.now() / 1000; if (P.w){ P.gap = Math.max(P.gap, w - P.w); if (w - P.w > 0.4) pbLog(`stall ${(w - P.w).toFixed(2)} s · last touch or key ${((performance.now() - workT) / 1000).toFixed(1)} s ago · ${tv} ${apF || ''} · ` + pbState()); } P.w = w; P.n++; if (tp.seq.alive()) P.lead = Math.min(P.lead, tp.seq.time - ctx.currentTime); }
@@ -31431,7 +31490,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'qu1x8z';
+const CORE_REV = '1nmtlhe';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -31549,7 +31608,7 @@ document.addEventListener('visibilitychange', coreLead);
 // After an edit: the song again (in place, so the running sequencer reads it), at most every 40 ms
 function coreSong(){ if (!tp.core || !core.mir || core.sT) return;   // only while the core plays (BATTERY): PLAY syncs the rest
   core.sT = setTimeout(() => { core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); }, 100); }
-const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect', 'fx0']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
+const coreO = o => { const oo = {}; for (const k of ['row', 'loop', 'once', 'only', 'track', 'phrase', 'sect', 'fx0', 'st0', 'at', 'atRef']) if (o && o[k] != null) oo[k] = o[k]; if (freeBt > 0) oo.freeBt = freeBt; return oo; };   // at / atRef: RESUME's positions, each track on its own row (the page's sequencer has them). freeBt: the FREE LFOs' clock goes to the audio thread's sequencer too (build 736)
 /* RESUME_PREP: a RESUME's replay up to the step the song stopped on was run in the core's PLAY message (the audio thread, up
    to 4096 steps in one go). The core is told first, before this page's own replay, and runs its copy a millisecond a block
    meanwhile (core-processor.js RESUME_SPREAD); PLAY then finds it done, or finishes it as before. false: as before. */
@@ -31695,7 +31754,7 @@ function seqHandover(){
   const P = q ? q.pos : tp.pos; if (!P) return false;
   const ref = P.findIndex((p, i) => p && p.row >= 0 && i !== MT); if (ref < 0) return false;
   const rz = {ref, row:P[ref].row, step:P[ref].step, pos:P}, rzT = q ? q.t : null, t0 = ctx.currentTime, w0 = performance.now();
-  handing = {}; try { tStop(true); tStart('song', {row:rz.row, rz, rzT, page:true}); } finally { handing = null; }
+  const lc = loopCarry(); handing = {}; try { tStop(true); tStart('song', Object.assign({row:rz.row, rz, rzT, page:true}, lc)); } finally { handing = null; }
   // the core plays on up to the page's first step, then stops there and is unplugged
   const T0 = tp.q[0] ? tp.q[0].t : ctx.currentTime; PB.handT0 = T0; PB.handW = performance.now();
   try { core.node.port.postMessage({op:'stop', at:T0, rel:true}); } catch(e){}
@@ -31718,9 +31777,9 @@ function pbClock(){ if (!tp.on || !tp.core || !ctx || core.bad || ctx.state !== 
 function coreFail(self){
   core.bad = true; core.badN = (core.badN || 0) + 1; core.hk = null; core.okN = 0; let row = -1, ref = -1; const P = posNow() || []; P.forEach((q, i) => { if (q && i !== MT && q.row > row){ row = q.row; ref = i; } }); if (row < 0) for (const q of P) if (q && q.row > row) row = q.row;
   const at = ref >= 0 ? P.map(q => q && {row:q.row, phrase:q.phrase, cr:q.cr, step:0}) : null;   // (12 Nov) each track on its own row (the song restarts at the top of the furthest row, so no steps)
-  const mode = tp.mode;
+  const mode = tp.mode, lc = loopCarry();
   pbLog('switched to the page sequencer from row ' + row + (self ? ' (the audio-thread sequencer stopped itself: ' + self.why + ')' : '')); try { tStop(true); } catch(e){ tpLog('stop on hand-over to page sequencer', e); } try { coreDrop(); } catch(e){}
-  if (row >= 0 && mode === 'song') tStart('song', at ? {row, at, atRef:ref} : {row});
+  if (row >= 0 && mode === 'song') tStart('song', Object.assign(at ? {row, at, atRef:ref} : {row}, lc));
   const moved = row >= 0 && mode === 'song';
   const err = !!(self && /^error:|^processor error$/.test(self.why)); if (err) core.err = true;   // a fault in the sequencer, not the clock: no coming back this session
   const back = !err && core.badN < CORE_BAD_MAX ? 'Tight timing comes back once the clock has been steady for a while.' : 'PLAY uses Classic until you reload the app.';
@@ -32509,7 +32568,7 @@ function stemName(t, notes){
    Returns null when plan stopped it, else {sr, evs, notes, tracks, N, getB, chs (the mix, cut and levelled), pk (its peak before), cut, scale (the same two for a stem of the same length)}. */
 async function renderPipe(o){
   const sr = ex.sr, w = walkSong({S:o.S, row:o.row, seed:o.seed, maxTime:o.maxTime, maxSteps:100000}), alive = w.seq.alive(), pg = o.progress ? rprog : null;
-  const fx = {}, evs = alive && o.chase && (o.row | 0) > 0 ? chaseEvs(o.row | 0, w.t0, o.seed, fx) : []; if (fx.fx0 && w.seq.fxIn) w.seq.fxIn(fx.fx0);   // CHASE: the effect commands before RENDER FROM (fx0: what FXS / FXV left; the sequencer sends it with its first step)
+  const fx = {}, evs = alive && o.chase && (o.row | 0) > 0 ? chaseEvs(o.row | 0, w.t0, o.seed, fx) : []; if (fx.fx0 && w.seq.fxIn) w.seq.fxIn(fx.fx0); if (fx.st0 && w.seq.stIn){ w.seq.stIn(fx.st0); if (w.seq.bpm !== o.S.bpm || fx.st0.tks) evs.push({type:'tempo', t:w.t0, bpm:w.seq.bpm, tks:w.seq.tks}); }   // CHASE: the effect commands before RENDER FROM (fx0: what FXS / FXV left; the sequencer sends it with its first step)
   w.run(r => { for (const e of r.evs) evs.push(e); });
   const notes = evs.filter(e => e.type === 'note' && kit.voices[e.pad] && (!o.only || o.only.includes(e.track)));   // (a slot the kit doesn't have is silent)
   const tracks = await o.plan(notes, alive, sr); if (!tracks) return null;
@@ -32525,14 +32584,15 @@ async function renderPipe(o){
   const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr);
   if (pg){ pg.step(0.15, `Rendering the mix (${(N0 / sr).toFixed(1)} s${tail ? ' + effect tails' : ''})…`); await idle(); pg.check(); passProg = f => pg.set(f); }
   let chs; try { chs = await pass(o.only ? evs.filter(e => e.track == null || o.only.includes(e.track) || e.track === MT) : evs, new Set(tracks), N, sr, getB, o.master && S.limiter, o.master); } finally { passProg = null; }
-  let len = N;
+  let len = N, ring = false;   // ring: still sounding where the 8 s of tail run out
   if (tail){
     let pk0 = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
     const th = Math.max(pk0 * 1e-4, 1e-6); let last = N0;
     for (const ch of chs) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > th){ last = i; break; }
-    len = Math.min(N, last + Math.round(sr * 0.05));
+    len = Math.min(N, last + Math.round(sr * 0.05)); ring = last + Math.round(sr * 0.05) >= N;
   }
-  const cut = c => { if (len === N) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * 0.02));
+  // A tail still ringing at the limit fades over its last second (audit A2: it stopped dead, as the short fade was skipped just then).
+  const cut = c => { if (len === N && !ring) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * (ring ? 1 : 0.02)));
     for (const ch of out) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; return out; };
   chs = cut(chs);
   let pk = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
@@ -33678,7 +33738,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 924;
+const BUILD = 925;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -34144,6 +34204,7 @@ function setTracks(mono, poly){
    the song goes to the core now (not at its 100 ms) and the voices still sounding at a number that now holds another track are cut: they would ring through its
    effects, or none. The sequencers move their per-track state by S.tid. (The native engine does the same when it takes the song: live_host.cpp.) */
 function tracksMovedLive(was){
+  try { moTracksMoved(was); } catch(e){ tpLog('tracks moved: MIDI notes', e); }
   try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); } } catch(e){ tpLog('tracks moved: core', e); }
   for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
     try { if (rt && rt.pl && ctx) rt.pl.play({type:'stp', t:ctx.currentTime, track:t}); } catch(e){ tpLog('tracks moved: voices', e); }
@@ -35083,7 +35144,7 @@ function projRows(){
       info:() => 'KEY FOLLOW instruments (INST) play in this scale: a note outside it goes to the nearest note of it (the phrase keeps what you wrote). OFF: every note as written'},
     {l:'SCALE ROOT', opts:true, get:() => S.sroot | 0, set:v => S.sroot = v, min:0, max:11, d:0, fmt:v => ROOTS[v], info:() => 'The note the SCALE starts on'},
     {l:'SWING NOTE', opts:true, get:() => clamp(S.swingB || 2, 1, 7), set:v => S.swingB = v, tap:() => S.swingB = (S.swingB || 2) % 7 + 1, min:1, max:7, d:2, fmt:v => SWINGB[v - 1],
-      info:() => 'MPC swing note value: the beat the swing lands on (the hardware’s 1/16, 1/16T, 1/8, 1/8T… settings). 16ths pairs steps 2 3, 6 7…; 8ths pairs 1 2, 3 4…'},
+      info:() => 'How many steps the swing holds long, then short: 8ths and 16ths 1, Triplet and Dotted-8th 2, Half and Wide-6 3, Wide-7 4. The tempo stays the same'},
     {l:'LIMITER', sec:'Mastering', gap:true, get:() => S.limiter ? 1 : 0, set:v => S.limiter = !!v, min:0, max:1, tog:true, d:1, fmt:onOff, after:rtRoute, info:() => 'Catches peaks on the master. Renders use it on the mix only, so stems stay clean'},
     {l:'MASTER', get:() => S.master, set:v => S.master = v, min:0, max:255, big:16, d:255, after:rtRoute, info:v => 'Master level ' + dB(curve(v)) + ' into the limiter (the master phrase’s VOL moves it) · OUT is the fader after it'},
     // GAIN STAGING (27 Oct): the master fader, after the limiter (the Mixer's OUT and its bar, the bottom panel's master strip)
@@ -36346,7 +36407,14 @@ let loopPat = false, patRow = -1, patCur = -1;
 // LOCKED AT THE PRESS (27 Dec, owner: "Lock to that row"): the row is taken once (loopQY); the cursor may move afterwards (you, or FOLLOW dragging it to the playing row) without moving the target. LOOP again cancels.
 let loopQ = false, loopQY = -1;
 function loopQPick(){ const r = S.song[cs.song.y]; return r && r.some(v => v >= 0) ? cs.song.y : songRow(); }
-function loopQReached(y){ const P = posNow(); return !!(P && P.some(q => q && q.phrase >= 0 && q.row === y)); }
+function loopQReached(y){ const P = posNow(); if (P && P.some(q => q && q.phrase >= 0 && q.row === y)) return true;
+  // OFF SCREEN (audit S9): frame() isn't draining tp.q there, so tp.pos is old: each track's newest row already heard (of the last second)
+  const now = tp.nc ? performance.now() / 1000 : ctx ? ctx.currentTime : 0, seen = new Set();
+  for (let i = tp.q.length - 1; i >= 0; i--){ const e = tp.q[i]; if (e.t > now) continue; if (e.t < now - 1) break;
+    for (let t = 0; t < e.pos.length; t++){ const q = e.pos[t]; if (q && !seen.has(t)){ seen.add(t); if (q.phrase >= 0 && q.row === y) return true; } } }
+  return false; }
+// LOOP through a hand-over or a core that is let go (audit S9), as tStart's options: lq the row still queued, lr the row looping (it may not be the one playing yet)
+const loopCarry = () => ({lq:loopQ ? loopQY : -1, lr:tp.loopV === 'pat' ? patRow : -1});
 function patPlayRow(){ const P = posNow(); if (P){ const q = P[cTrack] && P[cTrack].phrase >= 0 ? P[cTrack] : P.find(x => x && x.phrase >= 0); if (q && q.row >= 0) return q.row; } return cs.song.y; }
 function patLoopRow(){ if (patCur !== cs.song.y){ patCur = cs.song.y; if (patRow >= 0) patRow = cs.song.y; } if (patRow < 0) patRow = patPlayRow(); return patRow; }
 function toggleLoopPat(){
@@ -45644,6 +45712,14 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [925, '28 Dec', ['Song: a row where no track carries on from the row before is no longer skipped (it also ended renders early and stopped a looped selection)',
+    'Swing is the same in a song, a chain and a phrase on its own, and no SWING NOTE setting changes the tempo any more. A phrase played alone, and songs on 8ths, Triplet, Half or the Wide settings, may sound different',
+    'An LPB command in a track column changes every track together, from the end of the step',
+    'Starting below the top of the song, RESUME and locking the phone keep the tempo, LPB, groove and instruments the rows above set; RESUME on the audio-thread sequencer keeps each track’s place; a queued LOOP works off screen',
+    'Moving an effect to another slot takes its LFOs, macros, scenes and locks with it',
+    'A MIDI controller unplugged while a key is held no longer leaves the note sounding; changing track counts while playing no longer hangs MIDI notes',
+    'A render whose effect tail still rings after 8 seconds fades out instead of stopping dead',
+    'chains: a Sidechain Out fed through Send / Receive works in the song, a Resample tapped off a chain records, and Resample no longer makes its buffers on the beat it starts recording']],
   [924, '28 Dec', ['Save to Drive no longer replaces a different song that has the same name: it asks (Keep both / Replace it), and remembers which Drive file a project is',
     'A kit slot per track: changing MONO / POLY TRACKS no longer loses the sound of a track that moves past the end of the kit, and Undo / Redo of the change put every track’s sound back',
     'Duplicate track no longer takes a bus, or a track that only has effects, chains or mixer settings, as free',
