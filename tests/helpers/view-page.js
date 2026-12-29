@@ -34,9 +34,11 @@ const PRE = base => {
   var esc = String, setText = () => {}, bpmTxt = String, ico = () => '', fxCount = () => 0, chainsTracks = () => [], playKeySwap = () => true, fmtLen = () => '', COARSE = false, COARSE_PT = false, playDraw = false, sdrag = null, drag = null, scrAdd = () => {}, patFit = () => {}, sxLaneDraw = () => {}, nbOn = false, sckUsesOf = () => [], chnTx = () => '--', fxShort = () => '', fxList = () => '', mstOn = () => false, isPolyT = t => t >= 8 && t < NT;`;
 };
 const MORE = { real: REAL, pre: PRE };
+const mores = new Map();   // (o.real: more of the page run for real, for one test file)
+const more = names => { if (!names) return MORE; const k = names.join(' '); if (!mores.has(k)) mores.set(k, { real: REAL.concat(names), pre: PRE }); return mores.get(k); };
 
 function viewPage(o = {}) {
-  const p = page({ more: MORE });
+  const p = page({ more: more(o.real) });
   p.ev(`busPlan.m = {on:false, v:null}; apReady = true; beside = ${o.beside !== false}; pattern = ${!!o.pattern}; followMode = ${o.follow == null ? 0 : o.follow}; apF = null; apSel = null; arrBack = null; workT = arrActT = arrHandT = arrTouchT = navT = -1e9; T = 1e6;
     for (let y = 8; y < 120; y++) S.song[y][y % 3] = [0, 1, 0x10][y % 3];`);   // (a song long enough to page: rows 8 to 119, one block each)
   p.ev(o.setup || `tv = '${o.tv || 'phrase'}'; cTrack = 0; cPhrase = 0; cSect = 0; draw(); flush();`);
