@@ -422,6 +422,16 @@ function makeSeq(S, mode, o){
   if (mode === 'song'){ for (let t = 0; t <= MT; t++){ const T = tr[t]; T.row = loop ? clamp(o.row, loop.y0, loop.y1) : o.row; if ((t < (S.ntr || 16) || t === MT) && S.song[T.row][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } } }   // o.only: BUS PLAY's tracks
   else if (mode === 'sect'){ const T = tr[o.track]; T.on = true; if (loop) T.cr = loop.y0; settle(T, o.track); }
   else { const T = tr[o.track]; T.on = true; if (loop) T.step = loop.y0; settle(T, o.track); }
+  /* CHASE (running state, audit S4): a song started below the top also takes what the rows above set for the sequencer itself: tempo (TPO), ticks (TIC, which
+     grooves count in), LPB, groove (GGR for the song, GRV a track) and each track's last instrument (rows with a blank one play it). chaseEvs reads it from its
+     silent run (stOut, as the reaching step begins) and hands it on as o.st0, or by stIn. null: the rows above changed none of them. */
+  api.stOut = () => { const s = {}, L = []; if (api.bpm !== S.bpm) s.bpm = api.bpm; if (api.tks !== clamp(S.ticks || TICKS, 1, 32)) s.tks = api.tks; if (api.lpb) s.lpb = api.lpb; if (api.grv) s.grv = api.grv.slice();
+    for (let t = 0; t <= MT; t++){ const T = tr[t]; if (T.on && (T.inst || T.grv)) L.push([t, T.inst, T.grv && T.grv.slice()]); }   // (T.on: a silent track wakes with none)
+    if (L.length) s.tr = L; return Object.keys(s).length ? s : null; };
+  api.stIn = s => { if (mode !== 'song' || !o || !((o.row | 0) > 0) || !s) return;
+    if (s.bpm > 0) api.bpm = s.bpm; if (s.tks) api.tks = s.tks; if (s.lpb) api.lpb = s.lpb; if (s.grv) api.grv = s.grv.slice();
+    for (const q of s.tr || []) if (tr[q[0]]){ tr[q[0]].inst = q[1] | 0; tr[q[0]].grv = q[2] ? q[2].slice() : null; } };
+  if (o && o.st0) api.stIn(o.st0);
   // EACH TRACK WHERE IT WAS (12 Nov, owner: "please fix"; found with the wrap bug): a hand-over to the page sequencer, a core that is let go and
   // RESUME started every track on the reference track's song row, so a track that had run ahead (its patterns are shorter) jumped back. o.at is
   // the positions the song had ({row, phrase, step} per track, tp.pos), o.atRef the reference track (it starts at the top of o.row, as before).
@@ -429,7 +439,7 @@ function makeSeq(S, mode, o){
   if (mode === 'song' && o.at && !loop && !o.only){ const R = o.at[o.atRef];
     if (R && R.row === o.row) for (let t = 0; t <= MT; t++){ const q = o.at[t], T = tr[t];
       if (!q || t === o.atRef || !(q.row >= 0 && q.row < 256) || q.row === R.row || !(t < (S.ntr || 16) || t === MT)) continue;
-      Object.assign(T, fresh(), {row:q.row}); const cid = S.song[q.row] ? S.song[q.row][t] : -1, c = cid >= 0 ? S.chains[cid] : null; if (!c) continue;
+      Object.assign(T, fresh(), {row:q.row, inst:T.inst, grv:T.grv}); const cid = S.song[q.row] ? S.song[q.row][t] : -1, c = cid >= 0 ? S.chains[cid] : null; if (!c) continue;
       // (review) the chain row it was on (q.cr) when that row still holds its phrase, else the first row with that phrase (a chain can hold a phrase twice)
       let cr = 0; if (q.cr >= 0 && c[q.cr] && c[q.cr][0] === q.phrase && q.phrase >= 0) cr = q.cr; else for (let k = 0; k < c.length; k++) if (c[k] && c[k][0] === q.phrase && q.phrase >= 0){ cr = k; break; }
       // (review) by time, not by step counts: phrases can have different lines per beat, so each side's steps are turned into seconds first
