@@ -41,7 +41,8 @@ for (const file of ['waves/index.html', 'chains/index.html']) {
     const cls = X.extract(file, 'PatchStore');
     const make = (embed, { failHand = () => false, lsFull = false } = {}) => {
       const store = {}, calls = { hand: 0 }, logs = [];
-      const c = sandbox({ STORE_KEY: 'k', BAK_KEY: 'b', MAX_BAK: 5, EMBED: embed, MX: { on: false }, setTimeout: () => 0, clearTimeout() {}, tpLog: w => logs.push(w),
+      const c = sandbox({ document: { getElementById: () => null, createElement: () => ({ style: {}, addEventListener() {} }), body: { append() {} } },   // (the standalone editor's storage-full notice)
+        STORE_KEY: 'k', BAK_KEY: 'b', MAX_BAK: 5, EMBED: embed, MX: { on: false }, setTimeout: () => 0, clearTimeout() {}, tpLog: w => logs.push(w),
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (lsFull) throw new Error('QuotaExceededError'); store[k] = v; } },
         TW: embed ? { save: () => { calls.hand++; if (failHand(calls.hand)) throw new Error('hand-off failed'); } } : null });
       vm.runInContext(cls + '\nthis.PatchStore=PatchStore;', c); return { p: new c.PatchStore({ meta: {}, modules: [] }), calls, logs, store };
@@ -61,7 +62,7 @@ for (const file of ['waves/index.html', 'chains/index.html']) {
 test('sample prune: frees impulse responses nothing refers to, keeps those the song, undo history or presets do', () => {
   const blk = cut('index.html', /setInterval\(\(\) => \{\n  try \{\n    if \(\(typeof tp !== 'undefined' && tp\.on\) \|\| smpHeld\.size < 8\) return;[\s\S]*?\n\}, 60000\);/, 'the 60 s prune');
   const body = blk.replace(/^setInterval\(/, '(').replace(/, 60000\);$/, ')');
-  const run = state => { const logs = []; const c = sandbox(Object.assign({ tp: { on: false }, kit: { voices: [] }, undo: { past: [], future: [] }, S: { presets: {}, irs: [] }, smpHeld: new Map(), IRDATA: new Map(), tpLog: w => logs.push(w) }, state)); vm.runInContext('this.cb=' + body, c); c.cb(); c.logs = logs; return c; };
+  const run = state => { const logs = []; const c = sandbox(Object.assign({ tp: { on: false }, kit: { voices: [] }, undo: { past: [], future: [] }, S: { presets: {}, irs: [] }, smpHeld: new Map(), IRDATA: new Map(), DSK: 'd', KIT_RESCUE: 'r', localStorage: { getItem: () => null }, tpLog: w => logs.push(w) }, state)); vm.runInContext('this.cb=' + body, c); c.cb(); c.logs = logs; return c; };
   const fill = (m, ids) => ids.forEach(i => m.set(i, new Float32Array(4))), held = () => { const h = new Map(); fill(h, 'abcdefgh'.split('')); return h; };
   let ir = new Map(); fill(ir, ['cur', 'old1', 'old2']); let c = run({ smpHeld: held(), IRDATA: ir, S: { presets: {}, irs: [{ L: { ref: 'cur' } }] } });
   assert.ok(c.IRDATA.has('cur') && !c.IRDATA.has('old1') && !c.IRDATA.has('old2'), 'current kept, previous songs freed (the leak)');

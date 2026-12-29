@@ -202,10 +202,11 @@ struct Seq::Tr {
   int cut = -1, dec = -1, cAtk = -1, cRel = -1 /* -1: null / undefined */, res = 0; bool rsg = false;
   int eng = 0 /* 0 none yet, 1 '' (unknown), 2 engC / engO */; double engC[5], engO[7]; bool mut = false;
   // the step components (build 704): fresh() resets these (ramp is the session counters' Cnt::Ramp, reset with nth)
-  int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far (the swing slot); gj: GTO jumped this pass
+  int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far this pass (swingLines); gj: GTO jumped this pass
   int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value, a muted block's too, -1 none
   int16_t fxvh[16][16];   // the last FXV value (slot, param) SENT, -1 none: not in fresh (makeSeq's T.fxvh; CHASE)
   int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
+  int hhop = -1, hgto = -1;   // S8: an HLD row's HOP / GTO, kept from its one read for the step the hold ends on (T.hhop / T.hgto: not in fresh)
   Tr() { std::memset(fxvh, 0xff, sizeof fxvh); }
 };
 struct Seq::Fx {
@@ -436,14 +437,16 @@ void Seq::buildCounters() {
       for (int k = FX0; k < RW; k += 2) if (r[k] == NTH || r[k] == CND || r[k] == REP || r[k] == RUP || r[k] == RDN) { rowSlot_[i] = R.slotFor((uint32_t)(pid * PROWS + s)); break; } } }
   nthK_ = R.nSlots_;
   chunks_.reset(new SeqCountChunk*[kSeqMaxChunks]); R.copyChunks(chunks_.get());
-  for (int t = 0; t < kSeqTracks; t++) trGen_[t] = trC1Gen_[t] = 1;
+  for (int t = 0; t < kSeqTracks; t++) trGen_[t] = trC1Gen_[t] = trJGen_[t] = 1;
   arpPool_.reset(new double[(size_t)kSeqTracks * kSeqArpMax * 2]());
 }
-uint32_t* Seq::nthSlot(int t, int pid, int step, Cnt k) {
+uint32_t* Seq::nthSlot(int t, int pid, int step, Cnt k) { uint32_t* p = cntRaw(t, pid, step, k); if (!p) dropped_++; return p; }
+uint32_t* Seq::cntRaw(int t, int pid, int step, Cnt k) {
   const int32_t off = pid >= 0 && pid < kNPH ? S_.phraseOff[(size_t)pid] : -1; const int slot = off >= 0 && step >= 0 && step < PROWS ? rowSlot_[(size_t)off / RW + (size_t)step] : -1;
   SeqCountChunk* ch = slot >= 0 ? chunks_[(size_t)slot >> 8] : nullptr;
-  if (!ch) { dropped_++; return nullptr; }
+  if (!ch) return nullptr;
   const size_t i = (size_t)t * kSeqChunkSlots + ((size_t)slot & (kSeqChunkSlots - 1));
+  if (k == Cnt::JNth || k == Cnt::JC1) { if (ch->jgen[i] != trJGen_[t]) { ch->jgen[i] = trJGen_[t]; ch->jnth[i] = 0; ch->jc1[i] = 0; } return k == Cnt::JNth ? &ch->jnth[i] : &ch->jc1[i]; }   // (RST only: J.nth.clear(); J.c1 = null)
   if (k == Cnt::C1) { if (ch->c1gen[i] != trC1Gen_[t]) { ch->c1gen[i] = trC1Gen_[t]; ch->c1[i] = 0; } return &ch->c1[i]; }
   if (ch->gen[i] != trGen_[t]) { ch->gen[i] = trGen_[t]; ch->nth[i] = 0; ch->ramp[i] = 0; }   // nth and ramp: fresh() and RST clear both
   return k == Cnt::Ramp ? &ch->ramp[i] : &ch->nth[i];
@@ -495,7 +498,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   buildCounters();
   for (int t = 0; t < kSeqTracks; t++) fresh(tr_[t]);
   buildBus(); buildPerf(); buildParts(); buildChase();
-  bpm_ = S_.bpm; tks_ = ci(S_.ticks ? S_.ticks : TICKS, 1, 32);
+  bpm_ = btBpm_ = S_.bpm; tks_ = ci(S_.ticks ? S_.ticks : TICKS, 1, 32);
   PL_ = o_.live && !o_.sim;
   Tr* tr = tr_.get();
   wakeOk_ = mode_ == SeqMode::Song && (once_ || o_.live || o_.wake);   // o_.wake: the native live host's PLAY (it keeps live false): seq-core.js:394 wakes in the page's live play
@@ -505,11 +508,13 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
     for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.row = hasLoop_ ? ci(o_.row, loopY0_, loopY1_) : o_.row;
       if ((t < ntr_ || t == MT) && songCell(T.row, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
   } else if (o_.track >= 0 && o_.track < kSeqTracks) { Tr& T = tr[o_.track]; T.on = true; if (hasLoop_) { if (mode_ == SeqMode::Sect) T.cr = loopY0_; else T.step = loopY0_; } settle(T, o_.track); }
+  if (o_.fx0) stIn(*o_.fx0);   // CHASE (S4): the tempo, ticks, LPB, grooves and instruments the rows above left (makeSeq: o.st0)
   // EACH TRACK WHERE IT WAS (o.at / o.atRef)
   if (mode_ == SeqMode::Song && o_.hasAt && !hasLoop_ && !o_.hasOnly && o_.atRef >= 0 && o_.atRef < kSeqTracks) { const SeqAt& R = o_.at[o_.atRef];
     if (R.valid && R.row == o_.row) for (int t = 0; t <= MT; t++) { const SeqAt& q = o_.at[t]; Tr& T = tr[t];
       if (!q.valid || t == o_.atRef || !(q.row >= 0 && q.row < 256) || q.row == R.row || !(t < ntr_ || t == MT)) continue;
-      fresh(T); T.row = q.row; const int cid = songCell(q.row, t); const int16_t* c = S_.chain(cid); if (!c) continue;
+      { const int inst = T.inst; const bool hg = T.hasGrv; const int g0 = T.grv[0], g1 = T.grv[1]; fresh(T); T.inst = inst; T.hasGrv = hg; T.grv[0] = g0; T.grv[1] = g1; }   // (S4: it keeps its instrument and groove)
+      T.row = q.row; const int cid = songCell(q.row, t); const int16_t* c = S_.chain(cid); if (!c) continue;
       int cr = 0; if (q.cr >= 0 && q.cr < kChainRows && c[q.cr * 2] == q.phrase && q.phrase >= 0) cr = q.cr; else for (int k = 0; k < kChainRows; k++) if (c[k * 2] == q.phrase && q.phrase >= 0) { cr = k; break; }
       const int pid = c[cr * 2]; const double line = 60 / bpm_ / plpbOf(pid), lineR = 60 / bpm_ / plpbOf(R.phrase), dt = q.step * line - R.step * lineR, d = js_round(dt / line);
       T.on = true; T.cr = cr;
@@ -526,6 +531,18 @@ void Seq::fxIn(std::shared_ptr<const SeqFx0> f) {
     if (f->hasFxs[t]) { T.hasFxs = true; T.fxsS = f->fxsS[t]; T.fxsP = f->fxsP[t]; }
     for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) { if (f->fxvv[t][s][p] >= 0) T.fxvh[s][p] = f->fxvv[t][s][p]; if (f->fxsw[t][s][p] >= 0) T.fxvv[s][p] = f->fxsw[t][s][p]; } }
   fx0_ = std::move(f); fx0Pending_ = true;
+}
+void Seq::stIn(const SeqFx0& f) {
+  if (mode_ != SeqMode::Song || !(o_.row > 0) || !f.st) return;
+  if (f.hasBpm && f.bpm > 0) bpm_ = f.bpm; if (f.hasTks && f.tks) tks_ = f.tks; if (f.lpb) { hasLpb_ = true; lpb_ = f.lpb; } if (f.hasGrv) { hasGrv_ = true; grv_[0] = f.grv[0]; grv_[1] = f.grv[1]; }
+  for (int t = 0; t < kSeqTracks; t++) if (f.trHas[t]) { Tr& T = tr_[t]; T.inst = f.trInst[t]; T.hasGrv = f.trHasGrv[t]; T.grv[0] = f.trGrv[t][0]; T.grv[1] = f.trGrv[t][1]; }
+}
+void Seq::stOut(SeqFx0& f) const {
+  f.hasBpm = bpm_ != S_.bpm; f.bpm = f.hasBpm ? bpm_ : 0; f.hasTks = tks_ != ci(S_.ticks ? S_.ticks : TICKS, 1, 32); f.tks = f.hasTks ? tks_ : 0; f.lpb = hasLpb_ ? lpb_ : 0;
+  f.hasGrv = hasGrv_; f.grv[0] = hasGrv_ ? grv_[0] : 0; f.grv[1] = hasGrv_ ? grv_[1] : 0; bool any = f.hasBpm || f.hasTks || f.lpb || f.hasGrv;
+  for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr_[t]; f.trHas[t] = T.on && (T.inst || T.hasGrv);   // (T.on: a silent track wakes with none)
+    f.trInst[t] = f.trHas[t] ? T.inst : 0; f.trHasGrv[t] = f.trHas[t] && T.hasGrv; f.trGrv[t][0] = f.trHasGrv[t] ? T.grv[0] : 0; f.trGrv[t][1] = f.trHasGrv[t] ? T.grv[1] : 0; if (f.trHas[t]) any = true; }
+  f.st = any;
 }
 bool Seq::fxOut(SeqFx0& f) const {
   f.any = false;
@@ -550,13 +567,13 @@ bool Seq::takeOver(const Seq& old) {
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
   for (size_t t = 0; t < (size_t)kSeqTracks; t++) for (size_t i = 0; i < (size_t)kLfN; i++) lfS_[t * kLfN + i] = old.lfS_[(size_t)from[t] * kLfN + i];   // MOD build 2: the LFOs' trigger / depth state goes on
-  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
+  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; btBpm_ = old.btBpm_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
   mrand_ = old.mrand_; seeded_ = old.seeded_; rbase_ = old.rbase_; hasRbase_ = old.hasRbase_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
   hasGscl_ = old.hasGscl_; gsclScale_ = old.gsclScale_; gsclRoot_ = old.gsclRoot_;
   hasLoop_ = old.hasLoop_; loopY0_ = old.loopY0_; loopY1_ = old.loopY1_;
   pfXf_ = old.pfXf_; pfFill_ = old.pfFill_; pfPart_ = old.pfPart_; perfFirst_ = old.perfFirst_;
-  for (int t = 0; t < kSeqTracks; t++) { std::memcpy(pnoHas_[t], old.pnoHas_[from[t]], sizeof pnoHas_[t]); std::memcpy(pno_[t], old.pno_[from[t]], sizeof pno_[t]); trGen_[t] = old.trGen_[from[t]]; trC1Gen_[t] = old.trC1Gen_[from[t]]; }
+  for (int t = 0; t < kSeqTracks; t++) { std::memcpy(pnoHas_[t], old.pnoHas_[from[t]], sizeof pnoHas_[t]); std::memcpy(pno_[t], old.pno_[from[t]], sizeof pno_[t]); trGen_[t] = old.trGen_[from[t]]; trC1Gen_[t] = old.trC1Gen_[from[t]]; trJGen_[t] = old.trJGen_[from[t]]; }
   badSets_ = old.badSets_; chopped_ = old.chopped_; chopSkipped_ = old.chopSkipped_; chopNoHits_ = old.chopNoHits_; chopStretched_ = old.chopStretched_; dropped_ = old.dropped_; maxEvs_ = old.maxEvs_; maxArp_ = old.maxArp_;
   // what the JS computes once, at PLAY (ruling 1): the idle-LFO set and the INS clamp stay the PLAY's (the bus set does not: see rebus below)
   // WEB-FOLLOW (web api.rebus, 20 Nov): the NOTES of a track that became a bus (or stopped being one) follow the NEW plan from the next row, so busT_ is the one this Seq built from its own song,
@@ -586,7 +603,17 @@ int Seq::plpbOf(int id) const {   // api.lpb || plpbOf(S, id)
   if (id >= 0 && id < kNPH && S_.plpb[(size_t)id]) return S_.plpb[(size_t)id];
   return S_.lpb ? S_.lpb : 4;
 }
-int Seq::offInSong(const Tr& T, int t) const { int k = 0; const int cid = sectId(T, t); for (int cr = T.cr - 1; cr >= 0; cr--) { const int p = chainPhrase(cid, cr); if (p >= 0) k += lenOf(p); } return k + T.step; }
+// How long this step lasts under swing, in lines (S2, 28 Dec: one rule for a song, a chain and a phrase; the song counted the step twice). h steps of 2 x SWING, then h of
+// 2 x (1 - SWING), counted from the start of the song cell over its m steps; the ones left at its end that don't fill a pair of h's are straight, so a row always lasts m lines.
+// n: the steps played in this phrase. xs: rows held by PUL / HLD count too. A LOOP inside a phrase or chain (b: the steps above it) keeps the swing its steps have without it,
+// and its own end straight, so it lasts its own number of lines. Mirrors index.html swingLines.
+double Seq::swingLines(const Tr& T, int t, int n, double sw, int h) const { int k = 0, b = 0, m = 0;
+  if (mode_ == SeqMode::Phrase) { m = lenOf(o_.phrase); if (hasLoop_ && loopY0_ < m) { b = loopY0_; m = std::min(loopY1_ + 1, m) - b; } }
+  else { const int cid = sectId(T, t); const bool lp = mode_ == SeqMode::Sect && hasLoop_;
+    for (int q = 0; q < kChainRows; q++) { const int p = chainPhrase(cid, q); if (p < 0) break; const int L = lenOf(p); if (q < T.cr) k += L; if (lp && q < loopY0_) b += L; else if (!lp || q <= loopY1_) m += L; }
+    if (!m) m = emptyLen(); }
+  if (m == 0) return 2 * (1 - sw);   // (a phrase LOOP whose end is just above its start: the JS's % 0 is NaN, which ends here)
+  const int i = (((n + k - b + T.xs) % m) + m) % m; return i >= m - m % (2 * h) ? 1 : 2 * ((i + b) % (2 * h) < h ? sw : 1 - sw); }
 bool Seq::mutedAt(int t, int y) const {
   if (mode_ != SeqMode::Song) return false;
   if (t < MT) return y >= 0 && y < 256 && t >= 0 ? ((S_.smute[(size_t)y] >> t) & 1) != 0 : false;
@@ -645,22 +672,87 @@ void Seq::wake(double rel) {
 }
 double Seq::rnd() { return isSeeded_ ? seeded_.next() : hasRbase_ ? rbase_.next() : mrand_.next(); }   // rand()
 int Seq::rint(int dn, int up) { return (int)std::floor(rnd() * (dn + up + 1)) - dn; }
+uint32_t* Seq::rollCnt(const Tr& T, int t) const {
+  if (!(T.cr >= 0 && T.cr < 16 && T.step >= 0 && T.step < 32)) return nullptr;
+  uint32_t* pg = mode_ == SeqMode::Song ? (T.row >= 0 && T.row < kSongRows ? pages_[(size_t)T.row * kSeqTracks + (size_t)t] : nullptr) : pages_[(size_t)t];
+  return pg ? &pg[T.cr * 32 + T.step] : nullptr;
+}
 double Seq::roll(Tr& T, int t, int salt) {
   const int key = (mode_ == SeqMode::Song ? T.row * 65536 : 0) + T.cr * 256 + T.step;
-  if (T.vn < 0) {
-    uint32_t* cnt = nullptr;
-    if (T.cr >= 0 && T.cr < 16 && T.step >= 0 && T.step < 32) {
-      uint32_t* pg = mode_ == SeqMode::Song ? (T.row >= 0 && T.row < kSongRows ? pages_[(size_t)T.row * kSeqTracks + (size_t)t] : nullptr) : pages_[(size_t)t];
-      if (pg) cnt = &pg[T.cr * 32 + T.step];
-    }
-    if (cnt) { T.vn = (int)*cnt; (*cnt)++; } else { T.vn = 0; dropped_++; }
-  }
+  if (T.vn < 0) { uint32_t* cnt = rollCnt(T, t); if (cnt) { T.vn = (int)*cnt; (*cnt)++; } else { T.vn = 0; dropped_++; } }
   uint32_t sd;
   if (T.hasSeed) sd = T.seed; else if (hasSseed_) sd = sseed_;
   else { const Tr* f = nullptr; for (int u = 0; u < MT; u++) if (tr_[u].hasSeed) { f = &tr_[u]; break; }   // anySeed()
     if (f) sd = f->seed; else { if (!hasPseed_) { hasPseed_ = true; pseed_ = o_.hasSeed ? o_.seed : (uint32_t)std::floor(mathRandom() * 4294967296.0); } sd = pseed_; } }
   const uint32_t h = hmix(hmix(hmix(sd ^ js_imul((uint32_t)(t + 1), 0x9E3779B1u)) ^ (uint32_t)key) ^ js_imul((uint32_t)(T.vn * 31 + salt + 1), 0x27D4EB2Fu));
   return (double)h / 4294967296.0;
+}
+// ---- JMP / END AND CONDITIONS (web audit S7, 28 Dec): makeSeq's hasNote, judge, mstSeeds and jumpOf --------------------------------------------------------------------------------------
+bool Seq::hasNote(int t, const int16_t* r) const { if (t < MT && !busT_[t]) for (int c = 0; c < (isPolyT(t) ? NCOL : 1); c++) if (r[c] >= 0 && r[c] < 120) return true; return false; }
+// What a row's NTH, chance and CND decide: play (and, with CHD, keepC: the note columns that play; *hasKeep: keepC is in force). Shared by the row itself and by its JMP / END (jumpOf).
+// jc: the pass counts are the JMP / END row's (Cnt::JNth / JC1, makeSeq's jumpC), else the track's. Sets T.cres.
+bool Seq::judge(Tr& T, int t, const int16_t* r, const Fx& fx, int pid, bool hasN, bool jc, bool* keepC, bool* hasKeep) {
+  const Tr* tr = tr_.get(); bool play = true; *hasKeep = false; for (int col = 0; col < NCOL; col++) keepC[col] = false;
+  if (fx.H(NTH)) { const int X = (fx[NTH] >> 4) ? (fx[NTH] >> 4) : 1, Y = (fx[NTH] & 15) ? (fx[NTH] & 15) : 1; uint32_t* cnt = nthSlot(t, pid, T.step, jc ? Cnt::JNth : Cnt::Nth); uint32_t n = 0;
+    if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; }   // (PUL / HLD repeats are not new passes)
+    play = (int)(n % (uint32_t)X) == (Y - 1) % X; T.cres = play ? 1 : 2; }
+  // CHANCE: the note's own (CHA) times the track's (TCH, else a MOD on CHANCE) times the master column's TCH
+  const bool polyT = isPolyT(t);
+  { const bool po = hasN && pnoHas_[t][3]; const double tc = !hasN ? 255 : T.tch >= 0 ? T.tch : po ? pno_[t][3] : 255, pc = (fx.H(CHA) ? fx[CHA] : 255) * tc * (hasN ? mtch_ : 255);
+    if (pc < 16581375) { const double p = pc / 16581375; bool ok;
+      if (T.chd && polyT && hasN) { *hasKeep = true; int nk = 0; for (int col = 0; col < NCOL; col++) if (r[col] >= 0 && r[col] < 120 && roll(T, t, 1 + col) < p) { keepC[col] = true; nk++; } ok = nk > 0; }
+      else ok = roll(T, t, 0) < p;
+      if (!ok) play = false;
+      T.cres = ok ? 1 : 2; }
+    else if (fx.H(CHA)) T.cres = 1; }
+  // TRIG CONDITIONS
+  if (fx.H(CND) && (fx[CND] & 15) == 8) { play = !play; T.cres = play ? 1 : 2; *hasKeep = false; }
+  else if (fx.H(CND)) { const int ty = std::min(7, fx[CND] & 15), X = fx[CND] >> 4, kind = ty >> 1; bool ok;
+    if (kind == 0) ok = pfFill_;
+    else if (kind == 1) ok = T.cres == 1;
+    else if (kind == 2) { const int nbi = X ? std::min(MT, X - 1) : t - 1; ok = nbi >= 0 && tr[nbi].cres == 1; }
+    else { uint32_t* cnt = nthSlot(t, pid, T.step, jc ? Cnt::JC1 : Cnt::C1); uint32_t n = 0; if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; } ok = n == 0; }
+    if (ty & 1) ok = !ok;
+    if (kind == 3) T.cres = ok ? 1 : 2;
+    if (!ok) play = false; }
+  return play;
+}
+// the master column's SED and TCH on the rows due now (rel0). (A row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on)
+void Seq::mstSeeds(double rel0) {
+  const Tr& T = tr_[MT]; if (mode_ == SeqMode::Phrase || !T.on || T.rel > rel0 + 1e-9) return;
+  const int cid = sectId(T, MT); int ph = -1, ts = 0; const int16_t* r = rowOf(T, MT, !T.empty && cid >= 0 && chainRow(cid, T.cr, &ph, &ts) ? ph : -1); if (!r) return;
+  const auto cmdV = [&](int cmd, int* v) { bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == cmd) { *v = std::max(0, (int)r[k + 1]); has = true; } return has; };
+  int v; if (!cmdV(RND, &v) && !cmdV(RNL, &v) && !cmdV(REP, &v)) { int sd, tc; if (cmdV(SED, &sd)) { hasSseed_ = sd != 0; sseed_ = sed_seed((uint32_t)sd); } if (cmdV(TCH, &tc)) mtch_ = tc; }
+}
+static bool jumpRow(const int16_t* r) { for (int k = FX0; k + 1 < RW; k += 2) if (r[k] == END || r[k] == JMP) return true; return false; }
+// A row's PRB, NTH, CHA and CND decide its JMP / END as they decide its note, with the same rolls (SPK 01: commands always run). Asked before any row of the step plays. A row that
+// doesn't jump is then read as usual, so nothing is counted or left changed here (the roll counter and the jump pass counts are put back); one that does never plays, so they are kept.
+// Its counts live apart from the track's state (Cnt::JNth / JC1), which the jump starts afresh: NTH can count passes across it. A PUL / HLD repeat never decides again.
+int Seq::jumpOf(Tr& T, int t, int pid, const int16_t* r, double rel0, int* jv) {
+  bool cond = false; for (int k = FX0; k + 1 < RW; k += 2) if (r[k] == PRB || r[k] == NTH || r[k] == CHA || r[k] == CND) cond = true;
+  if (!cond) { for (int k = FX0; k + 1 < RW; k += 2) if (r[k] == END || r[k] == JMP) { *jv = r[k + 1]; return r[k] == END ? 1 : 2; } return 0; }
+  if (T.phv) return 0;   // (PUL / HLD repeat: decided on the first read)
+  const bool wasHasS = hasSseed_, wasHasSeed = T.hasSeed; const uint32_t wasS = sseed_, wasSeed = T.seed; const int wasM = mtch_, wasCres = T.cres;
+  uint32_t* rc = rollCnt(T, t); const uint32_t rolls = rc ? *rc : 0;
+  T.vn = -1; mstSeeds(rel0);
+  Cmd cmds[3]; int nc = 0; bool hasLast = T.hasLast; int lastC = T.lastC, lastV = T.lastV;
+  for (int k = FX0; k < RW; k += 2) { if (r[k] < 0 || r[k] >= FXC_N) continue; const int c = r[k], v = std::max(0, (int)r[k + 1]);
+    if (c == PRB) { Cmd* tg = nc ? &cmds[nc - 1] : nullptr; if (tg && (tg->c == SED || tg->c == TCH || tg->c == SKP || tg->c == CHD)) continue;
+      if (tg) { if (roll(T, t, 8 + k) * 255 >= v) nc--; } else if (roll(T, t, 8 + k) * 255 >= v) cmds[nc++] = Cmd{CHA, 0}; continue; }
+    if (c == SED) { if (t == MT) { hasSseed_ = v != 0; sseed_ = sed_seed((uint32_t)v); } else { T.hasSeed = v != 0; T.seed = sed_seed((uint32_t)v); } }
+    if (c == RND || c == RNL) continue;   // (they draw from the other stream: the value as written counts here)
+    if (c == REP) { if (hasLast) { lastV = (lastV + v) & 255; cmds[nc++] = Cmd{lastC, lastV}; } continue; }
+    hasLast = true; lastC = c; lastV = v; cmds[nc++] = Cmd{c, v}; }
+  Fx fx; for (int i = 0; i < nc; i++) { fx.has[cmds[i].c] = true; fx.v[cmds[i].c] = cmds[i].v; }
+  const int tch = T.tch; if (fx.H(TCH)) { if (t == MT) mtch_ = fx[TCH]; else T.tch = fx[TCH] >= 255 ? -1 : fx[TCH]; }
+  const int chd = T.chd; if (fx.H(CHD)) T.chd = fx[CHD] ? 1 : 0;
+  // the pass counts are judged on copies (makeSeq: new Maps of jumpC[t]): the two this row can touch are kept and put back unless it jumps
+  uint32_t* jn = cntRaw(t, pid, T.step, Cnt::JNth); uint32_t* j1 = cntRaw(t, pid, T.step, Cnt::JC1); const uint32_t jnv = jn ? *jn : 0, j1v = j1 ? *j1 : 0;
+  bool keep[NCOL], hasKeep; const bool play = judge(T, t, r, fx, pid, hasNote(t, r), true, keep, &hasKeep);
+  int q = 0; if ((fx.H(SPK) && std::min(2, fx[SPK]) == 1) || play) for (int i = 0; i < nc; i++) if (cmds[i].c == END || cmds[i].c == JMP) { q = cmds[i].c == END ? 1 : 2; *jv = cmds[i].v; break; }
+  if (!q) { if (jn) *jn = jnv; if (j1) *j1 = j1v; if (rc) *rc = rolls; }
+  hasSseed_ = wasHasS; sseed_ = wasS; mtch_ = wasM; T.hasSeed = wasHasSeed; T.seed = wasSeed; T.cres = wasCres; T.tch = tch; T.chd = chd; T.vn = -1;
+  return q;
 }
 int Seq::arpOf(int v, const Tr& T, double at, double end, double tick, int* off) {
   const int X = v >> 4, Y = v & 15, spd = std::max(1, T.arcSpd), m = T.arcMode & 3;
@@ -898,48 +990,52 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   if (wakeOk_) wake(rel0);
   // END / JMP: looked for on the rows due now, before any of them plays
   if (song && !hasLoop_) { int jc = 0, jto = 0, jfrom = 0;   // jc: 1 END, 2 JMP
-    for (int t = 0; t <= MT && !jc; t++) { const Tr& T = tr[t]; if (!T.on || T.empty || T.rel > rel0 + 1e-9) continue;
-      const int16_t* r = rowOf(T, t, chainPhrase(sectId(T, t), T.cr)); if (!r) continue;
-      for (int k = FX0; k + 1 < RW; k += 2) { if (r[k] == END) { jc = 1; break; } if (r[k] == JMP) { jc = 2; jto = ci(r[k + 1], 0, 255); jfrom = T.row; break; } } }
+    for (int t = 0; t <= MT && !jc; t++) { Tr& T = tr[t]; if (!T.on || T.empty || T.rel > rel0 + 1e-9) continue;
+      const int pid = chainPhrase(sectId(T, t), T.cr); const int16_t* r = rowOf(T, t, pid); if (!r || !jumpRow(r)) continue;
+      int jv = 0; const int q = jumpOf(T, t, pid, r, rel0, &jv); if (q == 1) jc = 1; else if (q == 2) { jc = 2; jto = ci(jv, 0, 255); jfrom = T.row; } }   // S7: the row's PRB / NTH / CHA / CND decide (jumpOf)
     if (jc) {
       if (jc == 1 || (once_ && jto <= jfrom)) { for (int t = 0; t < kSeqTracks; t++) { tr[t].on = false; tr[t].wr = 0; } }
       else { const int y = jto; for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; fresh(T); T.row = y; T.rel = rel0; T.r0 = rel0;
           if ((t < ntr_ || t == MT) && songCell(y, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
         chaseChance(y); } } }
-  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7);
+  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swH = (ci(S_.swingB ? S_.swingB : 2, 1, 7) + 1) / 2;   // swingOf(): h = Math.ceil(SWING NOTE / 2)
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
   if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
     if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
+  if (stTap_) stOut(*stTap_);   // (S4: the running state this step starts from, every step: makeSeq's fxTap calls stOut)
   if (fx0Pending_) { fx0Pending_ = false;   // CHASE: what FXV left above the start row, ahead of this step's own events (makeSeq: fx0)
     if (const SeqFx0* f = fx0_.get()) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) {
       SeqEvent* e = push(c); e->type = SEV_FXP; e->t = t0; e->track = t; e->slot = s; e->pi = p; e->v = f->fxvv[t][s][p]; } }
-  const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb is applied only at the end
-  double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_; int ngrv[2] = {grv_[0], grv_[1]}; const int tks0 = tks_;
+  const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb (and nlpb) are applied only at the end
+  double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_, nHasLpb = hasLpb_; int ngrv[2] = {grv_[0], grv_[1]}, nlpb = lpb_; const int tks0 = tks_;   // nlpb: LPB, from the end of the step for every track, as nb (TPO)
   // the song position in beats at this step
-  if (!hasBtT_) { hasBtT_ = true; btT_ = t0; bt_ = 0; } else { bt_ += (t0 - btT_) * bpm_ / 60; btT_ = t0; }
+  if (!hasBtT_) { hasBtT_ = true; btT_ = t0; bt_ = 0; } else { bt_ += (t0 - btT_) * btBpm_ / 60; btT_ = t0; }
+  btBpm_ = bpm_;   // S5: the tempo this step's rows are timed with; a TPO on them (or a setBpm between steps) counts from the next step (makeSeq's api.btBpm)
   { SeqEvent* e = push(c); e->type = SEV_BEAT; e->t = t0; e->v = bt_; }
   if (perfFirst_) { perfFirst_ = false; perfDiff(c, t0); }
   const auto cmdV = [](const int16_t* r, int cmd, int* v) { bool has = false; if (r) for (int k = FX0; k < RW; k += 2) if (r[k] == cmd) { *v = std::max(0, (int)r[k + 1]); has = true; } return has; };
   // the phrase a track is on: -1 when it has none (phrase mode: o.phrase); *ctsp: the chain row's transpose
   const auto pidOf = [&](const Tr& T, int t, int* cidOut, int* ctsp) { *ctsp = 0; if (phrase) { *cidOut = -1; return o_.phrase; } const int cid = sectId(T, t); *cidOut = cid; int ph = -1, ts = 0;
     if (!T.empty && cid >= 0 && chainRow(cid, T.cr, &ph, &ts)) { *ctsp = ts; return ph; } return -1; };
+  // TIC on a row due now changes the ticks a step from here on (for every track, like TPO), and counts already for this step: read before any track is sized
+  // (F4: read in the track loop, the tracks before it kept the old ticks under a groove and ran offset), and before GGR, whose 0 nibble is the ticks. Last wins.
+  for (int t = 0; t <= MT; t++) { const Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue; int cid, ctsp; const int16_t* r = rowOf(T, t, pidOf(T, t, &cid, &ctsp)); if (!r) continue;
+    int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; }
+    if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
   // GGR on a row due now grooves every track's step from this one
   for (int t = 0; t <= MT; t++) { const Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue; int cid, ctsp, g;
     if (cmdV(rowOf(T, t, pidOf(T, t, &cid, &ctsp)), GGR, &g)) { hasGrv_ = nHasGrv = g != 0; grv_[0] = ngrv[0] = (g >> 4) ? (g >> 4) : tks_; grv_[1] = ngrv[1] = (g & 15) ? (g & 15) : tks_; } }
   // the master column's SED and TCH count for every track on the same row: read them first
-  { const Tr& T = tr[MT]; if (!phrase && T.on && !(T.rel > rel0 + 1e-9)) { int cid, ctsp, v; const int16_t* r = rowOf(T, MT, pidOf(T, MT, &cid, &ctsp));
-      if (r && !cmdV(r, RND, &v) && !cmdV(r, RNL, &v) && !cmdV(r, REP, &v)) { int sd, tc; if (cmdV(r, SED, &sd)) { hasSseed_ = sd != 0; sseed_ = sed_seed((uint32_t)sd); } if (cmdV(r, TCH, &tc)) mtch_ = tc; } } }
+  mstSeeds(rel0);
   bool lfoRan[kSeqTracks]; for (bool& b : lfoRan) b = false;
   for (int t = 0; t <= MT; t++) {
     Tr& T = tr[t]; if (!T.on || T.rel > rel0 + 1e-9) continue;
     int cid, ctsp; const int pid = pidOf(T, t, &cid, &ctsp);
     const double line = 60 / bpm_ / plpbOf(pid);
-    // TIC on this row changes the ticks a step from here on, and counts already for this row
-    { const int16_t* r = rowOf(T, t, pid); if (r) { int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; } if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
-      int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
+    { const int16_t* r = rowOf(T, t, pid); int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
     const double tick = line / tks_; const bool hasGv = T.hasGrv || hasGrv_; const int* gv = T.hasGrv ? T.grv : grv_;
-    const int pair = 2 * swB, slot = (((T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step) + (song ? offInSong(T, t) : 0) + T.xs) % pair; const bool offB = slot >= swB;   // (GTO counts steps as DIR; PUL / HLD repeats move the swing on)
-    const double dur = hasGv ? gv[T.g % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
+    // (DIR / GTO: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
+    const double dur = hasGv ? gv[T.g % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step, sw, swH);
     SeqPos& P = pos[t]; P.valid = true; P.row = T.row; P.cr = T.cr; P.step = T.step; P.sect = cid; P.phrase = pid;
     const bool muted = mutedAt(t, T.row); const int ev0 = c.n;
     const int16_t* r = T.phh && T.phv ? nullptr : rowOf(T, t, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
@@ -974,7 +1070,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(SKP)) T.skp = fx[SKP] ? 1 : 0;
       if (fx.H(CHD)) T.chd = fx[CHD] ? 1 : 0;
       if (fx.H(TSP)) T.tsp = s8(fx[TSP]);
-      if (fx.H(LPB)) { hasLpb_ = true; lpb_ = fx[LPB] ? ci(fx[LPB], 1, 16) : 0; }
+      if (fx.H(LPB)) { nHasLpb = true; nlpb = fx[LPB] ? ci(fx[LPB], 1, 16) : 0; }
       if (fx.T(PDL)) pdl = std::max(pdl, fx[PDL] * line);
       // SWP XY (build 704, the OP-Z's sweep): this row's TVL, TPN and FXV glide to their value over XY ticks (00: across the step) from where the last one left them, a point a tick (at most 32);
       // the first value a track is given jumps, as without SWP
@@ -998,7 +1094,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(DIR)) { T.dir = std::min(3, fx[DIR]); T.pp = T.dir == 1 ? -1 : 1; }
       if (fx.H(HOP)) hop = std::min(fx[HOP], PROWS - 1);
       // RST (build 704, the OP-Z spark's reset counter): this track's pass counters (NTH, CND 1ST, RUP / RDN) start again from this row; RST 01 every track's
-      if (fx.H(RST)) for (int u = fx[RST] ? 0 : t; u <= (fx[RST] ? MT : t); u++) { trGen_[u]++; trC1Gen_[u]++; }
+      if (fx.H(RST)) for (int u = fx[RST] ? 0 : t; u <= (fx[RST] ? MT : t); u++) { trGen_[u]++; trC1Gen_[u]++; trJGen_[u]++; }   // (and a JMP / END row's, S7)
       const double nud = fx.H(NUD) ? s8(fx[NUD]) * tick : 0;
       double at = std::max(t0 - line * 0.5, t0 + std::min(fx.or0(DEL) * tick, dur * 0.98) + nud); const double end = t0 + dur;
       // PERFORM commands: XFD, MAC, PRT, LK1-LK4
@@ -1010,31 +1106,9 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
         for (int i = 0; i < sentN_; i++) sentHas_[(size_t)sentOrd_[(size_t)i]] = 0;
         sentN_ = 0; perfDiff(c, at); }
       for (int n = 0; n < 4; n++) { const int id = lk_[t][n]; if (!fx.H(LK1 + n) || id < 0) continue; tgtEvs(c, id, false, fx[LK1 + n], at); T.hasLk = true; T.lk[n] = id; }
-      bool play = true;
-      if (fx.H(NTH)) { const int X = (fx[NTH] >> 4) ? (fx[NTH] >> 4) : 1, Y = (fx[NTH] & 15) ? (fx[NTH] & 15) : 1; uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::Nth); uint32_t n = 0;
-        if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; }   // (PUL / HLD repeats are not new passes)
-        play = (int)(n % (uint32_t)X) == (Y - 1) % X; T.cres = play ? 1 : 2; }
-      // CHANCE: the note's own (CHA) times the track's (TCH, else a MOD on CHANCE) times the master column's TCH
-      const bool polyT = isPolyT(t); bool hasN = false, hasKeep = false; bool keepC[NCOL] = {false, false, false, false};
-      if (t < MT && !busT_[t]) for (int col = 0; col < (polyT ? NCOL : 1); col++) if (r[col] >= 0 && r[col] < 120) { hasN = true; break; }
+      const bool polyT = isPolyT(t), hasN = hasNote(t, r); bool hasKeep = false; bool keepC[NCOL];
       if (hasN && T.hasLk) for (int n = 0; n < 4; n++) { const int id = T.lk[n]; if (id < 0) continue; if (fx.H(LK1 + n) || !ids_[(size_t)id].tch4) continue; T.lk[n] = -1; tgtEvs(c, id, !sentHas(id), sentHas(id) ? sentVal_[(size_t)id] : 0, at); }
-      { const bool po = hasN && pnoHas_[t][3]; const double tc = !hasN ? 255 : T.tch >= 0 ? T.tch : po ? pno_[t][3] : 255, pc = (fx.H(CHA) ? fx[CHA] : 255) * tc * (hasN ? mtch_ : 255);
-        if (pc < 16581375) { const double p = pc / 16581375; bool ok;
-          if (T.chd && polyT && hasN) { hasKeep = true; int nk = 0; for (int col = 0; col < NCOL; col++) if (r[col] >= 0 && r[col] < 120 && roll(T, t, 1 + col) < p) { keepC[col] = true; nk++; } ok = nk > 0; }
-          else ok = roll(T, t, 0) < p;
-          if (!ok) play = false;
-          T.cres = ok ? 1 : 2; }
-        else if (fx.H(CHA)) T.cres = 1; }
-      // TRIG CONDITIONS
-      if (fx.H(CND) && (fx[CND] & 15) == 8) { play = !play; T.cres = play ? 1 : 2; hasKeep = false; }
-      else if (fx.H(CND)) { const int ty = std::min(7, fx[CND] & 15), X = fx[CND] >> 4, kind = ty >> 1; bool ok;
-        if (kind == 0) ok = pfFill_;
-        else if (kind == 1) ok = T.cres == 1;
-        else if (kind == 2) { const int nbi = X ? std::min(MT, X - 1) : t - 1; ok = nbi >= 0 && tr[nbi].cres == 1; }
-        else { uint32_t* cnt = nthSlot(t, pid, T.step, Cnt::C1); uint32_t n = 0; if (cnt) { n = *cnt; if (T.phv) n = n ? n - 1 : 0; else (*cnt)++; } ok = n == 0; }
-        if (ty & 1) ok = !ok;
-        if (kind == 3) T.cres = ok ? 1 : 2;
-        if (!ok) play = false; }
+      bool play = judge(T, t, r, fx, pid, hasN, jumpRow(r), keepC, &hasKeep);   // (a JMP / END row's pass counts are kept across jumps: S7)
       // SPK Y (build 704; OP-XY skip trigger / skip parameter lock, OP-Z sparks): what this row's NTH, chance and CND decide. 00 the whole row, 01 the note only (its commands always run),
       // 02 the commands only (the note always plays, plain, when they say no). PUL repeats play as the first read did: the decision is made once.
       if (T.phv && T.phc >= 0) { play = T.phc != 0; hasKeep = false; } else T.phc = play ? 1 : 0;
@@ -1170,6 +1244,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     // DIR: backwards, ping-pong or random steps; a pass still lasts L steps
     int dirGo = 0, dirRow = 0;   // dirGo: 0 the top (-1 in the JS), 1 the bottom (Infinity), 2 a random row (-2), 3 the row dirRow
     bool newRow = false;
+    if (T.phh) { if (T.phv) { hop = T.hhop; gto = T.hgto; } else { T.hhop = hop; T.hgto = gto; } }   // S8: a held row is read once; its HOP / GTO happen when the hold ends
     if (T.ph > 0) { T.ph--; T.phv = 1; T.xs++; }   // PUL / HLD: this row again (the pass count, T.cnt, waits with it)
     else { T.ph = -1; T.phv = 0; T.phh = false; T.cnt++;
     // GTO: the next row is XX; from then on this pass counts its steps (T.cnt) as DIR does, so it still lasts L steps
@@ -1178,14 +1253,14 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     else if ((!T.dir && !T.gj) || (hasLoop_ && phrase)) T.step = gto >= 0 ? std::min(gto, L - 1) : T.step + 1;
     else if (T.cnt >= L) { if (T.dir == 1) dirGo = 1; else if (T.dir == 3) dirGo = 2; else if (T.dir) { dirGo = 3; dirRow = dirNext(T, T.step, L); } T.step = L; }
     else T.step = T.dir ? dirNext(T, T.step, L) : T.step + 1 < L ? T.step + 1 : 0;
-    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) T.step = loopY0_;
+    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) { T.step = loopY0_; T.xs = 0; }
     if (T.step >= L) {
       T.cnt = 0; T.gj = 0;
       T.step = T.next >= 0 ? T.next : 0; T.next = -1;
-      if (phrase) { if (hasLoop_ && T.step >= loopY1_ + 1) T.step = loopY0_; }
+      if (phrase) { T.xs = 0; if (hasLoop_ && T.step >= loopY1_ + 1) T.step = loopY0_; }   // (xs: S11, the pass starts over, so its swing does)
       else { T.cr++;
         if (hasLoop_ && mode_ == SeqMode::Sect && (T.cr > loopY1_ || T.cr < loopY0_)) T.cr = loopY0_;
-        settle(T, t); newRow = T.cr == 0; }
+        settle(T, t); newRow = T.cr == 0; if (mode_ == SeqMode::Sect && T.cr == (hasLoop_ ? loopY0_ : 0)) T.xs = 0; }
     }
     // the row just moved to: an empty numbered song cell counts as an empty pattern
     { const int np = phrase ? o_.phrase : T.on && !T.empty ? chainPhrase(sectId(T, t), T.cr) : -1, L2 = (song && np < 0) ? emptyLen() : lenOf(np);
@@ -1195,13 +1270,25 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     T.rel += dur; T.g++;
     if (newRow) T.r0 = T.rel;
   }
+  /* EVERY SONG ROW PLAYS (S1, 28 Dec): wake() follows a track that is still on, so a row none of the tracks before it carries on into (track 1 alone, then track 2 alone) was
+     never looked at: the song wrapped too early, a render ended there and a LOOP stopped. When every track waits, the song goes on at once from the row the last of them stopped on
+     (the lowest, if they stopped together on different rows), and on to the next rows while only tracks that ran ahead have a block there (wr: they have played it; a LOOP's rows
+     come round again, so there it does not count, as in wake). An entirely empty row still ends the section. Each track starts as after a gap (wake). Mirrors index.html. */
+  if (song && !alive()) { double re = -kInf; int y = 256;
+    for (int t = 0; t < kSeqTracks; t++) if (tr[t].wr && tr[t].rel > re) re = tr[t].rel;
+    for (int t = 0; t < kSeqTracks; t++) if (tr[t].wr && tr[t].rel >= re - 1e-9 && tr[t].wr - 1 < y) y = tr[t].wr - 1;
+    for (bool go = false, any = true; any && !go && y < 256 && !(hasLoop_ && (y < loopY0_ || y > loopY1_)); y++) { any = false;
+      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; if (!(t < ntr_ || t == MT) || (o_.hasOnly && !((o_.only >> t) & 1)) || songCell(y, t) < 0) continue;
+        any = true; if ((!hasLoop_ || once_) && T.wr && y < T.wr) continue;
+        const bool hs = T.hasSeed; const uint32_t sd = T.seed; const int tch = T.tch, skp = T.skp, chd = T.chd;
+        fresh(T); T.on = true; T.row = y; T.rel = re; T.r0 = re; T.hasSeed = hs; T.seed = sd; T.tch = tch; T.skp = skp; T.chd = chd; settle(T, t); go = true; } } }
   // ONE WRAP FOR THE WHOLE SONG: every track has run off its blocks, so they all start again together
   if (song && !hasLoop_ && !once_) { bool any = false; int w = 0; double re = -kInf;
     for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr[t]; if (T.on) { any = true; break; } if (T.wr) { if (T.wr > w) w = T.wr; if (T.rel > re) re = T.rel; } }
     if (!any && w) { const auto ok = [&](int t) { return (t < ntr_ || t == MT) && (!o_.hasOnly || ((o_.only >> t) & 1)); };
       const auto has = [&](int y) { if (y < 0 || y >= kSongRows) return false; for (int t = 0; t <= MT; t++) if (ok(t) && S_.cell(y, t) >= 0) return true; return false; };
       int y = ci(w - 2, 0, 255); while (y > 0 && has(y - 1)) y--;
-      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
+      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
   if (pdl != 0) for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) tr[t].rel += pdl;   // PDL: the whole song waits
   double nx = kInf; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on && tr[t].rel < nx) nx = tr[t].rel;
   // LFOs ALWAYS RUN: a track with no pattern on this song row still moves its LFOs, on the song's beat clock
@@ -1213,7 +1300,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (ldRow >= 0 && t < MT && ldRow < 256 && ((S_.smute[(size_t)ldRow] >> t) & 1)) continue;
       lfoEvs(c, t, t0, dI); } }
   if (nb != bpm_ || tks_ != tks0) { SeqEvent* e = push(c); e->type = SEV_TEMPO; e->t = t0; e->v = nb; e->tks = tks_; }
-  bpm_ = nb; hasGrv_ = nHasGrv; grv_[0] = ngrv[0]; grv_[1] = ngrv[1];
+  bpm_ = nb; hasGrv_ = nHasGrv; grv_[0] = ngrv[0]; grv_[1] = ngrv[1]; hasLpb_ = nHasLpb; lpb_ = nlpb;
   time_ = base_ + (nx == kInf ? rel0 : nx);
   if (c.n > maxEvs_) maxEvs_ = c.n;
   const double songLine = 60 / bpm_ / (S_.lpb ? S_.lpb : 4);   // the step's `line`: the song's, at the tempo after this step (no groove, no phrase LPB)
@@ -1231,7 +1318,7 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;
   std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
-  if (fx) pre.fxTap(fx);
+  if (fx) { pre.fxTap(fx); pre.stTap(fx); }   // (S4: and the running state, every step)
   bool hit = false;
   std::vector<SeqEvent> last; std::map<std::tuple<int, int, int>, size_t> at_;   // (type, track, p) -> index in `last`: Map.set keeps the key's first place and takes the newest value
   for (int guard = 0; pre.alive() && guard < 20000; guard++) {
@@ -1245,7 +1332,7 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
       const auto f = at_.find(key);
       if (f == at_.end()) { at_[key] = last.size(); last.push_back(e); } else last[f->second] = e; }
   }
-  if (fx && !hit) pre.fxOut(*fx);   // FXS / FXV: the state the step that reached the row began with (fxTap), else the state at the end (chaseEvs)
+  if (fx && !hit) { pre.fxOut(*fx); pre.stOut(*fx); }   // FXS / FXV and the running state (S4): the state the step that reached the row began with (fxTap), else the state at the end (chaseEvs)
   for (SeqEvent& e : last) e.t = at;   // (the page: Object.assign({}, e, {t: at}); nothing else of the event changes)
   out = std::move(last);
 }

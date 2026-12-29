@@ -86,12 +86,14 @@ function run(c) {
   const E = new ctx.ChainsDSP.ChainsEngine(c.sr, { focus: 0, quality: 'full', transport: { tempo: c.tempo, lpb: 4, ticks: 6, playing: c.playing } });
   E.loadPatch(patchOf(c.params, !!c.mono));
   const takes = []; let curBlock = 0, curFrame = 0;
-  E.onResample = v => takes.push({ block: curBlock, frame: curFrame, id: v.id, n: v.L.length, sr: v.sr, bars: v.bars, tempo: v.tempo, pad: v.pad, slices: v.slices, hashL: H.hashFloats([v.L]), hashR: H.hashFloats([v.R]) });
+  // (audit M3, build 925: the worklet hands over its 32 s buffers and says the take's length in v.len; the page cuts them to it, so this does too)
+  E.onResample = v => { const n = v.len > 0 && v.len < v.L.length ? v.len : v.L.length, L = v.L.subarray(0, n), R = v.R.subarray(0, n);
+    takes.push({ block: curBlock, frame: curFrame, id: v.id, n, sr: v.sr, bars: v.bars, tempo: v.tempo, pad: v.pad, slices: v.slices, hashL: H.hashFloats([L]), hashR: H.hashFloats([R]) }); };
   let total = 0; for (let b = 0; b < c.nb; b++) total += c.blocks[b % c.blocks.length];
   const inL = signal(total, 0x1234567, 0.5), inR = signal(total, 0x89abcdef, 0.25);
   const outL = new Float32Array(total), outR = new Float32Array(total);
   for (let b = 0; b < c.nb; b++) {
-    for (const ev of c.events) if (ev.b === b) { if (ev.param) E.setParam(ev.param[0], ev.param[1], ev.param[2]); if (ev.transport) E.setTransport(ev.transport); }
+    for (const ev of c.events) if (ev.b === b) { if (ev.param){ E.setParam(ev.param[0], ev.param[1], ev.param[2]); if (E._rsPrep) E._rsPrep(); /* the page's param op goes through handleMessage, which prepares Resample's buffers after it (audit M3) */ } if (ev.transport) E.setTransport(ev.transport); }
     const n = c.blocks[b % c.blocks.length];
     curBlock = b; E.setTrackInputs(inL.subarray(curFrame, curFrame + n), inR.subarray(curFrame, curFrame + n)); E.process(n);
     outL.set(E.bus(1).subarray(0, n), curFrame); outR.set(E.busR(1).subarray(0, n), curFrame);

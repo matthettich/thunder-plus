@@ -107,7 +107,7 @@ test('the editor forwards every engine edit to the host, and the page takes them
   assert.equal(n(ed, /bridge\.setParam\(/g), n(ed, /hostEd\.param\(/g), 'param: one hostEd.param per bridge.setParam');
   assert.ok(/hostEd\.flush\(\); TW\.save\(/.test(ed), 'waiting values go before the hand-off');
   assert.ok(/const LIVE_MIRROR = true;/.test(ed) && /TW\.mod && \(!bridge \|\| LIVE_MIRROR\)\) TW\.mod\(\{ op:'text'/.test(ed) && /const LIVE_MIRROR = false;/.test(H.read('chains/index.html')), 'a typed formula (the shared block): waves tells the host too, chains as before');
-  assert.ok(/mod: m => \{ try \{ wvLiveMod\(m\); \}/.test(src), 'thunderWaves.mod');
+  assert.ok(/mod: m => \{ if \(WV\.dropping\) return; try \{ wvLiveMod\(m\); \}/.test(src), 'thunderWaves.mod');
   assert.ok(/doc:\(WV\.live && WV\.liveOf === WV\.doc \? WV\.live : WV\.doc\)/.test(src), 'a new node starts from the edited patch');
   const v = src.match(/waves\/waves-worklet\.js\?v=(\d+)/g); assert.ok(v && new Set(v).size === 1, 'one worklet version in the page');
   assert.ok(H.read('sw.js').includes(v[0].replace('waves/', './waves/')) && ed.includes(v[0].replace('waves/', './')), 'the same version in sw.js and the editor');

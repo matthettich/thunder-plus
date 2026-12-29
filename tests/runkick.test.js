@@ -13,7 +13,7 @@ const blk = cut(/const RS_W = 0\.6[^\n]*\n/, 'RS constants') + cut(/function rsT
 function rig(o = {}) {
   const clock = { now: 5000 }, log = [], calls = [];
   const ctx = { currentTime: 100, state: 'running', suspend() { calls.push('suspend@' + clock.now); this.state = 'suspended'; return Promise.resolve(); }, resume() { calls.push('resume@' + clock.now); this.state = 'running'; return Promise.resolve(); } };
-  const mx = { lfo: [], pend: [], ccr: [], echo: [] };
+  const mx = { beats: [], lfo: [], pend: [], ccr: [], echo: [] };
   const sb = vm.createContext({ Math, Float64Array, Object, Number, isFinite, console, performance: { now: () => clock.now }, ctx, mx,
     tp: { on: true, core: false, t0: 0, st: 0, rsUntil: 0 }, stgT0: 0, rkOn: o.on !== false, rsScope: () => sb.scopeOn,
     PB: { log, rk: { sum: 0, hot: 0, win: 0, n: 0, last: -1e9, watch: null } }, pbLog: s => log.push((clock.now / 1000).toFixed(2) + ' ' + s), pbState: () => 'state ' + ctx.state, audioInterrupted: () => calls.push('interrupted@' + clock.now) });

@@ -62,9 +62,16 @@ struct SeqAt { bool valid = false; int row = 0, cr = -1, phrase = -1, step = 0; 
 // CHASE of FXS / FXV (22 Dec; makeSeq's o.fx0 / fxIn / fxOut): what the FXS and FXV commands of the rows above a start row left, read from the silent run's sequencer (seq_chase_fx) and
 // handed to the Seq that starts at the row: each track's FXS selection, the last FXV value SENT for each slot and setting (fxvv) and the sweep starts (fxsw; -1: none). The two differ: a muted block's FXV is not
 // sent but moves the sweep start; a wake after a gap and a JMP forget the sweep starts, while the effect stays where it was last sent. Plain data; control thread.
+// CHASE of the running state (web audit S4, 28 Dec; makeSeq's o.st0 / stIn / stOut), carried in the same object: what the rows above set for the sequencer itself, as the step that reaches
+// the row begins. st: any of it (stOut not null); the tempo (TPO, when not the song's), the ticks (TIC, when not the song's), LPB (0 none), the song's groove (GGR) and, for each track
+// that plays then, its last instrument and its groove (GRV). A song started below the top lost them; Seq::stIn (or SeqOpts::fx0 with st) puts them back.
 struct SeqFx0 {
   bool any = false; bool hasFxs[kSeqTracks]; uint8_t fxsS[kSeqTracks], fxsP[kSeqTracks]; int16_t fxvv[kSeqTracks][16][16], fxsw[kSeqTracks][16][16];
-  SeqFx0() { std::memset(hasFxs, 0, sizeof hasFxs); std::memset(fxsS, 0, sizeof fxsS); std::memset(fxsP, 0, sizeof fxsP); std::memset(fxvv, 0xff, sizeof fxvv); std::memset(fxsw, 0xff, sizeof fxsw); }
+  bool st = false, hasBpm = false, hasTks = false, hasGrv = false; double bpm = 0; int tks = 0, lpb = 0, grv[2] = {0, 0};
+  bool trHas[kSeqTracks], trHasGrv[kSeqTracks]; int trInst[kSeqTracks], trGrv[kSeqTracks][2];
+  SeqFx0() { std::memset(hasFxs, 0, sizeof hasFxs); std::memset(fxsS, 0, sizeof fxsS); std::memset(fxsP, 0, sizeof fxsP); std::memset(fxvv, 0xff, sizeof fxvv); std::memset(fxsw, 0xff, sizeof fxsw);
+    std::memset(trHas, 0, sizeof trHas); std::memset(trHasGrv, 0, sizeof trHasGrv); std::memset(trInst, 0, sizeof trInst); std::memset(trGrv, 0, sizeof trGrv); }
+  bool carries() const { return any || st; }   // worth handing on (FXS / FXV or the running state)
 };
 struct SeqOpts {
   // Out of line (seq.cpp), so that fx0's reference count is only ever released by the core's own code. Inline, every file that holds a SeqOpts got its own copy of shared_ptr's release; the linker
@@ -84,7 +91,7 @@ struct SeqOpts {
   bool hasAt = false; int atRef = 0; SeqAt at[kSeqTracks];   // o.at / o.atRef: each track where it was (a hand-over)
   double freeBt = 0;                         // MOD PHASE FREE (build 736): the free clock's beats at bt 0 (o.freeBt: the live host's persistent clock; 0 for every render and sim run; junk is 0)
   const SeqChop* chop = nullptr;             // the pads' loop lengths and slice points (chop.h); borrowed, must outlive every Seq built from these opts. null: no pad has chop data
-  std::shared_ptr<const SeqFx0> fx0;         // o.fx0: what FXS / FXV left above `row` (song mode, row > 0; else ignored). A session's Seqs share it; never freed on the audio thread (the Seqs and the session are not)
+  std::shared_ptr<const SeqFx0> fx0;         // o.fx0 (and o.st0, when fx0->st: S4): what FXS / FXV and the running state left above `row` (song mode, row > 0; else ignored). A session's Seqs share it; never freed on the audio thread (the Seqs and the session are not)
 };
 
 // N1 review B4: the most events one step() can write, so that no step drops one (a dropped OFF / STP hangs a live note). Worst case the
@@ -143,7 +150,9 @@ struct SeqStep { double bpm0 = 0; /* the tempo in force when the step STARTED: t
 
 struct SeqCountChunk { uint32_t nth[kSeqTracks * kSeqChunkSlots]; uint32_t gen[kSeqTracks * kSeqChunkSlots]; uint32_t c1[kSeqTracks * kSeqChunkSlots];
   uint32_t ramp[kSeqTracks * kSeqChunkSlots];   // RUP / RDN plays (build 704): reset with nth (fresh, RST)
-  uint32_t c1gen[kSeqTracks * kSeqChunkSlots]; };   // c1's generation: RST only (fresh keeps c1, as the JS's T.c1)
+  uint32_t c1gen[kSeqTracks * kSeqChunkSlots];   // c1's generation: RST only (fresh keeps c1, as the JS's T.c1)
+  // S7 (makeSeq's jumpC): NTH's and CND 1ST's passes through a JMP / END row, kept apart from the track's (a jump starts the track afresh: fresh() does not clear them, RST does)
+  uint32_t jnth[kSeqTracks * kSeqChunkSlots], jc1[kSeqTracks * kSeqChunkSlots], jgen[kSeqTracks * kSeqChunkSlots]; };
 
 class Seq {
  public:
@@ -166,6 +175,12 @@ class Seq {
   void fxIn(std::shared_ptr<const SeqFx0> f);
   bool fxOut(SeqFx0& f) const;
   void fxTap(SeqFx0* f) { fxTap_ = f; }
+  // CHASE of the running state (S4; makeSeq's api.stIn / api.stOut). stIn, CONTROL THREAD, before the first step (the constructor does it from SeqOpts::fx0; the renderer after construction): the tempo,
+  // ticks, LPB, groove and the tracks' instruments and grooves of `f` (only a song started below the top; nothing when f.st is false). stOut: this Seq's now into f's st members (f.st false: none differ
+  // from the start). stTap: from now on `f` gets stOut as every step() begins (the chase's silent run; makeSeq's fxTap calls stOut); null: off.
+  void stIn(const SeqFx0& f);
+  void stOut(SeqFx0& f) const;
+  void stTap(SeqFx0* f) { stTap_ = f; }
   Seq(const Seq&) = delete;
   Seq& operator=(const Seq&) = delete;
 
@@ -197,6 +212,7 @@ class Seq {
   double freeBt0() const { return fb0_; }    // api.fb0: the FREE clock's beats at bt 0
   void setFreeBt(double v) { fb0_ = v > 0 && std::isfinite(v) ? v : 0; }   // the live host sets it when the play starts (audio thread: no allocation)
   double bt() const { return bt_; }          // api.bt: the song position in beats at the last step
+  double btBpm() const { return btBpm_; }    // api.btBpm (S5): the tempo the last step's rows were timed with, so the beat between btT() and the next step runs at it (bpm() is already the next step's, after a TPO)
   uint64_t badSets() const { return badSets_; }   // setter calls ignored or clamped (setTime, setBpm, shift), ever
   int tks() const { return tks_; }
   const double* arp(const SeqEvent& e) const { return arpPool_.get() + 2 * (size_t)e.arpOff; }   // e.arpN pairs [time, rate multiplier]
@@ -277,7 +293,7 @@ class Seq {
   int lenOf(int id) const;
   int emptyLen() const;
   int plpbOf(int id) const;
-  int offInSong(const Tr& T, int t) const;
+  double swingLines(const Tr& T, int t, int n, double sw, int h) const;
   void settle(Tr& T, int t);
   void wake(double rel);
   void chaseChance(int row);
@@ -320,8 +336,15 @@ class Seq {
   bool sentHas(int id) const { return id >= 0 && sentHas_[(size_t)id]; }
   void sentSet(int id, double v);
   void sentDel(int id);
-  enum class Cnt { Nth, C1, Ramp };
+  enum class Cnt { Nth, C1, Ramp, JNth, JC1 };   // JNth / JC1: a JMP / END row's (S7, makeSeq's jumpC)
   uint32_t* nthSlot(int t, int pid, int step, Cnt k);
+  uint32_t* cntRaw(int t, int pid, int step, Cnt k);   // nthSlot without counting a missing slot in dropped_
+  uint32_t* rollCnt(const Tr& T, int t) const;          // the rvs counter roll() reads for T's place (null: none)
+  // S7 (JMP / END and conditions): makeSeq's judge (a row's NTH, chance and CND; jc: its pass counts are the JMP / END row's, jumpC), hasNote, mstSeeds and jumpOf
+  bool judge(Tr& T, int t, const int16_t* r, const Fx& fx, int pid, bool hasN, bool jc, bool* keepC, bool* hasKeep);
+  bool hasNote(int t, const int16_t* r) const;
+  void mstSeeds(double rel0);
+  int jumpOf(Tr& T, int t, int pid, const int16_t* r, double rel0, int* v);   // 0 no jump, 1 END, 2 JMP (*v: its value)
 
   const Song& S_;
   const SeqVars& V_;
@@ -341,7 +364,7 @@ class Seq {
   // api
   double fb0_ = 0;
   int lx_ = 0;                               // LXP: the live transpose in semitones (setLx); read only by step()'s nOf
-  double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
+  double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0, btBpm_ = 120; bool hasBase_ = false, hasBtT_ = false;   // btBpm_: the tempo the last step was timed with (S5: bt_ counts from btT_ at it)
   double end_ = 0;   // endTime(): the latest step start plus its line so far
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random
@@ -363,7 +386,7 @@ class Seq {
   std::vector<PInst> sInsts_;
   // counters
   std::unique_ptr<uint32_t*[]> pages_; size_t pageN_ = 0, rvN_ = 0;   // this Seq's copy of the session's page table (song mode: row * 33 + track; else track)
-  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks], trC1Gen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
+  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks], trC1Gen_[kSeqTracks], trJGen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
   std::vector<Chase> chase_; std::vector<uint8_t> chaseHasS_; std::vector<uint32_t> chaseS_; std::vector<int16_t> chaseM_;
   std::unique_ptr<double[]> arpPool_; int arpUsed_ = 0;
   uint64_t badSets_ = 0;
@@ -374,7 +397,7 @@ class Seq {
   static StKey stKeyOf(const PInst& I, double bpm, double beatsI, int lpbS);   // ev.st of applyChop (n1/live-stretch: shared with stretchKeys)
   double instBeats(const PInst& I) const;   // index.html:23793 instBeats: lines > 0 ? lines / (S.lpb || 4) : (I.beats || 4)
   uint64_t dropped_ = 0; int maxEvs_ = 0, maxArp_ = 0;
-  std::shared_ptr<const SeqFx0> fx0_; bool fx0Pending_ = false; uint32_t fxGen_ = 0, tapGen_ = 0; uint64_t tapOn_ = 0; SeqFx0* fxTap_ = nullptr;   // CHASE of FXS / FXV: what the first step still has to send (fxIn); fxGen_: moves when an FXS / FXV ran or a track started afresh; tapGen_ / tapOn_: what fxTap_ was last written for
+  std::shared_ptr<const SeqFx0> fx0_; bool fx0Pending_ = false; uint32_t fxGen_ = 0, tapGen_ = 0; uint64_t tapOn_ = 0; SeqFx0* fxTap_ = nullptr; SeqFx0* stTap_ = nullptr;   // CHASE of FXS / FXV: what the first step still has to send (fxIn); fxGen_: moves when an FXS / FXV ran or a track started afresh; tapGen_ / tapOn_: what fxTap_ was last written for
 };
 
 // CHASE of the effect commands (index.html chaseEvs / CHASE_T, 31 Oct): playing the song from a row past the top, the commands of the rows before it still
@@ -382,7 +405,8 @@ class Seq {
 // mvol / tvl / tpn / eng event of each (type, track, p) is kept, in first-seen order of its key, and every one gets t = `at`. CONTROL THREAD (steps a Seq,
 // allocates; midi_spp_for's kind). out is replaced. The chance rolls of that run draw from the random stream of `base` (a render passes its own SeqOpts, so the
 // silent run and the render start from the same seed: the chase never draws from the render's Seq, and the page's chase draws from Math.random, a stream of its own too); null: SeqOpts' default.
-// fx (22 Dec): when given, what FXS / FXV left above the row (the silent run's own state as the step that reaches the row begins: that step's commands are not counted, a wake or a JMP onto the row is), for SeqOpts::fx0 / Seq::fxIn.
+// fx (22 Dec): when given, what FXS / FXV left above the row (the silent run's own state as the step that reaches the row begins: that step's commands are not counted, a wake or a JMP onto the row is), for SeqOpts::fx0 / Seq::fxIn;
+// and (S4) the running state then (fx->st: tempo, ticks, LPB, grooves, instruments), for SeqOpts::fx0 / Seq::stIn. Hand it on when fx->carries().
 void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std::vector<SeqEvent>& out, const SeqOpts* base = nullptr, SeqFx0* fx = nullptr);
 
 }  // namespace thunder

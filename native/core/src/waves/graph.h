@@ -39,6 +39,7 @@ struct Slot {
   bool asleep = false;
   std::vector<float> mb; std::vector<char> inMo;   // the modulation buffers (one per parameter, kept) and the set in use
   int moVer = -1; std::vector<double> pm; const double* p = nullptr;
+  int64_t nanHold = 0, nanAt = -1000; int nanN = 0; bool nanDead = false;   // …waves (web audit M4, waves-worklet.js _nan, per module and voice: io.nanHold / nanAt / nanN): as ModNode's for …chains; nanDead: its state is to be made afresh before it runs again
 };
 struct ModNode {
   std::string id; const WInfo* wi = nullptr; const Def* def = nullptr;

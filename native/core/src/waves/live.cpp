@@ -18,9 +18,9 @@ WavesLive::WavesLive(double sr, int maxVoices, Host* host) : eng_(sr, liveOpts(m
   for (int& l : lane_) l = -1;
   for (auto& p : slot_) p.store(nullptr); for (auto& p : retired_) p.store(nullptr);
   std::memset(ringL_, 0, sizeof ringL_); std::memset(ringR_, 0, sizeof ringR_);
-  eng_.setOnly(1);
+  eng_.setOnly(1); eng_.setInlineService(false);   // M4: the audio thread makes no fresh module state; collectRetired does (serviceNanRemakes)
 }
-WavesLive::~WavesLive() { for (auto& p : slot_) waves_free_patch(p.exchange(nullptr)); for (auto& p : retired_) waves_free_patch(p.exchange(nullptr)); }
+WavesLive::~WavesLive() { eng_.dropRemakes(nullptr); for (auto& p : slot_) waves_free_patch(p.exchange(nullptr)); for (auto& p : retired_) waves_free_patch(p.exchange(nullptr)); }
 
 static inline void bump(std::atomic<uint64_t>& c) { c.fetch_add(1, std::memory_order_relaxed); }   // (droppedEvents is counted by both the control thread (post) and the audio thread: every counter is a relaxed atomic, as ChainsLive's)
 LiveStats WavesLive::stats() const {
@@ -42,7 +42,7 @@ bool WavesLive::preparePatch(Json doc, int64_t at) {
   if (!post(e)) { waves_free_patch(slot_[k].exchange(nullptr)); return false; }
   return true;
 }
-void WavesLive::collectRetired() { for (auto& p : retired_) waves_free_patch(p.exchange(nullptr)); }
+void WavesLive::collectRetired() { eng_.serviceNanRemakes(); for (auto& p : retired_) { PatchImpl* q = p.exchange(nullptr); if (q) { eng_.dropRemakes(q); waves_free_patch(q); } } }   // M4: the fresh module states asked for first (an ask's patch is alive until its drop here)
 
 void WavesLive::drain() {
   for (;;) {
@@ -129,6 +129,7 @@ void WavesLive::process(float* L, float* R, int n) {
 bool WavesLive::renderOffline(double sr, int maxVoices, Host* host, const std::vector<LiveEvent>& events, const std::vector<Json>& patches, int64_t frames, std::vector<float>& L, std::vector<float>& R) {
   // n1/waves-live: on the heap (a runner is ~270 KB, its event queues inline): on the stack it overran MSVC's 1 MB main-thread stack with the caller's frame (CI live_waves SegFault)
   const std::unique_ptr<WavesLive> wp(new WavesLive(sr, maxVoices, host)); WavesLive& w = *wp; if (!w.valid()) return false;
+  w.eng_.setInlineService(true);   // M4: one thread: the fresh states are made in place, as the JS
   for (size_t i = 0; i < patches.size() && i < (size_t)kLiveSlots; i++) { PatchImpl* p = w.eng_.preparePatch(patches[i]); if (!p) return false; w.slot_[i].store(p); }
   for (const LiveEvent& ev : events) {
     LiveEvent e = ev; if (e.at < 0) e.at = 0; if (w.npend_ >= kLivePending) return false;

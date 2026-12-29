@@ -2958,19 +2958,20 @@ const tpLog = (() => { const seen = new Set(); return (where, err) => { try {
 /* VIEW KEYS (owner, 22 Oct): inside Thunder Plus, Alt+0 the synth, Alt+1–7 the tracker's screens, Alt+8 waves, Alt+9
    chains and Alt+` back to the last view work from here too: this page has the keys while it shows, so it passes them on. */
 if (EMBED) window.addEventListener('keydown', e => {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || !/^(Digit[0-9]|Backquote)$/.test(e.code) || !TW.viewKey) return;
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^(Digit[0-9]|Backquote)$/.test(e.code) || !TW.viewKey) return;
   const t = e.target; if (t && t.closest && t.closest('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable="true"]')) return;
-  e.preventDefault(); e.stopPropagation(); TW.viewKey(e.code);
+  e.preventDefault(); e.stopPropagation(); if (!e.repeat) TW.viewKey(e.code);   // (held: once, and the browser never gets it)
 }, true);
 /* APP KEYS (Thunder Plus owner, 27 Oct, Phase 2): inside Thunder Plus the app's keys work here as on every screen:
    F2–F9 (screens, transport, REC), Ctrl/⌘+S (Shift: Save as), Ctrl/⌘+O and Ctrl/⌘+N act on the PROJECT (Space already plays the song, below). The patch's own Save / Open / New are in the app's File menu.
    Ctrl/⌘+Z is the song's undo too (ONE UNDO). */
 if (EMBED) window.addEventListener('keydown', e => {
-  if (!TW || !TW.appKey || e.repeat || typing(e) || document.querySelector('.dlgov')) return;
+  if (!TW || !TW.appKey || typing(e) || document.querySelector('.dlgov')) return;
   const mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase();
   const app = (/^F[2-9]$/.test(e.key) && !mod && !e.altKey) || (mod && !e.altKey && (k === 's' || ((k === 'o' || k === 'n') && !e.shiftKey))) ||
     (!e.altKey && (e.key === '/' || e.key === '\\' || e.code === 'Slash' || e.code === 'Backslash') && e.code !== 'NumpadDivide');   // SOLO / MUTE (owner, 8 Nov): Ctrl/⌘+/ \ solo, / \ mute, on every screen (the app decides)
   if (!app) return;
+  if (e.repeat){ e.preventDefault(); return; }   // (audit U4) a held key acts once; the browser must not get the repeats (F5 reloaded the app)
   if (TW.appKey({key:e.key, code:e.code, shiftKey:e.shiftKey, ctrlKey:e.ctrlKey, metaKey:e.metaKey, altKey:e.altKey})){ e.preventDefault(); e.stopPropagation(); }
 }, true);
 if (EMBED) document.documentElement.classList.add('embed');
@@ -3009,12 +3010,22 @@ class PatchStore {
       }
       this.doc.meta.modified = Math.floor(Date.now() / 1000);
       localStorage.setItem(STORE_KEY, JSON.stringify(this.out()));
-      if (!EMBED) this.dirty = false;   // on its own, this copy is the only one
-    } catch (e) {}
+      if (!EMBED){ this.dirty = false; this._full(null); }   // on its own, this copy is the only one
+    } catch (e) { if (!EMBED) this._full(e); }
     // Inside Thunder Plus the copy handed to the page is the one that counts (it is what the song saves), so that decides
     // whether the patch is still unsaved. A hand-off that throws leaves it dirty: the pause / pagehide / leave paths then
     // try again, where clearing it here would have forgotten the edit until the next one.
     if (EMBED){ try { TW.save(JSON.parse(JSON.stringify(this.out()))); this.dirty = false; } catch (e) { tpLog('could not hand the patch to Thunder Plus (the last edit may not be saved; it will be retried)', e); } }
+  }
+  // On its own, a save that fails must be seen (storage full, private mode, blocked): the notice stays until a save works again, as the app's does. Tapping it exports the patch.
+  _full(e){
+    let b = document.getElementById('storeB');
+    if (!e){ if (b) b.remove(); return; }
+    if (b) return;
+    console.warn('[chains] could not save the patch', e);
+    b = document.createElement('button'); b.id = 'storeB'; b.type = 'button'; b.textContent = 'Can’t save: storage is full · tap to export the patch';
+    b.style.cssText = 'position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:1000; width:max-content; max-width:94vw; padding:10px 14px; font-weight:700; background:#b3261e; color:#fff; border:0; border-radius:6px';
+    b.addEventListener('click', () => this.exportTo()); document.body.append(b);
   }
   static open(){
     // Inside Thunder Plus the song (or kit) is the only source: one with no patch opens blank. It used to fall back to this
@@ -3136,7 +3147,7 @@ class ChainsBridge {
   }
   static standalone(opts){
     opts = opts || {};
-    const url = opts.url || './chains-worklet.js?v=69';
+    const url = opts.url || './chains-worklet.js?v=70';
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint:'interactive' });
     return Promise.all([ctx.audioWorklet.addModule(url), ChainsBridge.wasm()]).then(([, [tfxBytes, pumpBytes]]) => {
       const node = new AudioWorkletNode(ctx, 'chains', {
@@ -5677,7 +5688,7 @@ pnameEl.addEventListener('keydown', e => { if (e.key === 'Enter') pnameEl.blur()
 /* Space: start/stop the song, like the tracker. Skipped while typing, or when a menu,
    dialog or help overlay is up (those own the keyboard). */
 window.addEventListener('keydown', e => {
-  if (!EMBED || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;   // H4 (13 Nov): on its own nothing plays here, so Space is left to the focused control
+  if (!EMBED || e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey) return;   // H4 (13 Nov): on its own nothing plays here, so Space is left to the focused control
   if (typing(e)) return;
   const ov = document.getElementById('helpov');
   if (learn && learn.on) return;
@@ -5686,7 +5697,7 @@ window.addEventListener('keydown', e => {
   if (!ctx.hidden) return;
   if (document.querySelector('.dlgov')) return;
   e.preventDefault();
-  if (window.chainsEmbed && window.chainsEmbed.play) window.chainsEmbed.play();
+  if (!e.repeat && window.chainsEmbed && window.chainsEmbed.play) window.chainsEmbed.play();   // (held: once, and no page scroll)
 }, true);
 
 window.addEventListener('keydown', e => {
@@ -6022,8 +6033,8 @@ function setMode(play, quiet){
 }
 for (const k in modeBtns) modeBtns[k].addEventListener('click', () => setMode(k === 'play'));
 window.addEventListener('keydown', e => {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || letterKey(e) !== 'e' || e.repeat || typing(e) || document.querySelector('.dlgov')) return;
-  e.preventDefault(); setMode(!playMode);
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || letterKey(e) !== 'e' || typing(e) || document.querySelector('.dlgov')) return;
+  e.preventDefault(); if (!e.repeat) setMode(!playMode);   // (held Alt+E must not open the browser's menu)
 });
 /* SELECT (T8): a plain tap on a module toggles it in the selection and a drag on the background draws a box, as Shift-click and Shift-drag do with a mouse. */
 const selBtn = document.getElementById('selbtn');

@@ -39,3 +39,38 @@ test('updater: a release with NO digest fails closed (audit S-5): never opened, 
 test('updater: a malformed or non-sha256 digest counts as no digest: never opened, not a crash', async () => {
   const e = await run('md5:abc', payload); assert.equal(e.opened.length, 0); assert.deepEqual(e.files, []);
 });
+
+// STABLE CHANNEL (audit E1): a stable install ignores a pre-release, even one GitHub wrongly calls "latest".
+async function channel(current, latest, packaged) {
+  const ev = { boxes: [] }, au = { on() {}, checkForUpdates: async () => {} };
+  const E = { app: { getPath: () => os.tmpdir(), getVersion: () => current, isPackaged: packaged, quit() {} },
+    dialog: { showMessageBox: (...a) => { ev.boxes.push(a[a.length - 1]); return Promise.resolve({ response: 1 }); } },
+    shell: { openExternal() {} }, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] },
+    net: { fetch: async () => ({ ok: true, json: async () => ({ tag_name: 'v' + latest }) }) } };
+  const orig = Module._load, st = global.setTimeout, si = global.setInterval;
+  Module._load = function (r, ...a) { if (r === 'electron') return E; if (r === 'electron-updater') return { autoUpdater: au }; return orig.call(this, r, ...a); };
+  delete require.cache[require.resolve(UPD)];
+  try {
+    global.setTimeout = global.setInterval = () => 0;   // the automatic checks are not under test
+    const u = require(UPD).setupUpdates({ name: 'T', page: 'p', repo: 'o/r' });
+    if (!packaged) await u.check();
+    ev.state = u.state();
+  } finally { Module._load = orig; global.setTimeout = st; global.setInterval = si; delete require.cache[require.resolve(UPD)]; }
+  ev.au = au; return ev;
+}
+test('updater: the GitHub check never offers a pre-release to a stable install, even one marked latest', async () => {
+  const e = await channel('1.3.16', '1.3.17-beta.1', false);
+  assert.equal(e.state.avail, null); assert.ok(!e.boxes.some(b => /is out/.test(b.message || '')), 'not announced');
+});
+test('updater: the GitHub check still offers a newer stable to a stable install, and a newer beta to a beta install', async () => {
+  assert.equal((await channel('1.3.16', '1.3.17', false)).state.avail, '1.3.17');
+  assert.equal((await channel('1.3.17-beta.1', '1.3.17-beta.2', false)).state.avail, '1.3.17-beta.2');
+  assert.equal((await channel('1.3.17-beta.1', '1.3.17', false)).state.avail, '1.3.17');
+});
+test('updater: electron-updater is told a pre-release is not for a stable install (asked before any download)', async () => {
+  const stable = (await channel('1.3.16', '1.0.0', true)).au, beta = (await channel('1.3.17-beta.1', '1.0.0', true)).au;
+  assert.equal(typeof stable.isUpdateSupported, 'function');
+  assert.equal(await stable.isUpdateSupported({ version: '1.3.17-beta.1' }), false);
+  assert.equal(await stable.isUpdateSupported({ version: '1.3.17' }), true);
+  assert.equal(await beta.isUpdateSupported({ version: '1.3.17-beta.2' }), true);
+});

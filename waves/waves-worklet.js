@@ -5904,7 +5904,7 @@ class WavesEngine {
     this.graph = new Graph();
     this.onlyBus = 0; this.only = null; this._cullDirty = false;   // setOnly: see _cull
     this.busesL = new Float32Array(BUS_COUNT * BLOCK); this.busesR = new Float32Array(BUS_COUNT * BLOCK);
-    this.load = 0; this.telemetryOn = false;
+    this.load = 0; this.telemetryOn = false; this.nanScrubs = 0; this.nanLast = '';
     this._ios = new Map(); this._states = new Map();
     this._busy = 0; this._frames = 0; this._bvL = []; this._bvR = [];
     this._ctx = { sr:sampleRate, block:BLOCK, quality:this.quality, transport:this.transport, notes:this.voices.rows, voice:0, engine:this,
@@ -6083,7 +6083,7 @@ class WavesEngine {
     if (this._cullDirty) this._cull();
     const ctx = this._ctx, meter = this.telemetryOn === true, only = this.only;
     ctx.block = frames; ctx.quality = this.quality; ctx.notes = this.voices.rows; ctx.transport = this.transport;
-    this.voices.now += frames;
+    this.voices.now += frames; const blk = this._blk = (this._blk | 0) + 1;
     // A released voice sleeps after a quarter second of silence, plus the longest wait any of its modules may still be in (a
     // Delay line's echo arrives up to 2 s after the note: without this a short note lost its only echo).
     let tailS = 0; const tails = this.graph.tails; if (tails) for (let k = 0; k < tails.length; k++){ const t = tails[k].def.tail(tails[k].inst.params); if (t > tailS) tailS = t; }
@@ -6098,8 +6098,10 @@ class WavesEngine {
         // Silent voices are skipped (their outputs go quiet) to save CPU.
         if (!awake){ if (!io.asleep){ for (const k in io.out) io.out[k].fill(0); io.asleep = true; } continue; }
         io.asleep = false;
+        if (io.nanHold > blk){ for (const k in io.out) io.out[k].fill(0, 0, frames); continue; }   // NaN every block: silent for a second (see _nan)
         this._gather(m, io, v);
         m.def.process(this._state(m, v), io, ctx);
+        this._scrub(m, io, v, frames);
         if (meter) this._jackPeaks(m.id, io, frames);
         // A released voice: watch its audio outputs, so it can sleep as soon as its envelope and tails have died
         // rather than running (Plaits, Elements, reverbs) for the full 12 s hold after every note.
@@ -6112,10 +6114,26 @@ class WavesEngine {
     for (const id of this.graph.order){
       const m = this.graph.mods.get(id); if (m.poly || (only && !only.has(id))) continue;
       if (m.def.probe === true && !meter) continue;   // a probe (the Scope) only runs while something is watching (telemetry on)
-      const io = this._bufs(m, -1); this._gather(m, io, -1);
+      const io = this._bufs(m, -1);
+      if (io.nanHold > blk){ for (const k in io.out) io.out[k].fill(0, 0, frames); continue; }
+      this._gather(m, io, -1);
       m.def.process(this._state(m, -1), io, ctx);
+      this._scrub(m, io, -1, frames);
       if (meter) this._jackPeaks(m.id, io, frames);
     }
+  }
+  /* NaN/Infinity guard, per module and voice, as …chains: if any output sample is not finite, the outputs are zeroed (so nothing
+     downstream is poisoned), the state is destroyed (made afresh by _state() on the next block, so a filter or reverb that latched
+     NaN starts clean) and the event is counted (nanScrubs, nanLast). Finite samples are never touched. */
+  _scrub(m, io, v, n){
+    for (const k in io.out){ const b = io.out[k]; for (let i = 0; i < n; i++){ const a = b[i]; if (a - a !== 0){ this._nan(m, io, v); return; } } }
+  }
+  _nan(m, io, v){
+    for (const k in io.out) io.out[k].fill(0);
+    const b = this._blk | 0; io.nanN = io.nanAt >= b - 1 ? (io.nanN | 0) + 1 : 1; io.nanAt = b;
+    if (io.nanN > 3){ io.nanHold = b + Math.ceil(this.sr / BLOCK); io.nanN = 0; }   // NaN block after block (a bad setting): rest a second at a time instead of re-creating delay lines every block
+    const key = this._key(m, v), s = this._states.get(key); if (s){ this._destroy(s); this._states.delete(key); }
+    this.nanScrubs++; this.nanLast = m.id;
   }
   /* Jack meters (only while the editor shows them): per module, the loudest sample on each output and on each patched
      input since the last telemetry, across all its voices. One record per module, kept, so nothing is made per block. */
@@ -6202,7 +6220,7 @@ class WavesEngine {
       for (const k in r.o){ const v = r.o[k]; if (v > 1e-4) jacks.push([id, 'out', k, Math.round(Math.min(v, 4) * 1000) / 1000]); r.o[k] = 0; }
       for (const k in r.i){ const v = r.i[k]; if (v > 1e-4) jacks.push([id, 'in', k, Math.round(Math.min(v, 4) * 1000) / 1000]); r.i[k] = 0; }
     }
-    return { load:this.load, active, quality:this.quality, buses, mods, shows, jacks, wasm:{ dsp:!!WASM.dsp, tfx:!!WASM.tfxX } };
+    return { load:this.load, active, quality:this.quality, buses, mods, shows, jacks, wasm:{ dsp:!!WASM.dsp, tfx:!!WASM.tfxX }, nanScrubs:this.nanScrubs, nanLast:this.nanLast };
   }
   handleMessage(m){
     switch (m.op){

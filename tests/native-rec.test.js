@@ -127,7 +127,7 @@ test('(b) rcdStep on native heard times arms at the first edge, ends the take af
   const calls = [], tm = [];
   const ctx = { RCD: { sync: null, natMap: { hostNs: 1e9, latS: 0 }, natSr: 48000, io: { opened: { latencyMs: 10 }, sr: 48000 }, onDone: null, on: true }, tp: { nc: true, bpm: 120 }, S: { bpm: 120 }, performance: { now: () => 1e6 }, ctx: { currentTime: 1, sampleRate: 48000 },
     rcdUi() {}, rcdLat: () => 0, rcdGo: m => { calls.push(m); if (m === 'stop') setImmediate(() => ctx.RCD.onDone && ctx.RCD.onDone()); }, rcdCollect: (a, b) => { calls.push(['collect', a, b]); return { data: new Float32Array(4) }; }, rcdTake: (t, how, beats, n) => calls.push(['take', how, beats, n]), toast() {}, setTimeout: (f) => { tm.push(f); f(); },
-    NC: () => ({ nsOfPage: ms => ms * 1e6 }), a2p: t => t * 1000, Math };
+    NC: () => ({ nsOfPage: ms => ms * 1e6 }), a2p: t => t * 1000, Math, SMP_MAX: 300 };
   vm.createContext(ctx); vm.runInContext(fnSrc('rcdStep') + SRC.slice(SRC.indexOf('const rcdNowR'), SRC.indexOf('async function rcdStart')), ctx);
   const R = ctx.RCD.sync = { phase: 'armed', pats: 1, n: 0, row: null, st: null, stopReq: false, nat: true, nc: null };
   const it = (t, row, step) => ({ t, bpm: 120, pos: [{ row, step }] });

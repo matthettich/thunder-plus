@@ -116,11 +116,12 @@ struct EngineOptions {
   // 120 unless set) is not taken when a patch is loaded or swapped in; the rest of the patch's transport is taken as before. Off (the default): the engine on its own, the patch's tempo is the tempo.
   bool songTempo = false;
 };
-struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0; };
+struct Stats { uint64_t blocks = 0, failedBlocks = 0, refusedPatches = 0, refusedCalls = 0, droppedEvents = 0, nanScrubs = 0, nanRemakes = 0; };   // nanScrubs: module blocks scrubbed (web audit M4: the worklet's telemetry nanScrubs); nanRemakes: the fresh states made for them
 
 struct Cable { std::string aId, aPort, bId, bPort; bool fb = false; };   // as stored (ports of any other JSON type are kept as an unmatchable text)
 
 class PatchImpl;
+namespace detail { struct ModNode; struct Slot; }
 class WavesEngine {
  public:
   WavesEngine(double sampleRate, const EngineOptions& o, Host* host = nullptr);   // host null: its own Host
@@ -171,6 +172,12 @@ class WavesEngine {
   double sampleRate() const { return sr_; }
   int maxVoices() const { return voices_.max; }
   const Stats& stats() const { return stats_; }
+  const char* nanLast() const { return nanLast_; }   // the id of the module scrubbed last (the worklet's telemetry nanLast; "" none)
+  // Web audit M4 (waves-worklet.js _scrub / _nan): a module (per voice) whose output goes non-finite is zeroed and gets a fresh state before it runs again.
+  // Offline (the default: one thread) the audio thread makes it itself at the module's next turn, as the JS's _state() does. Live (WavesLive turns this off), the audio
+  // thread asks the control thread (serviceNanRemakes, called by WavesLive::collectRetired) and keeps running the old object, scrubbed, until a fresh one is ready.
+  void setInlineService(bool on) { inlineService_ = on; }
+  void serviceNanRemakes();   // control thread: make the fresh objects asked for, free the old ones handed back
   double param(std::string_view id, std::string_view name) const;   // NaN if there is none
   // test hooks: the buffers of a module (`E._bufs(m, v).out[port]`), and one gather
   float* outBuf(std::string_view id, int voice, std::string_view port);
@@ -189,6 +196,12 @@ class WavesEngine {
  private:
   void render(int frames);
   void doCull();
+  void nanHit(detail::ModNode& m, detail::Slot& s, int v);     // AUDIO: the JS's _nan
+  bool remakeNow(detail::ModNode& m, detail::Slot& s, int v);  // AUDIO, at the module's turn: the fresh state (true: swapped in or made)
+  void dropRemakes(PatchImpl* p);                              // control: the asks of patch p (about to be freed) dropped, p null: every one
+  struct Remake { std::atomic<int> st{0}; PatchImpl* p = nullptr; detail::ModNode* m = nullptr; int v = 0; modfx::Module* fresh = nullptr; modfx::Module* old = nullptr; uint32_t drawn = 0; };   // st: 0 free, 6 being filled, 1 asked, 2 fresh ready, 5 swapping, 3 old handed back, 4 being dropped
+  static constexpr int kRemakes = 16;
+  Remake remakes_[kRemakes]; int64_t blk_ = 0; bool inlineService_ = true; char nanLast_[64] = {};
   double sr_; bool valid_ = true; Host* host_; std::unique_ptr<Host> ownHost_;
   Transport transport_; Quality quality_; bool telemetryOn_ = false; bool hosted_; bool songTempo_;
   VoicePool voices_; std::unique_ptr<PatchImpl> p_;

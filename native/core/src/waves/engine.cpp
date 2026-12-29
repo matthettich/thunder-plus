@@ -67,9 +67,9 @@ WavesEngine::WavesEngine(double sampleRate, const EngineOptions& o, Host* host)
   for (float& k : knobs_) k = -1.f;
   p_.reset(new PatchImpl(this, valid_ ? sr_ : 48000, voices_.max, host_));
 }
-WavesEngine::~WavesEngine() { p_.reset(); }
+WavesEngine::~WavesEngine() { dropRemakes(nullptr); p_.reset(); }
 void waves_free_patch(PatchImpl* p) { delete p; }
-void WavesEngine::dispose() { p_.reset(new PatchImpl(this, valid_ ? sr_ : 48000, voices_.max, host_)); cullDirty_ = true; }
+void WavesEngine::dispose() { dropRemakes(nullptr); p_.reset(new PatchImpl(this, valid_ ? sr_ : 48000, voices_.max, host_)); cullDirty_ = true; }
 
 bool WavesEngine::addModule(std::string_view id, std::string_view type, Json o) {
   if (!valid_) return false;
@@ -77,28 +77,28 @@ bool WavesEngine::addModule(std::string_view id, std::string_view type, Json o) 
   const int need = (wi->scope == 0 ? 1 : voices_.max);
   if (p_->instances + need > kMaxInstances || (int)p_->mods.size() >= kMaxModules) { stats_.refusedCalls++; return false; }
   if (!p_->addNode(id, type, o)) { stats_.refusedCalls++; return false; }
-  p_->sync(true); cullDirty_ = true; return true;
+  dropRemakes(p_.get()); p_->sync(true); cullDirty_ = true; return true;
 }
-void WavesEngine::removeModule(std::string_view id) { p_->removeNode(std::string(id)); p_->sync(true); cullDirty_ = true; }
+void WavesEngine::removeModule(std::string_view id) { dropRemakes(p_.get()); p_->removeNode(std::string(id)); p_->sync(true); cullDirty_ = true; }
 void WavesEngine::connect(std::string_view aId, std::string_view aPort, std::string_view bId, std::string_view bPort, bool fb) {
   if ((int)p_->cables.size() >= kMaxCables) { stats_.refusedCalls++; return; }
-  CableRec c; c.a0 = aId; c.a1 = aPort; c.b0 = bId; c.b1 = bPort; p_->addCable(c, fb); p_->sync(true); cullDirty_ = true;
+  CableRec c; c.a0 = aId; c.a1 = aPort; c.b0 = bId; c.b1 = bPort; p_->addCable(c, fb); dropRemakes(p_.get()); p_->sync(true); cullDirty_ = true;
 }
 void WavesEngine::disconnect(std::string_view aId, std::string_view aPort, std::string_view bId, std::string_view bPort) {
   const std::string a0(aId), a1(aPort), b0(bId), b1(bPort);
   auto& cs = p_->cables; cs.erase(std::remove_if(cs.begin(), cs.end(), [&](const CableRec& c) { return c.a0 == a0 && c.a1 == a1 && c.b0 == b0 && c.b1 == b1; }), cs.end());
-  p_->compile(); p_->sync(true); cullDirty_ = true;
+  p_->compile(); dropRemakes(p_.get()); p_->sync(true); cullDirty_ = true;
 }
 void WavesEngine::setParam(std::string_view id, std::string_view name, double v) {
   ModNode* m = p_->find(std::string(id)); if (!m) return;
   const int k = wparam(*m->wi, name); if (k >= 0) { m->base[(size_t)k] = v; repin(*m); }
   if (name == "slot") cullDirty_ = true;
-  if (name == "lab" && (m->wi->type == std::string_view("send") || m->wi->type == std::string_view("recv"))) { p_->compile(); p_->sync(true); cullDirty_ = true; }   // SEND / RECEIVE: another label, another cable set
+  if (name == "lab" && (m->wi->type == std::string_view("send") || m->wi->type == std::string_view("recv"))) { p_->compile(); dropRemakes(p_.get()); p_->sync(true); cullDirty_ = true; }   // SEND / RECEIVE: another label, another cable set
 }
 void WavesEngine::setText(std::string_view id, std::string_view text) {
   ModNode* m = p_->find(std::string(id)); if (!m || !(m->wi->flags & kWF_Text)) return;
   m->text.resize(kMaxText); const int n = toU16(text, m->text.data(), kMaxText); m->text.resize((size_t)n); m->textLen = n;
-  if (m->wi->type == std::string_view("send") || m->wi->type == std::string_view("recv")) { p_->compile(); p_->sync(true); cullDirty_ = true; }   // SEND / RECEIVE: the text is the label (lab 0)
+  if (m->wi->type == std::string_view("send") || m->wi->type == std::string_view("recv")) { p_->compile(); dropRemakes(p_.get()); p_->sync(true); cullDirty_ = true; }   // SEND / RECEIVE: the text is the label (lab 0)
 }
 
 void WavesEngine::moduleList(std::vector<std::string>* ids, std::vector<std::string>* types) const {
@@ -266,7 +266,7 @@ PatchImpl* WavesEngine::swapPatch(PatchImpl* n) {
 bool WavesEngine::loadPatch(Json doc) {
   PatchImpl* n = preparePatch(doc);
   if (!n) { stats_.refusedPatches++; return false; }
-  waves_free_patch(swapPatch(n));
+  PatchImpl* old = swapPatch(n); dropRemakes(old); waves_free_patch(old);
   return true;
 }
 int WavesEngine::patchModules() const { return p_->nMods; }
@@ -341,18 +341,29 @@ void WavesEngine::render(int frames) {
   ctx.knobs = knobs_; ctx.eng = this; ctx.notes = voices_.rows.data(); ctx.nNotes = (int)voices_.rows.size(); ctx.host = host_; ctx.fail = false;
   for (int k = 0; k < kBuses; k++) { ctx.busL[k] = busesL_ + k * kBlock; ctx.busR[k] = busesR_ + k * kBlock; }
   const bool meter = telemetryOn_, only = only_;
-  voices_.now += frames;
+  voices_.now += frames; const int64_t blk = ++blk_;
   double tailS = 0;
   for (ModNode* t : G.tails) { const double tt = (t->base[(size_t)t->tailT] + t->base[(size_t)t->tailF] + t->base[(size_t)t->tailD]) * .001; if (tt > tailS) tailS = tt; }
   const double hold = sr_ * 12, quietFor = sr_ * (0.25 + (tailS > 0 ? (tailS < 4 ? tailS : 4) : 0));
   auto run = [&](ModNode& m, Slot& s, int v) -> bool {
-    G.gather(m, s, v); G.arm(s);
+    G.gather(m, s, v);
+    if (s.nanDead) remakeNow(m, s, v);   // M4: the JS's _state() makes the state deleted by _nan afresh here (after _gather)
+    G.arm(s);
     if (s.mod) {
       IO io; for (int k = 0; k < m.wi->nin; k++) { io.in[k] = s.in[k]; io.linked[k] = m.linked[k]; } for (int k = 0; k < m.wi->nout; k++) io.out[k] = s.out[k]; io.p = s.p;
       ctx.text = m.text.data(); ctx.textLen = m.textLen; ctx.voice = v < 0 ? 0 : v;
       s.mod->run(io, ctx);
       if (ctx.fail) return false;
+      // M4 (waves-worklet.js _scrub): any non-finite sample in its outputs (first `frames`) and the module (this voice) is zeroed, its state remade (_nan)
+      const int no = m.wi->nout; bool bad = false;
+      for (int k = 0; k < no && !bad; k++) { const float* o = s.out[k]; for (int i = 0; i < frames; i++) { const float a = o[i]; if (a - a != 0) { bad = true; break; } } }
+      if (bad) nanHit(m, s, v);
     }
+    return true;
+  };
+  auto resting = [&](ModNode& m, Slot& s) -> bool {   // M4: NaN block after block: silent for a second (JS: io.nanHold > blk, fill(0, 0, frames))
+    if (s.nanHold <= blk) return false;
+    for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * (size_t)frames);
     return true;
   };
   bool ok = true;
@@ -365,6 +376,7 @@ void WavesEngine::render(int frames) {
       Slot& s = m.slots[(size_t)v];
       if (!awake) { if (!s.asleep) { for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock); s.asleep = true; } continue; }
       s.asleep = false;
+      if (resting(m, s)) continue;
       if (!run(m, s, v)) { ok = false; break; }
       if (!row.gate && !m.exits.empty()) for (int k : m.exits) { const float* b = s.out[k]; for (int i = 0; i < frames; i += 8) { const double a = b[i] < 0 ? -(double)b[i] : (double)b[i]; if (a > peak) peak = a; } }
     }
@@ -377,10 +389,68 @@ void WavesEngine::render(int frames) {
     for (ModNode* mp : G.order) {
       ModNode& m = *mp; if (m.poly || (only && !m.inOnly)) continue;
       if ((m.wi->flags & kWF_Probe) && !meter) continue;
+      if (resting(m, m.slots[0])) continue;
       if (!run(m, m.slots[0], -1)) { ok = false; break; }
     }
   }
   if (!ok) { stats_.failedBlocks++; std::memset(busesL_, 0, sizeof busesL_); std::memset(busesR_, 0, sizeof busesR_); lastFailed_ = true; } else lastFailed_ = false;
+}
+// ---- M4: the NaN / Infinity guard (waves-worklet.js _scrub / _nan, per module and voice, as …chains) --------------------------------------------------------------------------------
+// AUDIO: outputs zeroed (nothing downstream is poisoned), the run of bad blocks counted (a fourth in a row: a second's rest), the state destroyed (made afresh at the next
+// turn), the event counted. Offline the destroy hook runs here, as the JS's _destroy; live it runs when the fresh object is swapped in (the old one keeps running until then).
+void WavesEngine::nanHit(ModNode& m, Slot& s, int v) {
+  (void)v;
+  for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock);
+  const int64_t b = blk_; s.nanN = s.nanAt >= b - 1 ? s.nanN + 1 : 1; s.nanAt = b;
+  if (s.nanN > 3) { s.nanHold = b + (int64_t)std::ceil(sr_ / kBlock); s.nanN = 0; }   // NaN block after block (a bad setting): rest a second at a time instead of re-creating delay lines every block
+  if (inlineService_) p_->destroySlot(m, s);
+  s.nanDead = true;
+  stats_.nanScrubs++;
+  { size_t n = m.id.size(); if (n > sizeof nanLast_ - 1) n = sizeof nanLast_ - 1; std::memcpy(nanLast_, m.id.data(), n); nanLast_[n] = 0; }
+}
+// AUDIO, at the module's turn (after its gather). Offline: made in place (one thread, as the JS's _state()). Live: swap in the fresh object if the control thread has one ready, else ask for one and run the old.
+bool WavesEngine::remakeNow(ModNode& m, Slot& s, int v) {
+  PatchImpl& G = *p_;
+  if (inlineService_) {
+    G.seeds.armed = false; const uint32_t d0 = G.seeds.drawn; s.mod = m.def ? m.def->make(G.sr, G.seeds) : nullptr; s.drawn = G.seeds.drawn - d0; G.seeds.armed = true; s.armed = false;
+    if (s.mod) { s.mod->prepare(m.bp.data()); if (m.wi->flags & kWF_Text) s.mod->prepareText(m.text.data(), m.textLen); }
+    s.nanDead = false; stats_.nanRemakes++; return true;
+  }
+  for (Remake& r : remakes_) {
+    const int st = r.st.load(std::memory_order_acquire); if (st != 1 && st != 2) continue;   // (r.p / r.m / r.v are written by this thread only, before st 1 is published)
+    if (r.m != &m || r.v != v || r.p != &G) continue;
+    int e = 2;
+    if (st == 2 && r.st.compare_exchange_strong(e, 5, std::memory_order_acq_rel)) {   // 5: this thread is swapping
+      G.destroySlot(m, s); r.old = s.mod.release(); s.mod.reset(r.fresh); r.fresh = nullptr; s.drawn = r.drawn; s.armed = false;
+      r.st.store(3, std::memory_order_release); s.nanDead = false; stats_.nanRemakes++; return true;
+    }
+    return false;   // asked, not ready yet
+  }
+  for (Remake& r : remakes_) { int e = 0; if (r.st.load(std::memory_order_relaxed) == 0 && r.st.compare_exchange_strong(e, 6, std::memory_order_acq_rel)) { r.p = &G; r.m = &m; r.v = v; r.st.store(1, std::memory_order_release); return false; } }   // 6: being filled
+  return false;   // every place busy: ask again next turn
+}
+// CONTROL: the live half. An ask's patch is alive here: a patch is freed only after dropRemakes(it) on this same thread (loadPatch, WavesLive::collectRetired, the destructors).
+// (p->seeds: made unarmed, so nothing is drawn from the host here; its drawn counter is the audio thread's too, as in ChainsEngine::serviceRemakes.)
+void WavesEngine::serviceNanRemakes() {
+  for (Remake& r : remakes_) {
+    const int st = r.st.load(std::memory_order_acquire);
+    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (st != 1) continue;
+    PatchImpl* p = r.p; ModNode& m = *r.m; std::unique_ptr<modfx::Module> f;
+    if (m.def) { p->seeds.armed = false; const uint32_t d0 = p->seeds.drawn; f = m.def->make(p->sr, p->seeds); r.drawn = p->seeds.drawn - d0; p->seeds.armed = true; }
+    if (f) { f->prepare(m.bp.data()); if (m.wi->flags & kWF_Text) f->prepareText(m.text.data(), m.textLen); }
+    if (!f) { r.st.store(0, std::memory_order_release); continue; }   // (no object to make: the old one stays)
+    r.fresh = f.release(); r.st.store(2, std::memory_order_release);
+  }
+}
+void WavesEngine::dropRemakes(PatchImpl* p) {
+  for (Remake& r : remakes_) {
+    int st = r.st.load(std::memory_order_acquire);
+    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (p && r.p != p) continue;
+    if (st == 1) { int e = 1; r.st.compare_exchange_strong(e, 0, std::memory_order_acq_rel); }
+    else if (st == 2) { int e = 2; if (r.st.compare_exchange_strong(e, 4, std::memory_order_acq_rel)) { delete r.fresh; r.fresh = nullptr; r.st.store(0, std::memory_order_release); } }
+  }
 }
 bool WavesEngine::process(int frames) {
   if (!valid_ || frames < 0 || frames > kBlock) { stats_.refusedCalls++; return false; }

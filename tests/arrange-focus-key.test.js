@@ -83,7 +83,7 @@ test('already on the Song screen: nothing to jump to', () => { const c = rig({ t
 test('ignored while a text field has focus: the key handlers return on typing(e) first, and typing() is true for text fields', () => {
   const a = src.indexOf("function trackerKeyDown(e0){\n  const e = noAltGr(e0);"); assert.ok(a > 0);
   const body = src.slice(a, a + 1200); assert.ok(body.indexOf('if (typing(e)) return;') > 0 && body.indexOf('if (typing(e)) return;') < body.indexOf('globalKeys(e)'));
-  const s = src.indexOf("if (view === 'tracker' || typing(e) || e.repeat) return;"); assert.ok(s > 0 && s < src.indexOf("e.code === 'KeyA' && view === 'synth'"));
+  const s = src.indexOf("if (view === 'tracker' || typing(e)) return;"); assert.ok(s > 0 && s < src.indexOf("e.code === 'KeyA' && view === 'synth'"));
   const c = vm.createContext({ window: {} }); vm.runInContext(typingSrc + '\nthis.typing = typing;', c);
   const el = tag => ({ target: { matches: sel => sel.split(',').some(x => x.startsWith(tag)), getClientRects: () => [1] } });
   assert.equal(c.typing(el('input')), true); assert.equal(c.typing(el('textarea')), true);
