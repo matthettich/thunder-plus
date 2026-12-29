@@ -32893,6 +32893,7 @@ async function saveProj(as){
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); }
     if (!await deliverProj()) return false; setDirty(false); return true;
+  } catch(e){ tpLog('save', e); toastErr('Couldn’t save: ' + ((e && e.message) || e), 8000); return false;   // (E3: it used to go unseen; still unsaved)
   } finally { saving = false; smpB64Mode = null; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
@@ -33194,7 +33195,8 @@ async function restoreBackup(){
 // DESKTOP APP: closing the window asks first when there are unsaved changes; a .thunder file opened from the desktop
 // (double-click, or dropped on the app's icon) arrives here by path.
 if (DESK_APP){
-  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = true; try { ok = await okToLeave('closing the app'); } catch(e){} DESK_APP.closeReply(ok); }); } catch(e){}
+  // FAIL CLOSED (E3): an error while saving or asking keeps the app open and says why; it used to close with nothing saved
+  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = false; try { ok = await okToLeave('closing the app'); } catch(e){ tpLog('unsaved changes check (close)', e); toastErr('The app stays open: something went wrong before closing (' + ((e && e.message) || e) + ').', 8000); } DESK_APP.closeReply(ok); }); } catch(e){}
   try { DESK_APP.onOpenPath(async p => { if (!await okToLeave('opening ' + String(p).split(/[\\/]/).pop())) return; startHow('file', String(p).split(/[\\/]/).pop()); const r = await DESK.read(p); if (r && r.text != null) loadProjText(r.text, r.name, {path:r.path, file:true}); else toastErr('Couldn’t open ' + p + (r && r.error ? ': ' + r.error : '')); }); } catch(e){}
   try { DESK_APP.ready(); } catch(e){}
 }
