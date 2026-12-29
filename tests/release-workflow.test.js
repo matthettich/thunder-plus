@@ -38,3 +38,30 @@ test('release kind: the beta icon follows the same rule (a typed or pushed versi
   assert.ok(line.includes("contains(inputs.version, '-')"), 'typed version');
   assert.ok(line.includes("contains(github.ref_name, '-')"), 'pushed tag');
 });
+
+// PUBLISHING WAITS FOR THE TESTS (audit E8). A small reader for the workflow's layout: the jobs, each with its lines.
+function jobs(text) {
+  const out = {}; let cur = null;
+  for (const l of text.slice(text.indexOf('\njobs:\n') + 7).split('\n')) {
+    const m = /^  ([\w-]+):\s*$/.exec(l);
+    if (m) out[cur = m[1]] = ''; else if (cur) out[cur] += l + '\n';
+  }
+  return out;
+}
+const needs = body => { const m = /^    needs: *\[?([^\]\n#]*)/m.exec(body); return m ? m[1].split(',').map(s => s.trim()).filter(Boolean) : []; };
+const testsYml = fs.readFileSync(path.join(H.ROOT, '.github/workflows/tests.yml'), 'utf8').replace(/\r/g, '');
+
+test('release gate: every job that publishes a release needs the tests job', () => {
+  const j = jobs(yml), publish = Object.keys(j).filter(n => /gh release (create|upload)/.test(j[n]));
+  assert.deepEqual(publish, ['release']);
+  const gate = Object.keys(j).find(n => /^    uses: \.\/\.github\/workflows\/tests\.yml\s*$/m.test(j[n]));
+  assert.ok(gate, 'a job runs tests.yml');
+  assert.ok(needs(j.release).includes(gate), 'release needs it'); assert.ok(needs(j.release).includes('build'), 'and the build');
+  assert.doesNotMatch(j.release, /^    if:.*(always\(\)|failure\(\)|cancelled\(\))/m, 'no status function that would publish after a failure');
+  assert.doesNotMatch(j[gate], /continue-on-error/);
+});
+test('release gate: tests.yml can be called, and a push on the same branch cannot cancel a release\'s tests', () => {
+  assert.match(testsYml, /^on:\n(?:  .*\n)*?  workflow_call:/m);
+  assert.match(testsYml, /group: tests-\$\{\{ github\.workflow == 'Tests' && github\.ref \|\| github\.run_id \}\}/);
+  assert.match(testsYml, /^name: Tests$/m);
+});

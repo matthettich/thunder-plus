@@ -12,7 +12,7 @@ device, so it runs in about 15 seconds.
 | `app-logic.test.js` | logic cut out of the HTML/JS: logger, PatchStore dirty flag, sample prune, `esc()`, phrase/pattern sizing and layout, CSP header, service-worker file list, shared-block sync |
 | `song-name-from-file.test.js` | a default-named song takes the file's name on every load path and on Save as; a user's name is kept; no unsaved mark; names with dots, spaces, non-ASCII |
 | `updater.test.js` | the desktop updater's SHA-256 check; a stable install is never offered a pre-release |
-| `release-workflow.test.js` | desktop.yml: which versions publish as pre-releases |
+| `release-workflow.test.js` | desktop.yml: which versions publish as pre-releases; publishing waits for the tests |
 | `pump-synth.test.js` | the …pump synth engines (MONO, POLY, COIL from `pump/synth/`): every factory preset renders finite and below full scale, hold / release / Tune, golden output; the live worklet's notes as MIDI (retrigger, legato, bend, chords), live = render for the same note, sleeping in silence |
 | `usability.test.js` | the usability audit's Phase 1 fixes (`docs/USABILITY-AUDIT.md`): toast timing and queue, wheel step accumulation (host sliders and pump windows), AltGr, F8 panic, row insert/remove inside a phrase's LEN, Delete on a selection, and source guards for KEYS-mode modifiers, Synth-page keys, dialogs over Settings, unsaved-change marks, Open's fresh undo, leaving the page, and the key docs |
 | `perform.test.js` | the 1 Nov Perform block (targets, scenes and the crossfader, macros, parts, LFO shapes, the song fields), latency compensation's plan, and source guards for the sequencer's new commands (CND, NUD, RTV, SLC, XFD, MAC, LK1–LK4, PRT, the track LFO) |
