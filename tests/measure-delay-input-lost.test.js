@@ -36,5 +36,5 @@ test('audio whose clock has stopped times out', async () => {
 test('the input-lost handlers drop a measuring run instead of keeping it as a take', () => {
   const src = require('./helpers').read('index.html');
   assert.match(src, /else if \(RCD\.meas\) rcdAbort\(\); else if \(!R && RCD\.on\) rcdStop\(\);/);
-  assert.match(src, /else if \(RCD\.sync \|\| RCD\.meas\) \{ rcdAbort\(\); \} else if \(RCD\.on\) rcdStop\(\);/);
+  assert.match(src, /else if \(RCD\.meas \|\| \(R && R\.phase === 'armed'\)\) rcdAbort\(\); else if \(!R && RCD\.on\) rcdStop\(\);/);   // (the browser input's ended handler, merged with the helper path's closing rule)
 });
