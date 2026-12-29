@@ -33940,7 +33940,7 @@ function ntrPlan(n0, m0, n1, m1, h0, holds){
 const ntrPerm = (n0, m0, n1, m1, h0, holds) => { const r = ntrPlan(n0, m0, n1, m1, h0, holds); return r ? r.P : null; };
 // Does slot t of song Sx hold anything the person made? Notes in any song row's phrases (through its chains), a non-default mixer strip, effects, a chain, a voice of its own (a voice per track),
 // Perform data (LFOs, locks, scene / macro targets, parts naming it), or another track pointing at it (a side-chain source, a Track In / Chain Out / SCIN pick). An empty one may be overwritten.
-function trackHolds(Sx, t){
+function trackHolds(Sx, t, noVoice){   // noVoice: for a caller that leaves the track's voice alone (dupTrack)
   if (!Sx || !(t >= 0 && t < NT)) return false;
   const m = Sx.mix && Sx.mix[t], d = freshMix(); if (m) for (const k in d) if (m[k] != null && m[k] !== d[k]) return true;
   for (const r of Sx.song || []){ const cid = r ? r[t] : -1; if (cid >= 0){ const ch = Sx.chains && Sx.chains[cid]; if (ch) for (const q of ch){ const p = q && q[0] >= 0 ? Sx.phrases[q[0]] : null; if (p && p.some(w => w.some(v => v >= 0))) return true; } } }
@@ -33964,7 +33964,7 @@ function trackHolds(Sx, t){
     if ((mo.type === 'trackIn' || mo.type === 'chainOut') && +q.track === t + 1) return true;
     if (q.sck != null && sckTrack(q.sck) === t) return true;
     if (mo.type === 'scin' && +q.src === t + 1) return true; }
-  try { if (vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
+  try { if (!noVoice && vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
     const nj = v => { const j = voiceToJSON(v); j.name = ''; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
     if (![false, true].some(po => nj(trackVoiceOf(t, po)) === mine)) return true; } } catch(e){ return true; }
   return false;
@@ -36027,7 +36027,7 @@ function dupPattern(){
   toast(`Duplicated ${made} block${made > 1 ? 's' : ''} as unique copies, row${h > 1 ? 's ' + rS(at, 3) + '–' + rS(at + h - 1, 3) : ' ' + rS(at, 3)} · rows below moved down`);
 }
 // The pattern editor's Duplicate Track: Thunder's tracks are fixed, so the copy goes into the next track to the right of the
-// same kind (mono or poly) that has nothing on the song. It gets the volume, pan, sidechain-out and the track's effects
+// same kind (mono or poly) that has nothing on the song and holds nothing (trackHolds). It gets the volume, pan, sidechain-out and the track's effects
 // (not mute or solo); with notes, every block of the track too, as unique copies on the same rows (block mutes kept).
 // chains isn't copied: its patch is one for the whole song.
 // tAt: the track to copy (the Song / Arrange right-click menu's block), else the screen's own track.
@@ -36035,16 +36035,18 @@ function dupTrack(notes, tAt){
   const isMaster = tAt != null ? tAt === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= MT : cTrack === MT;
   if (isMaster) return toast('The master can’t be duplicated.');
   let t = tAt != null ? tAt : dkTrack(), PF = polyFrom(), poly = t >= PF, end = poly ? ntr() : PF;
-  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
-  let to = free(), grew = false;
+  // Free: no block, and nothing else of its own either (audit D5: a bus, or a track with only effects, chains or mixer settings, was overwritten). Its voice stays
+  // where it is, so a voice alone doesn't count: with a voice per track the factory kit's pads would leave no track free.
+  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !trackHolds(S, u, true) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
+  let to = free(), grew = 0;
   // MORE TRACKS (owner, 4 Nov: "create a track of the type you're trying to duplicate rather than ask where to go"; "ok if it
   // created a mono and poly track"): with no empty track of its kind to the right, MONO and POLY TRACKS each go up by one (setTracks; refused with its reason when
   // the song is full or a hidden track in the way holds something) and the copy goes into the new one. At the most tracks there are, it says so.
-  if (to < 0){
+  // A hidden track that comes back may hold something: then up by one more, until an empty one turns up.
+  while (to < 0){
     const n0 = ntr(), most = vtrk ? 24 : NT;
     if (n0 + 2 > most) return toast(`No empty ${poly ? 'poly' : 'mono'} track right of track ${d2(t + 1)}, and the song is at its track limit (${most})`);
-    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew = true;
-    if (to < 0) return toast(`Couldn’t make room for a copy of track ${d2(t + 1)}.`);
+    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew++;
   }
   const a = S.mix[t], b = S.mix[to]; b.vol = a.vol; b.trim = a.trim; b.pan = a.pan; b.sc = a.sc;   // trim: GAIN STAGING
   S.tfx[to] = clone(S.tfx[t] || freshFxSlots());
@@ -36061,7 +36063,7 @@ function dupTrack(notes, tAt){
   draw();
   const extra = notes ? (made < want ? ` and ${made} of ${want} blocks (no free sects or phrases left)` : want ? ` and its ${made} block${made > 1 ? 's' : ''}, as unique copies` : ' (it has no blocks yet)')
     : ` · no notes (${keyHint('mod+alt+D')} brings them too)`;
-  toast((grew ? `The song has ${ntr()} tracks now (a mono and a poly track added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
+  toast((grew ? `The song has ${ntr()} tracks now (${grew > 1 ? grew + ' mono and ' + grew + ' poly tracks' : 'a mono and a poly track'} added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
 }
 // CLN↓ (command row, Ctrl/⌘+Shift+C) on the song: the block under the cursor, or every block in the
 // selection, is cloned into new, unique numbers on the row(s) just below; the cursor follows.
