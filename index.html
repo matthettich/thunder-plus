@@ -27129,7 +27129,8 @@ function resampleApply(v){
   // Record back to Off, in the song's patch and on every running node, so a new take needs a new Armed.
   try { const m = S.chainPatch && S.chainPatch.modules && S.chainPatch.modules.find(x => x.id === v.id);
     if (m){ m.params = Object.assign({}, m.params, {rec:0}); saveSong();
-      if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } }); } } catch(e){}
+      if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } });
+      const a = chApi(); if (a && a.setParam) a.setParam(v.id, 'rec', 0); } } catch(e){}   // and in the editor, open or hidden (M1): its next save put Armed back, and it recorded over the pad
   if (v.peak < 0.0005){ toast('Resample recorded silence. Is the track playing into it?', 5000); return; }
   const pad = Math.min(v.pad | 0, kit.voices.length - 1), d = Float32Array.from(v.L), d2 = Float32Array.from(v.R);   // STEREO SAMPLES: kept in stereo (was summed to mono)
   const vo = kit.voices[pad]; vo.layers.forEach(L => { L.on = false; }); vo.sel = 0; vo.name = 'Resample ' + v.bars + (v.bars === 1 ? ' bar' : ' bars');
