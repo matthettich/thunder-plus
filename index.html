@@ -30769,6 +30769,21 @@ function rtResync({patch, pump, route, master}){
   rtAllFx(); if (route) rtRoute(); rt.pl.applyMix(); if (master) mstSync();
 }
 function fxChanged(t){ pumpSyncT(t); saveSong(); rtFx(t); try { PumpFX._notify(t, 'fx'); } catch(e){} try { pdcNotice(); } catch(e){} }
+/* TARGETS FOLLOW THE EFFECT (audit U3; owner, 28 Dec: "they'd move with the effect"). Scenes, macros, LK locks, LFOs and PERFORM parts
+   name an effect by its slot, so a move renames them with it. at[old slot] = its new slot. FXS / FXV commands in patterns stay slot numbers. */
+function perfSlotsMoved(t, at){
+  const rid = id => { if (typeof id !== 'string') return id; const a = id.split(':'); if (a[0] !== 'fx' || +a[1] !== t || at[+a[2]] == null) return id; a[2] = String(at[+a[2]]); return a.join(':'); };
+  const pf = S.perf;
+  if (pf && typeof pf === 'object'){
+    if (Array.isArray(pf.sc)) for (const sc of pf.sc) if (sc && sc.v){ const r = {}; for (const k in sc.v) r[rid(k)] = sc.v[k]; sc.v = r; }
+    if (Array.isArray(pf.mac)) for (const m of pf.mac) if (m && Array.isArray(m.tg)) for (const g of m.tg) if (g) g.id = rid(g.id);
+    for (const k in pf.lk || {}) if (Array.isArray(pf.lk[k])) pf.lk[k] = pf.lk[k].map(rid);
+    for (const k in pf.lfo || {}) if (Array.isArray(pf.lfo[k])) for (const L of pf.lfo[k]) if (L) L.id = rid(L.id);
+  }
+  if (Array.isArray(S.parts)) for (const p of S.parts){ if (!p || !p.fx || typeof p.fx !== 'object') continue;
+    const r = {}; for (const k in p.fx){ const a = k.split(':'); if (+a[0] === t && at[+a[1]] != null) a[1] = String(at[+a[1]]); r[a.join(':')] = p.fx[k]; } p.fx = r; }
+  try { perfLive.sent.clear(); } catch(e){}   // what was sent is kept by slot: send it again
+}
 /* MOVE AN EFFECT (owner, 2 Nov: drag an effect to another slot, in the bottom bar or on the FX screen): the effect leaves
    slot `from` and goes in at slot `to`; the ones between shift over a slot, as in a DAW's chain. One undo step. */
 function fxMove(t, from, to){
@@ -30776,6 +30791,7 @@ function fxMove(t, from, to){
   const f = A.splice(from, 1)[0]; A.splice(to, 0, f); A.length = FXSLOTS;
   for (let k = 0; k < FXSLOTS; k++) if (A[k] === undefined) A[k] = null;
   stemMoved(t, A);   // (STEM: a move is this track's own; nothing is copied to the group)
+  { const was = Array.from({length:FXSLOTS}, (_, k) => k), at = []; was.splice(to, 0, was.splice(from, 1)[0]); was.forEach((o, k) => { at[o] = k; }); perfSlotsMoved(t, at); }
   try { for (const key of [...fxMem.keys()]) if (key.startsWith(t + ':')) fxMem.delete(key); } catch(e){}   // SLOT MEMORY is per slot: start it over
   if (t === cFxT && cFxS === from) cFxS = to;
   fxChanged(t); dkFbSig = ''; draw();
