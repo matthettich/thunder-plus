@@ -27143,6 +27143,7 @@ function chainsNode(ac, track, patch, tempo, cid){
 const rsPend = new Map();
 function resampleIn(v){
   if (!v || !v.L || !v.R) return;
+  if (v.len < v.L.length){ v.L = v.L.subarray(0, v.len); v.R = v.R.subarray(0, v.len); }   // the worklet's buffers are the longest take's size
   const peak = a => { let p = 0; for (let i = 0; i < a.length; i += 7){ const x = Math.abs(a[i]); if (x > p) p = x; } return p; };
   v.peak = Math.max(peak(v.L), peak(v.R));
   let e = rsPend.get(v.id); if (!e){ e = {best:null}; rsPend.set(v.id, e); setTimeout(() => { rsPend.delete(v.id); resampleApply(e.best); }, 350); }

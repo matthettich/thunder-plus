@@ -415,7 +415,10 @@ const TrackIn = {
 
 /* Resample: passes its input straight through, and when Record is set to Armed it waits for the next bar of the
    playing song, records Bars bars, and hands the take to the host, which loads it into a pad as a sample, cut into
-   Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo. */
+   Slices for chopping like a breakbeat (and sets Record back to Off). Bars are 4 beats at the song tempo.
+   The take's buffers (inst.rs) are made between blocks by the message that arms it (ChainsEngine._rsPrep), never in process(). They are
+   RS_MAX seconds, the longest take, so a tempo or Bars change before the downbeat needs nothing new; the host cuts them to `len`. */
+const RS_MAX = 32;
 const RS_BARS = [1, 2, 4, 8], RS_SLICES = [0, 4, 8, 16, 32];
 const Resample = {
   type:'resample', scope:'mono', cost:.03, tempo:true,
@@ -435,14 +438,15 @@ const Resample = {
     let from = 0;
     if (st.arm){
       const nb = Math.ceil(st.t / barLen) * barLen, off = nb - st.t;
-      if (off < B){ st.arm = false; st.len = Math.min(ctx.sr * 32, barLen * RS_BARS[io.p.bars | 0]); st.L = new Float32Array(st.len); st.R = new Float32Array(st.len); st.n = 0; from = off; }
+      const buf = io.inst.rs;   // (not there yet: stays armed for a later bar)
+      if (off < B && buf){ st.arm = false; st.len = Math.min(buf.L.length, barLen * RS_BARS[io.p.bars | 0]); st.L = buf.L; st.R = buf.R; st.n = 0; from = off; }
     }
     if (st.L){
       const k = Math.min(B - from, st.len - st.n);
       st.L.set(inL.subarray(from, from + k), st.n); st.R.set(inR.subarray(from, from + k), st.n); st.n += k;
       if (st.n >= st.len){
         const cb = ctx.engine && ctx.engine.onResample;
-        if (cb) cb({ id:st._id, L:st.L, R:st.R, sr:ctx.sr, bars:RS_BARS[io.p.bars | 0], tempo:tr.tempo, pad:io.p.pad | 0, slices:RS_SLICES[io.p.slices | 0] });
+        if (cb){ io.inst.rs = null; io.inst.rsTook = true; cb({ id:st._id, L:st.L, R:st.R, len:st.len, sr:ctx.sr, bars:RS_BARS[io.p.bars | 0], tempo:tr.tempo, pad:io.p.pad | 0, slices:RS_SLICES[io.p.slices | 0] }); }   // (the buffers go with the take)
         st.L = st.R = null; st.n = 0; st.done = true;   // no more takes until Record goes back to Off
       }
     }
@@ -6283,10 +6287,23 @@ class ChainsEngine {
     } finally { this.graph.hold = false; this.graph.compile(); }
     for (const c of stereoUpCables(doc)) this.connect(c.from, c.to);   // STEREO: an older patch's right sides (the editor saves them)
     for (const c of trackInStereoCables(doc)) this.connect(c.from, c.to);   // TRACK IN STEREO: the same for a Track In's right side
+    this._rsPrep();   // RESAMPLE: a patch loaded Armed
     // SONG TEMPO (F4): under a host the patch's saved tempo is left out (after an undo, an import or a node made during play the chain's synced modules ran at the
     // patch's tempo until the next PLAY or tempo change); whatever else a patch's transport carries is taken as before. (No object is made: audio thread.)
     if (doc.transport){ const t = this.transport.tempo; this.setTransport(doc.transport); if (this.songTempo) this.transport.tempo = t; }
     return { modules:(doc.modules || []).length, cables:(doc.cables || []).length };
+  }
+  /* RESAMPLE: give every Resample that can record in this node (Record Armed, or a cable into Record) its take buffers, and drop them
+     when it cannot. Called after a message, between blocks: this is where the megabytes are allocated. */
+  _rsPrep(){
+    for (const m of this.graph.mods.values()){
+      if (m.def !== Resample) continue;
+      const inst = m.inst, cv = (this.graph.inc.get(m.id) || NO_CABLES).some(c => c.b[1] === 'p:rec');
+      if (!(inst.params.rec | 0) && !cv){ inst.rs = null; inst.rsTook = false; continue; }
+      if (inst.rs || (inst.rsTook && !cv)) continue;   // (a take just left: nothing more until Record has been Off)
+      const act = this._active(); if (act && !act.has(m.id)) continue;
+      inst.rs = { L:new Float32Array(this.sr * RS_MAX), R:new Float32Array(this.sr * RS_MAX) };
+    }
   }
   setTrackInputs(L, R){ this.trackInL = L; this.trackInR = R; }
   /* The host feeds the sidechain bus here each block (stereo; n frames). scOn says whether any track is
@@ -6455,6 +6472,10 @@ class ChainsEngine {
     return { load:this.load, quality:this.quality, buses, mods, shows, jacks, byp, wasm:{ tfx:!!WASM.tfxX }, nanScrubs:this.nanScrubs, nanLast:this.nanLast };
   }
   handleMessage(m){
+    this._apply(m);
+    if (m.op !== 'transport' && !this._batch) this._rsPrep();   // (transport: Thunder Core delivers it inside process(), and it changes nothing here)
+  }
+  _apply(m){
     switch (m.op){
       case 'patch': return this.loadPatch(m.value);
       case 'add': return this.addModule(m.id, m.type, m);
