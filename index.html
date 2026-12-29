@@ -32559,14 +32559,15 @@ async function renderPipe(o){
   const N0 = Math.ceil((end + 0.05) * sr), N = N0 + Math.ceil(tail * sr);
   if (pg){ pg.step(0.15, `Rendering the mix (${(N0 / sr).toFixed(1)} s${tail ? ' + effect tails' : ''})…`); await idle(); pg.check(); passProg = f => pg.set(f); }
   let chs; try { chs = await pass(o.only ? evs.filter(e => e.track == null || o.only.includes(e.track) || e.track === MT) : evs, new Set(tracks), N, sr, getB, o.master && S.limiter, o.master); } finally { passProg = null; }
-  let len = N;
+  let len = N, ring = false;   // ring: still sounding where the 8 s of tail run out
   if (tail){
     let pk0 = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk0) pk0 = a; }
     const th = Math.max(pk0 * 1e-4, 1e-6); let last = N0;
     for (const ch of chs) for (let i = ch.length - 1; i > last; i--) if (Math.abs(ch[i]) > th){ last = i; break; }
-    len = Math.min(N, last + Math.round(sr * 0.05));
+    len = Math.min(N, last + Math.round(sr * 0.05)); ring = last + Math.round(sr * 0.05) >= N;
   }
-  const cut = c => { if (len === N) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * 0.02));
+  // A tail still ringing at the limit fades over its last second (audit A2: it stopped dead, as the short fade was skipped just then).
+  const cut = c => { if (len === N && !ring) return c; const out = c.map(ch => ch.slice(0, len)), fl = Math.min(len, Math.round(sr * (ring ? 1 : 0.02)));
     for (const ch of out) for (let i = 0; i < fl; i++) ch[len - 1 - i] *= i / fl; return out; };
   chs = cut(chs);
   let pk = 0; for (const ch of chs) for (let i = 0; i < ch.length; i++){ const a = Math.abs(ch[i]); if (a > pk) pk = a; }
