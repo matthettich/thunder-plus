@@ -19754,11 +19754,11 @@ function toastAct(msg, label, fn){
 async function deliver(filename, blob){ const to = await pickOut(filename); if (to) await writeOut(to, filename, blob); }
 /* RENDER PROGRESS (owner, 31 Oct): a window with what is rendering and a bar that follows the audio being rendered (each
    offline pass reports how far it has got; the passes, the mix then each stem, share the bar). */
-/* CANCEL (owner, 1 Nov): Cancel (or Esc) stops the render. An offline render can't be aborted part-way, so it stops at its
-   next progress stop (every ~2 % of the audio: it isn't resumed, and the suspended context is let go) or between steps
-   (pads, the mix, each stem). Nothing is saved; the song and kit are untouched. */
+/* CANCEL (owner, 1 Nov): Cancel (or Esc) stops the render: the caller hears at once (in a pass) or at the next step (pads,
+   the mix, each stem). An offline render can't be aborted part-way, and one left suspended is never collected, so pass()
+   unplugs its output and lets it run out unread (rprog.halt). Nothing is saved; the song and kit are untouched. */
 const RENDER_CANCEL = 'render-cancelled';
-const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false, cancelP:null, _cancel:null, _key:null,
+const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false, cancelP:null, _cancel:null, _key:null, halt:null,
   open(title, n){ this.close(); this.n = Math.max(1, n || 1); this.i = 0; this.cancelled = false;
     this.cancelP = new Promise((_, rej) => { this._cancel = () => rej(new Error(RENDER_CANCEL)); }); this.cancelP.catch(() => {});
     const w = el('div', 'ask rprog'), b = el('div', 'askbox'); w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title);
@@ -19769,7 +19769,7 @@ const rprog = {el:null, bar:null, lab:null, pct:null, n:1, i:0, cancelled:false,
     this._key = e => { if (e.key === 'Escape' && this.el){ e.preventDefault(); e.stopImmediatePropagation(); this.cancel(); } };
     document.addEventListener('keydown', this._key, true);
     w.append(b); document.body.append(w); this.el = w; },
-  cancel(){ if (this.cancelled || !this.el) return; this.cancelled = true; if (this.lab) this.lab.textContent = 'Stopping…'; const x = this.el.querySelector('.rpx'); if (x) x.disabled = true; if (this._cancel) this._cancel(); },
+  cancel(){ if (this.cancelled || !this.el) return; this.cancelled = true; if (this.lab) this.lab.textContent = 'Stopping…'; const x = this.el.querySelector('.rpx'); if (x) x.disabled = true; if (this.halt) this.halt(); if (this._cancel) this._cancel(); },
   check(){ if (this.cancelled) throw new Error(RENDER_CANCEL); },
   step(i, label){ this.i = i; if (this.lab && label) this.lab.textContent = label; this.set(0); },
   set(f){ if (!this.bar) return; const v = Math.max(0, Math.min(1, (this.i + Math.max(0, Math.min(1, f))) / this.n)); this.bar.style.width = (v * 100).toFixed(1) + '%'; this.pct.textContent = Math.floor(v * 100) + '%'; },
@@ -32521,6 +32521,8 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   } else head.connect(mo);
   if (evs.some(e => e.type === 'note' && isLivePad(e.pad))) await bassReady(oc);
   await sfPrepare(evs);   // SoundFont pads: fonts loaded and their presets decoded before the render starts
+  if (passProg) rprog.check();   // cancelled while the modules loaded: nothing is built or started
+  let quit = false;
   const pl = makePlayer(oc, out, getB, false, mo);
   pl.setMfx(mNode);
   pl.applyMix(t => keep.has(t));       // every track plays (so chokes match the mix), only `keep` is heard
@@ -32536,8 +32538,12 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   // RENDER PROGRESS: a stop every ~2 % of the render reports how far it has got (a moment a tempo change already stops at
   // can't take a second stop: that report is skipped)
   if (passProg){ const pg = passProg, tot = oc.length / sr, q = 128 / sr, k = Math.max(1, Math.ceil(tot / 50 / q)) * q;
-    for (let t = k; t < tot - q; t += k){ const at = t, p = oc.suspend(at); if (p && p.then) p.then(() => { if (rprog.cancelled) return; try { pg(at / tot); } catch(e){} return oc.resume(); }).catch(() => {}); } }   // CANCEL: stays suspended
-  const b = passProg && rprog.cancelP ? await Promise.race([oc.startRendering(), rprog.cancelP]) : await oc.startRendering();
+    for (let t = k; t < tot - q; t += k){ const at = t, p = oc.suspend(at); if (p && p.then) p.then(() => { if (!quit) try { pg(at / tot); } catch(e){} return oc.resume(); }).catch(() => {}); } }   // (resumed after Cancel too: see below)
+  let b;
+  if (passProg){   // CANCEL: unplugged, there is nothing left to compute, so it runs out in a moment and is freed. (Its own promise: a race with cancelP kept every finished pass's buffer until the next render.)
+    try { b = await new Promise((ok, no) => { rprog.halt = () => { quit = true; try { mo.disconnect(); } catch(e){} no(new Error(RENDER_CANCEL)); }; oc.startRendering().then(ok, no); }); }
+    finally { rprog.halt = null; }
+  } else b = await oc.startRendering();
   if (tfxErrAc.has(oc)) throw new Error(RENDER_FX_FAIL);   /* an effect node never started: the render is silent where it plays, so it is not kept */
   return [b.getChannelData(0).slice(lat, lat + N), b.getChannelData(1).slice(lat, lat + N)];   // the latency (mastering, the limiter's lookahead) trimmed off
 }
