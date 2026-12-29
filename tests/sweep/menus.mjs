@@ -255,7 +255,7 @@ try {
     await ctxSweep('Mixer cell', () => go('tracker', 'mixer'), () => rect('#tGrid [data-x="2"][data-y="0"]'));
     await ctxSweep('FX slot', () => go('tracker', 'fx'), () => rect('#tGrid [data-y="0"]'));
     await ctxSweep('Project row', () => go('tracker', 'project'), () => rect('#tGrid [data-y="1"]'));
-    await ctxSweep('Bottom deck VOL fader', () => go('tracker', 'song'), () => rect('#stVol'));
+    await ctxSweep('Bottom deck VOL fader', async () => { await go('tracker', 'song'); await app(page, `(deckFoldSet('open'), draw(), 1)`); await page.waitForTimeout(300); }, () => rect('#stVol'));
     await ctxSweep('Synth pad', () => go('synth'), () => rect('#pads .pad[data-pad="1"]'));
     // The layer strip is only shown for a pad whose engine is Layers (an engine pad hides it): pick the first such pad.
     const layerPad = async () => { await go('synth'); for (let i = 0; i < 16; i++) { if (await rect('#strip .lcell')) return; const p = await rect(`#pads .pad[data-pad="${i}"]`); if (p) { await page.mouse.click(p.x, p.y); await page.waitForTimeout(250); } } };
