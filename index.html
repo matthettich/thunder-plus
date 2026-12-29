@@ -27766,7 +27766,13 @@ let S = (() => {
 // A song that could not be read is kept three ways before anything can write over it: the song key itself is not written (songStore), a copy goes into IndexedDB as a project the File menu's
 // Restore a backup… lists (never rotated out by the 10 newest backups), and a small one also into a second localStorage key. A message stays on screen until it is clicked.
 function songHash(t){ let h = 0x811c9dc5 >>> 0; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16) + '-' + t.length; }
-function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))); }   // true: stored, or deliberately skipped
+// WHICH PROJECT THE STORED SONG IS (audit D9): the file Save writes to is kept apart from the autosaved song, and two tabs could leave one of each. Both carry this id;
+// a remembered file is only taken back when they match.
+const PJK = 'thunderplus-projlink-v1';
+var projLink = (() => { try { return localStorage.getItem(PJK) || ''; } catch(e){ return ''; } })();
+function projLinkStore(){ try { if ((localStorage.getItem(PJK) || '') !== projLink) localStorage.setItem(PJK, projLink); } catch(e){ tpLog('the project link could not be kept', e); } return true; }
+function projLinkNew(){ projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))) && projLinkStore(); }   // true: stored, or deliberately skipped
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'input', 'wheel', 'paste']) addEventListener(ev, () => { START.inT = performance.now(); }, true);   // a deliberate change follows a touch, click or key within a moment
 function songRelease(why){ if (!START.held) return; START.held = false; START.then = (START.then ? START.then + '; ' : '') + 'autosave back on (' + why + ')'; try { tpLog('song autosave released', why); } catch(e){} startShow(); }
 function startHow(how, note){ if (Date.now() - START.t0 < 20000){ START.how = how; START.note = note || ''; } else START.then = note || how; startShow(); }
@@ -32751,7 +32757,7 @@ function projLooseSet(f, keepMeta){ projUriSet(null); projLoose = f ? {f:String(
 try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
-if (!DESK && canFS) kvGet('cur').then(h => { if (h && !projFile){ projFile = h; try { msMeta(); } catch(e){} } });
+if (!DESK && canFS) Promise.all([kvGet('cur'), kvGet('curk')]).then(([h, k]) => { if (h && !projFile && (k || '') === projLink){ projFile = h; try { msMeta(); } catch(e){} } });
 const projLabel = () => projPath ? projPath.split(/[\\/]/).pop() : projFile ? projFile.name : '';
 const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? projLoose.f : '');
 /* THE SONG'S NAME FROM ITS FILE (14 Nov, owner: "the program still thinks every track I load is called 'song 1' instead of the file name"): a song still
@@ -32762,7 +32768,8 @@ const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replac
 function projSet(path, handle){
   projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
-  if (!DESK && canFS) kvSet('cur', projFile || null);
+  projLinkNew(); try { songStore(); } catch(e){ tpLog('the song could not be stored with its file', e); }   // the song and its file are stored as a pair (audit D9)
+  if (!DESK && canFS){ kvSet('cur', projFile || null); kvSet('curk', projLink); }
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
   try { msMeta(); } catch(e){}   // the notification's title follows the file
   try { dirtyShow(); } catch(e){}   // and so does the window title (Save as: setDirty ran before the file changed)
