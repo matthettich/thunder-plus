@@ -359,6 +359,14 @@ if(NOT MSVC)
   target_compile_options(test_seq_jmp_cond PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq_jmp_cond COMMAND test_seq_jmp_cond)
+# CHASE OF THE RUNNING STATE (web S4, 28 Dec): a start below the top keeps the TPO, TIC, LPB, grooves and instruments the rows above set (seq_chase_fx -> SeqFx0::st -> stIn), the renderer too
+add_executable(test_seq_chase_state test_seq_chase_state.cpp)
+target_link_libraries(test_seq_chase_state PRIVATE thunder_core)
+target_include_directories(test_seq_chase_state PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_chase_state PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_chase_state COMMAND test_seq_chase_state)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -959,6 +967,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_seq_hld_hop PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_tic_groove PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_jmp_cond PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_chase_state PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 

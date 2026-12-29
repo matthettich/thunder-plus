@@ -66,7 +66,7 @@ static bool runCase(const Case& C, const std::string& goldenPath, const std::str
   Song song; if (!song.load(C.songText.data(), C.songText.size(), &je)) { CHECK(false, "%s: the song does not load: %s", C.id.c_str(), je.msg ? je.msg : "?"); return false; }
   SeqOpts opt = C.opt;
   // opt.chaseFx (seq-dump.mjs): the chase first (seq_chase_fx: the page's chaseEvs), and what FXS / FXV left above the row as the Seq's fx0
-  if (C.chaseFx) { auto fx = std::make_shared<SeqFx0>(); std::vector<SeqEvent> ch; seq_chase_fx(song, C.vars, opt.row, 0.0, ch, &opt, fx.get()); if (fx->any) opt.fx0 = fx; }
+  if (C.chaseFx) { auto fx = std::make_shared<SeqFx0>(); std::vector<SeqEvent> ch; seq_chase_fx(song, C.vars, opt.row, 0.0, ch, &opt, fx.get()); if (fx->carries()) opt.fx0 = fx; }
   Seq sq(song, C.vars, C.mode, opt);
   const int CAP = 4096; std::vector<SeqEvent> evs((size_t)CAP); SeqStep step;
   std::vector<std::string> dump; { std::string dt; if (readFile(dumpPath, dt)) { std::istringstream is(dt); std::string l; while (std::getline(is, l)) dump.push_back(l); } }

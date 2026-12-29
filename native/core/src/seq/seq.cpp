@@ -508,11 +508,13 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
     for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.row = hasLoop_ ? ci(o_.row, loopY0_, loopY1_) : o_.row;
       if ((t < ntr_ || t == MT) && songCell(T.row, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
   } else if (o_.track >= 0 && o_.track < kSeqTracks) { Tr& T = tr[o_.track]; T.on = true; if (hasLoop_) { if (mode_ == SeqMode::Sect) T.cr = loopY0_; else T.step = loopY0_; } settle(T, o_.track); }
+  if (o_.fx0) stIn(*o_.fx0);   // CHASE (S4): the tempo, ticks, LPB, grooves and instruments the rows above left (makeSeq: o.st0)
   // EACH TRACK WHERE IT WAS (o.at / o.atRef)
   if (mode_ == SeqMode::Song && o_.hasAt && !hasLoop_ && !o_.hasOnly && o_.atRef >= 0 && o_.atRef < kSeqTracks) { const SeqAt& R = o_.at[o_.atRef];
     if (R.valid && R.row == o_.row) for (int t = 0; t <= MT; t++) { const SeqAt& q = o_.at[t]; Tr& T = tr[t];
       if (!q.valid || t == o_.atRef || !(q.row >= 0 && q.row < 256) || q.row == R.row || !(t < ntr_ || t == MT)) continue;
-      fresh(T); T.row = q.row; const int cid = songCell(q.row, t); const int16_t* c = S_.chain(cid); if (!c) continue;
+      { const int inst = T.inst; const bool hg = T.hasGrv; const int g0 = T.grv[0], g1 = T.grv[1]; fresh(T); T.inst = inst; T.hasGrv = hg; T.grv[0] = g0; T.grv[1] = g1; }   // (S4: it keeps its instrument and groove)
+      T.row = q.row; const int cid = songCell(q.row, t); const int16_t* c = S_.chain(cid); if (!c) continue;
       int cr = 0; if (q.cr >= 0 && q.cr < kChainRows && c[q.cr * 2] == q.phrase && q.phrase >= 0) cr = q.cr; else for (int k = 0; k < kChainRows; k++) if (c[k * 2] == q.phrase && q.phrase >= 0) { cr = k; break; }
       const int pid = c[cr * 2]; const double line = 60 / bpm_ / plpbOf(pid), lineR = 60 / bpm_ / plpbOf(R.phrase), dt = q.step * line - R.step * lineR, d = js_round(dt / line);
       T.on = true; T.cr = cr;
@@ -529,6 +531,18 @@ void Seq::fxIn(std::shared_ptr<const SeqFx0> f) {
     if (f->hasFxs[t]) { T.hasFxs = true; T.fxsS = f->fxsS[t]; T.fxsP = f->fxsP[t]; }
     for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) { if (f->fxvv[t][s][p] >= 0) T.fxvh[s][p] = f->fxvv[t][s][p]; if (f->fxsw[t][s][p] >= 0) T.fxvv[s][p] = f->fxsw[t][s][p]; } }
   fx0_ = std::move(f); fx0Pending_ = true;
+}
+void Seq::stIn(const SeqFx0& f) {
+  if (mode_ != SeqMode::Song || !(o_.row > 0) || !f.st) return;
+  if (f.hasBpm && f.bpm > 0) bpm_ = f.bpm; if (f.hasTks && f.tks) tks_ = f.tks; if (f.lpb) { hasLpb_ = true; lpb_ = f.lpb; } if (f.hasGrv) { hasGrv_ = true; grv_[0] = f.grv[0]; grv_[1] = f.grv[1]; }
+  for (int t = 0; t < kSeqTracks; t++) if (f.trHas[t]) { Tr& T = tr_[t]; T.inst = f.trInst[t]; T.hasGrv = f.trHasGrv[t]; T.grv[0] = f.trGrv[t][0]; T.grv[1] = f.trGrv[t][1]; }
+}
+void Seq::stOut(SeqFx0& f) const {
+  f.hasBpm = bpm_ != S_.bpm; f.bpm = f.hasBpm ? bpm_ : 0; f.hasTks = tks_ != ci(S_.ticks ? S_.ticks : TICKS, 1, 32); f.tks = f.hasTks ? tks_ : 0; f.lpb = hasLpb_ ? lpb_ : 0;
+  f.hasGrv = hasGrv_; f.grv[0] = hasGrv_ ? grv_[0] : 0; f.grv[1] = hasGrv_ ? grv_[1] : 0; bool any = f.hasBpm || f.hasTks || f.lpb || f.hasGrv;
+  for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr_[t]; f.trHas[t] = T.on && (T.inst || T.hasGrv);   // (T.on: a silent track wakes with none)
+    f.trInst[t] = f.trHas[t] ? T.inst : 0; f.trHasGrv[t] = f.trHas[t] && T.hasGrv; f.trGrv[t][0] = f.trHasGrv[t] ? T.grv[0] : 0; f.trGrv[t][1] = f.trHasGrv[t] ? T.grv[1] : 0; if (f.trHas[t]) any = true; }
+  f.st = any;
 }
 bool Seq::fxOut(SeqFx0& f) const {
   f.any = false;
@@ -988,6 +1002,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
   if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
     if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
+  if (stTap_) stOut(*stTap_);   // (S4: the running state this step starts from, every step: makeSeq's fxTap calls stOut)
   if (fx0Pending_) { fx0Pending_ = false;   // CHASE: what FXV left above the start row, ahead of this step's own events (makeSeq: fx0)
     if (const SeqFx0* f = fx0_.get()) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) {
       SeqEvent* e = push(c); e->type = SEV_FXP; e->t = t0; e->track = t; e->slot = s; e->pi = p; e->v = f->fxvv[t][s][p]; } }
@@ -1303,7 +1318,7 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
   Seq pre(song, vars, SeqMode::Song, o);
   if (!pre.alive()) return;
   std::vector<SeqEvent> evs((size_t)kSeqStepEvents); std::unique_ptr<SeqStep> st(new SeqStep());
-  if (fx) pre.fxTap(fx);
+  if (fx) { pre.fxTap(fx); pre.stTap(fx); }   // (S4: and the running state, every step)
   bool hit = false;
   std::vector<SeqEvent> last; std::map<std::tuple<int, int, int>, size_t> at_;   // (type, track, p) -> index in `last`: Map.set keeps the key's first place and takes the newest value
   for (int guard = 0; pre.alive() && guard < 20000; guard++) {
@@ -1317,7 +1332,7 @@ void seq_chase_fx(const Song& song, const SeqVars& vars, int row, double at, std
       const auto f = at_.find(key);
       if (f == at_.end()) { at_[key] = last.size(); last.push_back(e); } else last[f->second] = e; }
   }
-  if (fx && !hit) pre.fxOut(*fx);   // FXS / FXV: the state the step that reached the row began with (fxTap), else the state at the end (chaseEvs)
+  if (fx && !hit) { pre.fxOut(*fx); pre.stOut(*fx); }   // FXS / FXV and the running state (S4): the state the step that reached the row began with (fxTap), else the state at the end (chaseEvs)
   for (SeqEvent& e : last) e.t = at;   // (the page: Object.assign({}, e, {t: at}); nothing else of the event changes)
   out = std::move(last);
 }

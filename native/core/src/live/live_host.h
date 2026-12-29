@@ -160,6 +160,7 @@ struct PlayPlan {
   PdcPlan pdc; PdcMode pdcMode = PdcMode::Auto;      // pdc_plan(bus, slots of `fx` as planned, sr, mode)
   std::vector<SeqEvent> chase;                       // CHASE: the effect / mixer / chains / engine commands of the rows above a middle start row (seq_chase_fx), made on the control side, only READ by the audio side (tryStartPlay); freed with the plan on the control side
   int64_t t0 = -1; int spp = 0;
+  bool chased = false;                               // S4: a song play from a row below the top (the page's `chs`): the chased ticks go to the chains' transport at the start
   uint64_t ord = 0;                                  // the play snapshot's ordinal: a track move published before it is committed before its plans, one published after it, after
   int link = 0; double linkBeat = 0;                 // n1/link-engine: 0 a play as before; 1 a play made while Link follow is on (tryStartPlay books it on Link's grid when Link is live); 2 a peer's start (linkService): the song's first beat on Link beat linkBeat
   int countIn = 0;                                   // REC-NATIVE: count-in beats (0 .. 8, checked by play()): the song starts this many beats after t0, which gets the first count-in click (tryStartPlay)

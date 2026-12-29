@@ -59,7 +59,7 @@ inline int fxc(const char* name) {
   for (int i = 0; i < (int)(sizeof N / sizeof N[0]); i++) if (std::string(N[i]) == name) return i;
   check(false, std::string("no command ") + name); return -1; }
 struct Fx { const char* c; int v; };
-struct Row { int note = -1, inst = -1; std::vector<Fx> fx; };
+struct Row { int note = -1, inst = -1; std::vector<Fx> fx; int vel = -1; };
 struct Blk { int t, y; std::vector<std::vector<Row>> phrases; };
 struct Cfg { int bpm = 120, lpb = 4, ticks = 6, ntr = 8, swing = 50, swingB = 2, dlen = 4; std::string extra; };   // extra: more members of the song object, each led by a comma
 inline std::vector<Row> rows(int n, int note = -1) { std::vector<Row> r((size_t)n); for (Row& x : r) x.note = note; return r; }
@@ -67,7 +67,7 @@ inline std::shared_ptr<const Song> songOf(const std::vector<Blk>& blocks, const 
   std::map<std::pair<int, int>, int> cell; std::string phrases, chains, plen; int nrows = 1, np = 0, nc = 0;
   for (const Blk& b : blocks) { cell[{b.y, b.t}] = nc; if (b.y + 1 > nrows) nrows = b.y + 1; std::string ch;
     for (size_t j = 0; j < b.phrases.size(); j++) { std::string ph; const std::vector<Row>& P = b.phrases[j];
-      for (size_t i = 0; i < P.size(); i++) { int r[12]; for (int& v : r) v = -1; r[0] = P[i].note; r[5] = P[i].inst;
+      for (size_t i = 0; i < P.size(); i++) { int r[12]; for (int& v : r) v = -1; r[0] = P[i].note; r[4] = P[i].vel; r[5] = P[i].inst;
         for (size_t k = 0; k < P[i].fx.size() && k < 3; k++) { r[6 + 2 * k] = fxc(P[i].fx[k].c); r[7 + 2 * k] = P[i].fx[k].v; }
         ph += i ? ",[" : "["; for (int k = 0; k < 12; k++) ph += (k ? "," : "") + std::to_string(r[k]); ph += "]"; }
       phrases += std::string(np ? "," : "") + "[" + ph + "]"; plen += std::string(np ? "," : "") + std::to_string(P.size()); ch += std::string(j ? "," : "") + "[" + std::to_string(np) + ",0]"; np++; }

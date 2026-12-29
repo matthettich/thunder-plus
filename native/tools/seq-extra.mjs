@@ -258,6 +258,12 @@ const CASES = [
   mk('x-jmp-cond-live', j => { instruments(j); jmpCond(j, 334, 0.05, 0.05); }, { opt: { once: false, live: true }, max: 2000 }),
   mk('x-jmp-cond-mid', j => { jmpCond(j, 335, 0.04, 0.05); sprinkle(j, 338, ['FXS', 'FXV', 'TPO', 'INS'], 0.3); }, { opt: { row: 6, once: false, chaseFx: true }, max: 2000 }),
   mk('x-jmp-cond-sparse', j => { sparse(j, 336, 2, null); jmpCond(j, 337, 0.1); }, { opt: { once: false, live: true }, max: 1500 }),
+  // CHASE OF THE RUNNING STATE (web S4, 28 Dec): a start below the top takes the TPO, TIC, LPB, GGR / GRV and each track's last instrument the rows above set (chaseFx hands st0 on in both)
+  mk('x-chase-state', j => { sprinkle(j, 341, ['TPO', 'TIC', 'LPB', 'GGR', 'GRV', 'INS', 'TPO'], 0.3); }, { opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-chase-state-live', j => { instruments(j); sprinkle(j, 342, ['TPO', 'TIC', 'GGR', 'GRV', 'INS', 'NTH', 'CHA'], 0.3); }, { opt: { row: 14, once: false, live: true, chaseFx: true }, max: 2000 }),
+  mk('x-chase-state-jmp', j => { sprinkle(j, 343, ['TPO', 'LPB', 'GRV', 'INS'], 0.3); withEndAndJmp(j, 4, 7, 14); }, { opt: { row: 7, chaseFx: true }, max: 1500 }),
+  mk('x-chase-state-at', j => { sprinkle(j, 344, ['TPO', 'GRV', 'GGR', 'INS', 'TIC'], 0.2); }, { opt: j => { const S = j.song, q = (t, row, step) => { const c = S.chains[S.song[row][t]]; return { row, cr: 0, phrase: c ? c[0][0] : -1, step }; };
+      const at = new Array(33).fill(null); at[0] = q(0, 4, 5); at[1] = q(1, 4, 9); at[2] = q(2, 5, 3); at[8] = q(8, 6, 0); at[32] = q(32, 5, 2); return { row: 4, once: false, at, atRef: 0, chaseFx: true }; }, max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
