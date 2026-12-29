@@ -34016,12 +34016,12 @@ function ntrRemap(P){
     if ((m.type === 'trackIn' || m.type === 'chainOut') && +p.track >= 1 && +p.track <= NT) p.track = tN((p.track | 0) - 1) + 1;
     if (+p.sck > SCK_SEND) p.sck = sck(+p.sck);
     if (m.type === 'scin' && +p.src >= 1 && +p.src <= NT) p.src = tN((p.src | 0) - 1) + 1; }
-  if (vtrk && kit && kit.voices){ const V = kit.voices, c = V.slice(), nv = [];
-    for (let t = 0; t < NT && NPAD + t < c.length; t++) nv.push(NPAD + P[t] < c.length ? c[NPAD + P[t]] : null);
-    nv.forEach((v, t) => { V[NPAD + t] = v; }); while (V.length && V[V.length - 1] === null) V.pop();
-    return tN; }
+  if (vtrk && kit && kit.voices) moveTrackPads(kit.voices, P);
   return tN;
 }
+/* The track voices (pads NPAD + t) of list A, moved as the tracks were: P[new] = old. All NT numbers, not only the ones A already reaches: a track moving
+   up past the end of the kit lost its voice (audit D1). A number left without one is null (the caller makes a new voice). */
+function moveTrackPads(A, P){ const c = A.slice(); for (let t = 0; t < NT; t++) A[NPAD + t] = NPAD + P[t] < c.length ? c[NPAD + P[t]] : null; while (A.length && A[A.length - 1] == null) A.pop(); }
 // setTracks(mono, poly): the song gets `mono` mono and `poly` poly tracks (each at least 1; 8 to 24 / 32 in all). One undo step (everything below is one saveSong). Returns {why, tN}: why is '' when it was done,
 // else the reason it was refused (nothing changed; the Settings rows show it); tN maps an old track number to its new one. Nothing is ever deleted: a count that shrinks parks its last tracks (ntrPlan), and
 // one that grows takes its own kind back first; it may not take a hidden track of the other kind that holds something (tracksCheck). S.nmono / S.hmono are stored only when the split needs them.
