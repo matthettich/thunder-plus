@@ -4,9 +4,10 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 923 (922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
+## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 924 (924 = code audit Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
-- **28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.** The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
+- **28 Dec, 20:22: he said go on the audit fixes. Wave 1 (data loss) is build 924; Waves 2 to 4 follow, same way.** See "Code audit (28 Dec 2026)" and "Build 924".
+- ~~28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.~~ The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
 - **From build 921 one report covers every app start since the first with it, so he can test in short sessions.**
 - **Next: the owner uses the apps for a few days and sends a playback report** (Settings › Sound › Fix problems › Copy playback report): its `page audio` lines are the list of what the page still plays itself. Then the switch's default is decided. See "Builds 919 and 920".
@@ -87,6 +88,32 @@ His words: "we should make everything in the native app work through the native 
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
+## Build 924 (28 Dec 2026): code audit, Wave 1 (can lose a song, a file or a recording)
+
+Branch `audit/wave1`, one PR into `beta`. Built by four sub agents (Sonnet), each finding re-checked against the code first, a test seen failing before the fix; every diff reviewed by Fable (the lead), which also made the two changes marked "lead". All 12 web findings of the wave held.
+
+- **D2 Save to Drive.** The Drive file a project is (opened from or last saved to) is remembered per device (`thunderplus-drive-proj-v1`: id, folder, the project's link id; nothing in the song file). `driveSave` replaces only that file without asking; another file of the same name asks **Keep both / Replace it**; New project, opening another project or another Drive folder forgets it. **Lead:** a project renamed since its last save makes a new Drive file, as it always did (the agent's first version wrote the renamed song over the old file).
+- **D9 two tabs.** The remembered local file and the autosaved song carry one link id (`thunderplus-projlink-v1`, IndexedDB `curk`); the file is taken back at start-up only when they match, otherwise Save shows the picker.
+- **D4 "Don't save".** `backupNow0` returns true only when the backup and its list are written; `okToLeave` goes on only then. On a failed backup: "No backup was made" with Save project / Try the backup again / **Go on without a backup** (lead: the third choice, so a browser with blocked storage is not trapped).
+- **D1 / U1 track counts and voices** (a kit slot per track). Two bugs. (a) NEW, worse than the audit's: adding a track moved the last poly track past the end of the kit and a stock voice replaced its own (`moveTrackPads` now covers every track number). A project already hit does not get the voice back. (b) Undo / redo of a count change move the voices back / forward in the same step (`undo.kv`, `kitMoveBack`), and the kit is saved.
+- **D5 Duplicate track.** A destination must have no blocks AND hold nothing (`trackHolds(S, u, true)`: effects, chains, mixer, a send pointing at it; its voice alone does not count). If the track that comes back from hiding holds something, the song grows again until an empty one turns up.
+- **D6 preset import.** Stops at 24 kit presets and says how many were left out. (Seen, not fixed: the other preset limits, 500 pad / 1000 layer / 500 engine / 100 effect per type, have the same uncapped import.)
+- **D3 sample tidy.** `smpTidy` and the once-a-minute trim also keep what the saved default project names (`DSK` is now declared at the top).
+- **D8 storage-full banner.** `storeBad` is a set of failing keys; the banner goes when the last one writes.
+- **D7 unreadable kit.** Its text is copied to `thunderplus-kit-rescue-v1` at once and a red bar offers it as a file. If there is no room for the copy, the kit key is not written until he saves the copy (the bar says so). Gaps: the copy is not in Restore a backup; the bar can sit under the unreadable-song bar.
+- **A1 recorder.** Browser input lost mid-take: a PATTERN take is ended there, a FREE take stopped, the take is kept, then the input is closed.
+- **M1 Resample.** `resampleApply` also sets `rec` 0 in the …chains editor (`chApi().setParam`), so its next save does not arm it again.
+- **E3 close.** The desktop close question starts from "do not close"; an error shows and the app stays open. `saveProj` catches, shows "Couldn’t save: …" and returns false (every Save, not only on close).
+- **Tests added:** `drive-sync` (new cases), `save-file-link`, `leave-without-saving`, `track-voices-undo`, `dup-track-holds`, `preset-import-kit-limit`, `default-project-samples`, `storage-full-banner`, `kit-rescue`, `rec-input-lost`, `resample-rearm`, `desk-close-fail`. Whole suite, lint, precache, core and fx-core checks green locally (no browser here: the browser suites run in CI).
+- **Found on the way, NOT fixed (new items for the audit list):**
+  - The helper path can still drop a PATTERN take when the input is lost while the take is in phase `'closing'` (`IOH.onGone` → `rcdAbort`).
+  - "Measure output delay" can wait for ever when the input is lost while it runs.
+  - Undo after New project brings the old song back while the new project's file (local or Drive) stays remembered: Save can then write the old song into it.
+  - The native recovery `restore` hook ignores whether `backupNow(true)` worked.
+  - Undo of a track-count change while the song plays does not cut sounding notes (`tracksMovedLive` is not called).
+  - Undo back to a song state where Resample was Armed may arm it again (not checked).
+- **N1 (`native`, PR #1081):** Android "save as" over an existing song: only a document the shell made, or one that holds nothing before the write, is deleted on failure; an existing one gets its bytes via a cache file; `copyOut` opens its source first. Still open: the song can be left incomplete (never deleted) if the last copy itself fails; closing that needs a backup and restore as quick save has. The Kotlin was first compiled in CI.
+
 ## Build 922 (28 Dec 2026): the GUI audit's mockups, pairs 1 to 5 and 7 to 13
 
 Owner: "do everything but pair 6" (6 = the folded song strip, 8 tracks at a time: NOT wanted, he keeps every track on one row). Page only: no song file, sound or audio-thread change. Built by three agents, put together and reviewed by a separate Opus 5.6 agent (six findings, all fixed). PR #1076.
@@ -122,12 +149,13 @@ Owner: "let's have impeccable run another audit of the gui across all platforms 
 - **Settled by his picks:** the folded song strip keeps every track on one row; taller Inst rows, and 6 whole tracks at 11 px on a laptop: yes.
 - Not covered: a real phone, the real Mac and Windows windows, touch, canvas text.
 
-## Code audit (28 Dec 2026): 59 findings, NOTHING fixed yet. The fix plan below waits for his word
+## Code audit (28 Dec 2026): 59 findings. Fixing started 28 Dec, 20:22 on his word ("Good to go"); Wave 1 is build 924
 
 Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems. Don't fix anything", then (14:30): "Update handover with a plan to fix these and we will fix them when my other agent is done. I'll have fable direct and review sub agents for these fixes".
 
 - **The findings:** `docs/audits/2026-12-28-code-audit.md` (audited: `beta` at build 921, `native` at page build 920). Each has its file, lines, failure steps and what was ruled out. The ids below (D2, S1, N1...) are that file's.
-- **Do not start until the owner says so.** Another agent is working on the app; he starts this when it is done. First step then: rebase on the newest `beta` / `native` and check that each finding's lines still say what the audit says (line numbers will have moved).
+- **Started (owner, 28 Dec, 20:22): "Good to go. Please verify the findings and fix what you need to fix or delegate a fix to an agent and confirm the work is solid".** How the lead runs it: each wave's items go to sub agents in their own worktrees (a failing test first, no BUILD bump), the lead reviews every diff, merges them into one wave branch, runs the whole suite, bumps the build once and opens ONE PR per wave (one CI pass; each item is its own commit). The text below this line is the plan as written before the start.
+- ~~Do not start until the owner says so.~~ Another agent is working on the app; he starts this when it is done. First step then: rebase on the newest `beta` / `native` and check that each finding's lines still say what the audit says (line numbers will have moved).
 - **Who does what (owner):** Fable leads: it plans each item, hands the build to sub agents (Sonnet), reviews every diff and merges. Fable fixes an item itself when a sub agent cannot. If this starts when Fable is not available, Opus 5.6 leads and reviews in its place (CLAUDE.md, "Who reviews"); the reviewer is never the agent that wrote the code.
 - **Permissions for the session that runs this** (say them again in its prompt): create branches, push, open PRs, comment `@coderabbitai review`, dispatch workflows, and merge into `beta` and `native` when checks pass and Fable has reviewed (the owner's standing permission of 25 Dec). `main` only on his word.
 - **How each item goes:** its own branch and PR (web into `beta`, anything under `native/` into `native`); small items of one wave that touch the same function may share a PR. Native PRs: stack what ships together (the runners take about one at a time). Keep CI to about 3 PRs at once.
@@ -145,18 +173,19 @@ Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems.
 
 ### Wave 1: can lose a song, a file or a recording
 
-- [ ] **D2** Save to Drive: remember the Drive file id the project came from or was last saved to; ask before replacing any other file of the same name; New project forgets the id.
-- [ ] **N1** (`native`) Android Save as: delete the file on failure only when the shell created it; an existing file picked in the dialog is never deleted. Same care in `copyOut` (write to a temporary name or keep a backup).
-- [ ] **D1 / U1** Track counts and undo: the kit's voices move with the tracks, so undo and redo must move them back (one step for song and kit together, or read `S.tid`). Check redo and the saved kit.
-- [ ] **D3** `smpTidy` also keeps every sample the default project names.
-- [ ] **A1** Browser recorder: when the input is lost, keep the take so far, as the helper and native paths do.
-- [ ] **M1** Resample: after a take, tell the …chains editor that `rec` is 0 (open or hidden), so its next save does not arm it again.
-- [ ] **D5** Duplicate track: a destination that holds effects or mixer settings is not free (`trackHolds`).
-- [ ] **D4** "Don't save": go on only when the backup was really written; say so when it was not.
-- [ ] **E3** Close: an error while saving must not close the app (fail closed, show the error).
-- [ ] **D6** Preset import: stop at 24 kit presets and say how many were left out.
-- [ ] **D8** The storage-full banner: one state per key, cleared only by that key's own good write.
-- [ ] **D7, D9, N5, N6** (lower risk; re-check first): a rescue copy before the factory kit replaces an unreadable kit; the remembered file belongs to the song it was saved with; recovery above the size limit says so and drops the stale copy; a picker result that arrives after a process restart.
+- [x] **D2** (build 924) Save to Drive: remember the Drive file id the project came from or was last saved to; ask before replacing any other file of the same name; New project forgets the id.
+- [x] **N1** (`native`, PR #1081, merges when its CI is green) Android Save as: delete the file on failure only when the shell created it; an existing file picked in the dialog is never deleted. Same care in `copyOut` (write to a temporary name or keep a backup).
+- [x] **D1 / U1** (build 924) Track counts and undo: the kit's voices move with the tracks, so undo and redo must move them back (one step for song and kit together, or read `S.tid`). Check redo and the saved kit.
+- [x] **D3** (build 924) `smpTidy` also keeps every sample the default project names.
+- [x] **A1** (build 924) Browser recorder: when the input is lost, keep the take so far, as the helper and native paths do.
+- [x] **M1** (build 924) Resample: after a take, tell the …chains editor that `rec` is 0 (open or hidden), so its next save does not arm it again.
+- [x] **D5** (build 924) Duplicate track: a destination that holds effects or mixer settings is not free (`trackHolds`).
+- [x] **D4** (build 924) "Don't save": go on only when the backup was really written; say so when it was not.
+- [x] **E3** (build 924) Close: an error while saving must not close the app (fail closed, show the error).
+- [x] **D6** (build 924) Preset import: stop at 24 kit presets and say how many were left out.
+- [x] **D8** (build 924) The storage-full banner: one state per key, cleared only by that key's own good write.
+- [x] **D7, D9** (build 924; both held on re-check).
+- [ ] **N5, N6** (lower risk; re-check first; moved to Wave 4): a rescue copy before the factory kit replaces an unreadable kit; the remembered file belongs to the song it was saved with; recovery above the size limit says so and drops the stale copy; a picker result that arrives after a process restart.
 
 ### Wave 2: wrong playback
 
@@ -3805,6 +3834,18 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+- **Build 924, code audit Wave 1 (28 Dec):**
+  - [ ] **Drive, same name** (computer or phone): save "Song 1" to Drive, New project, change something, Save to Drive. Pass: it asks Keep both / Replace it and the first song survives; saving again writes the same file with no question. (The first save of an older project after updating may ask once.)
+  - [ ] **Drive, rename** (computer or phone): open a song from Drive, rename it, Save to Drive. Pass: a new file with the new name; the old one unchanged.
+  - [ ] **Track counts and sounds** (computer or phone; a kit slot per track on): give tracks different sounds, raise MONO TRACKS by one, Undo, Redo, Undo. Pass: every track keeps its own sound at each step, the last poly track included, and after a reload.
+  - [ ] **Duplicate track** (computer): put only a reverb on the empty track right of a track with notes, Duplicate that track. Pass: the reverb track is unchanged, the copy lands further right.
+  - [ ] **Recording, input lost** (phone and computer, browser build): start a FREE take, then a PATTERN take, unplug the headset or interface mid-take. Pass: "the take so far is kept", and the take plays.
+  - [ ] **Resample** (computer or phone): in …chains set Resample to Armed, play until the take lands, then move a box or turn a knob and keep playing. Pass: Resample stays Off and the pad is not recorded over.
+  - [ ] **Close with a failing save** (desktop app): with unsaved changes close the window, choose Save project, and make the save fail (a read-only place). Pass: the app stays open with a message.
+  - [ ] **Don't save** (phone or computer): with unsaved changes, New project, Don't save. Pass: the new project opens and Restore a backup lists the old one.
+  - [ ] **Default project's samples** (computer or phone): save a project with a sample preset as the default, work in other projects for a while, reload, New project. Pass: the preset still sounds.
+  - [ ] **Preset import** (computer): in a song with 20 kit presets import a file holding 10. Pass: the message says 6 were left out.
+  - [ ] **Android save as over an existing song** (phone, native app, after #1081 is in a build): Save as, pick an existing song, confirm. Pass: it is replaced. If you can make it fail (a cloud folder with the network off): the song is still there and an error shows.
 - [ ] **…chains / …waves touch fixes, build 857 (21 Dec, Fold 8 folded + Flat grip, both editors):** (1) tap an output jack: a dark chip "Patching from … · Cancel" shows; pan with one finger, pinch, two-finger pan: the cable stays armed; tap empty background or Cancel: it lets go with no cable made. (2) Armed, tap any part of a module (title or body): a list of its jacks, big rows; tap one: the cable lands on that jack and nothing stays armed. (3) Patching zoomed out: tap just beside (not on) a jack: that jack takes the cable, not its neighbour. (4) Select a module (tap its body), then drag from its body, not the title: it moves, also zoomed out. An unselected module: dragging its body or a cable pans the view; sliders, selects and jacks still work as controls. (5) Sliders have more travel (modules are about 300 px wide). (6) Add three modules from the list in a row: they land in free space, not on each other; the list closes after each. (7) Fit stops at about 50%. (8) Flat grip: the bar is one row with a ⋯ menu (File, Help, MIDI learn, zoom behind it). (9) Menu rows are comfortable (40 px); the Tips pill does not sit on a jack. (10) Tap a slider's value: only the type box opens, no Reset / MIDI learn menu. (11) Double-tap a cable still removes it.
 - [ ] **FM editor (20 Dec), Fold 8 unfolded + folded:** Synth, an OPM / OPZ / OPN / OPL chip pad: the long text block is gone (a **?** in the card header opens it, with the ymfm / Nuked credit); a drawn algorithm diagram sits under the chip name and changes when you move Algorithm; tap an operator box to edit that operator; **ONE OP | ALL OPS** shows all operators side by side (heard ones marked OUT), drag a cell and only that operator changes; switching Op 1-4 always shows that operator's own values. Same diagram on FM 4-op / 6-op / Genesis / SoundBlaster / Arcade and FM Drum.
 - [ ] **FM importers + FM presets (20 Dec, any device):** Presets browser > Layer scope: groups "FM chips: FM Lush / Dirty leads / Bass / Keys & bells / Percussion" play on an OPN2, OPM or OPL3 engine pad and sound good (none clip or are silent). Import... a MEGAfm `.syx` (and a `.opm` / `.tfi` / `.wopn` if you have one): a group named after the file appears in the Layer scope and the patch sounds like the MEGAfm; the toast lists what did not map.

@@ -9,7 +9,7 @@ const { parse, free, extract } = require('./extract');
 const EDIT = extract('index.html', ['songSet', 'songEdN', 'songEdDraw', 'songEdArr', 'songEdit', 'arrInvalidate']) + '\n';
 
 // Run for real. A name that is not in the page is left out, so a function may be split without this list being the reason a test breaks.
-const REAL = `setCell songSet songEdit undoPush undoTake arrInvalidate setSongPhrase newBlock masterDrop makeUnique cloneHere copyPicks insertPaste pastePicks pasteClone dupPattern dupTrack cloneDown
+const REAL = `setCell songSet songEdit undoPush undoTake arrInvalidate setSongPhrase newBlock masterDrop makeUnique cloneHere copyPicks insertPaste pastePicks pasteClone dupPattern dupTrack cloneDown trackHolds sckTrack SCK_SEND NPAD
 songRowInsert insRowBelow songRowRemove songDelete del rowOp copySel copyHere paste clearSel pasteMix mselApply sxApply drumPattern resetTrackData resetTrack purgePhrases placePending slotBlock toggleBlockMute
 sxMuteCells undoStep undoReset editDouble bump snap insertAt after down1 saveSong niScan songVer
 undo undoTrim undoHeld undoWant undoQuiet UNDO_MAX UNDO_BYTES NT MT NPH NI PROWS NCOL IC VC FX0 RW PK OFF ROOT TICKS TRIM_0 TRK_UNITY PERF_PARTS PLFO_MAX FXC FXSLOTS clone clamp int blankRow freshPhrase freshSect

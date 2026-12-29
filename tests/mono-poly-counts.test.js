@@ -28,7 +28,9 @@ function rig(o = {}) {
   const c = { NT, MT: NT, SCK_SEND: 8, NPAD: 8, TRIM_0: 128, vtrk: !!o.vtrk, kit: o.vtrk ? { voices: [] } : null, perfLive: { sent: new Map(), pno: new Map() },
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)), d2: n => String(n).padStart(2, '0'), freshMix: () => ({ vol: 224, trim: 128, pan: 128, mute: false, solo: false, sc: false, nm: '', col: 0 }),
     sckTrack: v => { v = Math.round(+v) || 0; return v > 8 ? v - 9 : -1; }, cTrack: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, cFxT: 0, tp: {}, busPlanH: 1, rt: null, CH: {}, chainsDropFrame() {}, PumpFX: { _notifyAll() {} },
-    dirty: [], cache: [], arrSig: 'x', draw() {}, growKit() {}, saves: [], voiceToJSON: v => ({ name: v.name, x: v.x }),
+    dirty: [], cache: [], arrSig: 'x', draw() {}, growKit() {}, saves: [],
+    undo: {}, kitFlush() {}, kitUndoBase() {}, vSnap: v => JSON.stringify(v),   // the undo history (track-voices-undo.test.js runs the real one)
+    voiceToJSON: v => ({ name: v.name, x: v.x }),
     trackVoice: t => ({ name: 'T' + t, x: t >= c.polyFrom() ? 'poly' : 'mono' }), trackVoiceOf: (t, p) => ({ name: 'T' + t, x: p ? 'poly' : 'mono' }), saveSong() { c.saves.push(JSON.stringify(c.S)); }, logs: [], tpLog(w, e) { c.logs.push(w + ': ' + (e && e.message || e)); } };
   vm.createContext(c);
   vm.runInContext(EDIT + line('const ntr = () => S.ntr') + '\n' + line('const polyFrom = ') + '\n' + code + splitCode + '\nthis.ntrPerm = ntrPerm; this.ntrPlan = ntrPlan; this.ntrPermOld = ntrPermOld; this.ntrRemap = ntrRemap; this.setTracks = setTracks; this.setNtr = setNtr; this.trackHolds = trackHolds; this.tracksHiddenBy = tracksHiddenBy; this.tracksCheck = tracksCheck; this.normSplit = normSplit; this.polyFrom = polyFrom;', c);
