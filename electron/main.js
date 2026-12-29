@@ -116,16 +116,16 @@ app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (w
 app.on('before-quit', () => { quitting = true; });
 async function readProj(p){
   if (!isProj(p)) return { error: 'that isn’t a .thunder or .json file' };
-  const bad = allow.check(p, 'proj'); if (bad) return { error: bad };
-  try { return { path: p, name: path.basename(p), text: await fsp.readFile(p, 'utf8') }; }
+  const { at, bad } = allow.pick(p, 'proj'); if (bad) return { error: bad };   // fs gets `at`, never `p`; the page keeps its own spelling
+  try { return { path: p, name: path.basename(p), text: await fsp.readFile(at, 'utf8') }; }
   catch (e) { return { error: e.code === 'ENOENT' ? 'it isn’t there any more' : e.message }; }
 }
 // Written next to the file first, then renamed over it, so a crash mid-save never leaves half a project.
 async function writeProj(p, text){
   if (!isProj(p) || typeof text !== 'string') return { error: 'not a project file' };
-  const bad = allow.check(p, 'proj'); if (bad) return { error: bad };
-  const tmp = p + '.saving';
-  try { await fsp.writeFile(tmp, text, 'utf8'); await fsp.rename(tmp, p); return { ok: true, path: p }; }
+  const { at, bad } = allow.pick(p, 'proj'); if (bad) return { error: bad };
+  const tmp = at + '.saving';
+  try { await fsp.writeFile(tmp, text, 'utf8'); await fsp.rename(tmp, at); return { ok: true, path: p }; }
   catch (e) { try { await fsp.unlink(tmp); } catch (_) {} return { error: e.message }; }
 }
 const PROJ_FILTERS = [{ name: 'Thunder Plus project', extensions: ['thunder', 'json'] }];
@@ -234,12 +234,12 @@ app.whenReady().then(() => {
   ipcMain.handle('thunder:out-write', async (e, f, data) => {
     try {
       if (!fromApp(e)) return { error: NOT_APP };
-      const bad = allow.check(f, 'out'); if (bad) return { error: bad };
-      await fs.promises.writeFile(f, Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data));
+      const { at, bad } = allow.pick(f, 'out'); if (bad) return { error: bad };
+      await fs.promises.writeFile(at, Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data));
       return { ok: true, path: f };
     } catch (err) { return { error: String((err && err.message) || err) }; }
   });
-  ipcMain.handle('thunder:out-show', (e, f) => { if (fromApp(e) && allow.has(f) && fs.existsSync(f)) shell.showItemInFolder(f); return true; });
+  ipcMain.handle('thunder:out-show', (e, f) => { const at = fromApp(e) && allow.has(f) && allow.resolve(f); if (at && fs.existsSync(at)) shell.showItemInFolder(at); return true; });
   // ABLETON LINK: the session (link-session.js) and the page's calls. Every handler answers safely without the addon.
   ipcMain.on('thunder:link-avail', e => { e.returnValue = !fromApp(e) ? { available: false, why: NOT_APP } : { available: !!link, why: link ? '' : LINK_WHY || 'not built' }; });
   ipcMain.handle('thunder:link-enable', (e, on, bpm) => fromApp(e) && link ? link.enable(on, bpm) : false);
