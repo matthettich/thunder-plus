@@ -1,5 +1,5 @@
 // GUI AUDIT, 28 Dec (owner-approved mockups), the unfolded phone: (1) CURRENT layout Phrase at 11 px with the columns spread, a 24 px PHRASE | PATTERN (40 to touch), (2) its Mixer as strips across the pane,
-// (3) Flat grip: folder, settings, play and CPU at the same place on every screen, 36 px view tabs, BPM over LPB. Browser checks opt-in: TP_BROWSER_TESTS=1.
+// (3) Flat grip: folder, settings, play and CPU at the same place on every screen, 36 px view tabs (29 px at 843 with WAV shown), BPM and LPB side by side (owner, 28 Dec). Browser checks opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
 const src = require('./helpers').read('index.html');
@@ -69,12 +69,12 @@ test('upright: the switch is 24 px there too, the Mixer and text size are as bef
     assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucph'))); await t.go('tracker', 'mixer'); assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucmx'))); t.ok();
   } finally { await t.close(); }
 });
-test('Flat grip top bar: folder, settings, play, CPU at the same place on Tracker, Synth, Waves and Chains; 36 px tabs; BPM over LPB', {skip, timeout:120000}, async () => {
+test('Flat grip top bar: folder, settings, play, CPU at the same place on Tracker, Synth, Waves and Chains; BPM beside LPB', {skip, timeout:120000}, async () => {
   const t = await open(843, 543, {...mob, 'thunderplus-unfold-v1':'1'});
   try {
     const read = () => t.page.evaluate(() => { const x = s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }, top = document.querySelector('.top');
       return {four:['#bFile', '#bSet', '#tSong', '#tCpu'].map(x).join(' '), over:top.scrollWidth - top.clientWidth, tabs:[...document.querySelectorAll('#tTabs button')].filter(b => b.offsetWidth).map(b => Math.round(b.getBoundingClientRect().width)), b:x('#tClkB'), l:x('#tClkT'), name:x('#vName')}; });
-    await t.go('tracker', 'phrase'); const a = await read(); assert.ok(a.over <= 0); assert.ok(a.tabs.length >= 7 && a.tabs.every(w => w === 36), 'tabs ' + a.tabs); assert.ok(a.l[1] > a.b[1] + 10, 'LPB under BPM');
+    await t.go('tracker', 'phrase'); const a = await read(); assert.ok(a.over <= 0); assert.ok(a.tabs.length >= 7 && a.tabs.every(w => w >= 28 && w <= 36), 'tabs ' + a.tabs); assert.ok(a.l[1] === a.b[1] && a.l[0] >= a.b[0] + a.b[2], 'LPB beside BPM');
     for (const v of ['synth', 'waves', 'chains']){ await t.go(v); const r = await read(); assert.equal(r.four, a.four, v); assert.ok(r.over <= 0, v); if (v === 'synth') assert.ok(r.name[2] > 150 && r.name[0] < +a.four.split(',')[0], 'the pad name left of them'); }
     await t.go('tracker', 'phrase'); assert.equal((await read()).four, a.four); t.ok();
   } finally { await t.close(); }
