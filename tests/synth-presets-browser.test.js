@@ -17,7 +17,7 @@ test('source: the pick handler does not close the sheet and plays Audition', () 
 });
 test('source: ◀ ▶ and Ctrl/⌘+◀ ▶ call presetStep (Engine presets; a Layers pad steps its layer presets)', () => {
   assert.match(src, /grp\.append\(arr\(-1, '◀', 'Previous preset'\), vp, arr\(1, '▶', 'Next preset'\)\)/);
-  assert.match(src, /view === 'synth' && !pbOpen\)\{ e\.preventDefault\(\); presetStep\(/);
+  assert.match(src, /view === 'synth' && !pbOpen\)\{ e\.preventDefault\(\); (?:if \(!rp\) )?presetStep\(/);   // (rp: an auto-repeat is prevented but does not step again, audit U4)
   assert.match(src, /function presetStep\(d\)\{[\s\S]*?if \(ek\) preStep\(ek, d\);[\s\S]*?onLayerPreset\('f' \+ gi/);
 });
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
