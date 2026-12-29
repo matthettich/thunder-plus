@@ -137,11 +137,11 @@ Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems.
   - **Song files keep opening** on web and native, older builds included. No fix here needs a new song field; if one seems to, stop and ask.
   - Each merged fix: tick it here, add its test to the owner's punch list (device, what a pass looks like), one line in the work log.
 
-### Waits for the owner's answer (ask when starting; do the rest meanwhile)
+### The owner's answers (28 Dec 2026, 19:02): nothing waits on him now
 
-- [ ] **Q1, swing (S2, S11):** Song playback and Phrase playback swing differently, and SWING NOTE = 8ths slows a song. Making them agree changes how his existing swung songs sound. Which one is right: Song's (each step) or Phrase's (pairs of steps)? Should old songs keep their sound behind a saved flag?
-- [ ] **Q2, effect slots (U3):** moving an effect to another slot leaves its LFO, macro and lock targets on the old slot number. Follow the effect, or stay with the slot like FXO / FXV?
-- [ ] **Q3, closing twice (E4):** a second close 5 s after "Save changes?" discards the work. It is the escape for a hung page. Keep it, make it longer, or only allow it when the page has stopped answering?
+- [x] **Q1, swing (S2, S11):** "song playback I think. Old songs do not need to keep the sound." So Song playback's swing (each step) is the right one: Phrase playback is changed to match it, and the double count that makes SWING NOTE = 8ths slow a song is removed. No saved flag for old songs; a swung song may sound different after the fix, say so in the punch list. Web and native.
+- [x] **Q2, effect slots (U3):** "Ideally they'd move with the effect." Moving an effect to another slot re-points its LFO targets, macro targets and locks to the new slot (and swaps them when two effects change places). FXO / FXV commands already written in patterns stay slot numbers; say that in the punch list.
+- [x] **Q3, closing twice (E4):** "only allow when the page has stopped responding." A second close while "Save changes?" is up does nothing as long as the page answers; the forced close is kept only for a page that no longer responds.
 
 ### Wave 1: can lose a song, a file or a recording
 
@@ -173,7 +173,7 @@ Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems.
 - [ ] **M3** Resample: no allocation in `process()`; get the buffers ready when it is armed.
 - [ ] **M2** Sidechain Out fed by Send / Receive runs inside the app; a Resample used as a tap records, or says why it cannot.
 - [ ] **S7, S8, S9** (re-check first; each is a behaviour change, say it in the punch list): PRB / CND / NTH on JMP and END; HOP / GTO on a row with HLD; a queued LOOP engaging off screen and across a hand-over.
-- [ ] After Q1: **S2** and **S11**. After Q2: **U3**.
+- [ ] **S2** and **S11** (Q1 answered: Song playback's swing everywhere). **U3** (Q2 answered: targets move with the effect).
 
 ### Wave 3: the desktop app, releases, the native shells
 
@@ -185,7 +185,7 @@ Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems.
 - [ ] **E5, E6, E7** (need a real Mac / Windows / MIDI gear check; put the check in the owner's punch list): "Restart now" under the save prompt; note-offs on quit; opening a file with no window on macOS.
 - [ ] **E8** Releases run the tests first. **N8** Only `native` and chosen runs publish the rolling test links.
 - [ ] **E9, E10, N7** (low): the cancelled navigation and the save prompt; the allow-list opening the path it compared; the installer and a running app.
-- [ ] After Q3: **E4**.
+- [ ] **E4** (Q3 answered: forced close only when the page has stopped responding).
 
 ### Wave 4: the rest (low)
 
