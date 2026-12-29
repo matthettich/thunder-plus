@@ -22831,7 +22831,7 @@ const ENG_CUT = new Set(['bass', 'acid', 'mach', 'vox', 'pmonol', 'ppolyl', 'por
 // held[track]: the MIDI notes a track has sounding ({p, ch, n, base, vel, rng, fine, t, end}). pend[track]: ARP
 // notes waiting to come back to their pitch (see arpBack). used: port*16+channel pairs that got anything (All Notes
 // Off goes to these at STOP). bend: port*16+channel → the 14-bit bend last sent.
-const mx = {held:[], pend:[], used:new Set(), bend:new Map(), ramp:new Set(), beat:null, t0:null, lfo:[], spp:0, clk:{on:false, k:0}, inT:[], inK:0, inRun:false, ext:0,
+const mx = {held:[], pend:[], used:new Set(), bend:new Map(), ramp:new Set(), beat:null, beats:[], t0:null, lfo:[], spp:0, clk:{on:false, k:0}, inT:[], inK:0, inRun:false, ext:0,
   slave:false, inSpp:0, inOff:0, clkSrc:'', clkSeen:0, ccr:[], ccv:new Map(), echo:[]};   // ccr: CC glides (CSL); ccv: the last value per port/channel/CC; echo: ECHO notes waiting
 // Clock in lines our beats up with the moment the other device's clock is heard, plus the Gear delay of the port its own
 // cable is on (the output with the same name as the input clock comes from), else port A's.
@@ -23107,6 +23107,7 @@ function moCmd(e){
 function moEv(e){
   if (e.type === 'beat'){
     mx.beat = e; if (mx.t0 == null) mx.t0 = e.t;
+    { const B = mx.beats; if (B.length && e.b < B[B.length - 1].b) B.length = 0; B.push({t:e.t, b:e.b}); if (B.length > 512) B.shift(); }   // for moClock
     if (clkWanted() && !mx.clk.on && e.b === 0){
       // Partway into a song: where we are (Song Position Pointer, a little ahead so the gear can find it), then Continue.
       if (mx.spp > 0){ msendClk([0xF2, mx.spp & 127, mx.spp >> 7], e.t - 0.05); msendClk([0xFB], e.t); } else msendClk([0xFA], e.t);
@@ -23159,12 +23160,15 @@ function moClock(s){
   const c = mx.clk, b = mx.beat; if (!clkWanted() || !c.on || !b) return;
   // Ticks are booked only ~80 ms ahead (the pump runs every 25 ms), not the sequencer's whole 250 ms look-ahead:
   // browsers can't take back a booked message, so ticks after STOP would reach the gear after its Stop.
-  const bpm = s.bpm, upto = b.b + (Math.min(s.time, ctx.currentTime + 0.08) - b.t) * bpm / 60;
-  for (let n = 0; c.k / 24 < upto - 1e-9 && n < 512; n++, c.k++){ const at = b.t + (c.k / 24 - b.b) * 60 / bpm; msendClk([0xF8], at); c.last = at; }
+  // S10 (TPO): the newest beat is up to 250 ms ahead (1.2 s hidden), so a tick before it goes between the two booked beats around it, each stretch at its own
+  // tempo; past it, at that step's tempo (s.btBpm), not the one its TPO set for the next step (s.bpm)
+  const bpm = s.btBpm || s.bpm, upto = b.b + (Math.min(s.time, ctx.currentTime + 0.08) - b.t) * bpm / 60, B = mx.beats;
+  for (let n = 0; c.k / 24 < upto - 1e-9 && n < 512; n++, c.k++){ const x = c.k / 24; while (B.length > 1 && B[1].b <= x) B.shift();
+    const p = B[0], q = B[1], at = x < b.b && q ? p.t + (x - p.b) * (q.t - p.t) / (q.b - p.b) : b.t + (x - b.b) * 60 / bpm; msendClk([0xF8], at); c.last = at; }
 }
 // PLAY: `row` is the song row a song starts from (-1 for a sect or phrase), for the Song Position Pointer.
 function moStart(row){
-  mx.beat = null; mx.t0 = null; mx.lfo = []; mx.clk = {on:false, k:0};
+  mx.beat = null; mx.beats = []; mx.t0 = null; mx.lfo = []; mx.clk = {on:false, k:0};
   mx.spp = 0; if (row != null && row >= 0 && clkWanted()) try { mx.spp = sppFor(row); } catch(e){}
 }
 
@@ -31387,7 +31391,7 @@ function rsTick(s){
 function rsHold(s, d){
   s.base += d; s.time += d; if (s.btT != null) s.btT += d; PB.rsGap = (PB.rsGap || 0) + d;   // (rsGap: the effects' beat clock waits flat for d, HOLD_CLK_FLAT)
   tp.t0 += d; if (tp.st) tp.st += d; stgT0 += d;   // LEFT timer, step flash, the stage's beat
-  if (mx.beat) mx.beat = Object.assign({}, mx.beat, {t:mx.beat.t + d}); if (mx.t0 != null) mx.t0 += d;   // the beat clock: metronome, MIDI LFOs
+  if (mx.beat) mx.beat = Object.assign({}, mx.beat, {t:mx.beat.t + d}); for (const q of mx.beats) q.t += d; if (mx.t0 != null) mx.t0 += d;   // the beat clock: metronome, MIDI LFOs
   for (const L of mx.lfo) if (L){ if (L.t != null) L.t += d; L.trig = L.trig.map(x => x + d); }
   for (const P of mx.pend) if (P) for (const x of P){ x.t += d; if (isFinite(x.end)) x.end += d; }   // ARP returns
   for (const r of mx.ccr){ r.t0 += d; r.t1 += d; r.at += d; } for (const x of mx.echo) x.t += d;
@@ -31491,7 +31495,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'kl9rvm';
+const CORE_REV = 'xfugbb';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
@@ -31897,7 +31901,7 @@ function coreMsg(d){
     if (rec.on) recHist(r);
   }
   if (!tp.on || !tp.core) return;   // (stopped while reading these rows)
-  s.time = d.time; s._bpm = d.bpm; s.tks = d.tks; s.base = d.base; s.btT = d.btT; s._alive = d.alive;
+  s.time = d.time; s._bpm = d.bpm; s.tks = d.tks; s.base = d.base; s.btT = d.btT; s.btBpm = d.btBpm; s._alive = d.alive;
   { const r0 = d.rows[0], r1 = d.rows[d.rows.length - 1], ct = ctx.currentTime; PB.n += d.rows.length; if (r0) PB.late = Math.max(PB.late, ct - r0.t); if (r1) PB.ahead = Math.max(PB.ahead, r1.t - ct); if (d.skips != null) PB.skips = d.skips; pbSum(); }
   corePump();
 }
