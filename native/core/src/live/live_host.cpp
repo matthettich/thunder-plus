@@ -1031,7 +1031,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
   SeqOpts so; so.hasSeed = o.has_seed != 0; so.seed = o.seed; so.randomSeed = o.random_seed ? o.random_seed : 0x2545F491u;   // (the seed first: the chase rolls a seeded play's chances as a play from the top with that seed does)
   std::shared_ptr<SeqFx0> fx0;   // (FXS / FXV, 22 Dec: what they left above the row goes to the session's Seqs in the opts; the first step sends the values: the page's o.fx0)
   if (o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0) { try { fx0 = std::make_shared<SeqFx0>(); seq_chase_fx(*songCur_, varsCur_, o.row, 0.0, chase, &so, fx0.get()); } catch (...) { return THUNDER_LIVE_E_MEMORY; } }
-  if (fx0 && fx0->any) so.fx0 = std::move(fx0);
+  if (fx0 && fx0->carries()) so.fx0 = std::move(fx0);   // (S4: also when only the running state, fx0->st, came: tempo, ticks, LPB, grooves, instruments)
   so.row = o.row; so.hasLoop = o.has_loop != 0; so.loopY0 = o.loop_y0; so.loopY1 = o.loop_y1;
   so.once = o.test_once != 0; so.live = false; so.wake = true; so.sim = o.test_sim != 0;   // live.h: the page's play loops the song (test_once / test_sim: TEST ONLY, the goldens' options)
   so.hasOnly = o.has_only != 0; so.only = o.only; so.track = o.track; so.sect = o.sect; so.phrase = o.phrase;
@@ -1048,7 +1048,7 @@ int LiveHost::play(const thunder_live_play_opts& o) {
     bm->plan = bus_plan(songCur_->chainPatch, songCur_->chainOn);
   } catch (...) { if (sess) sess->rollback(); delete plan; delete bm; return THUNDER_LIVE_E_MEMORY; }
   plan->link = linkViaService_ ? 2 : linkOnCtl_ ? 1 : 0; plan->linkBeat = linkViaBeat_;   // n1/link-engine
-  plan->chase = std::move(chase); plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
+  plan->chase = std::move(chase); plan->chased = o.mode == THUNDER_LIVE_MODE_SONG && o.row > 0; plan->song = songCur_; plan->t0 = o.t0; plan->countIn = o.count_in; plan->spp = spp; plan->pdcMode = o.pdc_mode == 0 ? PdcMode::Off : o.pdc_mode == 2 ? PdcMode::On : PdcMode::Auto; plan->sess = sess.get();
   snap->rev = songRev_; snap->ord = songOrd_ + 1;
   plan->ord = snap->ord;
   if (mchain_) {   // (can throw bad_alloc: plan / bm are raw, the session is made: give them back, as the try above does)
@@ -2433,7 +2433,9 @@ bool LiveHost::tryStartPlay(PlayPlan* p, int64_t qStart) {
   mix_->load(*sn->song); mix_->songLanesReset(); mix_->clockStop((double)qStart / sr_); players_->seqGo(false, (double)qStart / sr_);   // (the built-in sequencers start again at this play's first beat)
   resetFxLanes((double)qStart / sr_);   // a play starts from the switches at rest, also with no Stop before it (PLAY on PLAY, a song swapped while stopped) and BEFORE commitPlayFx, whose flush books this play's own first events. A start from a middle row chases the commands above it (the page's chaseFx): bookChase, right after commitPlayFx.
   players_->live().tempo((double)qStart / sr_, runner_.seq()->bpm());   // the tempo consumers are seeded: SEV_TEMPO is emitted only on a change (seq.cpp:995)
-  if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, p->song->ticks ? p->song->ticks : 6);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
+  // S4 (tStart): a play from a middle row tells the player the tempo and ticks the rows above left (the Seq has them: SeqFx0::st), unless Link sets the tempo; the tempo is seeded above, the ticks go to the chains here
+  const int tkS = p->song->ticks ? p->song->ticks : 6; const bool stTk = p->chased && !p->link && (runner_.seq()->bpm() != p->song->bpm || runner_.seq()->tks() != std::min(32, std::max(1, tkS)));
+  if (chains_) chains_->play(runner_.seq()->bpm(), p->song->lpb ? p->song->lpb : 4, stTk ? runner_.seq()->tks() : tkS);                     // the page's chainsTempo at the end of tStart: {tempo, playing true}; the queue of the Seq that is gone is cleared
   const bool fromIdle = stateA_ == THUNDER_LIVE_STATE_IDLE;
   playQ_ = qStart;
   midiOp(true, p->spp);                                 // the MIDI Start: done right after midi_begin of this quantum, before the first step (D-1)

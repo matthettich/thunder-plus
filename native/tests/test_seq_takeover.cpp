@@ -14,6 +14,7 @@
 //     song, so they stop (testPerfDeleted).
 //   - a song row that is missing (the song cut with `len`): the JS throws a TypeError at the next step; C++ treats the cell as empty (testMissingRow).
 //   - past kSeqMaxIds (4096) distinct PERFORM target ids in one PLAY a new id is not interned (counted): its target is inert (testIdsCap).
+#include "web_golden.h"
 #include <atomic>
 #include <cfloat>
 #include <chrono>
@@ -97,7 +98,7 @@ static std::string rowText(Seq& sq, const SeqStep& st, const SeqEvent* evs, int 
 struct GSpec { const char* id; bool live; bool cmds; int row; bool loop; int y0, y1; int max; };
 // stride 0: no takeOver; 1: at every step to the same Song; reparse: the Song is read again every `reparse` steps (0: never)
 static bool goldenIdentity(const std::string& root, const GSpec& G, const std::string& electro, const std::string& cmds, int stride, int reparse) {
-  std::string gtext; if (!readFile(root + (G.live ? "/native/tests/golden/seq-" : "/tests/golden/seq-") + G.id + ".json", gtext)) { CHECK(false, "%s: cannot read the golden", G.id); return false; }
+  std::string gtext; if (!readFile(G.live ? root + "/native/tests/golden/seq-" + G.id + ".json" : webGolden(root, G.id), gtext)) { CHECK(false, "%s: cannot read the golden", G.id); return false; }
   JsonDoc gd; if (!gd.parse(gtext)) { CHECK(false, "%s: the golden is not JSON", G.id); return false; }
   const Json GJ = gd.root(), RH = GJ.arr("rowHashes"), L = GJ.obj("live"), ops = L.arr("ops");
   const std::string& text = G.cmds ? cmds : electro; std::shared_ptr<const Song> song = loadSong(text, false); if (!song) return false;

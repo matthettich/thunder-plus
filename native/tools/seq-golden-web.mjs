@@ -4,7 +4,7 @@
 //   node native/tools/seq-golden-web.mjs --live-only | --edit | --chop      compare (exit 1 on any difference)    add --update to write the goldens
 // The goldens are written to / read from native/tests/golden. The page's plain goldens (tests/golden/seq-electro*.json) are only READ: the proof that this path equals them.
 import fs from 'fs'; import path from 'path'; import crypto from 'crypto'; import vm from 'vm'; import { fileURLToPath } from 'url';
-import { seqCoreText, excerptText, REF_DIR, betaCommit } from './webref.mjs';
+import { seqCoreText, excerptText, REF_DIR, betaCommit, webGoldenPath } from './webref.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const UPDATE = process.argv.includes('--update');
@@ -86,7 +86,7 @@ function liveCases() {
   for (const S of SONGS) {
     let t0 = fs.readFileSync(path.join(ROOT, S.file), 'utf8'); if (S.edit) { const j = JSON.parse(t0); S.edit(j); t0 = JSON.stringify(j); }
     const { rows } = runVm(H, t0, S.mode, S.max || 0, S.opt || null, null);
-    const g = JSON.parse(fs.readFileSync(path.join(ROOT, `tests/golden/seq-${S.id}.json`), 'utf8')), h = sha(rows.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const g = JSON.parse(fs.readFileSync(webGoldenPath(S.id), 'utf8')), h = sha(rows.map(r => JSON.stringify(r)).join('\n') + '\n');
     const ok = h === g.sha256 && rows.length === g.rows; if (!ok) bad = true;
     console.log(`${ok ? 'ok  ' : 'FAIL'} core-path proof ${S.id}: ${rows.length} rows ${ok ? '= the page\'s golden' : 'DIFFERS from the page\'s golden: live cases not written'}`);
   }
@@ -381,7 +381,7 @@ function chopCases() {
     const rows = vm.runInContext(`(() => { const d = __c, o = d.o; return __u.coreSeeded(() => { const out = [];
       const sq = __u.makeSeq(S, d.mode, {row:o.row || 0, loop:o.loop || null, once:!o.loop, sim:false});
       for (let n = 0; sq.alive() && n < d.max; n++){ const r = sq.step(); out.push({t:__u.coreNum(r.t), evs:r.evs.map(__u.corePlain)}); } return out; }); })()`, H.ctx);
-    const g = JSON.parse(fs.readFileSync(path.join(ROOT, `tests/golden/seq-${C.id}.json`), 'utf8')), ok = sha(rows.map(r => JSON.stringify(r)).join('\n') + '\n') === g.sha256 && rows.length === g.rows; if (!ok) bad = true;
+    const g = JSON.parse(fs.readFileSync(webGoldenPath(C.id), 'utf8')), ok = sha(rows.map(r => JSON.stringify(r)).join('\n') + '\n') === g.sha256 && rows.length === g.rows; if (!ok) bad = true;
     console.log(`${ok ? 'ok  ' : 'FAIL'} chop-harness proof ${C.id} (real applyChop, sim off): ${rows.length} rows ${ok ? '= the page\'s golden' : 'DIFFERS'}`);
   }
   if (bad) return false;

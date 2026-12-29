@@ -6,6 +6,7 @@
 //   On a mismatch the first differing row is printed with the JS's row beside it when a dump is at hand
 //   (node native/tools/seq-dump.mjs writes /tmp/seqdump-node/; SEQ_DUMP_DIR names another folder).
 //   test_seq --case FILE.json DIR   one extra case (see seq-dump.mjs --case) against DIR/seq-<id>.json: ctest `seq_extra`.
+#include "web_golden.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -65,7 +66,7 @@ static bool runCase(const Case& C, const std::string& goldenPath, const std::str
   Song song; if (!song.load(C.songText.data(), C.songText.size(), &je)) { CHECK(false, "%s: the song does not load: %s", C.id.c_str(), je.msg ? je.msg : "?"); return false; }
   SeqOpts opt = C.opt;
   // opt.chaseFx (seq-dump.mjs): the chase first (seq_chase_fx: the page's chaseEvs), and what FXS / FXV left above the row as the Seq's fx0
-  if (C.chaseFx) { auto fx = std::make_shared<SeqFx0>(); std::vector<SeqEvent> ch; seq_chase_fx(song, C.vars, opt.row, 0.0, ch, &opt, fx.get()); if (fx->any) opt.fx0 = fx; }
+  if (C.chaseFx) { auto fx = std::make_shared<SeqFx0>(); std::vector<SeqEvent> ch; seq_chase_fx(song, C.vars, opt.row, 0.0, ch, &opt, fx.get()); if (fx->carries()) opt.fx0 = fx; }
   Seq sq(song, C.vars, C.mode, opt);
   const int CAP = 4096; std::vector<SeqEvent> evs((size_t)CAP); SeqStep step;
   std::vector<std::string> dump; { std::string dt; if (readFile(dumpPath, dt)) { std::istringstream is(dt); std::string l; while (std::getline(is, l)) dump.push_back(l); } }
@@ -131,7 +132,7 @@ int main(int argc, char** argv) {
   cases[3].id = "electro-cmds"; cases[3].songText = cmds; cases[3].opt.once = true;
   int good = 0;
   for (Case& C : cases) { C.opt.sim = true;   // op:'test': {row, loop, once:!loop, sim:true}, Math.random seeded with 0x2545F491 (SeqOpts' default)
-    Stats st; const bool ok = runCase(C, root + "/tests/golden/seq-" + C.id + ".json", dumpDir + "/seq-" + C.id + ".jsonl", &st); if (ok) good++;
+    Stats st; const bool ok = runCase(C, webGolden(root, C.id), dumpDir + "/seq-" + C.id + ".jsonl", &st); if (ok) good++;
     std::printf("%s %s: %d rows; largest: %d events a step, %d arp pairs a step; %zu roll counters, %zu NTH / CND rows, %zu target ids\n", ok ? "ok  " : "FAIL", C.id.c_str(), st.rows, st.maxEvs, st.maxArp, st.rollPlaces, st.countRows, st.ids); }
   std::printf("%d of 4 sequencer goldens equal (every row hash and the overall sha256)\n", good);
   std::printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);

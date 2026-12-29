@@ -14,7 +14,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { seqCoreText } from './webref.mjs';
+import { seqCoreText, webGoldenPath } from './webref.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const src = seqCoreText();   // the pinned beta copy (native/tests/web-ref, see web-pin.mjs); THUNDER_WEB_REF=root reads the repository root's older core/seq-core.js
@@ -48,14 +48,15 @@ function run(C) {
   U.load(S, vars);
   const o = Object.assign({}, C.opt || {}), max = C.max || 0;
   // opt.chaseFx (FXS / FXV, 22 Dec): the page's chaseEvs first (index.html: a silent run from the top with its own random stream; the sequencer's state as the step that reaches
-  // the row begins: fxTap), and what it found as o.fx0. Needs a core that has it (THUNDER_WEB_REF=root); test_seq --case does the same with seq_chase_fx.
+  // the row begins: fxTap), and what it found as o.fx0 and (S4) o.st0. Needs a core that has it (THUNDER_WEB_REF=root); test_seq --case does the same with seq_chase_fx.
   if (o.chaseFx) { delete o.chaseFx; ctx.__case = { o };
-    const fx0 = vm.runInContext(`(() => { const o = __case.o, row = o.row | 0; return __u07.coreSeeded(() => { let st = null, hit = false;
-      const pre = __u07.makeSeq(S, 'song', {row:0, once:true, seed:o.seed}); let guard = 0; pre.fxTap = v => { st = v; };
+    const ch = vm.runInContext(`(() => { const o = __case.o, row = o.row | 0; return __u07.coreSeeded(() => { let st = null, run = null, hit = false;
+      const pre = __u07.makeSeq(S, 'song', {row:0, once:true, seed:o.seed}); let guard = 0; pre.fxTap = v => { st = v; run = pre.stOut ? pre.stOut() : null; };
       while (pre.alive() && guard++ < 20000){ const r = pre.step(), rows = (r.pos || []).filter(Boolean).map(p => p.row).filter(v => v >= 0);
         if (rows.length && Math.min(...rows) >= row){ hit = true; break; } }
-      return hit ? st : pre.fxOut(); }); })()`, ctx);
-    if (fx0) o.fx0 = fx0; }
+      if (!hit){ st = pre.fxOut(); run = pre.stOut ? pre.stOut() : null; }
+      return {st, run}; }); })()`, ctx);
+    if (ch.st) o.fx0 = ch.st; if (ch.run) o.st0 = ch.run; }   // (S4: st0, the tempo, ticks, LPB, grooves and instruments, as the page's chaseEvs hands them on)
   ctx.__case = { mode: C.mode || 'song', o, max, full: !!C.full };
   // op:'test', statement for statement (extra options of a --case file are passed through: sect, track, phrase, only, seed, live)
   const rows = vm.runInContext(`(() => { const d = __case, o = d.o; return __u07.coreSeeded(() => { const out = [];
@@ -84,7 +85,7 @@ const out = a[0] || '/tmp/seqdump-node'; fs.mkdirSync(out, { recursive: true });
 let bad = false;
 for (const C of SONGS) {
   const r = run(C); fs.writeFileSync(path.join(out, `seq-${C.id}.jsonl`), r.text);
-  const g = JSON.parse(fs.readFileSync(path.join(ROOT, `tests/golden/seq-${C.id}.json`), 'utf8'));
+  const g = JSON.parse(fs.readFileSync(webGoldenPath(C.id), 'utf8'));   // (the pin's copy when it has one)
   const ok = g.sha256 === r.sha256 && g.rows === r.rows.length; if (!ok) bad = true;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${C.id}: ${r.rows.length} rows, sha256 ${r.sha256}${ok ? '' : ' (golden ' + g.sha256 + ', ' + g.rows + ' rows)'}`);
 }

@@ -13,6 +13,8 @@ const REF = 'native/tests/web-ref', DRIFT = REF + '/KNOWN-DRIFT.json';
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const COPIES = { 'seq-core.js': 'core/seq-core.js', 'core-processor.js': 'core/core-processor.js', 'chains-worklet.js': 'chains/chains-worklet.js' };
+// The page's sequencer goldens pinned ahead of the root's with the core (a web fix changed them; webref.mjs webGoldenPath reads the pin's copy): optional, compared when the root has the file
+const GOLDENS = { 'seq-electro-cmds.json': 'tests/golden/seq-electro-cmds.json' };
 const EXCERPTS = { 'index-excerpt.js': 'index.html', 'mix-excerpt.js': 'index.html', 'chains-wiring-excerpt.js': 'index.html', 'stretch-excerpt.js': 'index.html' };
 
 // An excerpt's pieces: the blocks under "// ==== index.html:A-B ====" heads, or (cut by name) each run of lines that starts in column 0 with something other than a closing bracket.
@@ -50,6 +52,10 @@ for (const f of pinned){
   if (COPIES[f]){
     const root = read(COPIES[f]);
     if (root === read(REF + '/' + f)) same++; else drift(f, root, COPIES[f]);
+  } else if (GOLDENS[f]){
+    if (!fs.existsSync(path.join(ROOT, GOLDENS[f]))){ same++; continue; }   // (a partial root, as the check's own test makes)
+    const root = read(GOLDENS[f]);
+    if (root === read(REF + '/' + f)) same++; else drift(f, root, GOLDENS[f]);
   } else if (EXCERPTS[f]){
     const root = read(EXCERPTS[f]), inRoot = '\n' + root + '\n';
     for (const piece of pieces(read(REF + '/' + f))){
@@ -57,7 +63,7 @@ for (const f of pinned){
       const first = piece.split('\n')[0];
       drift(f + ' | ' + first.slice(0, 80), rootRegion(root, piece), EXCERPTS[f] + ' at "' + first.slice(0, 60) + '" (' + f + ')');
     }
-  } else problems.push(REF + '/' + f + ' is a new pinned file: add it to COPIES or EXCERPTS in native/tools/web-ref-check.mjs');
+  } else problems.push(REF + '/' + f + ' is a new pinned file: add it to COPIES, GOLDENS or EXCERPTS in native/tools/web-ref-check.mjs');
 }
 for (const f of [...Object.keys(COPIES), ...Object.keys(EXCERPTS)]) if (!pinned.includes(f)) problems.push(REF + '/' + f + ' is missing');
 for (const key of Object.keys(known)) if (!used.has(key)) console.log('web pin check: note: ' + DRIFT + ' entry no longer needed: ' + key);
@@ -69,7 +75,7 @@ if (problems.length){
     '  node native/tools/web-pin.mjs DIR <commit>\n' +
     '  node native/tools/web-pin-chains.mjs DIR <commit>      (first update its index.html line numbers)\n' +
     '  node native/tools/stretch-dump.mjs --pin DIR/index.html <commit>\n' +
-    'then regenerate the goldens made from the pin, run the native tests, and empty the recorded entries (see also native/tests/web-ref-lfo/README.md).');
+    'then regenerate the goldens made from the pin, run the native tests, and empty the recorded entries.');
   process.exit(1);
 }
 console.log('web pin check: ' + same + ' pinned files and pieces equal the root, ' + used.size + ' recorded as drifted');

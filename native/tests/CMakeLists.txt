@@ -303,6 +303,70 @@ target_link_libraries(test_seq_loop_sparse PRIVATE thunder_core Threads::Threads
 target_include_directories(test_seq_loop_sparse PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(test_seq_loop_sparse PRIVATE THUNDER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 add_test(NAME seq_loop_sparse COMMAND test_seq_loop_sparse)
+# EVERY SONG ROW PLAYS (web S1, 28 Dec): a row whose tracks all differ from the row before; render, live with the wrap, LOOP, END, the master column
+add_executable(test_seq_song_rows test_seq_song_rows.cpp)
+target_link_libraries(test_seq_song_rows PRIVATE thunder_core)
+target_include_directories(test_seq_song_rows PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_song_rows PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_song_rows COMMAND test_seq_song_rows)
+# LPB IN A TRACK COLUMN (web S6, 28 Dec): it counts from the end of the step for every track
+add_executable(test_seq_lpb_track test_seq_lpb_track.cpp)
+target_link_libraries(test_seq_lpb_track PRIVATE thunder_core)
+target_include_directories(test_seq_lpb_track PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_lpb_track PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_lpb_track COMMAND test_seq_lpb_track)
+# ONE SWING RULE for a song, a chain and a phrase (web S2 + S11, 28 Dec): every SWING NOTE, any length, LOOPs, DIR / GTO, HLD over the wrap
+add_executable(test_seq_swing test_seq_swing.cpp)
+target_link_libraries(test_seq_swing PRIVATE thunder_core)
+target_include_directories(test_seq_swing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_swing PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_swing COMMAND test_seq_swing)
+# THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): each stretch counts at the tempo its step was timed with; setBpm between steps and takeOver too
+add_executable(test_seq_tpo_beat test_seq_tpo_beat.cpp)
+target_link_libraries(test_seq_tpo_beat PRIVATE thunder_core)
+target_include_directories(test_seq_tpo_beat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_tpo_beat PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_tpo_beat COMMAND test_seq_tpo_beat)
+# HOP / GTO ON AN HLD ROW (web S8, 28 Dec): the row is read once; its jump happens when the hold ends
+add_executable(test_seq_hld_hop test_seq_hld_hop.cpp)
+target_link_libraries(test_seq_hld_hop PRIVATE thunder_core)
+target_include_directories(test_seq_hld_hop PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_hld_hop PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_hld_hop COMMAND test_seq_hld_hop)
+# TIC UNDER A GROOVE (web F4, 29 Dec): read for every row due now before any track is sized, so every track has the same step times
+add_executable(test_seq_tic_groove test_seq_tic_groove.cpp)
+target_link_libraries(test_seq_tic_groove PRIVATE thunder_core)
+target_include_directories(test_seq_tic_groove PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_tic_groove PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_tic_groove COMMAND test_seq_tic_groove)
+# JMP / END AND CONDITIONS (web S7, 28 Dec): PRB / NTH / CHA / CND decide the jump as they decide the note; the jump's pass counts across jumps, RST, PUL / HLD, takeOver
+add_executable(test_seq_jmp_cond test_seq_jmp_cond.cpp)
+target_link_libraries(test_seq_jmp_cond PRIVATE thunder_core)
+target_include_directories(test_seq_jmp_cond PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_jmp_cond PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_jmp_cond COMMAND test_seq_jmp_cond)
+# CHASE OF THE RUNNING STATE (web S4, 28 Dec): a start below the top keeps the TPO, TIC, LPB, grooves and instruments the rows above set (seq_chase_fx -> SeqFx0::st -> stIn), the renderer too
+add_executable(test_seq_chase_state test_seq_chase_state.cpp)
+target_link_libraries(test_seq_chase_state PRIVATE thunder_core)
+target_include_directories(test_seq_chase_state PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_chase_state PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_chase_state COMMAND test_seq_chase_state)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -896,6 +960,14 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_midiout_norecall PRIVATE -fno-sanitize=vptr)   # the Seq's shared_ptr<SeqSession>: as test_seq_takeover
   target_compile_options(test_seq PRIVATE -fno-sanitize=vptr)   # makes a shared_ptr<SeqFx0> (rtti) and hands it to the -fno-rtti core: as test_seq_takeover
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
+  target_compile_options(test_seq_song_rows PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_lpb_track PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_swing PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_tpo_beat PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_hld_hop PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_tic_groove PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_jmp_cond PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_chase_state PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 

@@ -127,6 +127,18 @@ function fxvHoles(j, seed, mute, gap) {
   for (let y = 0; y < 16; y++) for (let t = 1; t < 32; t++) { if (mute && R() < 0.33) S.smute[y] = (S.smute[y] || 0) | 1 << t; if (gap && R() < 0.33) S.song[y][t] = -1; }
 }
 
+// EVERY SONG ROW PLAYS / LPB IN A TRACK COLUMN / ONE SWING RULE (web S1, S6, S2 + S11, 28 Dec). Sparse rows: some hold one block, every 17th none, the rest about half of theirs, so tracks wait, run ahead, hand
+// over to each other and the song wraps on gaps; phrases of odd lengths, chains of up to four of them, SWING on, SWING NOTE b.
+function sparse(j, seed, b, pool, dens = 0.35, sw = 66) {
+  const S = j.song, R = rng(seed), LENS = [1, 2, 3, 4, 5, 8, 12, 15, 16, 7]; S.swing = sw; S.swingB = b; S.dlen = 6;
+  S.phrases.forEach((p, i) => { S.plen[i] = p && p.some(r => r.some(v => v >= 0)) ? LENS[Math.floor(R() * LENS.length)] : S.dlen; });   // (an empty phrase: dlen, as normSong makes it)
+  S.chains.forEach(c => { if (!c || !c[0] || c[0][0] < 0) return; for (let q = 1; q < 4 && R() < 0.4; q++) c[q] = [S.phrases[c[0][0] + q] ? c[0][0] + q : c[0][0], q]; });
+  for (let y = 0; y < 256; y++) { const r = R(), one = Math.floor(R() * 10); for (let t = 0; t < 33; t++) { const k = R(); if (y > 40 || y % 17 === 16 || (r < 0.4 ? t !== one : k < 0.45)) S.song[y][t] = -1; } }
+  for (const y of [0, 9]) S.song[y][2] = S.chains.findIndex(c => c && c[0] && c[0][0] >= 0);   // (the rows the cases start on)
+  if (pool) sprinkle(j, seed + 1000, pool, dens);
+}
+const FLOW = ['LPB', 'PUL', 'HLD', 'DIR', 'GTO', 'HOP', 'TPO', 'PDL', 'TIC', 'SED', 'TCH', 'CHA', 'NTH'];
+
 // MOD build 4: the master column's own phrase (its own copies, other columns keep theirs) with LS1-LS3 and LD1 on rows spread over the phrase: the master's LFOs (S.perf.lfo[32]) follow
 function masterLs(j, seed) {
   const S = j.song, R = rng(seed), vals = [0, 3, 16, 19, 25, 6, 99, 21, 255];
@@ -138,6 +150,15 @@ function masterLs(j, seed) {
     S.chains[c2] = JSON.parse(JSON.stringify(ch0)); S.chains[c2][0][0] = np; S.song[y][32] = c2; }
 }
 
+// JMP / END AND CONDITIONS (web S7, 28 Dec): JMP (to rows 0-11) or now and then END on phrase rows, with PRB / NTH / CHA / CND and their neighbours (SPK, PUL, HLD, RST, SED, TCH, REP, RND) beside it
+function jmpCond(j, seed, dens, endP = 0.1) {
+  const S = j.song, R = rng(seed), C = ['PRB', 'NTH', 'CHA', 'CND', 'CND', 'NTH', 'PRB', 'SPK', 'PUL', 'HLD', 'RST', 'SED', 'TCH', 'REP', 'RND'];
+  const val = c => { const r = Math.floor(R() * 256); return c === 'JMP' ? r % 12 : c === 'END' ? 0 : c === 'PRB' || c === 'CHA' || c === 'TCH' ? [0, 64, 128, 200, 255][r % 5] : c === 'NTH' ? ((r % 4 + 1) << 4) | ((r >> 2) % 4 + 1)
+    : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'SPK' ? r % 3 : c === 'PUL' || c === 'HLD' ? ((r & 1) << 4) | (2 + r % 3) : c === 'RST' ? r % 2 : c === 'SED' ? r % 6 : r; };
+  S.phrases.forEach(ph => { if (!Array.isArray(ph)) return; ph.forEach(r => { if (!Array.isArray(r) || R() > dens) return;
+    const ks = [6, 8, 10].sort(() => R() - 0.5), jc = R() < endP ? 'END' : 'JMP'; r[ks[0]] = FXC.indexOf(jc); r[ks[0] + 1] = val(jc);
+    for (const k of ks.slice(1)) if (R() < 0.75){ const c = C[Math.floor(R() * C.length)]; r[k] = FXC.indexOf(c); r[k + 1] = val(c); } }); });
+}
 const mk = (id, edit, extra = {}) => ({ id, edit, ...extra });
 const CASES = [
   mk('x-all', j => { sprinkle(j, 11, NOTEY); }),
@@ -158,53 +179,91 @@ const CASES = [
       const at = new Array(33).fill(null); at[0] = q(0, 4, 5); at[1] = q(1, 4, 9); at[2] = q(2, 5, 3); at[4] = q(4, 3, 30); at[8] = q(8, 6, 0); at[6] = { row: 300, cr: 0, phrase: 1, step: 0 }; at[32] = q(32, 5, 2); return { row: 4, once: false, at, atRef: 0 }; }, max: 900 }),
   mk('x-only', j => { perform(j); }, { opt: { only: [0, 2, 4, 8], once: false }, max: 1500 }),
   mk('x-loop', j => { sprinkle(j, 19, ALL, 0.4); }, { opt: { loop: { y0: 2, y1: 11 } }, max: 1500 }),
-  // build 734: these two read their JS from native/tests/web-ref-lfo (the page's core with lfoBpc), not from the older beta pin; see that folder's README
-  mk('x-lfo8-lpb4', j => { lfo8(j, 4); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfo8-lpb8', j => { lfo8(j, 8); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfo8-lpbcmd', j => { lfo8(j, 8); sprinkle(j, 31, ['LPB', 'TPO'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
-  mk('x-lfo8-live', j => { lfo8(j, 4); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
-  // build 735 (MOD build 2): the page's core with lfoVal / lfNote / lfCmd (native/tests/web-ref-lfo)
-  mk('x-lfob2-lpb4', j => { lfoB2(j, 4, 41); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob2-lpb8', j => { lfoB2(j, 8, 42, 0.8); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob2-notes', j => { lfoB2(j, 4, 0, 0, null); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob2-mid', j => { lfoB2(j, 4, 43); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
-  mk('x-lfob2-lpbcmd', j => { lfoB2(j, 8, 44); sprinkle(j, 45, ['LPB', 'TPO', 'PDL'], 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2500 }),
-  mk('x-lfob2-hut', j => { instruments(j); lfoB2(j, 4, 47, 0.3); sprinkle(j, 48, ['NUD', 'DEL', 'GRV', 'GGR', 'RET'], 0.7); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob2-hut-live', j => { instruments(j); lfoB2(j, 8, 49, 0.3); sprinkle(j, 50, ['NUD', 'DEL', 'GRV'], 0.8); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2000 }),
+  // build 734: RATE LINES (lfoBpc)
+  mk('x-lfo8-lpb4', j => { lfo8(j, 4); }, { max: 1500 }),
+  mk('x-lfo8-lpb8', j => { lfo8(j, 8); }, { max: 1500 }),
+  mk('x-lfo8-lpbcmd', j => { lfo8(j, 8); sprinkle(j, 31, ['LPB', 'TPO'], 0.4); }, { opt: { once: false }, max: 2500 }),
+  mk('x-lfo8-live', j => { lfo8(j, 4); }, { opt: { once: false, live: true }, max: 2600 }),
+  // build 735 (MOD build 2): the page's core with lfoVal / lfNote / lfCmd 
+  mk('x-lfob2-lpb4', j => { lfoB2(j, 4, 41); }, { max: 1500 }),
+  mk('x-lfob2-lpb8', j => { lfoB2(j, 8, 42, 0.8); }, { max: 1500 }),
+  mk('x-lfob2-notes', j => { lfoB2(j, 4, 0, 0, null); }, { max: 1500 }),
+  mk('x-lfob2-mid', j => { lfoB2(j, 4, 43); }, { opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob2-lpbcmd', j => { lfoB2(j, 8, 44); sprinkle(j, 45, ['LPB', 'TPO', 'PDL'], 0.4); }, { opt: { once: false }, max: 2500 }),
+  mk('x-lfob2-hut', j => { instruments(j); lfoB2(j, 4, 47, 0.3); sprinkle(j, 48, ['NUD', 'DEL', 'GRV', 'GGR', 'RET'], 0.7); }, { max: 1500 }),
+  mk('x-lfob2-hut-live', j => { instruments(j); lfoB2(j, 8, 49, 0.3); sprinkle(j, 50, ['NUD', 'DEL', 'GRV'], 0.8); }, { opt: { once: false, live: true }, max: 2000 }),
   // build 736 (PHASE FREE): opt.freeBt is the live host's persistent clock (beats at bt 0); a FREE loop runs on it, nothing else does
-  mk('x-lfob2-free', j => { lfoB2(j, 4, 51); }, { ref: 'lfo', opt: { freeBt: 5.375 }, max: 1500 }),
-  mk('x-lfob2-free-mid', j => { lfoB2(j, 8, 52); }, { ref: 'lfo', opt: { freeBt: 123.0625, row: 14 }, max: 1500 }),
-  mk('x-lfob2-free-live', j => { lfoB2(j, 4, 53, 0.7); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
-  mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { ref: 'lfo', opt: { once: false, live: true }, max: 2600 }),
-  // build 743 (MOD build 3): drawn shapes (S.lfs, `ls` on an LFO); the page's core with lfoDraw / lfShape (native/tests/web-ref-lfo)
-  mk('x-lfob3-lpb4', j => { lfoB3(j, 4, 61); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob3-lpb8', j => { lfoB3(j, 8, 62); sprinkle(j, 63, ['RLF', ...LDN], 0.6); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob3-junk', j => { lfoB3(j, 4, 64, true); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob3-mid', j => { lfoB3(j, 4, 65); sprinkle(j, 66, ['RLF', ...LDN], 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
-  mk('x-lfob3-hut', j => { instruments(j); lfoB3(j, 4, 67); sprinkle(j, 68, ['NUD', 'DEL', 'GRV', 'RLF'], 0.6); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob3-free-live', j => { lfoB3(j, 4, 69); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
-  // build 744 (MOD build 4): LS1-LS8, a shape picked from a row (k 2 events, os in lfoVal); the page's core (native/tests/web-ref-lfo)
-  mk('x-lfob4-stock', j => { lfoB3(j, 4, 71); sprinkle(j, 72, ['LS1', 'LS2', 'LS3', 'LS4'], 0.5, [0, 1, 2, 3, 4, 5]); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob4-lib', j => { lfoB3(j, 4, 73); sprinkle(j, 74, LSN, 0.5, [16, 19, 21, 25, 28]); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob4-missing', j => { lfoB3(j, 8, 75); sprinkle(j, 76, LSN, 0.5, [17, 18, 99, 255, 20]); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob4-ignored', j => { lfoB3(j, 4, 77); sprinkle(j, 78, LSN, 0.6, [6, 7, 9, 12, 15]); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob4-master', j => { lfoB3(j, 4, 79); const S = j.song; S.perf.lfo[32] = [{ id: 'vol:32', sh: 2, rt: 3, dp: 100 }, { id: 'fx:32:1:1', sh: 1, rt: 4, dp: 120, ls: 5 }, { id: 'vol:32', sh: 0, rt: 2, dp: 60, tm: 1 }]; masterLs(j, 80); }, { ref: 'lfo', max: 1500 }),
+  mk('x-lfob2-free', j => { lfoB2(j, 4, 51); }, { opt: { freeBt: 5.375 }, max: 1500 }),
+  mk('x-lfob2-free-mid', j => { lfoB2(j, 8, 52); }, { opt: { freeBt: 123.0625, row: 14 }, max: 1500 }),
+  mk('x-lfob2-free-live', j => { lfoB2(j, 4, 53, 0.7); }, { opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
+  mk('x-lfob2-live', j => { lfoB2(j, 4, 46, 0.7); }, { opt: { once: false, live: true }, max: 2600 }),
+  // build 743 (MOD build 3): drawn shapes (S.lfs, `ls` on an LFO); the page's core with lfoDraw / lfShape 
+  mk('x-lfob3-lpb4', j => { lfoB3(j, 4, 61); }, { max: 1500 }),
+  mk('x-lfob3-lpb8', j => { lfoB3(j, 8, 62); sprinkle(j, 63, ['RLF', ...LDN], 0.6); }, { max: 1500 }),
+  mk('x-lfob3-junk', j => { lfoB3(j, 4, 64, true); }, { max: 1500 }),
+  mk('x-lfob3-mid', j => { lfoB3(j, 4, 65); sprinkle(j, 66, ['RLF', ...LDN], 0.5); }, { opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob3-hut', j => { instruments(j); lfoB3(j, 4, 67); sprinkle(j, 68, ['NUD', 'DEL', 'GRV', 'RLF'], 0.6); }, { max: 1500 }),
+  mk('x-lfob3-free-live', j => { lfoB3(j, 4, 69); }, { opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
+  // build 744 (MOD build 4): LS1-LS8, a shape picked from a row (k 2 events, os in lfoVal); the page's core 
+  mk('x-lfob4-stock', j => { lfoB3(j, 4, 71); sprinkle(j, 72, ['LS1', 'LS2', 'LS3', 'LS4'], 0.5, [0, 1, 2, 3, 4, 5]); }, { max: 1500 }),
+  mk('x-lfob4-lib', j => { lfoB3(j, 4, 73); sprinkle(j, 74, LSN, 0.5, [16, 19, 21, 25, 28]); }, { max: 1500 }),
+  mk('x-lfob4-missing', j => { lfoB3(j, 8, 75); sprinkle(j, 76, LSN, 0.5, [17, 18, 99, 255, 20]); }, { max: 1500 }),
+  mk('x-lfob4-ignored', j => { lfoB3(j, 4, 77); sprinkle(j, 78, LSN, 0.6, [6, 7, 9, 12, 15]); }, { max: 1500 }),
+  mk('x-lfob4-master', j => { lfoB3(j, 4, 79); const S = j.song; S.perf.lfo[32] = [{ id: 'vol:32', sh: 2, rt: 3, dp: 100 }, { id: 'fx:32:1:1', sh: 1, rt: 4, dp: 120, ls: 5 }, { id: 'vol:32', sh: 0, rt: 2, dp: 60, tm: 1 }]; masterLs(j, 80); }, { max: 1500 }),
   // a pick, then the song restarts (once: false, live: the page and native both wrap / replay): the shapes go back to each LFO's own after STOP / a new run (mid row start = a new run)
-  mk('x-lfob4-restart', j => { lfoB3(j, 4, 81); sprinkle(j, 82, LSN, 0.4); }, { ref: 'lfo', opt: { once: false }, max: 2600 }),
-  mk('x-lfob4-restart-mid', j => { lfoB3(j, 4, 83); sprinkle(j, 84, LSN, 0.5); }, { ref: 'lfo', opt: { row: 14 }, max: 1500 }),
-  mk('x-lfob4-together', j => { lfoB3(j, 8, 85); sprinkle(j, 86, ['RLF', ...LDN, ...LSN], 0.7); }, { ref: 'lfo', max: 1500 }),
-  mk('x-lfob4-together-live', j => { instruments(j); lfoB2(j, 4, 87, 0.5); sprinkle(j, 88, [...LSN, 'RLF', 'NUD', 'DEL', 'GRV', ...LDN], 0.8); }, { ref: 'lfo', opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
+  mk('x-lfob4-restart', j => { lfoB3(j, 4, 81); sprinkle(j, 82, LSN, 0.4); }, { opt: { once: false }, max: 2600 }),
+  mk('x-lfob4-restart-mid', j => { lfoB3(j, 4, 83); sprinkle(j, 84, LSN, 0.5); }, { opt: { row: 14 }, max: 1500 }),
+  mk('x-lfob4-together', j => { lfoB3(j, 8, 85); sprinkle(j, 86, ['RLF', ...LDN, ...LSN], 0.7); }, { max: 1500 }),
+  mk('x-lfob4-together-live', j => { instruments(j); lfoB2(j, 4, 87, 0.5); sprinkle(j, 88, [...LSN, 'RLF', 'NUD', 'DEL', 'GRV', ...LDN], 0.8); }, { opt: { once: false, live: true, freeBt: 0.4375 }, max: 2600 }),
   // FXS / FXV carry over to a start below the top (22 Dec): opt.chaseFx runs the chase first on both sides (the page's chaseEvs loop with fxOut / seq_chase_fx) and starts the sequencer with
-  // what it found; the JS is the repository root's core (the beta pin is older). The commands are the ones the change reads, with the chance commands that decide whether an FXV runs.
-  mk('x-fxv-mid', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
-  mk('x-fxv-mid-seed', j => { sprinkle(j, 92, ['FXS', 'FXV', 'FXV', 'FXV', 'SWP', 'PRB', 'CND'], 0.9); }, { ref: 'root', opt: { row: 14, seed: 4242, chaseFx: true }, max: 1500 }),
-  mk('x-fxv-mid-live', j => { sprinkle(j, 93, ['FXS', 'FXV', 'FXV', 'SWP', 'TVL', 'TPN'], 0.7); }, { ref: 'root', opt: { row: 5, once: false, live: true, chaseFx: true }, max: 2000 }),
+  // what it found. The commands are the ones the change reads, with the chance commands that decide whether an FXV runs.
+  mk('x-fxv-mid', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-mid-seed', j => { sprinkle(j, 92, ['FXS', 'FXV', 'FXV', 'FXV', 'SWP', 'PRB', 'CND'], 0.9); }, { opt: { row: 14, seed: 4242, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-mid-live', j => { sprinkle(j, 93, ['FXS', 'FXV', 'FXV', 'SWP', 'TVL', 'TPN'], 0.7); }, { opt: { row: 5, once: false, live: true, chaseFx: true }, max: 2000 }),
   // (review of #980) the value last sent and the sweep start are two things: muted blocks (their FXV is not sent, their sweep starts count), gaps (a woken track has none), a JMP over the start row
-  mk('x-fxv-muted', j => { sprinkle(j, 94, FXVP, 0.9); fxvHoles(j, 95, true, false); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
-  mk('x-fxv-gaps', j => { sprinkle(j, 96, FXVP, 0.9); fxvHoles(j, 97, false, true); }, { ref: 'root', opt: { row: 9, chaseFx: true }, max: 1500 }),
-  mk('x-fxv-gaps-live', j => { sprinkle(j, 98, FXVP, 0.9); fxvHoles(j, 99, true, true); }, { ref: 'root', opt: { row: 6, once: false, live: true, chaseFx: true }, max: 2000 }),
-  mk('x-fxv-jmp', j => { sprinkle(j, 100, FXVP, 0.9); fxvHoles(j, 101, true, false); withEndAndJmp(j, 4, 7, 14); }, { ref: 'root', opt: { row: 7, chaseFx: true }, max: 1500 }),
-  mk('x-fxv-top', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { ref: 'root', max: 1500 }),
+  mk('x-fxv-muted', j => { sprinkle(j, 94, FXVP, 0.9); fxvHoles(j, 95, true, false); }, { opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-gaps', j => { sprinkle(j, 96, FXVP, 0.9); fxvHoles(j, 97, false, true); }, { opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-gaps-live', j => { sprinkle(j, 98, FXVP, 0.9); fxvHoles(j, 99, true, true); }, { opt: { row: 6, once: false, live: true, chaseFx: true }, max: 2000 }),
+  mk('x-fxv-jmp', j => { sprinkle(j, 100, FXVP, 0.9); fxvHoles(j, 101, true, false); withEndAndJmp(j, 4, 7, 14); }, { opt: { row: 7, chaseFx: true }, max: 1500 }),
+  mk('x-fxv-top', j => { sprinkle(j, 91, ['FXS', 'FXV', 'FXV', 'SWP', 'NTH', 'CHA'], 0.8); }, { max: 1500 }),
+  // web S1, S6, S2 + S11 (28 Dec): see sparse()
+  mk('x-relay', j => { sparse(j, 201, 2, null); }, {}),
+  mk('x-relay-live', j => { sparse(j, 202, 2, null, 0, 50); }, { opt: { once: false, live: true }, max: 2500 }),
+  mk('x-relay-flow', j => { sparse(j, 203, 3, FLOW); }, { max: 2500 }),
+  mk('x-relay-flow-live', j => { sparse(j, 204, 5, FLOW); }, { opt: { once: false, live: true }, max: 2500 }),
+  mk('x-relay-mid', j => { sparse(j, 205, 1, FLOW); }, { opt: { row: 9, once: false, live: true }, max: 1500 }),
+  mk('x-relay-only', j => { sparse(j, 206, 2, null); }, { opt: { only: [1, 2, 3, 32], once: false, live: true }, max: 1500 }),
+  mk('x-relay-loop', j => { sparse(j, 207, 4, FLOW); }, { opt: { row: 2, loop: { y0: 2, y1: 9 }, once: false }, max: 1500 }),
+  mk('x-relay-loop-live', j => { sparse(j, 208, 6, FLOW); }, { opt: { row: 3, loop: { y0: 3, y1: 6 }, once: false, live: true }, max: 1500 }),
+  mk('x-relay-loop-once', j => { sparse(j, 209, 7, null); }, { opt: { row: 1, loop: { y0: 1, y1: 9 }, once: true }, max: 1500 }),
+  mk('x-relay-lpb', j => { sparse(j, 210, 2, ['LPB', 'LPB', 'RLF', 'TPO'], 0.5, 50); }, { opt: { once: false, live: true }, max: 1500 }),
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap(b => [
+    mk('x-swing-song-' + b, j => { sparse(j, 220 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.15); }, { opt: { once: false }, max: 700 }),
+    mk('x-swing-sect-' + b, j => { sparse(j, 230 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.chains[0] = [[1, 0], [2, 0], [5, 0], [9, 0]]; }, { mode: 'sect', opt: { sect: 0, track: 0, once: false, ...(b % 2 ? { loop: { y0: 1, y1: 2 } } : {}) }, max: 300 }),
+    mk('x-swing-phrase-' + b, j => { sparse(j, 240 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 9 + b; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, ...(b % 2 ? { loop: { y0: b % 3, y1: 4 + b } } : {}) }, max: 300 })]),
+  // THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): the beat events, the LFOs and the FREE clock count each stretch at the tempo its step was timed with
+  mk('x-tpo-beat', j => { lfoB2(j, 4, 301, 0.3); sprinkle(j, 302, ['TPO', 'TPO', 'TPO', 'LPB', 'PDL'], 0.4); }, { opt: { once: false }, max: 2000 }),
+  mk('x-tpo-free-live', j => { lfoB3(j, 8, 303); sprinkle(j, 304, ['TPO', 'TPO', 'RLF', 'LD1'], 0.5); }, { opt: { once: false, live: true, freeBt: 3.25 }, max: 2000 }),
+  // HOP / GTO ON AN HLD ROW (web S8, 28 Dec): kept from the row's one read, done when the hold ends
+  mk('x-hld-hop', j => { sparse(j, 311, 2, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'PRB', 'DIR'], 0.5, 50); }, { opt: { once: false }, max: 1500 }),
+  mk('x-hld-hop-live', j => { sprinkle(j, 312, ['HLD', 'HLD', 'HOP', 'GTO', 'PUL', 'NTH', 'CHA'], 0.6); }, { opt: { once: false, live: true }, max: 2000 }),
+  mk('x-hld-hop-phrase', j => { sprinkle(j, 313, ['HLD', 'HOP', 'GTO', 'PUL', 'DIR'], 0.8); }, { mode: 'phrase', opt: { phrase: 9, track: 9, once: false }, max: 600 }),
+  // TIC UNDER A GROOVE (web F4, 29 Dec): read for every row due now before any track is sized and before GGR
+  mk('x-tic-groove', j => { sprinkle(j, 321, ['TIC', 'TIC', 'GGR', 'GGR', 'GRV', 'TPO'], 0.4); }, { opt: { once: false }, max: 2000 }),
+  mk('x-tic-groove-live', j => { sparse(j, 322, 3, ['TIC', 'GGR', 'GRV', 'HLD', 'PUL', 'LPB'], 0.5, 60); }, { opt: { once: false, live: true }, max: 1500 }),
+  mk('x-tic-groove-sect', j => { sprinkle(j, 323, ['TIC', 'GGR', 'GRV', 'DIR'], 0.7); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 600 }),
+  // JMP / END AND CONDITIONS (web S7, 28 Dec): the jump decided by the row's PRB / NTH / CHA / CND with the note's rolls; its pass counts across jumps; RST; PUL / HLD repeats
+  mk('x-jmp-cond', j => { jmpCond(j, 331, 0.06); }, { opt: { once: false }, max: 2000 }),
+  mk('x-jmp-cond-seed', j => { jmpCond(j, 332, 0.08); sprinkle(j, 333, ['CHA', 'TCH', 'NTH', 'CND'], 0.3); }, { opt: { once: false, seed: 99, row: 3 }, max: 2000 }),
+  mk('x-jmp-cond-live', j => { instruments(j); jmpCond(j, 334, 0.05, 0.05); }, { opt: { once: false, live: true }, max: 2000 }),
+  mk('x-jmp-cond-mid', j => { jmpCond(j, 335, 0.04, 0.05); sprinkle(j, 338, ['FXS', 'FXV', 'TPO', 'INS'], 0.3); }, { opt: { row: 6, once: false, chaseFx: true }, max: 2000 }),
+  mk('x-jmp-cond-sparse', j => { sparse(j, 336, 2, null); jmpCond(j, 337, 0.1); }, { opt: { once: false, live: true }, max: 1500 }),
+  // CHASE OF THE RUNNING STATE (web S4, 28 Dec): a start below the top takes the TPO, TIC, LPB, GGR / GRV and each track's last instrument the rows above set (chaseFx hands st0 on in both)
+  mk('x-chase-state', j => { sprinkle(j, 341, ['TPO', 'TIC', 'LPB', 'GGR', 'GRV', 'INS', 'TPO'], 0.3); }, { opt: { row: 9, chaseFx: true }, max: 1500 }),
+  mk('x-chase-state-live', j => { instruments(j); sprinkle(j, 342, ['TPO', 'TIC', 'GGR', 'GRV', 'INS', 'NTH', 'CHA'], 0.3); }, { opt: { row: 14, once: false, live: true, chaseFx: true }, max: 2000 }),
+  mk('x-chase-state-jmp', j => { sprinkle(j, 343, ['TPO', 'LPB', 'GRV', 'INS'], 0.3); withEndAndJmp(j, 4, 7, 14); }, { opt: { row: 7, chaseFx: true }, max: 1500 }),
+  mk('x-chase-state-at', j => { sprinkle(j, 344, ['TPO', 'GRV', 'GGR', 'INS', 'TIC'], 0.2); }, { opt: j => { const S = j.song, q = (t, row, step) => { const c = S.chains[S.song[row][t]]; return { row, cr: 0, phrase: c ? c[0][0] : -1, step }; };
+      const at = new Array(33).fill(null); at[0] = q(0, 4, 5); at[1] = q(1, 4, 9); at[2] = q(2, 5, 3); at[8] = q(8, 6, 0); at[32] = q(32, 5, 2); return { row: 4, once: false, at, atRef: 0, chaseFx: true }; }, max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
@@ -219,8 +278,7 @@ for (const C of CASES) {
   const songFile = path.join(out, C.id + '.thunder'); fs.writeFileSync(songFile, JSON.stringify(j));
   const cf = path.join(out, C.id + '.case.json');
   fs.writeFileSync(cf, JSON.stringify({ id: C.id, full: true, file: songFile, mode: C.mode || 'song', opt: C.opt || {}, max: C.max || 0, vars: { vtrk: false, NSLOT: 16, TFX: tfxOf(j), ...(C.vars || {}) } }));
-  const env = C.ref === 'lfo' ? { ...process.env, THUNDER_WEB_REF: path.resolve(here, '../tests/web-ref-lfo') } : C.ref === 'root' ? { ...process.env, THUNDER_WEB_REF: 'root' } : process.env;
-  const js = execFileSync(process.execPath, [path.join(here, 'seq-dump.mjs'), '--case', cf, out], { encoding: 'utf8', env }).trim();
+  const js = execFileSync(process.execPath, [path.join(here, 'seq-dump.mjs'), '--case', cf, out], { encoding: 'utf8' }).trim();
   if (!exe) { console.log(js); continue; }
   const r = spawnSync(exe, ['--case', cf, out], { encoding: 'utf8' });
   if (r.status !== 0) { bad++; console.log('FAIL ' + C.id + '\n  JS: ' + js + '\n' + (r.stdout || '').slice(0, 6000) + (r.stderr || '').slice(0, 2000)); }
