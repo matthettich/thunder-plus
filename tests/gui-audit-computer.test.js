@@ -99,11 +99,12 @@ test('Synth: under 800 px high the waveform is behind the Shape and its backgrou
     assert.deepEqual(errors(), []);
   } finally { await B.close(); }
 });
-test('1280x720 Mixer: the spectrum is on by default and no words are under 11 px; a saved choice wins; a phone is as it was', opt, async () => {
+test('1280x720 Mixer: STAGE is on by default, the strips take the pane (no room left for the spectrum) and no words are under 11 px; a saved choice wins; a phone is as it was', opt, async () => {
   let t = await open(1280, 720, {});
   try {
     await t.ev("go('mixer'); 0"); await t.wait(1200);
-    assert.equal(await t.ev('stage'), 'screen'); assert.equal(await t.ev('stgKindNow'), 'spec');
+    assert.equal(await t.ev('stage'), 'screen'); assert.equal(await t.ev('stgKindNow'), '');   // (MIXER, ONE LOOK, owner 28 Dec: the strips fill the pane, so the spectrum has no room beside them)
+    assert.ok(await t.ev("document.body.classList.contains('ucmx')"));
     assert.deepEqual(await t.B.page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => { const s = getComputedStyle(e), z = parseFloat(s.fontSize); return z > 0 && z < 11 && s.visibility !== 'hidden' && s.color !== 'rgba(0, 0, 0, 0)' && e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()); }).map(e => e.tagName + ' ' + e.id + ' ' + e.textContent.slice(0, 10))), []);
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }

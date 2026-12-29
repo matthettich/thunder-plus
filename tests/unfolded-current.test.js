@@ -58,15 +58,15 @@ test('current unfolded Mixer: 16 strips across the pane, faders and taps follow,
     assert.ok(n.pane < a.pane - 60 && n.w < a.w - 3 && n.right <= n.pane + 1 && n.tall <= 1 && n.off < 1, `follows the pane: ${n.w} ${n.right} of ${n.pane}, ${n.tall}`);
     await t.ev('setMixScale(200); 0'); await t.wait(); assert.ok((await mixer(t.page)).tall <= 6, 'MIXER SIZE stops where a row would be lost');
     await t.ev('setMixScale(100); S.ntr = 8; draw(); 0'); await t.wait(); assert.equal((await mixer(t.page)).n, 8);
-    await t.ev('S.ntr = 32; draw(); 0'); await t.wait(); assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucmx') && !document.querySelector('.tgrid').style.getPropertyValue('--mxn')), 'over 16 tracks: as before');
+    await t.ev('S.ntr = 32; draw(); 0'); await t.wait(); const w = await mixer(t.page); assert.ok(await t.page.evaluate(() => document.body.classList.contains('ucmx')), 'over 16 tracks: strips too (owner, 28 Dec: one look)'); assert.ok(w.n > 16 && w.n <= 32 && w.right <= w.pane + 1 && w.over <= 1, `${w.n} strips, ${w.right} of ${w.pane}`);
     t.ok();
   } finally { await t.close(); }
 });
-test('upright: the switch is 24 px there too, the Mixer and text size are as before', {skip, timeout:60000}, async () => {
+test('upright: the switch is 24 px there too, the Mixer has its strips, the text size is as before', {skip, timeout:60000}, async () => {
   const t = await open(690, 960);
   try {
     await t.go('tracker', 'phrase'); const a = await phrase(t.page); assert.ok(a.sw[0] >= 24 && a.touch >= 40, 'switch ' + a.sw);
-    assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucph'))); await t.go('tracker', 'mixer'); assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucmx'))); t.ok();
+    assert.ok(await t.page.evaluate(() => !document.body.classList.contains('ucph'))); await t.go('tracker', 'mixer'); assert.ok(await t.page.evaluate(() => document.body.classList.contains('ucmx'))); t.ok();
   } finally { await t.close(); }
 });
 test('Flat grip top bar: folder, settings, play, CPU at the same place on Tracker, Synth, Waves and Chains; BPM beside LPB', {skip, timeout:120000}, async () => {

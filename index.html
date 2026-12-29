@@ -4237,27 +4237,28 @@ body.unsw .tscr .thd{position:relative; z-index:2; align-items:center}
 body.unsw .tscr .pvseg{font-size:11px; flex:none; align-self:center}
 body.unsw .tscr .pvseg button{position:relative; font:700 11px/1 var(--mono); height:24px; min-width:28px; padding:0 6px}
 body.unsw .tscr .pvseg button::before{content:''; position:absolute; left:0; right:0; top:-8px; height:40px}
-/* UNFOLDED CURRENT, MIXER (GUI audit, 28 Dec; owner-approved mockup): 16 strips of about 12 px with 7.75 px values in a 600 px pane. body.ucmx (up to 16 tracks): the same text cells as strips across the pane,
-   sized by the grid's own width and height (cqw / cqh), so Arrange's drag is followed with nothing measured. Faders, group boxes, meters and taps read the cells, so they follow. --mxs: MIXER SIZE; --mxn: strips shown. */
-body.ucmx .tscr{padding-top:3px; padding-right:4px; padding-bottom:3px}
-body.ucmx .tscr .tinfo{height:16px; box-sizing:border-box; overflow:hidden; margin:0; padding:1px 0 0}
-body.ucmx .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
-body.ucmx.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
+/* THE MIXER, strips filling the screen (GUI audit, 28 Dec; owner, 28 Dec: the one look everywhere but the folded phone, which has its own below). body.ucmx (the unfolded phone in every layout, and computers):
+   the text cells as strips across and down the pane, sized by the grid's own width and height (cqw / cqh), so Arrange's drag is followed with nothing measured. Faders, group boxes, meters and taps read the cells, so
+   they follow. More tracks than fit at the least width: a window of them (trackWin, as the folded Mixer). --mxs: text size (fit); --mxn: strips shown. */
+body.ucmx.mob .tscr{padding-top:3px; padding-right:4px; padding-bottom:3px}
+:root:not([data-unfold="flatgrip"]) body.ucmx.mob .tscr .tinfo{height:16px; box-sizing:border-box; overflow:hidden; margin:0; padding:1px 0 0}
+:root:not([data-unfold="flatgrip"]) body.ucmx.mob .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
+body.ucmx.mob.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
 body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(12px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
-body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:clamp(calc(22px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16)), calc(44px * var(--mxs, 1))); --mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 10 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))}
+body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:max(calc(20px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16))); --mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 11 * var(--mxv) - 3px) / 8))}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span.lb{flex:none; width:var(--mxlb)}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt){flex:none; box-sizing:border-box; width:calc(var(--mxw) - 2px); margin:0 1px; text-align:center}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt).gp:is(.gm + .gp){margin-left:10px}
 body.ucmx .tscr .tgrid .ln:nth-child(n+9):nth-child(-n+16){height:var(--mxr)}
-body.ucmx .tscr .tgrid .ln > span.mt{width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); font-size:calc(var(--mxr) / 1.3); overflow:visible}
-body.ucmx .tscr .tgrid .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42: every line's figure would overprint */
-body.ucmx .tscr .tgrid .ln:nth-child(17){display:flex; flex-wrap:wrap; align-content:flex-start; column-gap:1ch; height:calc(2 * var(--mxv)); margin:2px 0 0 calc(var(--mxlb) + 45ch)}   /* after the L / R meters */
-body.ucmx .tscr .tgrid .ln:nth-child(17)::after{content:''; order:1; flex-basis:100%}   /* a line break: AUTO MASTER and OUT on the second line */
-body.ucmx .tscr .tgrid .ln:nth-child(17) > span:nth-child(n+4){order:2}
+body.ucmx .tscr .tgrid .ln > span.mt{position:relative; width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); overflow:hidden; clip-path:none}
+body.ucmx .tscr .tgrid span.mt::before{content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(70%, calc(40px * var(--mxs, 1))); height:calc(var(--lv, 0) * 100%); background:currentColor}   /* the level (paintMeters): a bar, not block characters, as tall and wide as the strip is */
+body.ucmx .tscr .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42 only where every line's figure would overprint */
+body.ucmx .tscr .tgrid .ln:nth-child(17){column-gap:2ch; margin-top:2px; white-space:pre}   /* MASTER on a line of its own, the L / R meters under it the full width */
 body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19){width:max-content}
-body.ucmx .tscr .tgrid .ln:nth-child(18){margin-top:calc(-2 * var(--mxv))}   /* L / R stand to the left of MASTER's two lines */
-body.ucmx .tscr .tgrid .ln > span.mm:is(.m1, .m2, .m3){height:var(--mxv)}
-@container ucmx (max-width:500px){ body.ucmx .tscr .tgrid .ln{--mxr:clamp(calc(8px * var(--mxs, 1)), calc((100cqh - 12 * var(--mxv) - 3px) / 8), calc(13px * var(--mxs, 1)))} body.ucmx .tscr .tgrid .ln:nth-child(18){margin-top:0} body.ucmx .tscr .tgrid .ln:nth-child(17){margin-left:0} }   /* dragged narrow: MASTER over L / R, the meters shorter */
+body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19) > span.mm.lb{width:auto; margin-left:1ch}
+body.ucmx .tscr .tgrid .ln > span.mm:is(.m1, .m2, .m3){height:var(--mxv); clip-path:inset(1px 0)}   /* (the block characters are taller than the row: unclipped they ran into MASTER's line) */
+@container ucmx (max-width:500px){ body.ucmx .tscr .tgrid .ln{--mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 12 * var(--mxv) - 3px) / 8))} body.ucmx .tscr .tgrid .ln:nth-child(17){flex-wrap:wrap; align-content:flex-start; column-gap:1ch; height:calc(2 * var(--mxv))}
+  body.ucmx .tscr .tgrid .ln:nth-child(17)::after{content:''; order:1; flex-basis:100%} body.ucmx .tscr .tgrid .ln:nth-child(17) > span:nth-child(n+4){order:2} }   /* a narrow pane: AUTO MASTER and OUT on a second line */
 body.ucmx .tscr .tgbox b{font-size:calc(11px * var(--mxs, 1)); line-height:calc(12px * var(--mxs, 1)); letter-spacing:0}
 body.ucmx .tscr .mfbar:not(.mobar){height:6px; border-radius:0; margin-top:-1.5px}
 body.ucmx .tscr .mfbar.on{height:6px}
@@ -30739,7 +30740,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=926', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=927', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=61', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33827,7 +33828,7 @@ const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head
 /* (GUI audit, 28 Dec) the unfolded phone's CURRENT layout in landscape: 16 rows (the pane is short), the columns spread by CSS (body.ucph), so no `cols`. ucHeld: while a box is typed in (the keyboard shrinks the window), the layout there was. */
 const PH_UNFOLDC = {id:'uc', rows:16, min:11, max:13, lh:12 / 11, chrome:64};
 let ucWas = false;
-var mxStrips = false;   // the unfolded Mixer's strips are up (body.ucmx, set by phRuleSync)
+var mxStrips = false;   // the Mixer's strips are up (body.ucmx, set by phRuleSync): everywhere but the folded phone
 const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
@@ -33839,8 +33840,8 @@ const foldList = () => foldMob() && (tv === 'inst' || tv === 'fx' && fxEmpty());
 const foldSync = () => { const on = foldMob(); document.body.classList.toggle('fmob', on); return on; };
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, uc = r === PH_UNFOLDC, B = document.body.classList;
-  // (GUI audit, 28 Dec) the unfolded Mixer's strips (over 16 tracks: as before), and the larger PHRASE | PATTERN on every unfolded layout but Flat grip
-  const mx = view === 'tracker' && tv === 'mixer' && ntr() <= 16 && ucActive(), sw = view === 'tracker' && tv === 'phrase' && isMobile() && mqUnfolded.matches && !ufActive();
+  // (GUI audit, 28 Dec) the Mixer's strips (owner, 28 Dec: one look in every state: any unfolded layout, any track count, computers), and the larger PHRASE | PATTERN on every unfolded layout but Flat grip
+  const mx = view === 'tracker' && tv === 'mixer' && !foldMob(), sw = view === 'tracker' && tv === 'phrase' && isMobile() && mqUnfolded.matches && !ufActive();
   if (B.contains('foldph') === fold && B.contains('ufph') === uf && B.contains('ucph') === uc && B.contains('ucmx') === mx && B.contains('unsw') === sw) return false; B.toggle('foldph', fold); B.toggle('ufph', uf); B.toggle('ucph', uc); B.toggle('ucmx', mx); B.toggle('unsw', sw);
   mxStrips = mx; if (!mx) grid.style.removeProperty('--mxs'), grid.style.removeProperty('--mxn');
   if (!r){ fpRH = 0; grid.style.removeProperty('--fprh'); }
@@ -33884,7 +33885,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 926;
+const BUILD = 927;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -34397,7 +34398,7 @@ function tracksLimits(kind, shown){
 }
 // The window of tracks a Song or Mixer line has room for (each track takes 3 characters after a lab-wide label).
 let mixL = 0, mixN = 16, winTrk = 16;
-function trackWin(c, lab, extra = 0, cw = 3, px = null){   // cw: characters a column takes, its space included (Song: 3 digits + 1); px: the unfolded Mixer's strips, at their least width
+function trackWin(c, lab, extra = 0, cw = 3, px = null){   // cw: characters a column takes, its space included (Song: 3 digits + 1); px: the Mixer's strips, at their least width
   const n = ntr(), fs = parseFloat(scr.style.fontSize) || 14, w = grid.clientWidth;
   // extra: columns kept on screen after the window (Song's master column).
   // When every track fits, the text shrinks a little to make room (fitCheck); otherwise the window gives up a column.
@@ -38926,7 +38927,13 @@ function fit(){
   phRuleSync(); const rule = phRule();   // FOLDED PHRASE: its class first (it changes the padding measured next), and its own size below
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
-  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; let k = Math.min(mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 196)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); }; set(); if (k > 1 && grid.scrollHeight > grid.clientHeight + 1){ k = Math.max(1, k * grid.clientHeight / grid.scrollHeight - 0.01); set(); } return; }   // the unfolded Mixer (GUI audit, 28 Dec): 11 px, CSS sizes the strips; MIXER SIZE grows it only as far as every row still shows
+  // the Mixer's strips (GUI audit, 28 Dec): the phone 11 px; a computer the size it had before (the window's height), 11 to 22 px, while every track still fits across. CSS sizes the strips. MIXER SIZE scales either, only as far as every row still shows.
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; fmRH = 0; grid.style.maxHeight = '';
+    const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40) / (30 + 20 * ntr())), 1, 2);
+    let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 220)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
+    set();
+    // by the grid's own height, never its lines: on the way in from another screen they are that screen's still. 220 px a size: the eight value rows, eight meter lines at their least and a narrow pane's four master lines.
+    if (k > 1 && 220 * k + 3 > grid.clientHeight){ k = Math.max(1, (grid.clientHeight - 3) / 220); set(); } return; }
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
@@ -39255,7 +39262,7 @@ function draw(){
     }
   } else if (tv === 'mixer'){
     const ucm = typeof mxStrips !== 'undefined' && mxStrips;
-    const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? (k => ({lab:30 * k + 10, col:22 * k}))(parseFloat(grid.style.getPropertyValue('--mxs')) || 1) : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
+    const [T0, T1] = trackWin(c, 4, 0, 3, ucm ? (k => ({lab:30 * k + 15, col:20 * k}))(parseFloat(grid.style.getPropertyValue('--mxs')) || 1) : null); mixL = T0; mixN = T1 - T0; sub = trkSub(T0, T1);
     if (ucm && grid.style.getPropertyValue('--mxn') !== String(mixN)) grid.style.setProperty('--mxn', mixN);
     const hd = [ucm ? {t:'    ', cls:'lb'} : '    ']; for (let t = T0; t < T1; t++) hd.push({t:d2(t + 1), cls:'th' + mc(t) + tkm(t) + ' gt' + (tCol(t) ? ' tcl' : ''), x:t, y:-1, title:trkTip(t), st:tCol(t) ? '--tc:' + tCol(t) : ''}, ' '); L.push(hd);
     // GAIN STAGING (27 Oct): the first row is TRIM (the track's input gain, before chains and its FX); VOL is the fader bar
@@ -39480,13 +39487,15 @@ function draw(){
 // for the meter cells' widths. Measured when the text size, skin or fonts change.
 let chwKey = '';
 function chwSet(){
-  const fm = document.body.classList.contains('fmob'), k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : ''); if (k === chwKey) return;
+  const fm = document.body.classList.contains('fmob'), wide = typeof mxStrips !== 'undefined' && mxStrips, k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : wide ? '|s' + grid.clientWidth : ''); if (k === chwKey) return;
   const ln = grid.querySelector(':scope > .ln'); if (!ln) return;
   const s = document.createElement('span'); s.textContent = '0000000000'; s.style.cssText = 'flex:none'; ln.append(s);
   const w = s.getBoundingClientRect().width / 10; s.remove();
   if (w > 0){ grid.style.setProperty('--chw', w.toFixed(3) + 'px'); chwKey = k;
     // (the folded line: the 2.9em label, the cells, six characters of peak, 4 px at the end)
-    mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 8 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w)) : MW; }
+    // (the strips' L / R lines: the 30px-a-size label, the cells, ten characters of peak and CLIP)
+    mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 8 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w))
+      : wide ? Math.max(12, Math.floor((grid.clientWidth - 4 - 30 * (parseFloat(grid.style.getPropertyValue('--mxs')) || 1) - 11 * w) / w)) : MW; }
 }
 try { document.fonts.addEventListener('loadingdone', () => { chwKey = ''; if (tv === 'mixer') chwSet(); }); } catch(e){}
 /* MIXER FADERS (owner, 24 Oct): a little bar over each track's meter at its fader level, on the meter's own scale (the
@@ -39511,14 +39520,16 @@ let mixSetQ = 0, mixRO = null;
 function mixSettle(){
   if (tv !== 'mixer' || !(mxStrips || foldMob()) || mixSetQ || typeof requestAnimationFrame !== 'function') return;
   if (!mixRO && typeof ResizeObserver === 'function'){ mixRO = new ResizeObserver(() => mixSettle()); mixRO.observe(grid); }
-  mixSetQ = requestAnimationFrame(() => { mixSetQ = 0; if (view === 'tracker' && tv === 'mixer' && meterEls.length){ groupBoxes(); mixFaders(); if (!mxStrips) grid.classList.toggle('mxtight', meterEls[0].offsetHeight < 0.78 * (parseFloat(scr.style.fontSize) || 11)); } });
+  mixSetQ = requestAnimationFrame(() => { mixSetQ = 0; if (view === 'tracker' && tv === 'mixer' && meterEls.length){ if (mxStrips){ chwSet(); paintMeters(); } groupBoxes(); mixFaders(); mxTight(); } });
 }
+// The dB figures every other line where the meter's lines are too low for all eight.
+function mxTight(){ if (meterEls.length) grid.classList.toggle('mxtight', meterEls[0].offsetHeight < (mxStrips ? 1 : 0.78) * (parseFloat(scr.style.fontSize) || 11)); }
 function mixFaders(){
   let host = grid.querySelector('.mfhost:not(.mohost)');
   if (tv !== 'mixer' || !meterEls.length || !mixN){ if (host) host.remove(); mixOutBar(); return; }
   if (!host){ host = el('div', 'mfhost'); host.setAttribute('aria-hidden', 'true'); grid.append(host); }
   const g = grid.getBoundingClientRect(), ox = grid.scrollLeft - g.left - grid.clientLeft, oy = grid.scrollTop - g.top - grid.clientTop;
-  const side = typeof mxStrips !== 'undefined' && mxStrips ? -4 : 2;   // the bar past the meter's cell each side (a wide strip: inside it)
+  const wide = typeof mxStrips !== 'undefined' && mxStrips, cap = wide ? 56 * (parseFloat(grid.style.getPropertyValue('--mxs')) || 1) : 0;
   if (host.children.length !== mixN){ host.replaceChildren(); for (let i = 0; i < mixN; i++){ const b = el('i', 'mfbar'); b.dataset.i = i;
     // WHEEL FOCUS (3 Nov): rest on a fader and the wheel moves it (4 a notch, Shift: 1, Ctrl/⌘: 16)
     b.dataset.wheel = ''; b._wheel = (d, e) => { const t = +b.dataset.t; if (!S.mix[t]) return; mfSet(t, S.mix[t].vol + d * (e.shiftKey ? 1 : wheelBig(e) ? 16 : 4)); mixChanged(); draw(); mfToast(t); };
@@ -39529,7 +39540,9 @@ function mixFaders(){
     const y = mfY(d, top, bot, rowH);
     // BATTERY: this runs on every redraw while playing; write an attribute only when its value differs from the last one written
     const ins = meterEls[i].clientLeft;   // (folded: the cell's clear sides, not part of the bar)
-    const L1 = (a.left + ox + ins - side).toFixed(1) + 'px', W1 = (a.width - 2 * ins + 2 * side).toFixed(1) + 'px', T1 = (y - 1.5).toFixed(1) + 'px';
+    // a strip: the bar inside it and centred, no wider than a fader cap (a computer's strips are very wide with few tracks); folded: 2 px past the meter's cell each side
+    const bw = wide ? Math.min(a.width - 4, cap) : a.width - 2 * ins + 4;
+    const L1 = (a.left + ox + (a.width - bw) / 2).toFixed(1) + 'px', W1 = bw.toFixed(1) + 'px', T1 = (y - 1.5).toFixed(1) + 'px';
     if (b._mfL !== L1 || b._mfW !== W1 || b._mfT !== T1){ b._mfL = L1; b._mfW = W1; b._mfT = T1; Object.assign(b.style, {left:L1, width:W1, top:T1}); }
     if (b.dataset.t !== String(t)) b.dataset.t = t; if (b.dataset.top !== String(top)) b.dataset.top = top; if (b.dataset.bot !== String(bot)) b.dataset.bot = bot;
     const ttl = 'Track ' + d2(t + 1) + ' · VOL ' + hx(S.mix[t].vol) + ' · ' + dB(trackGain(S.mix[t].vol)) + ' · the fader, after chains and the FX (TRIM is above, before them) · drag to change, double-click to type, Alt-click for 0 dB'; if (b.title !== ttl) b.title = ttl;
@@ -39636,9 +39649,10 @@ function paintMeters(){
     const sig = lit.join(''); if (sig !== trimLit){ trimLit = sig; trimEls.forEach((e, i) => { e.classList.toggle('tlh', lit[i] === 1); e.classList.toggle('tlc', lit[i] === 2); }); } }   // GAIN STAGING: the TRIM light
   document.querySelectorAll('#tMeters .mtr i, #fgMeters .mtr i').forEach((e, k) => { const t = e._t != null ? e._t : k, h = Math.round(bs ? lvl(lv(bs[t])) * 100 : 0) + '%'; if (e._h !== h){ e._h = h; e.style.height = h; } });   // BATTERY: only a changed height is written (METERS: whole per cent, finer than the bar's pixels)
   // Track meters: element k * mixN + i is line k (from the top) of the i-th track on screen.
-  const wide = typeof mxStrips !== 'undefined' && mxStrips;   // (the unfolded Mixer's strips are wider: a wider meter)
-  meterEls.forEach((e, i) => { const k = Math.floor(i / mixN), t = mixL + i % mixN, f = (bs ? lvl(lv(bs[t])) : 0) * MH * 8 - (MH - 1 - k) * 8;
-    const ch = BLK[clamp(Math.round(f), 0, 8)], tx = wide ? ch + ch + ch + ch : ch + ch; if (e.textContent !== tx) e.textContent = tx; });
+  const wide = typeof mxStrips !== 'undefined' && mxStrips;   // (the strips' meters are drawn bars, the folded phone's two block characters)
+  meterEls.forEach((e, i) => { const k = Math.floor(i / mixN), t = mixL + i % mixN, f = (bs ? lvl(lv(bs[t])) : 0) * MH * 8 - (MH - 1 - k) * 8, n = clamp(Math.round(f), 0, 8);
+    if (wide){ if (e._n !== n){ e._n = n; e.style.setProperty('--lv', n / 8); } return; }
+    const tx = BLK[n] + BLK[n]; if (e.textContent !== tx) e.textContent = tx; });
   // Master: a horizontal bar per side, −48 to 0 dB in MW cells, plus the peak in dB.
   if (masterEls.length === 10){
     const cut = mcutOn = mCut(); for (const k of [0, 5]){ const ln = masterEls[k].closest('.ln'); if (ln && ln.classList.contains('mcut') !== cut) ln.classList.toggle('mcut', cut); }   // MASTER CUT FLASH
@@ -45861,6 +45875,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [927, '29 Dec', ['Mixer: one look everywhere (the strips fill the screen) on the unfolded phone in every position, Flat grip and computers, also with more than 16 tracks; narrow screens show a window of tracks (◀ ▶ moves it), as the folded Mixer does. The master spectrum no longer shows on the computer Mixer']],
   [926, '29 Dec', ['Desktop app: closing again while “Save changes?” is up no longer throws your work away (only a page that has stopped answering is closed); an update’s Restart now asks to save first; a cancelled page change keeps the save question; a beta version is never offered to a stable install',
     'Desktop app: if the audio input helper stops, the take so far is kept and the next Record starts it again; quitting, closing or reloading while MIDI plays sends the note-offs; on a Mac, opening a song with no window open opens a window',
     'Holding F5 or Space no longer reloads or scrolls (Synth, …waves, …chains)',
