@@ -37,6 +37,7 @@ test('in a real page: queued on the Synth screen it engages; a hand-over keeps t
   const { boot, app } = await import('./sweep/ui-lib.mjs');
   const B = await boot({ width: 1600, height: 1000, storage: { 'thunderplus-platform-v1': 'desktop' } });
   const J = async e => JSON.parse(await app(B.page, `JSON.stringify(${e})`));
+  const on = async () => { for (let i = 0; i < 80 && !(await J(`!!(tp.on && tp.mode === 'song')`)); i++) await B.page.waitForTimeout(250); await B.page.waitForTimeout(400); };   // (a slow CI machine can take seconds to start: the queue needs the song playing)
   const rows = () => J(`(() => { const e = tp.q.filter(e => e.t <= ctx.currentTime).pop(), P = view === 'tracker' ? tp.pos : e && e.pos; return P ? P.filter(q => q && q.phrase >= 0).map(q => q.row) : []; })()`);
   try {
     await B.page.evaluate(t => window.__seqTest.load(t, 'ELECTRO.thunder'), H.read('sounds/ELECTRO.thunder')); await B.page.waitForTimeout(500);
@@ -45,13 +46,13 @@ test('in a real page: queued on the Synth screen it engages; a hand-over keeps t
     for (const core of [false, true]){
       await B.page.evaluate(c => window.__seqTest.coreOn(c), core);
       // 1. queued, then off to the Synth screen
-      await app(B.page, `tStop(true), loopPat = false, go('song'), cs.song.y = ${b}, tStart('song', {row:${a}}), 1`); await B.page.waitForTimeout(800);
+      await app(B.page, `tStop(true), loopPat = false, go('song'), cs.song.y = ${b}, tStart('song', {row:${a}}), 1`); await on();
       await app(B.page, `toggleLoopPat(), setView('synth'), 1`); assert.equal(await J(`view !== 'tracker' && loopQ`), true);
       let hit = false; for (let i = 0; i < 120 && !hit; i++){ await B.page.waitForTimeout(250); hit = await J(`!loopQ`); }
       assert.ok(hit, 'engaged off screen, core ' + core); await B.page.waitForTimeout(5000); assert.ok((await rows()).every(y => y === b), 'stays on row ' + b);
       await app(B.page, `tStop(true), setView('tracker'), go('song'), 1`); await B.page.waitForTimeout(300);
       // 2. a hand-over while still queued (what seqHandover and coreFail pass)
-      await app(B.page, `loopPat = false, cs.song.y = ${b}, tStart('song', {row:${a}}), 1`); await B.page.waitForTimeout(800);
+      await app(B.page, `loopPat = false, cs.song.y = ${b}, tStart('song', {row:${a}}), 1`); await on();
       await app(B.page, `toggleLoopPat(), (() => { const lc = loopCarry(), P = tp.pos ? posNow() : tp.q[tp.q.length - 1].pos, ref = P.findIndex(p => p && p.row >= 0); tStart('song', Object.assign({row:P[ref].row, rz:{ref, row:P[ref].row, step:P[ref].step, pos:P}, rzT:null, page:true}, lc)); })(), setView('synth'), 1`);
       assert.deepEqual(await J(`[loopQ, loopQY, tp.loopV]`), [true, b, ''], 'still queued for row ' + b);
       hit = false; for (let i = 0; i < 120 && !hit; i++){ await B.page.waitForTimeout(250); hit = await J(`!loopQ`); }
