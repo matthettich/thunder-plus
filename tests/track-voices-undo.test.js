@@ -50,3 +50,45 @@ test('more tracks: every track keeps its voice, the last one too (the kit is no 
   const c = song(); assert.equal(heard(c), ALL);
   set(c, 9, 8); assert.equal(c.get().S.ntr, 17); assert.equal(heard(c), ALL); kitSaved(c);
 });
+// the song is as it was, and so is every voice the kit had (a track that was made and taken back may leave its new, unused voice on a hidden number)
+const same = (c, was, m) => { const [S, V] = JSON.parse(was), now = JSON.parse(state(c)); assert.equal(JSON.stringify(now[0]), JSON.stringify(S), m + ': song'); assert.equal(JSON.stringify(now[1].slice(0, V.length)), JSON.stringify(V), m + ': voices'); };
+const step = (c, d) => { c.undoStep(d); c.flush(); };
+
+test('undo and redo of a track-count change move the voices with the song, as one step, and save the kit', () => {
+  const c = song(), a = state(c);
+  set(c, 9, 8); const b = state(c); assert.equal(c.get().undo.past.map(e => e.k).join(''), 'S', 'one step');
+  step(c, -1); assert.equal(heard(c), ALL, 'after undo'); same(c, a, 'undo'); kitSaved(c);
+  step(c, 1); assert.equal(heard(c), ALL, 'after redo'); same(c, b, 'redo'); kitSaved(c);
+  step(c, -1); same(c, a, 'undo again'); kitSaved(c);
+});
+test('several changes, each undone and redone in turn', () => {
+  const c = song(), states = [state(c)];
+  for (const [m, p] of [[9, 8], [5, 8], [5, 12], [8, 12], [6, 6], [10, 14], [8, 8]]) { if (!c.setTracks(m, p).why) { c.flush(); states.push(state(c)); } }
+  assert.ok(states.length > 5, 'changes made');
+  for (let i = states.length - 2; i >= 0; i--) { step(c, -1); same(c, states[i], 'undo ' + i); kitSaved(c); }
+  assert.equal(heard(c), ALL);
+  for (let i = 1; i < states.length; i++) { step(c, 1); same(c, states[i], 'redo ' + i); kitSaved(c); }
+});
+test('two changes in one go (no step between them) come back together', () => {
+  const c = song(), a = state(c);
+  c.setTracks(9, 8); c.setTracks(10, 9); c.flush(); assert.equal(c.get().undo.past.length, 1); const b = state(c);
+  step(c, -1); same(c, a, 'undo'); step(c, 1); same(c, b, 'redo');
+});
+test('a hidden slot of the other kind that gets the new kind\'s stock voice has its own back after undo', () => {
+  const c = song(), { S, kit } = c.get(); S.hmono = 0;   // every hidden number is a POLY one
+  for (let t = 16; t < 24; t++) kit.voices[8 + t] = { name: 'hid' + t, x: 'poly', layers: [] };
+  c.undoReset(); const a = state(c);
+  set(c, 9, 8); const b = state(c); assert.ok(c.get().kit.voices.some(v => v.name === 'new' && v.x === 'mono'), 'the over slot got a mono voice');
+  step(c, -1); same(c, a, 'undo'); step(c, 1); same(c, b, 'redo'); step(c, -1); same(c, a, 'undo again');
+});
+test('sound edits before and after the change undo onto the pad they were made on', () => {
+  const c = song(), { kit } = c.get();
+  kit.voices[8 + 12] = { name: 'V12 edited', x: 'mine', layers: [] }; c.kitSnap(8 + 12);   // still settling when the tracks change
+  set(c, 9, 8);
+  const at = name => kit.voices.findIndex(v => v.name === name);
+  const i = at('V14'); kit.voices[i] = { name: 'V14 edited', x: 'mine', layers: [] }; c.kitSnap(i); c.flush();
+  step(c, -1); assert.equal(at('V14'), i, 'the later edit is undone on its own pad');
+  step(c, -1); assert.equal(at('V14'), 8 + 14, 'the voices are back');
+  step(c, -1); assert.equal(kit.voices[8 + 12].name, 'V12', 'the earlier edit is undone on track 13');
+  assert.equal(heard(c), ALL);
+});
