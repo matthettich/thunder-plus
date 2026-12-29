@@ -21584,7 +21584,12 @@ async function rcdOpen2(){
     Object.assign(RCD, {stream:s, src, node, mon, inLat:+st.latency || 0, ctx, nch});
     if (!rcdSet.nchs || typeof rcdSet.nchs !== 'object') rcdSet.nchs = {};
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
-    tr && tr.addEventListener('ended', () => { toast('Audio input lost'); rcdAbort(); rcdClose(); rcdUi(); });
+    // UNPLUGGED MID-TAKE (A1): as the helper's and the shell's input: a running take is ended here and kept, then the input is closed
+    tr && tr.addEventListener('ended', () => { if (RCD.stream !== s) return;
+      const R = RCD.sync, rec = RCD.on && (!R || R.phase !== 'armed');
+      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish)
+      toast('Audio input lost' + (rec ? ': the take so far is kept' : ''), 6000);
+      const fin = () => { if (RCD.stream !== s) return; if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); rcdClose(); rcdUi(); }; fin(); });   // (closing now would drop the take still on its way from the worklet)
     return true;
   } catch(e){ s.getTracks().forEach(t => t.stop()); if (RCD.stream === s) rcdClose(); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }   // rcdClose: a half-set RCD would make the next open report a dead input as open
 }
