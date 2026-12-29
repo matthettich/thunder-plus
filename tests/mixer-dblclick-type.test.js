@@ -27,6 +27,7 @@ test('in a real page (computer 1440x900): double-clicking the strip PAN and VOL 
   const B = await boot({ width: 1440, height: 900, storage: { 'thunderplus-deck-v1': DECK } }), P = B.page;
   try {
     await app(P, `go('song'); draw(); 0`); await P.waitForTimeout(500);
+    await P.click('#dkmOpen'); await P.waitForTimeout(200);   // (GUI audit, 28 Dec) the panel is a one-line bar on an empty track
     await P.locator('#stPan').dblclick({ timeout: 5000 }); await P.waitForTimeout(250);
     assert.equal(await P.locator('.ask').count(), 1, 'typed entry opened');
     await P.locator('.ask input').fill('L50'); await P.keyboard.press('Enter'); await P.waitForTimeout(250);
