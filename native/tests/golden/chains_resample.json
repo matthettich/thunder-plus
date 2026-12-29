@@ -1411,6 +1411,707 @@
     }
    ],
    "out": "e82466c8"
+  },
+  {
+   "name": "tap/running-chain",
+   "note": "Track In 1 -> Atten (0.5) -> Chain Out 1, and the Atten into a Resample that goes nowhere: it runs with the chain and takes what the Atten gives; the chain plays as without it",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "m",
+      "type": "atten",
+      "params": {
+       "amount": 0.5,
+       "offset": 0
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 5,
+       "slices": 3
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "m",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "m",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "m",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 900,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 374,
+     "frame": 47872,
+     "id": "rs1",
+     "n": 48000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 240,
+     "pad": 5,
+     "slices": 16,
+     "hashL": "2ca22233",
+     "hashR": "2ca22233"
+    }
+   ],
+   "out": "47d43d4d"
+  },
+  {
+   "name": "tap/running-chain-track-2",
+   "note": "the chain ends in Chain Out 2: the tap runs in the node of track 2, where the chain does (bus 2)",
+   "mono": false,
+   "focus": 1,
+   "bus": 2,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "m",
+      "type": "atten",
+      "params": {
+       "amount": 0.5,
+       "offset": 0
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 2,
+       "level": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 1,
+       "pad": 6,
+       "slices": 2
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "m",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "m",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "m",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128,
+    50
+   ],
+   "nb": 1300,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 1078,
+     "frame": 95942,
+     "id": "rs1",
+     "n": 96000,
+     "sr": 48000,
+     "bars": 2,
+     "tempo": 240,
+     "pad": 6,
+     "slices": 8,
+     "hashL": "12a30306",
+     "hashR": "5b7f96a1"
+    }
+   ],
+   "out": "dfa6ce29"
+  },
+  {
+   "name": "tap/track-in",
+   "note": "only Track In 1 -> Resample, no Chain Out at all: this node's own Track In is upstream, so it records (armed in block 100); nothing is heard",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 0,
+       "bars": 0,
+       "pad": 3,
+       "slices": 4
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 1000,
+   "events": [
+    {
+     "b": 100,
+     "param": [
+      "rs1",
+      "rec",
+      1
+     ]
+    }
+   ],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 749,
+     "frame": 95872,
+     "id": "rs1",
+     "n": 48000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 240,
+     "pad": 3,
+     "slices": 32,
+     "hashL": "c9d1c3a1",
+     "hashR": "3bc0bdbb"
+    }
+   ],
+   "out": "21691dc5"
+  },
+  {
+   "name": "tap/through-a-pair",
+   "note": "Track In 1 -> Chain Out 1 and a Send; its Receive -> Resample",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     },
+     {
+      "id": "s",
+      "type": "send",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "r",
+      "type": "recv",
+      "params": {
+       "lab": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 1,
+       "slices": 0
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "s",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "a",
+       "outR"
+      ],
+      "to": [
+       "s",
+       "inR"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "r",
+       "outR"
+      ],
+      "to": [
+       "rs1",
+       "inR"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 700,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [
+    {
+     "block": 374,
+     "frame": 47872,
+     "id": "rs1",
+     "n": 48000,
+     "sr": 48000,
+     "bars": 1,
+     "tempo": 240,
+     "pad": 1,
+     "slices": 0,
+     "hashL": "94e9f016",
+     "hashR": "ef340bdd"
+    }
+   ],
+   "out": "d0093d85"
+  },
+  {
+   "name": "tap/unpatched",
+   "note": "nothing cabled into the Resample: it does not run, no take",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 0,
+       "slices": 0
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 700,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [],
+   "out": "d0093d85"
+  },
+  {
+   "name": "tap/reaches-nothing-running",
+   "note": "an LFO -> VCA -> Resample, none of which reaches a Chain Out: it does not run, no take",
+   "mono": false,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 1,
+       "level": 1
+      }
+     },
+     {
+      "id": "l",
+      "type": "lfo",
+      "params": {}
+     },
+     {
+      "id": "v",
+      "type": "vca",
+      "params": {}
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 0,
+       "slices": 0
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "l",
+       "out"
+      ],
+      "to": [
+       "v",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "v",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 700,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [],
+   "out": "d0093d85"
+  },
+  {
+   "name": "tap/another-tracks-track-in",
+   "note": "Track In 1 -> Resample in the node of track 2: not this node's Track In, no take here",
+   "mono": false,
+   "focus": 1,
+   "bus": 2,
+   "patch": {
+    "format": "chains.patch",
+    "version": 1,
+    "ti2": 1,
+    "st2": 1,
+    "modules": [
+     {
+      "id": "a",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "rs1",
+      "type": "resample",
+      "params": {
+       "rec": 1,
+       "bars": 0,
+       "pad": 0,
+       "slices": 0
+      }
+     },
+     {
+      "id": "b",
+      "type": "trackIn",
+      "params": {
+       "track": 1
+      }
+     },
+     {
+      "id": "c",
+      "type": "chainOut",
+      "params": {
+       "track": 2,
+       "level": 1
+      }
+     }
+    ],
+    "cables": [
+     {
+      "from": [
+       "a",
+       "out"
+      ],
+      "to": [
+       "rs1",
+       "in"
+      ]
+     },
+     {
+      "from": [
+       "b",
+       "out"
+      ],
+      "to": [
+       "c",
+       "in"
+      ]
+     }
+    ]
+   },
+   "sr": 48000,
+   "tempo": 240,
+   "playing": true,
+   "blocks": [
+    128
+   ],
+   "nb": 700,
+   "events": [],
+   "input": {
+    "seedL": 19088743,
+    "ampL": 0.5,
+    "seedR": 2309737967,
+    "ampR": 0.25
+   },
+   "takes": [],
+   "out": "d0093d85"
   }
  ]
 }

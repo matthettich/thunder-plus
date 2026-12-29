@@ -406,7 +406,7 @@ LivePool::PadSlot::~PadSlot() = default;
 LivePool::PadSlot::PadSlot(PadSlot&&) noexcept = default;
 LivePool::PadSlot& LivePool::PadSlot::operator=(PadSlot&&) noexcept = default;
 
-LivePool::LivePool(double sampleRate) : sr_(sampleRate), scr_(new float[2 * kQuantum]()) { evs_.reset(new LiveEvent[(size_t)kVoicePoly * (kTimeline + 1)]); }
+LivePool::LivePool(double sampleRate, waves::WavesLiveList* serviced) : sr_(sampleRate), wavesList_(serviced), scr_(new float[2 * kQuantum]()) { evs_.reset(new LiveEvent[(size_t)kVoicePoly * (kTimeline + 1)]); }
 LivePool::~LivePool() = default;
 
 bool LivePool::setParams(int pad, const LivePadConfig& cfg) {
@@ -499,6 +499,7 @@ bool LivePool::addPad(int pad, const LivePadConfig& cfg) {
     for (int i = 0; i < k; i++) {
       std::unique_ptr<waves::WavesLive> w(new waves::WavesLive(sr_, kWavesVoices));
       if (!w->valid() || !w->engine().loadPatch(wdoc.root())) return false;   // (live_pad_config's probe loaded the same patch: a refusal here is out of memory)
+      w->join(wavesList_); if (wavesInline_) w->engine().setInlineService(true);
       fresh.wli.push_back(std::move(w));
     }
     fresh.wliOwner.assign((size_t)k, nullptr);
