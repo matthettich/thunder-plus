@@ -35,7 +35,7 @@
 #include "voice/voice.h"
 
 namespace thunder {
-namespace waves { class WavesLive; }
+namespace waves { class WavesLive; class WavesLiveList; }
 
 enum class LiveKind : uint8_t { None = 0, Bass = 1, Vox = 2, Acid = 3, Mach = 4, Psyn = 5, Waves = 6 };
 constexpr int kPsynInsts = 4;   // step C: a pump synth pad's instances (at most; one per masked track if fewer), shared by its tracks' lead nodes: bound at a note, given back when the node sleeps   // Psyn (step C): a …pump synth's live twin (pmonol ... pbreakl), any of the 21 types (LivePadConfig::psyn.type)
@@ -101,13 +101,16 @@ class LiveEng {   // one engine as the pool uses it (a LiveShell of one of the f
 class LivePool {
  public:
   static constexpr int kTimeline = 256, kAutoRate = 128, kAutoGP = 32, kAutoEng = 10, kQuantum = 128;
-  explicit LivePool(double sampleRate);
+  // serviced: a live host's list of …waves runners (waves.h WavesLiveList): addPad puts its runners on it, so the host's collect() makes their fresh module states and frees their retired patches. Null: nobody does that
+  // (a renderer: setWavesInline).
+  explicit LivePool(double sampleRate, waves::WavesLiveList* serviced = nullptr);
   ~LivePool();
   LivePool(const LivePool&) = delete;
   LivePool& operator=(const LivePool&) = delete;
 
   // Control thread. Makes (or replaces) the pad's nodes. false: the kind is not built yet or an allocation failed (std::bad_alloc propagates where exceptions are on).
   bool addPad(int pad, const LivePadConfig& cfg);
+  void setWavesInline(bool on) { wavesInline_ = on; }   // OFFLINE ONLY (one thread renders, nobody collects), before addPad: a …waves runner makes the fresh state of a module that went NaN in place, as the page's offline render does (WavesEngine::setInlineService)
   void removePad(int pad);
   // n1/live-params (audio thread, between quanta; allocation-free): every node of `pad` takes the parameters of cfg (same kind as the pad, else nothing; vox: not the lyrics). false: no such pad / other kind.
   bool setParams(int pad, const LivePadConfig& cfg);
@@ -264,7 +267,7 @@ class LivePool {
   SqT sq_[8]; int nsq_ = 0; PsSeqClk sclk_;   // seqGo's bookings (by sample) and the clock they made (render applies the due ones before the nodes run)
   void sqApply(const SqT& x) { if (x.on) { sclk_.on = true; sclk_.at = x.at; if (++sclk_.gen == 0) sclk_.gen = 1; } else sclk_.on = false; }
   Tap tap_ = nullptr; void* tapUser_ = nullptr;
-  double sr_; double now_ = 0; uint64_t nextSerial_ = 0;
+  double sr_; waves::WavesLiveList* wavesList_ = nullptr; bool wavesInline_ = false; double now_ = 0; uint64_t nextSerial_ = 0;
   PadSlot pads_[kLivePads];
   std::vector<Node*> active_;
   std::vector<Node*> byTrack_[kVoiceTracks];   // every node of a track, pad order (the track's live voices)

@@ -39,7 +39,8 @@ struct Got { int block; std::string id; int n; double sr; int bars; double tempo
 static void runCase(Json c) {
   const std::string name(c.str("name"));
   const double sr = c.num("sr"); const Json blocks = c.arr("blocks"); const int nb = (int)c.num("nb"); const Json evs = c.arr("events"); const Json inp = c.obj("input");
-  EngineOptions o; o.transport.tempo = c.num("tempo"); o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = c.boolean("playing"); o.focus = 0;
+  EngineOptions o; o.transport.tempo = c.num("tempo"); o.transport.lpb = 4; o.transport.ticks = 6; o.transport.playing = c.boolean("playing"); o.focus = (int)c.num("focus", 0);   // (M2's tap/ cases: the node's track)
+  const int bus = (int)c.num("bus", 1);
   Host host; ChainsEngine e(sr, o, &host);
   if (!e.loadPatch(c.get("patch"))) { CHECK(false, "%s: the patch was refused: %s", name.c_str(), e.lastError().c_str()); return; }
   size_t total = 0; for (int b = 0; b < nb; b++) total += (size_t)blocks.at((size_t)b % blocks.size()).asNum();
@@ -54,7 +55,7 @@ static void runCase(Json c) {
     }
     const int n = (int)blocks.at((size_t)b % blocks.size()).asNum();
     e.setTrackInputs(&inL[f], &inR[f], 1); CHECK(e.process(n), "%s: block %d failed", name.c_str(), b);
-    std::memcpy(&outL[f], e.bus(1), sizeof(float) * (size_t)n); std::memcpy(&outR[f], e.busR(1), sizeof(float) * (size_t)n);
+    std::memcpy(&outL[f], e.bus(bus), sizeof(float) * (size_t)n); std::memcpy(&outR[f], e.busR(bus), sizeof(float) * (size_t)n);
     ResampleTake t;
     while (e.popTake(&t)) { got.push_back({b, t.id, t.n, t.sr, t.bars, t.tempo, t.pad, t.slices, hex(fnv(0x811c9dc5u, t.L, (size_t)t.n)), hex(fnv(0x811c9dc5u, t.R, (size_t)t.n))}); e.releaseTake(t); }
     f += (size_t)n;
@@ -81,7 +82,7 @@ int main(int argc, char** argv) {
   if (argc < 2) { std::printf("usage: test_chains_resample golden/chains_resample.json\n"); return 2; }
   std::string txt; if (!readFile(argv[1], &txt)) { std::printf("FAIL: cannot read %s\n", argv[1]); return 1; }
   JsonDoc d; if (!d.parse(txt)) { std::printf("FAIL: %s is not JSON\n", argv[1]); return 1; }
-  const Json cs = d.root().arr("cases"); CHECK(cs.size() >= 12, "the golden has %zu cases", cs.size());
+  const Json cs = d.root().arr("cases"); CHECK(cs.size() >= 19, "the golden has %zu cases", cs.size());
   for (size_t i = 0; i < cs.size(); i++) runCase(cs.at(i));
   std::printf("chains_resample: %zu cases, %d checks, %d failed\n", cs.size(), checks, fails);
   return fails ? 1 : 0;
