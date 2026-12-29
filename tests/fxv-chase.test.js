@@ -173,7 +173,7 @@ test('core: a RESUME replay keeps the FXV values it passed (and the ones handed 
 
 test('source guards: the page starts, replays and renders with the hand-over', () => {
   assert.match(src, /const CHASE_T = new Set\(\['fxc', 'chc', 'mvol', 'tvl', 'tpn', 'eng'\]\);/, 'fxp is not in the CHASE list: the sequencer sends what FXV left');
-  assert.match(src, /const coreO = o => \{ const oo = \{\}; for \(const k of \[[^\]]*'fx0'\]\)/, 'the audio thread\'s sequencer gets it with PLAY and prep');
+  assert.match(src, /const coreO = o => \{ const oo = \{\}; for \(const k of \[[^\]]*'fx0'[^\]]*\]\)/, 'the audio thread\'s sequencer gets it with PLAY and prep');
   assert.match(src, /chs = chaseEvs\(o\.row \| 0, 0, undefined, fx\); if \(fx\.fx0\) o = Object\.assign\(\{\}, o, \{fx0:fx\.fx0\}\);[^\n]*\n\s*const seq = makeSeq\(S, mode, Object\.assign\(\{\}, o, \{live:true, freeBt\}\)\);/, 'PLAY: the CHASE run first, then the sequencer with what it found');
   assert.equal((src.match(/rsFx\.set\(chaseK\(e\), e\)/g) || []).length, 2, 'RESUME and the hand-over keep the fxp they pass, each setting apart');
   assert.match(src, /const chaseK = e => e\.type === 'fxp' \? 'fxp:' \+ e\.track \+ ':' \+ e\.slot \+ ':' \+ e\.pi \+ ':' \+ \(e\.b == null \? '' : e\.b\) : /);
