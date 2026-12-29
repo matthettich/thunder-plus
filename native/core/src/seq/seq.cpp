@@ -913,8 +913,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   if (fx0Pending_) { fx0Pending_ = false;   // CHASE: what FXV left above the start row, ahead of this step's own events (makeSeq: fx0)
     if (const SeqFx0* f = fx0_.get()) for (int t = 0; t < kSeqTracks; t++) for (int s = 0; s < 16; s++) for (int p = 0; p < 16; p++) if (f->fxvv[t][s][p] >= 0) {
       SeqEvent* e = push(c); e->type = SEV_FXP; e->t = t0; e->track = t; e->slot = s; e->pi = p; e->v = f->fxvv[t][s][p]; } }
-  const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb is applied only at the end
-  double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_; int ngrv[2] = {grv_[0], grv_[1]}; const int tks0 = tks_;
+  const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb (and nlpb) are applied only at the end
+  double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_, nHasLpb = hasLpb_; int ngrv[2] = {grv_[0], grv_[1]}, nlpb = lpb_; const int tks0 = tks_;   // nlpb: LPB, from the end of the step for every track, as nb (TPO)
   // the song position in beats at this step
   if (!hasBtT_) { hasBtT_ = true; btT_ = t0; bt_ = 0; } else { bt_ += (t0 - btT_) * bpm_ / 60; btT_ = t0; }
   { SeqEvent* e = push(c); e->type = SEV_BEAT; e->t = t0; e->v = bt_; }
@@ -974,7 +974,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (fx.H(SKP)) T.skp = fx[SKP] ? 1 : 0;
       if (fx.H(CHD)) T.chd = fx[CHD] ? 1 : 0;
       if (fx.H(TSP)) T.tsp = s8(fx[TSP]);
-      if (fx.H(LPB)) { hasLpb_ = true; lpb_ = fx[LPB] ? ci(fx[LPB], 1, 16) : 0; }
+      if (fx.H(LPB)) { nHasLpb = true; nlpb = fx[LPB] ? ci(fx[LPB], 1, 16) : 0; }
       if (fx.T(PDL)) pdl = std::max(pdl, fx[PDL] * line);
       // SWP XY (build 704, the OP-Z's sweep): this row's TVL, TPN and FXV glide to their value over XY ticks (00: across the step) from where the last one left them, a point a tick (at most 32);
       // the first value a track is given jumps, as without SWP
@@ -1225,7 +1225,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       if (ldRow >= 0 && t < MT && ldRow < 256 && ((S_.smute[(size_t)ldRow] >> t) & 1)) continue;
       lfoEvs(c, t, t0, dI); } }
   if (nb != bpm_ || tks_ != tks0) { SeqEvent* e = push(c); e->type = SEV_TEMPO; e->t = t0; e->v = nb; e->tks = tks_; }
-  bpm_ = nb; hasGrv_ = nHasGrv; grv_[0] = ngrv[0]; grv_[1] = ngrv[1];
+  bpm_ = nb; hasGrv_ = nHasGrv; grv_[0] = ngrv[0]; grv_[1] = ngrv[1]; hasLpb_ = nHasLpb; lpb_ = nlpb;
   time_ = base_ + (nx == kInf ? rel0 : nx);
   if (c.n > maxEvs_) maxEvs_ = c.n;
   const double songLine = 60 / bpm_ / (S_.lpb ? S_.lpb : 4);   // the step's `line`: the song's, at the tempo after this step (no groove, no phrase LPB)

@@ -311,6 +311,14 @@ if(NOT MSVC)
   target_compile_options(test_seq_song_rows PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq_song_rows COMMAND test_seq_song_rows)
+# LPB IN A TRACK COLUMN (web S6, 28 Dec): it counts from the end of the step for every track
+add_executable(test_seq_lpb_track test_seq_lpb_track.cpp)
+target_link_libraries(test_seq_lpb_track PRIVATE thunder_core)
+target_include_directories(test_seq_lpb_track PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_lpb_track PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_lpb_track COMMAND test_seq_lpb_track)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -905,6 +913,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_seq PRIVATE -fno-sanitize=vptr)   # makes a shared_ptr<SeqFx0> (rtti) and hands it to the -fno-rtti core: as test_seq_takeover
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
   target_compile_options(test_seq_song_rows PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_lpb_track PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 

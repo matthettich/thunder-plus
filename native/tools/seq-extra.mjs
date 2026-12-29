@@ -227,6 +227,7 @@ const CASES = [
   mk('x-relay-loop', j => { sparse(j, 207, 4, FLOW); }, { opt: { row: 2, loop: { y0: 2, y1: 9 }, once: false }, max: 1500 }),
   mk('x-relay-loop-live', j => { sparse(j, 208, 6, FLOW); }, { opt: { row: 3, loop: { y0: 3, y1: 6 }, once: false, live: true }, max: 1500 }),
   mk('x-relay-loop-once', j => { sparse(j, 209, 7, null); }, { opt: { row: 1, loop: { y0: 1, y1: 9 }, once: true }, max: 1500 }),
+  mk('x-relay-lpb', j => { sparse(j, 210, 2, ['LPB', 'LPB', 'RLF', 'TPO'], 0.5, 50); }, { opt: { once: false, live: true }, max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
