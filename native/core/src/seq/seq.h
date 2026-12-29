@@ -143,7 +143,9 @@ struct SeqStep { double bpm0 = 0; /* the tempo in force when the step STARTED: t
 
 struct SeqCountChunk { uint32_t nth[kSeqTracks * kSeqChunkSlots]; uint32_t gen[kSeqTracks * kSeqChunkSlots]; uint32_t c1[kSeqTracks * kSeqChunkSlots];
   uint32_t ramp[kSeqTracks * kSeqChunkSlots];   // RUP / RDN plays (build 704): reset with nth (fresh, RST)
-  uint32_t c1gen[kSeqTracks * kSeqChunkSlots]; };   // c1's generation: RST only (fresh keeps c1, as the JS's T.c1)
+  uint32_t c1gen[kSeqTracks * kSeqChunkSlots];   // c1's generation: RST only (fresh keeps c1, as the JS's T.c1)
+  // S7 (makeSeq's jumpC): NTH's and CND 1ST's passes through a JMP / END row, kept apart from the track's (a jump starts the track afresh: fresh() does not clear them, RST does)
+  uint32_t jnth[kSeqTracks * kSeqChunkSlots], jc1[kSeqTracks * kSeqChunkSlots], jgen[kSeqTracks * kSeqChunkSlots]; };
 
 class Seq {
  public:
@@ -321,8 +323,15 @@ class Seq {
   bool sentHas(int id) const { return id >= 0 && sentHas_[(size_t)id]; }
   void sentSet(int id, double v);
   void sentDel(int id);
-  enum class Cnt { Nth, C1, Ramp };
+  enum class Cnt { Nth, C1, Ramp, JNth, JC1 };   // JNth / JC1: a JMP / END row's (S7, makeSeq's jumpC)
   uint32_t* nthSlot(int t, int pid, int step, Cnt k);
+  uint32_t* cntRaw(int t, int pid, int step, Cnt k);   // nthSlot without counting a missing slot in dropped_
+  uint32_t* rollCnt(const Tr& T, int t) const;          // the rvs counter roll() reads for T's place (null: none)
+  // S7 (JMP / END and conditions): makeSeq's judge (a row's NTH, chance and CND; jc: its pass counts are the JMP / END row's, jumpC), hasNote, mstSeeds and jumpOf
+  bool judge(Tr& T, int t, const int16_t* r, const Fx& fx, int pid, bool hasN, bool jc, bool* keepC, bool* hasKeep);
+  bool hasNote(int t, const int16_t* r) const;
+  void mstSeeds(double rel0);
+  int jumpOf(Tr& T, int t, int pid, const int16_t* r, double rel0, int* v);   // 0 no jump, 1 END, 2 JMP (*v: its value)
 
   const Song& S_;
   const SeqVars& V_;
@@ -364,7 +373,7 @@ class Seq {
   std::vector<PInst> sInsts_;
   // counters
   std::unique_ptr<uint32_t*[]> pages_; size_t pageN_ = 0, rvN_ = 0;   // this Seq's copy of the session's page table (song mode: row * 33 + track; else track)
-  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks], trC1Gen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
+  std::vector<int32_t> rowSlot_; int nthK_ = 0; std::unique_ptr<SeqCountChunk*[]> chunks_; uint32_t trGen_[kSeqTracks], trC1Gen_[kSeqTracks], trJGen_[kSeqTracks];   // rowSlot_: per stored phrase row, the session's slot (-1: no counter)
   std::vector<Chase> chase_; std::vector<uint8_t> chaseHasS_; std::vector<uint32_t> chaseS_; std::vector<int16_t> chaseM_;
   std::unique_ptr<double[]> arpPool_; int arpUsed_ = 0;
   uint64_t badSets_ = 0;

@@ -539,6 +539,71 @@ function makeSeq(S, mode, o){
   // The MPC swing factor (50–75%): how late the off-beat lands. SWING NOTE picks how many steps go long, then short
   // (h: half its number, rounded up): 8ths and 16ths every other step, Triplet and Dotted-8th two by two, and so on.
   function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, h:Math.ceil(clamp(S.swingB || 2, 1, 7) / 2)}; }
+  // the master column's SED and TCH on the rows due now (rel0)
+  const mstSeeds = rel0 => { const T = tr[MT]; if (mode !== 'phrase' && T.on && !(T.rel > rel0 + 1e-9)){ const cid = sectId(T, MT), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, !T.empty && chRow ? chRow[0] : -1);
+      if (r && cmdV(r, RNDI) == null && cmdV(r, RNLI) == null && cmdV(r, REPI) == null){ const sd = cmdV(r, SEDI), tc = cmdV(r, TCHI); if (sd != null) sseed = sd ? sd * 2654435761 >>> 0 : null; if (tc != null) mtch = tc; } } };   /* (a row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on) */
+  const hasNote = (t, r) => { if (t < MT && !busT.has(t)) for (let c = 0; c < (isPolyT(t) ? NCOL : 1); c++) if (r[c] >= 0 && r[c] < 120) return true; return false; };
+  /* What a row's NTH, chance and CND decide: play (and, with CHD, keepC: the note columns that play). Shared by the row itself and by its JMP / END (jumpOf). C: where its pass
+     counts are kept (the track, or jumpC). Sets T.cres. */
+  const judge = (T, t, r, fx, pid, hasN, C) => {
+    let play = true;
+    if (fx.NTH != null){ const X = (fx.NTH >> 4) || 1, Y = (fx.NTH & 15) || 1, key = pid + ':' + T.step, n = Math.max(0, (C.nth.get(key) || 0) - (T.phv ? 1 : 0));
+      if (!T.phv) C.nth.set(key, n + 1);   /* (PUL / HLD repeats are not new passes) */ play = n % X === (Y - 1) % X; T.cres = play; }
+    /* CHANCE: the note's own (CHA) times the track's (TCH, else a MOD on CHANCE) times the master column's TCH, one roll for the row;
+       with CHD 01 on a poly track one roll a note (keepC: the columns that play). The track's chance thins notes only: a row
+       without one is not touched by it. */
+    const polyT = isPolyT(t); let keepC = null;
+    { const po = hasN ? PF.pno.get(t) : null, tc = !hasN ? 255 : T.tch != null ? T.tch : po && po.tch != null ? po.tch : 255, pc = (fx.CHA != null ? fx.CHA : 255) * tc * (hasN ? mtch : 255);
+      if (pc < 16581375){ const p = pc / 16581375; let ok;
+        if (T.chd && polyT && hasN){ keepC = []; for (let c = 0; c < NCOL; c++) if (r[c] >= 0 && r[c] < 120 && roll(T, t, 1 + c) < p) keepC.push(c); ok = keepC.length > 0; }
+        else ok = roll(T, t, 0) < p;
+        if (!ok) play = false; T.cres = ok; }
+      else if (fx.CHA != null) T.cres = true; }
+    /* TRIG CONDITIONS (owner, 1 Nov; the Elektron ones): CND Y, 0 FILL, 1 !FILL, 2 PRE, 3 !PRE, 4 NEI, 5 !NEI, 6 1ST, 7 !1ST.
+       FILL: the FILL switch is on (live only). PRE: this track's last condition (NTH, CHA, 1ST) came out true. NEI: the
+       neighbour's did (X: that track's number, 0 = the track to the left). 1ST: the first pass through this row since PLAY.
+       PRE, NEI and FILL don't change what the next PRE sees, as on the hardware. */
+    if (fx.CND != null && (fx.CND & 15) === 8){ play = !play; T.cres = play; keepC = null; }   /* CND 08, NOT: the row's NTH or chance turned round ("every pass but the first of four") */
+    else if (fx.CND != null){ const ty = Math.min(7, fx.CND & 15), X = fx.CND >> 4, kind = ty >> 1;
+      let ok;
+      if (kind === 0) ok = !!PF.fill;
+      else if (kind === 1) ok = T.cres === true;
+      else if (kind === 2){ const nb = tr[X ? Math.min(MT, X - 1) : t - 1]; ok = !!(nb && nb.cres === true); }
+      else { const key = pid + ':' + T.step; if (!C.c1) C.c1 = new Map(); const n = Math.max(0, (C.c1.get(key) || 0) - (T.phv ? 1 : 0)); if (!T.phv) C.c1.set(key, n + 1); ok = n === 0; }
+      if (ty & 1) ok = !ok;
+      if (kind === 3) T.cres = ok;
+      if (!ok) play = false; }
+    return {play, keepC};
+  };
+  /* JMP / END AND CONDITIONS (audit S7): a row's PRB, NTH, CHA and CND decide its JMP / END as they decide its note, with the same rolls (SPK 01: commands always run).
+     It is asked before any row of the step plays. A row that doesn't jump is then read as usual, so nothing is counted or left changed here; one that does never
+     plays, so its roll and pass counts are kept now. Its counts (jumpC) live apart from the track's state, which the jump starts afresh: NTH can count passes across it. */
+  const jumpC = Array.from({length:MT + 1}, () => ({nth:new Map(), c1:null}));
+  const jumpRow = r => { for (let k = FX0; k + 1 < RW; k += 2) if (r[k] === ENDI || r[k] === JMPI) return true; return false; };
+  const CONDS = ['PRB', 'NTH', 'CHA', 'CND'].map(c => FXC.indexOf(c));
+  const jumpOf = (T, t, pid, r, rel0) => {
+    let cond = false; for (let k = FX0; k + 1 < RW; k += 2) if (r[k] >= 0 && CONDS.includes(r[k])) cond = true;
+    if (!cond){ for (let k = FX0; k + 1 < RW; k += 2) if (r[k] === ENDI || r[k] === JMPI) return {c:FXC[r[k]], v:r[k + 1]}; return null; }
+    if (T.phv) return null;   // (PUL / HLD repeat: decided on the first read)
+    const was = {s:sseed, m:mtch, seed:T.seed, cres:T.cres}, key = (mode === 'song' ? T.row * 65536 : 0) + T.cr * 256 + T.step, rolls = rvs[t].get(key);
+    T.vn = -1; mstSeeds(rel0);
+    const cmds = []; let last = T.last;
+    for (let k = FX0; k < RW; k += 2){ if (r[k] < 0 || !FXC[r[k]]) continue; const c = FXC[r[k]], v = Math.max(0, r[k + 1]);
+      if (c === 'PRB'){ const tg = cmds[cmds.length - 1]; if (tg && (tg.c === 'SED' || tg.c === 'TCH' || tg.c === 'SKP' || tg.c === 'CHD')) continue;
+        if (tg){ if (roll(T, t, 8 + k) * 255 >= v) cmds.pop(); } else if (roll(T, t, 8 + k) * 255 >= v) cmds.push({c:'CHA', v:0}); continue; }
+      if (c === 'SED'){ const sd = v ? v * 2654435761 >>> 0 : null; if (t === MT) sseed = sd; else T.seed = sd; }
+      if (c === 'RND' || c === 'RNL') continue;   // (they draw from the other stream: the value as written counts here)
+      if (c === 'REP'){ if (last) cmds.push(last = {c:last.c, v:(last.v + v) & 255}); continue; }
+      cmds.push(last = {c, v}); }
+    const fx = {}; for (const q of cmds) fx[q.c] = q.v;
+    const tch = T.tch; if (fx.TCH != null){ if (t === MT) mtch = fx.TCH; else T.tch = fx.TCH >= 255 ? null : fx.TCH; }
+    const chd = T.chd; if (fx.CHD != null) T.chd = fx.CHD ? 1 : 0;
+    const J = jumpC[t], C = {nth:new Map(J.nth), c1:J.c1 && new Map(J.c1)}, {play} = judge(T, t, r, fx, pid, hasNote(t, r), C);
+    const q = (fx.SPK != null && Math.min(2, fx.SPK) === 1) || play ? cmds.find(x => x.c === 'END' || x.c === 'JMP') || null : null;
+    if (q){ J.nth = C.nth; J.c1 = C.c1; } else if (rolls === undefined) rvs[t].delete(key); else rvs[t].set(key, rolls);
+    sseed = was.s; mtch = was.m; T.seed = was.seed; T.cres = was.cres; T.tch = tch; T.chd = chd; T.vn = -1;
+    return q;
+  };
   // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
   // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
   let tid = S.tid ? S.tid.slice() : null;
@@ -559,7 +624,8 @@ function makeSeq(S, mode, o){
     if (mode === 'song' && !loop){ let jc = null;
       for (let t = 0; t <= MT && !jc; t++){ const T = tr[t]; if (!T.on || T.empty || T.rel > rel0 + 1e-9) continue;
         const cid = sectId(T, t), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, chRow ? chRow[0] : -1); if (!r) continue;
-        for (let k = FX0; k + 1 < RW; k += 2){ if (r[k] === ENDI){ jc = {end:true}; break; } if (r[k] === JMPI){ jc = {to:clamp(r[k + 1], 0, 255), from:T.row}; break; } } }
+        if (!jumpRow(r)) continue;
+        const q = jumpOf(T, t, chRow ? chRow[0] : -1, r, rel0); if (q) jc = q.c === 'END' ? {end:true} : {to:clamp(q.v, 0, 255), from:T.row}; }
       if (jc){
         if (jc.end || (once && jc.to <= jc.from)) for (const T of tr){ T.on = false; T.wr = 0; }   // (wr: an END is an end, not a wrap)
         else { const y = jc.to; for (let t = 0; t <= MT; t++){ const T = tr[t]; Object.assign(T, fresh()); T.row = y; T.rel = rel0; T.r0 = rel0;
@@ -653,8 +719,7 @@ function makeSeq(S, mode, o){
       for (const [u, pts] of EP) engEmit(u, t0, dur, ne, pts);
     };
     /* The master column is read last, but its SED and TCH count for every track on the same row: read them first. */
-    { const T = tr[MT]; if (mode !== 'phrase' && T.on && !(T.rel > rel0 + 1e-9)){ const cid = sectId(T, MT), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, !T.empty && chRow ? chRow[0] : -1);
-        if (r && cmdV(r, RNDI) == null && cmdV(r, RNLI) == null && cmdV(r, REPI) == null){ const sd = cmdV(r, SEDI), tc = cmdV(r, TCHI); if (sd != null) sseed = sd ? sd * 2654435761 >>> 0 : null; if (tc != null) mtch = tc; } } }   /* (a row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on) */
+    mstSeeds(rel0);
     // MOD build 2: a note played on track t at time at (TRIG Note: its own track only) and the RLF / LD1–LD8 / LS1–LS8 (MOD build 4: k 2 = shape) commands of its row, as events on each LFO's state.
     const lfNote = (t, at) => { const La = PFS.lfo[t]; if (!Array.isArray(La)) return; const b = api.bt + (at - t0) * api.bpm / 60;
       for (let i = 0; i < La.length; i++){ const M = La[i]; if (!M || M.tm !== 1) continue; const st = lfSt(t, i);
@@ -741,7 +806,7 @@ function makeSeq(S, mode, o){
         if (fx.HOP != null) hop = Math.min(fx.HOP, PROWS - 1);
         /* RST (28 Nov, the OP-Z spark's "reset counter"): this track's pass counters (NTH, CND 1ST, RUP / RDN) start again from this row,
            so its own NTH counts this pass as the first; RST 01 every track's. */
-        if (fx.RST != null) for (const U of fx.RST ? tr : [T]){ U.nth.clear(); if (U.c1) U.c1.clear(); U.ramp.clear(); }
+        if (fx.RST != null) for (const U of fx.RST ? tr : [T]){ U.nth.clear(); if (U.c1) U.c1.clear(); U.ramp.clear(); const J = jumpC[tr.indexOf(U)]; J.nth.clear(); J.c1 = null; }
         // NUD (owner, 1 Nov): ± ticks, so a note can land early as well as late (DEL only pushes it later); at most half a step early
         const nud = fx.NUD != null ? s8(fx.NUD) * tick : 0;
         let at = Math.max(t0 - line * 0.5, t0 + Math.min((fx.DEL || 0) * tick, dur * 0.98) + nud), end = t0 + dur;
@@ -752,37 +817,11 @@ function makeSeq(S, mode, o){
         if (fx.MAC != null){ const X = fx.MAC >> 4; if (X >= 1 && X <= PERF_MACROS){ PF.mac[X - 1] = (fx.MAC & 15) * 17; perfDiff(evs, at); } }
         if (fx.PRT != null){ const k = fx.PRT - 1, P = k >= 0 && S.parts ? S.parts[k] : null; PF.part = P ? k : -1; evs.push(...partEvs(P || partSnap(), at)); PF.sent.clear(); perfDiff(evs, at); }
         { const lk = PFS.lk[t]; if (lk) for (let n = 0; n < 4; n++){ const v = fx['LK' + (n + 1)], id = lk[n]; if (v == null || !id) continue; evs.push(...tgtEvs(id, v, at, PF.pno)); if (!T.lk) T.lk = {}; T.lk[n] = id; } }
-        let play = true;
-        if (fx.NTH != null){ const X = (fx.NTH >> 4) || 1, Y = (fx.NTH & 15) || 1, key = pid + ':' + T.step, n = Math.max(0, (T.nth.get(key) || 0) - (T.phv ? 1 : 0));
-          if (!T.phv) T.nth.set(key, n + 1);   /* (PUL / HLD repeats are not new passes) */ play = n % X === (Y - 1) % X; T.cres = play; }
-        /* CHANCE: the note's own (CHA) times the track's (TCH, else a MOD on CHANCE) times the master column's TCH, one roll for the row;
-           with CHD 01 on a poly track one roll a note (keepC: the columns that play). The track's chance thins notes only: a row
-           without one is not touched by it. */
-        const polyT = isPolyT(t); let hasN = false, keepC = null;
-        if (t < MT && !busT.has(t)) for (let c = 0; c < (polyT ? NCOL : 1); c++) if (r[c] >= 0 && r[c] < 120){ hasN = true; break; }
+        const polyT = isPolyT(t), hasN = hasNote(t, r);
         /* A lock on CHANCE lasts until the next note without it, and that note must already roll with the track's own chance again: a lock of
            00 would otherwise skip every note after it, and a skipped note never ended the lock (CodeRabbit on #144). The other locks end below, when a note plays. */
         if (hasN && T.lk) for (const n of Object.keys(T.lk)){ const id = T.lk[n]; if (fx['LK' + (+n + 1)] != null || String(id).slice(0, 4) !== 'tch:') continue; delete T.lk[n]; evs.push(...tgtEvs(id, PF.sent.has(id) ? PF.sent.get(id) : null, at, PF.pno)); }
-        { const po = hasN ? PF.pno.get(t) : null, tc = !hasN ? 255 : T.tch != null ? T.tch : po && po.tch != null ? po.tch : 255, pc = (fx.CHA != null ? fx.CHA : 255) * tc * (hasN ? mtch : 255);
-          if (pc < 16581375){ const p = pc / 16581375; let ok;
-            if (T.chd && polyT && hasN){ keepC = []; for (let c = 0; c < NCOL; c++) if (r[c] >= 0 && r[c] < 120 && roll(T, t, 1 + c) < p) keepC.push(c); ok = keepC.length > 0; }
-            else ok = roll(T, t, 0) < p;
-            if (!ok) play = false; T.cres = ok; }
-          else if (fx.CHA != null) T.cres = true; }
-        /* TRIG CONDITIONS (owner, 1 Nov; the Elektron ones): CND Y, 0 FILL, 1 !FILL, 2 PRE, 3 !PRE, 4 NEI, 5 !NEI, 6 1ST, 7 !1ST.
-           FILL: the FILL switch is on (live only). PRE: this track's last condition (NTH, CHA, 1ST) came out true. NEI: the
-           neighbour's did (X: that track's number, 0 = the track to the left). 1ST: the first pass through this row since PLAY.
-           PRE, NEI and FILL don't change what the next PRE sees, as on the hardware. */
-        if (fx.CND != null && (fx.CND & 15) === 8){ play = !play; T.cres = play; keepC = null; }   /* CND 08, NOT: the row's NTH or chance turned round ("every pass but the first of four") */
-        else if (fx.CND != null){ const ty = Math.min(7, fx.CND & 15), X = fx.CND >> 4, kind = ty >> 1;
-          let ok;
-          if (kind === 0) ok = !!PF.fill;
-          else if (kind === 1) ok = T.cres === true;
-          else if (kind === 2){ const nb = tr[X ? Math.min(MT, X - 1) : t - 1]; ok = !!(nb && nb.cres === true); }
-          else { const key = pid + ':' + T.step; if (!T.c1) T.c1 = new Map(); const n = Math.max(0, (T.c1.get(key) || 0) - (T.phv ? 1 : 0)); if (!T.phv) T.c1.set(key, n + 1); ok = n === 0; }
-          if (ty & 1) ok = !ok;
-          if (kind === 3) T.cres = ok;
-          if (!ok) play = false; }
+        let {play, keepC} = judge(T, t, r, fx, pid, hasN, jumpRow(r) ? jumpC[t] : T);   // (a JMP / END row's pass counts are kept across jumps: jumpC)
         /* SPK Y (28 Nov; OP-XY skip trigger / skip parameter lock, OP-Z trigger / parameter / component sparks): what this row's NTH, chance
            and CND decide. 00 the whole row (as before), 01 the note only (its commands always run), 02 the commands only (the note always
            plays, plain, when they say no). Commands that set things from here on (CUT, TSP, SCA, DIR, HOP...) and LK1–LK4 always run, as before. */

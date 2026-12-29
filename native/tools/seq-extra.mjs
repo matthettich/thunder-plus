@@ -150,6 +150,15 @@ function masterLs(j, seed) {
     S.chains[c2] = JSON.parse(JSON.stringify(ch0)); S.chains[c2][0][0] = np; S.song[y][32] = c2; }
 }
 
+// JMP / END AND CONDITIONS (web S7, 28 Dec): JMP (to rows 0-11) or now and then END on phrase rows, with PRB / NTH / CHA / CND and their neighbours (SPK, PUL, HLD, RST, SED, TCH, REP, RND) beside it
+function jmpCond(j, seed, dens, endP = 0.1) {
+  const S = j.song, R = rng(seed), C = ['PRB', 'NTH', 'CHA', 'CND', 'CND', 'NTH', 'PRB', 'SPK', 'PUL', 'HLD', 'RST', 'SED', 'TCH', 'REP', 'RND'];
+  const val = c => { const r = Math.floor(R() * 256); return c === 'JMP' ? r % 12 : c === 'END' ? 0 : c === 'PRB' || c === 'CHA' || c === 'TCH' ? [0, 64, 128, 200, 255][r % 5] : c === 'NTH' ? ((r % 4 + 1) << 4) | ((r >> 2) % 4 + 1)
+    : c === 'CND' ? ((r & 3) << 4) | (r >> 4) % 10 : c === 'SPK' ? r % 3 : c === 'PUL' || c === 'HLD' ? ((r & 1) << 4) | (2 + r % 3) : c === 'RST' ? r % 2 : c === 'SED' ? r % 6 : r; };
+  S.phrases.forEach(ph => { if (!Array.isArray(ph)) return; ph.forEach(r => { if (!Array.isArray(r) || R() > dens) return;
+    const ks = [6, 8, 10].sort(() => R() - 0.5), jc = R() < endP ? 'END' : 'JMP'; r[ks[0]] = FXC.indexOf(jc); r[ks[0] + 1] = val(jc);
+    for (const k of ks.slice(1)) if (R() < 0.75){ const c = C[Math.floor(R() * C.length)]; r[k] = FXC.indexOf(c); r[k + 1] = val(c); } }); });
+}
 const mk = (id, edit, extra = {}) => ({ id, edit, ...extra });
 const CASES = [
   mk('x-all', j => { sprinkle(j, 11, NOTEY); }),
@@ -243,6 +252,12 @@ const CASES = [
   mk('x-tic-groove', j => { sprinkle(j, 321, ['TIC', 'TIC', 'GGR', 'GGR', 'GRV', 'TPO'], 0.4); }, { opt: { once: false }, max: 2000 }),
   mk('x-tic-groove-live', j => { sparse(j, 322, 3, ['TIC', 'GGR', 'GRV', 'HLD', 'PUL', 'LPB'], 0.5, 60); }, { opt: { once: false, live: true }, max: 1500 }),
   mk('x-tic-groove-sect', j => { sprinkle(j, 323, ['TIC', 'GGR', 'GRV', 'DIR'], 0.7); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 600 }),
+  // JMP / END AND CONDITIONS (web S7, 28 Dec): the jump decided by the row's PRB / NTH / CHA / CND with the note's rolls; its pass counts across jumps; RST; PUL / HLD repeats
+  mk('x-jmp-cond', j => { jmpCond(j, 331, 0.06); }, { opt: { once: false }, max: 2000 }),
+  mk('x-jmp-cond-seed', j => { jmpCond(j, 332, 0.08); sprinkle(j, 333, ['CHA', 'TCH', 'NTH', 'CND'], 0.3); }, { opt: { once: false, seed: 99, row: 3 }, max: 2000 }),
+  mk('x-jmp-cond-live', j => { instruments(j); jmpCond(j, 334, 0.05, 0.05); }, { opt: { once: false, live: true }, max: 2000 }),
+  mk('x-jmp-cond-mid', j => { jmpCond(j, 335, 0.04, 0.05); sprinkle(j, 338, ['FXS', 'FXV', 'TPO', 'INS'], 0.3); }, { opt: { row: 6, once: false, chaseFx: true }, max: 2000 }),
+  mk('x-jmp-cond-sparse', j => { sparse(j, 336, 2, null); jmpCond(j, 337, 0.1); }, { opt: { once: false, live: true }, max: 1500 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),

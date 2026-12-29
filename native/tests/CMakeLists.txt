@@ -351,6 +351,14 @@ if(NOT MSVC)
   target_compile_options(test_seq_tic_groove PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq_tic_groove COMMAND test_seq_tic_groove)
+# JMP / END AND CONDITIONS (web S7, 28 Dec): PRB / NTH / CHA / CND decide the jump as they decide the note; the jump's pass counts across jumps, RST, PUL / HLD, takeOver
+add_executable(test_seq_jmp_cond test_seq_jmp_cond.cpp)
+target_link_libraries(test_seq_jmp_cond PRIVATE thunder_core)
+target_include_directories(test_seq_jmp_cond PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_jmp_cond PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_jmp_cond COMMAND test_seq_jmp_cond)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -950,6 +958,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_seq_tpo_beat PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_hld_hop PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_tic_groove PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_jmp_cond PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 
