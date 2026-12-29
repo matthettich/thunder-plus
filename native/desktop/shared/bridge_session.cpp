@@ -391,6 +391,8 @@ void BridgeSession::applyLinkFollow() {
 
 void BridgeSession::hello(const Call& h) {
   session_ = h.live;
+  // A page saying hello knows of no run: on an engine that was already up (a reload, a web process that died) a song may still play under it. STOP ends it and the MIDI notes (harmless when idle), as the Android shell does.
+  if (host_.active()) (void)host_.stop(THUNDER_LIVE_NOW);
   if (!h.live) {   // no N0 test core on the desktop: a hello without `live` is answered without starting anything, and the caps say there is no native audio
     reply(h.id, "\"v\":1,\"core\":\"h6-desktop\",\"host\":\"desktop\",\"caps\":{\"nativeAudio\":false,\"midi\":false,\"link\":false,\"plugins\":false,\"inputs\":false,\"render\":false,\"files\":false,\"engines\":[],\"fx\":[]}");
     announce();
