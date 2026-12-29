@@ -21610,8 +21610,8 @@ async function rcdOpen2(){
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
     // UNPLUGGED MID-TAKE (A1): as the helper's and the shell's input: a running take is ended here and kept, then the input is closed
     tr && tr.addEventListener('ended', () => { if (RCD.stream !== s) return;
-      const R = RCD.sync, rec = RCD.on && (!R || R.phase !== 'armed');
-      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish)
+      const R = RCD.sync, rec = !RCD.meas && RCD.on && (!R || R.phase !== 'armed');
+      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (RCD.meas) rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish; a delay measurement is not a take)
       toast('Audio input lost' + (rec ? ': the take so far is kept' : ''), 6000);
       const fin = () => { if (RCD.stream !== s) return; if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); rcdClose(); rcdUi(); }; fin(); });   // (closing now would drop the take still on its way from the worklet)
     return true;
@@ -21800,17 +21800,28 @@ async function midiLatRun(p, ch, note, n){
   const sr = ctx.sampleRate, buf = ctx.createBuffer(1, Math.round(sr * 0.004), sr), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (i & 1 ? -0.9 : 0.9) * (1 - i / d.length);   // a 4 ms, full-scale click
   rcdMonSet(0);   // (monitoring would feed the click back in)
-  mapUpd(); RCD.chunks = []; RCD.on = true; rcdGo('go'); rcdMonSet(0);
-  const t0 = ctx.currentTime + 0.6, T = [];
+  mapUpd(); RCD.chunks = []; RCD.on = true; RCD.meas = true; rcdGo('go'); rcdMonSet(0);
+  const t0 = ctx.currentTime + 0.6, T = [], clicks = [];
   webNote('Measure clicks', 'latency measuring plays on the page');
-  for (let k = 0; k < n; k++){ const tc = t0 + k * MLT.PER, src = ctx.createBufferSource(); src.buffer = buf; src.connect(master); src.start(tc);
+  for (let k = 0; k < n; k++){ const tc = t0 + k * MLT.PER, src = ctx.createBufferSource(); src.buffer = buf; src.connect(master); src.start(tc); clicks.push(src);
     msend([0x90 | ch, note, 127], tc + MLT.GAP, true, p); msend([0x80 | ch, note, 0], tc + MLT.GAP + 0.08, true, p); T.push(tc); }
   const end = t0 + n * MLT.PER + rcdLat() + 0.4;
-  await new Promise(r => { let k0 = -1; const w = () => { const now = ctx.currentTime;
-    const k = Math.min(n, Math.max(0, Math.floor((now - t0) / MLT.PER) + 1)); if (k !== k0){ k0 = k; say(k ? `Measuring: hit ${k} of ${n}… keep quiet near any microphone.` : 'Starting… keep quiet near any microphone.'); }
-    now >= end ? r() : setTimeout(w, 50); }; w(); });
-  say('Working it out…');
-  const take = await new Promise(r => { RCD.onDone = () => r(rcdCollect(null, null)); rcdGo('stop'); rcdMonSet(0); }); RCD.on = false;
+  // NO WAITING FOR EVER (audit F2): an input lost mid-run, or audio that stops answering (by the page's own clock), ends the run and says so
+  const until = (done, ms) => new Promise((res, rej) => { const w0 = performance.now(); const w = () => {
+    if (done()) return res();
+    if (!RCD.on || !(RCD.io || RCD.stream)) return rej(new Error('the audio input was lost'));
+    if (performance.now() - w0 > ms) return rej(new Error('the audio stopped answering'));
+    setTimeout(w, 50); }; w(); });
+  let take = null;
+  try {
+    let k0 = -1; await until(() => { const now = ctx.currentTime, k = Math.min(n, Math.max(0, Math.floor((now - t0) / MLT.PER) + 1));
+      if (k !== k0){ k0 = k; say(k ? `Measuring: hit ${k} of ${n}… keep quiet near any microphone.` : 'Starting… keep quiet near any microphone.'); }
+      return now >= end; }, (end - ctx.currentTime) * 1000 + 5000);
+    say('Working it out…');
+    let got = false; RCD.onDone = () => { got = true; take = rcdCollect(null, null); }; rcdGo('stop'); rcdMonSet(0);
+    await until(() => got, 5000); RCD.on = false;
+  } catch(e){ for (const c of clicks) try { c.stop(); } catch(_){} rcdAbort(); rcdMonSet(); if (!RCD.ui) rcdClose(); throw e; }
+  finally { RCD.meas = false; }
   // READ BEFORE CLOSING (CodeRabbit, PR #14): run from Settings (Record a sample closed) the input closes here, and after that RCD.io is
   // null: the timestamp fallback never ran, and rcdLat() gave the browser's latency, so the click was looked for D (≥ 120 ms) off
   const ts = !!RCD.io, lat = rcdLat(), f0 = RCD.firstF != null ? RCD.firstF : 0;
@@ -23784,8 +23795,8 @@ async function rcdOpenIo(rec, mon){
     node.port.postMessage({f0:m.frame0, t:p2a(m.hostNs / 1e6 + IOH.clk), n:m.frames, nch:m.channels, data:m.data}, [m.data.buffer]); };
   // UNPLUGGED MID-TAKE (A2): the take so far is kept (the recorder ends it where it is), then the input is closed
   IOH.onGone = why => { if (!RCD.io || RCD.io.node !== node) return;
-    const rec = RCD.on || !!RCD.sync;
-    if (RCD.sync && RCD.sync.phase === 'rec') rcdEndAt(ctx.currentTime); else if (RCD.sync) { rcdAbort(); } else if (RCD.on) rcdStop();
+    const rec = !RCD.meas && (RCD.on || !!RCD.sync);
+    if (RCD.sync && RCD.sync.phase === 'rec') rcdEndAt(ctx.currentTime); else if (RCD.sync || RCD.meas) { rcdAbort(); } else if (RCD.on) rcdStop();
     toast('Audio input lost (' + why + ')' + (rec ? ': the take so far is kept' : ''), 6000);
     rcdCloseIo();   // the recorder itself stays until the take is in, then closes
     const fin = () => { if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); if (!RCD.io) rcdClose(); rcdUi(); }; fin(); };
