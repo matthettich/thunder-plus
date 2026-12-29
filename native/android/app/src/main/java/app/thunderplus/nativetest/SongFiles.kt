@@ -378,21 +378,28 @@ object SongFiles {
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
         val made = try { DocumentsContract.createDocument(cr(ctx), parent, "application/octet-stream", unique) } catch (e: Exception) { null }   // a generic type keeps the name as typed
             ?: return reply(id, FileProtocol.error("the songs folder refused a new file"))
-        reply(id, writeNew(ctx, made, text, false))
+        reply(id, writeNew(ctx, made, text, false, made = true))
     }
 
-    /** Writes a NEW file (just created by a provider or the system's save dialog) and opens a session on it. H3-5: when the write fails, the empty file the shell just made is deleted again (it would sit at the top of the song list). */
-    private fun writeNew(ctx: Context, uri: Uri, text: String, bom: Boolean): JSONObject {
-        val bytes = TextCodec.encode(text, bom) ?: run { deleteNew(ctx, uri); return FileProtocol.error("the song contains text that is not valid Unicode") }
-        if (bytes.size > MAX_TEXT) { deleteNew(ctx, uri); return FileProtocol.error("the song is bigger than ${MAX_TEXT shr 20} MiB: not saved") }
+    /** Writes what "save as" points at and opens a session on it. [made]: the shell has just created this document itself. The system's save dialog can also hand back a song that is ALREADY THERE, so only a document
+     *  that holds nothing before the write counts as new. H3-5: when the write fails, such an empty new file is deleted again (it would sit at the top of the song list); a file that was there is never deleted. */
+    private fun writeNew(ctx: Context, uri: Uri, text: String, bom: Boolean, made: Boolean = false): JSONObject {
+        val fresh = made || holdsNothing(ctx, uri)   // asked BEFORE anything is written
+        fun discard() { if (fresh) deleteNew(ctx, uri) }
+        val bytes = TextCodec.encode(text, bom) ?: run { discard(); return FileProtocol.error("the song contains text that is not valid Unicode") }
+        if (bytes.size > MAX_TEXT) { discard(); return FileProtocol.error("the song is bigger than ${MAX_TEXT shr 20} MiB: not saved") }
+        val what = if (fresh) "the new file" else "the file"
         var ok = false
         try {
-            val o = overwrite(ctx, uri, bytes)
-            if (o.error != null) return FileProtocol.error(o.error.optString("error").ifEmpty { "the new file cannot be written" })
+            val o = if (fresh) overwrite(ctx, uri, bytes) else overwriteStaged(ctx, uri, bytes)
+            if (o.error != null) {
+                val why = o.error.optString("error").ifEmpty { "$what cannot be written" }
+                return FileProtocol.error(if (!fresh && o.opened) "$why; the file may be incomplete: save again" else why)
+            }
             val st0 = stampOf(ctx, uri)
-            if (st0 != null && st0.size >= 0 && st0.size != bytes.size.toLong()) return FileProtocol.error("the new file has ${st0.size} bytes, expected ${bytes.size}: not saved completely").put("short", true)
+            if (st0 != null && st0.size >= 0 && st0.size != bytes.size.toLong()) return FileProtocol.error("$what has ${st0.size} bytes, expected ${bytes.size}: not saved completely").put("short", true)
             ok = true
-        } finally { if (!ok) deleteNew(ctx, uri) }
+        } finally { if (!ok) discard() }
         val key = uri.toString()
         val name = nameOf(ctx, uri)
         val st = stampOf(ctx, uri) ?: Stamp(0, bytes.size.toLong())
@@ -400,6 +407,26 @@ object SongFiles {
         Recovery.onSaved(ctx, key)
         setCurrent(ctx, key)
         return JSONObject().put("ok", true).put("uri", key).put("name", name).put("mtime", st.mtime).put("size", bytes.size)
+    }
+
+    private fun holdsNothing(ctx: Context, uri: Uri): Boolean {
+        val size = stampOf(ctx, uri)?.size
+        val first: Int? = try { cr(ctx).openInputStream(uri)?.use { it.read() } } catch (e: Exception) { null }
+        return SaveRules.holdsNothing(size, first)
+    }
+
+    /** Over a file that was there: the new bytes are written in full to the app's cache first and copied over it from there, so a phone with no room fails BEFORE the file is opened ("wt" empties it). */
+    private fun overwriteStaged(ctx: Context, uri: Uri, bytes: ByteArray): Overwrite {
+        var tmp: File? = null
+        try {
+            val f = File.createTempFile("save-as-", ".tmp", ctx.cacheDir)
+            tmp = f
+            f.writeBytes(bytes)
+            val staged = f.readBytes()
+            if (staged.size != bytes.size) return Overwrite(FileProtocol.error("the song could not be prepared on the phone: not saved (the file is unchanged)"), false)
+            return overwrite(ctx, uri, staged)
+        } catch (e: java.io.IOException) { return Overwrite(FileProtocol.error("not saved (the file is unchanged): $e"), false)
+        } finally { tmp?.delete() }
     }
 
     private fun deleteNew(ctx: Context, uri: Uri) { try { DocumentsContract.deleteDocument(cr(ctx), uri) } catch (e: Throwable) { Log.i(TAG, "delete new: $e") } }
