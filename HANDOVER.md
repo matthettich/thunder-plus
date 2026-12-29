@@ -4,9 +4,10 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 924 (924 = code audit Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
+## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 925 (925 = code audit Wave 2; 924 = Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
-- **28 Dec, 20:22: he said go on the audit fixes. Wave 1 (data loss) is build 924; Waves 2 to 4 follow, same way.** See "Code audit (28 Dec 2026)" and "Build 924".
+- **28 Dec, 22:14: Wave 2 (playback) is build 925; he switched the lead to Opus for Waves 3 and 4 ("We can have a fable check the work tomorrow"); "Continue on the punchlist from these findings until we're done". A check-in is set for just after his usage reset (2:50).** Open: `audit/n1` #1081, `audit/n2`, `audit/n3` (native); the Passport top-bar fix (branch `passport-tempo`, agent running); the folded FX look (mockups sent, his pick pending); the new Mixer everywhere (unfolded falls back over 16 tracks, portrait, half-open Flex, Flat grip).
+- **28 Dec, 20:22: he said go on the audit fixes. Wave 1 (data loss) is build 924.** See "Code audit (28 Dec 2026)" and "Build 924".
 - ~~28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.~~ The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
 - **From build 921 one report covers every app start since the first with it, so he can test in short sessions.**
@@ -87,6 +88,25 @@ His words: "we should make everything in the native app work through the native 
 - Owner, 25 Dec, desktop app with web build 907: Synth page silent, the tracker (native engine) playing; **quitting System EQ (the `pump` repo's menu-bar app) fixed it.** It takes in every app's sound and plays it back corrected. The web view's sound comes from a process of its own, which fits one path going silent while the other plays.
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
+
+## Build 925 (28 Dec 2026): code audit, Wave 2 (wrong playback)
+
+Branch `audit/wave2`, one PR into `beta`. Built by sub agents (the sequencer core by Opus, the rest by Sonnet), each finding re-checked first with a test seen failing before the fix; reviewed and merged by Fable (the lead). All findings of the wave held. Whole node suite (3904 pass, 0 fail), lint, precache, core and fx-core checks and the sequencer goldens on the page and `--core` green locally; no golden changed.
+
+- **S1 every song row plays.** `wake()` only follows a track still on, so a row no track carried on into was never looked at (the song wrapped early, a render ended there, LOOP SEL stopped). A block at the end of `api.step`: when no track is on in song mode, the song goes on from the row the last tracks stopped on (and on while only tracks that ran ahead have a block there). An entirely empty row still ends the section. Fuzz of 1500 random songs: no row left unplayed. **Still open, older:** with mixed phrase lengths a track's block can be missed when another track already ran past that row (57 of 750 fuzz songs; the row itself plays).
+- **S6 LPB.** Applied at the end of the step for every track (`nlpb`, as TPO's `nb`).
+- **S2 / S11 swing (owner: Song playback's feel, old songs need not keep their sound).** One rule for song, chain and phrase (`swingLines`): h = ceil(SWING NOTE / 2) steps of 2 x SWING lines, then h of 2 x (1 - SWING); steps left at the end of a cell that don't fill a group are straight, so a row of m steps lasts m lines and no setting changes the tempo. **8ths now plays the same as 16ths** (every other step); the alternative, 8ths = two long then two short, is a small change to `h` in `swingOf()` if he wants it. Songs on 16ths / Dotted-8th with filled groups sound exactly as before (300 random songs compared); 8ths, Triplet, Half, Wide-7 no longer slow; a phrase on its own changes on every setting but 8ths. `xs` (PUL / HLD) resets at the song wrap and when a phrase / chain restarts. Settings help line rewritten.
+- **S3 RESUME on the audio-thread sequencer** keeps each track's place (`coreO` passes `at` / `atRef`).
+- **S4 chase.** `chaseEvs` also returns `st0` (TPO, TIC, LPB, GGR / GRV, each track's last instrument); `tStart` gives it to both sequencers and the player gets a tempo event (not under Link); RENDER FROM and Render Part use it too. Small change inside makeSeq: `api.stOut` / `api.stIn`. **Not chased still:** TSP, SCA / SCG, CUT / RES / ATK / DEC / REL, ARC, DIR, TVL / TPN sweep starts; a TPO set late in the song is not recovered by a hand-over on a later pass; LEFT / TO ignore the chased tempo. **Native has its own chase in C++: S4 likely still there (to port).**
+- **S9 queued LOOP off screen.** `loopQReached` reads the rows already heard; `syncLoop` runs from the pump and the native `row` hook while a loop is queued; `seqHandover` / `coreFail` carry the loop (`loopCarry`).
+- **U2 MIDI unplug.** `midiInGone` releases the keys and the sustain pedal of an input that went away, was closed, or on an engine switch / helper loss (`midiFrom`, `kb.susFrom`).
+- **U3 effect moved (owner: targets move with the effect).** `perfSlotsMoved` re-points scene values, macro targets, LK1-LK4, LFO targets and saved PERFORM parts; one undo step. FXS / FXV / BYP in patterns stay slot numbers. A lock or held macro active at the very moment of a move during playback may not follow until it next changes.
+- **C2 (web) MIDI notes and track counts.** Moved tracks' held MIDI notes are released (`moTracksMoved`, from `tracksMovedLive` and from undo while playing).
+- **A2 render tails.** A tail still ringing at the 8 s limit fades over its last second.
+- **M3 Resample buffers.** Made between blocks by the message that arms it (`_rsPrep`, 32 s a side, in nodes that run it), freed when Record goes Off; `process()` allocates nothing. **Cost:** about 12 MB per armed Resample per node (24 MB at 96 kHz) while armed. The page copies the take to its length (lead: `slice`, so the 32 s buffer is not kept alive by the pad).
+- **M2 chains.** A Sidechain Out whose drawn cables reach no Chain Out follows Send / Receive pairs; a Resample used as a tap runs where its input's audio does.
+- **Found on the way, NOT fixed (add to the list):** an LPB / TIC / GGR read later in a step leaves earlier-read tracks offset; `coreFail` may drop a LOOP SEL loop (`tStart` skips it when `o.at` is set); a block typed mid-row into an idle track during live play sits on unswung lines until the row ends; the other preset kinds' import limits (Wave 1 note).
+- **Native (`native`), not in this PR:** branch `audit/n2` (C1 hung MIDI note on device plug / unplug while playing, `MidiSched::releaseAll`; N2 clock follow re-applied in `rebuild()`; N3 a hello on a running desktop engine stops it). Built and tested locally with GCC from the real sources; first clang / MSVC / sanitizers in CI. Its agent also found: follow settings carry over to a reloaded page that has them off (`followOn_` / `linkOn_` survive, a design decision: the existing test expects the re-apply); a stale `lxpActive_` can skew the song-fit verdict; desktop `hello` does not close a recording input the old page left open (Android does); the web may have a small C1 for ECHO notes (`moRelease` sends an echo's off at once). Branch `audit/n3`: the port of S1 / S6 / S2+S11 to `seq.cpp` (agent running at the hand-over).
 
 ## Build 924 (28 Dec 2026): code audit, Wave 1 (can lose a song, a file or a recording)
 
@@ -189,20 +209,20 @@ Owner (28 Dec, 13:07): "I want to audit the code for issues, bugs, and problems.
 
 ### Wave 2: wrong playback
 
-- [ ] **S1** A song row with no track carried over from the row before never plays (live, render, LOOP SEL). Web and native. The most serious finding: do it first in this wave.
-- [ ] **S6** LPB in a track column: applied at the end of the step for all tracks, as TPO is.
-- [ ] **S3** RESUME on the audio-thread sequencer: pass each track's position (`at`, `atRef`) to the core.
-- [ ] **S4** Chase tempo (TPO), LPB, groove and the last instrument when starting mid-song, on RESUME and at the screen-off hand-over.
-- [ ] **S5** The beat clock at a TPO change (the row is timed with the old tempo). Check MIDI clock out after it (S10).
-- [ ] **C1** (`native`) MIDI release while playing: a note-on still queued gets its note-off, as the web's `moRelease` does.
-- [ ] **N2** (`native`) Clock follow is given to the engine again after every rebuild, not only at hello.
-- [ ] **U2** A MIDI input that goes away releases its held keys (and the sustain pedal); the same when the MIDI engine is switched.
-- [ ] **C2** Held MIDI notes follow their track when the track counts change during playback (web and native).
-- [ ] **A2** Export: when the tail is still sounding at 8 s, fade it (and consider a longer tail when it is still loud).
-- [ ] **M3** Resample: no allocation in `process()`; get the buffers ready when it is armed.
-- [ ] **M2** Sidechain Out fed by Send / Receive runs inside the app; a Resample used as a tap records, or says why it cannot.
-- [ ] **S7, S8, S9** (re-check first; each is a behaviour change, say it in the punch list): PRB / CND / NTH on JMP and END; HOP / GTO on a row with HLD; a queued LOOP engaging off screen and across a hand-over.
-- [ ] **S2** and **S11** (Q1 answered: Song playback's swing everywhere). **U3** (Q2 answered: targets move with the effect).
+- [x] **S1** (build 925) A song row with no track carried over from the row before never plays (live, render, LOOP SEL). Web and native. The most serious finding: do it first in this wave.
+- [x] **S6** (build 925) LPB in a track column: applied at the end of the step for all tracks, as TPO is.
+- [x] **S3** (build 925) RESUME on the audio-thread sequencer: pass each track's position (`at`, `atRef`) to the core.
+- [x] **S4** (build 925) Chase tempo (TPO), LPB, groove and the last instrument when starting mid-song, on RESUME and at the screen-off hand-over.
+- [ ] **S5** (moved to Wave 4) The beat clock at a TPO change (the row is timed with the old tempo). Check MIDI clock out after it (S10).
+- [x] **C1** (`native`, branch audit/n2) MIDI release while playing: a note-on still queued gets its note-off, as the web's `moRelease` does.
+- [x] **N2** (`native`, branch audit/n2) Clock follow is given to the engine again after every rebuild, not only at hello.
+- [x] **U2** (build 925) A MIDI input that goes away releases its held keys (and the sustain pedal); the same when the MIDI engine is switched.
+- [x] **C2** (build 925, web; native not checked) Held MIDI notes follow their track when the track counts change during playback (web and native).
+- [x] **A2** (build 925) Export: when the tail is still sounding at 8 s, fade it (and consider a longer tail when it is still loud).
+- [x] **M3** (build 925) Resample: no allocation in `process()`; get the buffers ready when it is armed.
+- [x] **M2** (build 925) Sidechain Out fed by Send / Receive runs inside the app; a Resample used as a tap records, or says why it cannot.
+- [x] **S9** (build 925). - [ ] **S7, S8** (re-check first; each is a behaviour change, say it in the punch list; moved to Wave 4): PRB / CND / NTH on JMP and END; HOP / GTO on a row with HLD; a queued LOOP engaging off screen and across a hand-over.
+- [x] **S2** and **S11** (build 925). **U3** (build 925).
 
 ### Wave 3: the desktop app, releases, the native shells
 
@@ -3834,6 +3854,19 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
 
+- **Build 925, code audit Wave 2 (28 Dec):**
+  - [ ] **Every song row plays** (phone or computer): a block on track 1 only in row 0, on track 2 only in row 1. PLAY, LOOP SEL over both rows, then render. Pass: both rows in turn, the loop keeps going, the render holds both.
+  - [ ] **Swing** (phone or computer): SWING 66; play a phrase on its own, then the song; 8ths and 16ths. Pass: same groove both ways, no slowdown on 8ths. Older swung songs may sound different. Tell us if 8ths should instead be two long, two short.
+  - [ ] **LPB in a track column** (computer): LPB 08 on track 2, row 2, with hats on tracks 1 and 3. Pass: the hats speed up together.
+  - [ ] **Start mid-song** (any device): TPO, LPB or GRV on row 0 and the instrument only there; PLAY from a later row, RESUME, lock the phone mid-song. Pass: tempo, feel and sound as when played from the top.
+  - [ ] **RESUME, audio-thread sequencer** (phone or computer): tracks of different pattern lengths, play, Stop, Play. Pass: each track carries on where it was.
+  - [ ] **Queued LOOP off screen** (phone): press LOOP on a later row, then open Synth or lock the phone. Pass: the song reaches that row and loops it.
+  - [ ] **Effect moved** (phone or computer): an LFO and a macro on a filter in FX1, drag it to slot 3 while playing. Pass: both still move the filter; one undo restores it.
+  - [ ] **MIDI unplug** (computer or phone with a USB controller): hold a note (and again with the sustain pedal down), pull the cable. Pass: the note stops.
+  - [ ] **MIDI and track counts** (computer with MIDI gear): long held MIDI notes on a track that will move, change MONO TRACKS while playing, then undo. Pass: no hung note.
+  - [ ] **Render tail** (computer): render a song that ends in a huge reverb or a high-feedback delay. Pass: the WAV fades out, no chop.
+  - [ ] **chains sidechain through Send / Receive** (computer or phone): Track In 1 -> Chain Out 1 and Send A; Receive A -> Sidechain Out; a Sidechain Comp on another track on Send 1. Pass: it ducks.
+  - [ ] **chains Resample** (phone): arm an 8-bar Resample while playing. Pass: no click on the first beat, exactly 8 bars, a second arm works. Also: Track In -> Resample with no output cable, armed: the take lands in the pad.
 - **Build 924, code audit Wave 1 (28 Dec):**
   - [ ] **Drive, same name** (computer or phone): save "Song 1" to Drive, New project, change something, Save to Drive. Pass: it asks Keep both / Replace it and the first song survives; saving again writes the same file with no question. (The first save of an older project after updating may ask once.)
   - [ ] **Drive, rename** (computer or phone): open a song from Drive, rename it, Save to Drive. Pass: a new file with the new name; the old one unchanged.
