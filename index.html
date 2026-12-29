@@ -5135,7 +5135,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite" title="Tap to dismiss" hidden></div>
 
-<script src="waves/waves-worklet.js?v=60"></script>
+<script src="waves/waves-worklet.js?v=61"></script>
 <!-- PATCH MACROS (macros M2): the one set of rules for macros in a chains or waves patch, shared with both editors. Pure functions (ThunderMacro); the app uses it when a song, kit or patch file is loaded (macroLoad). -->
 <script src="core/patch-macro.js?v=2"></script>
 <!-- FM PATCH IMPORTERS (20 Dec 2026, removable): parsers for .syx (MEGAfm) .opm .tfi .dmp .fui .wopn .wopl; the glue is the "FM PATCH IMPORT" block below. Without this file the importers say so and nothing else changes. -->
@@ -11018,7 +11018,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=60';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=61';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => { nativeWhyShow(); pgTurn(); }}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -11180,7 +11180,7 @@ self.onmessage = async e => {
       if (m.op === 'done') j.ok({data:m.data, data2:m.data2 || null, st:m.st}); else j.no(new Error(m.err));
     };
     w.onerror = e => { e.preventDefault && e.preventDefault(); rwDown(); };
-    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=60', location.href).href});
+    w.postMessage({op:'init', pl:plMod, tx:txMod, lx:lxMod || null, ps:psMod || null, nk:nkMod || null, nko:nkoMod || null, nkm:nkmMod || null, ymf:ymfMod || null, wv:new URL('waves/waves-worklet.js?v=61', location.href).href});
     PW.w = w;
   } catch(e){ PW.w = null; }
 }
@@ -26844,7 +26844,7 @@ function chainsReady(ac){
     chnLoaded.set(ac, (async () => {
       await tfxLoad; await tfxModLoad; if (!chnBin() || !ac.audioWorklet || !window.AudioWorkletNode) return false;
       if (!chnURL){
-        const res = await fetch('chains/chains-worklet.js?v=69'); if (!res.ok) throw new Error('chains module ' + res.status);
+        const res = await fetch('chains/chains-worklet.js?v=70'); if (!res.ok) throw new Error('chains module ' + res.status);
         const src = await res.text();
         chnURL = URL.createObjectURL(new Blob([src], {type:'application/javascript'}));
       }
@@ -30733,9 +30733,9 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=925', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=926', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
-const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
+const WAVES_WK = 'waves/waves-worklet.js?v=61', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
    screen open) had been waking the phone 2 to 16 times a second for nothing. idleTick(fn, fast, busy, slow) calls fn every
    `fast` ms while busy() says so and every `slow` ms otherwise (fn runs either way, so its own reset-when-idle code still
@@ -33878,7 +33878,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 925;
+const BUILD = 926;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45855,6 +45855,14 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [926, '29 Dec', ['Desktop app: closing again while “Save changes?” is up no longer throws your work away (only a page that has stopped answering is closed); an update’s Restart now asks to save first; a cancelled page change keeps the save question; a beta version is never offered to a stable install',
+    'Desktop app: if the audio input helper stops, the take so far is kept and the next Record starts it again; quitting, closing or reloading while MIDI plays sends the note-offs; on a Mac, opening a song with no window open opens a window',
+    'Holding F5 or Space no longer reloads or scrolls (Synth, …waves, …chains)',
+    'A tempo change (TPO) no longer makes synced effects, LFOs and the MIDI clock jump; chance and conditions on a JMP / END row now apply to the jump; HOP / GTO on an HLD row happen when the hold ends; TIC with a groove changes every track together',
+    'Pads and song together can no longer clip past the limiter; a cancelled render frees its memory; a PATTERN take stops at 5 minutes; effects come back by themselves after a failed load',
+    '…waves recovers from a module stuck on NaN; the editors say when they can’t save; a kit change can’t put the old …waves patch back',
+    'Undo: stepping back into the previous project forgets the new project’s file (Save asks where); undo never arms …chains Resample; a cancelled touch on EDIT / ALT or an FX drag does nothing',
+    'Measure output delay ends when its input is lost; preset import stops at each list’s limit and says how many were left out; a project too big for a recovery copy says so and drops the old copy']],
   [925, '28 Dec', ['Song: a row where no track carries on from the row before is no longer skipped (it also ended renders early and stopped a looped selection)',
     'Swing is the same in a song, a chain and a phrase on its own, and no SWING NOTE setting changes the tempo any more. A phrase played alone, and songs on 8ths, Triplet, Half or the Wide settings, may sound different',
     'An LPB command in a track column changes every track together, from the end of the step',
