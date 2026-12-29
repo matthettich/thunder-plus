@@ -15437,6 +15437,11 @@ async function importPresetsFile(f){
     // Imported samples go to IndexedDB and the preset keeps a reference, as presets saved in the app do. Keeping the
     // audio inside the song (as before) put megabytes of base64 into every autosave and undo step, and two imports
     // could fill localStorage. Without IndexedDB the audio stays inside, as a fallback.
+    // A song keeps 24 kit presets (every load drops the rest, audit D6): take what there is room for and say how many were left out. Counted on the file
+    // itself (normPresets already stops at 24), and trimmed before the samples are stored.
+    const inKits = Array.isArray(j.kits) ? j.kits.filter(p => p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)).length : 0;
+    if (n.kits) n.kits = n.kits.slice(0, Math.max(0, 24 - (P.kits || []).length));
+    const left = inKits - (n.kits ? n.kits.length : 0);
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
@@ -15445,7 +15450,8 @@ async function importPresetsFile(f){
     if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
+    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : '')
+      + (left ? ` A song keeps up to 24 kit presets: ${left} left out.` : ''), left ? 8000 : undefined);
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
