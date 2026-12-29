@@ -30765,7 +30765,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=927', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=928', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=61', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33922,7 +33922,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 927;
+const BUILD = 928;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45965,6 +45965,7 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [928, '29 Dec', ['Phone FX screen: the slot under the cursor opens in place, its controls as ruled rows under it, and all 8 slots stay listed (folded and unfolded); up and down walk the list as it shows', 'SWING NOTE 8ths is a true 8th-note swing at 4 lines a beat: two steps long, two short (it played like 16ths). 16ths and the other settings are unchanged; a song set to 8ths sounds different', 'Computer Mixer: the master spectrum is back as a SPECTRUM column at the right, closed until you click it; it stays as you left it']],
   [927, '29 Dec', ['Mixer: one look everywhere (the strips fill the screen) on the unfolded phone in every position, Flat grip and computers, also with more than 16 tracks; narrow screens show a window of tracks (◀ ▶ moves it), as the folded Mixer does. The master spectrum no longer shows on the computer Mixer']],
   [926, '29 Dec', ['Desktop app: closing again while “Save changes?” is up no longer throws your work away (only a page that has stopped answering is closed); an update’s Restart now asks to save first; a cancelled page change keeps the save question; a beta version is never offered to a stable install',
     'Desktop app: if the audio input helper stops, the take so far is kept and the next Record starts it again; quitting, closing or reloading while MIDI plays sends the note-offs; on a Mac, opening a song with no window open opens a window',
