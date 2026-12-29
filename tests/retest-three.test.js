@@ -10,7 +10,7 @@ test('a pad press sets arrActT (holds Arrange paging) as well as workT', () => {
 test('a pad key click that follows its own pointerdown never fires again', () => {
   assert.match(src, /k\.addEventListener\('click', \(\) => \{ const pd = k\._pd; k\._pd = false; if \(pd\) return;/);
   assert.doesNotMatch(src, /if \(pd && b === 'save'\) return;/);
-  assert.match(src, /k\.addEventListener\('pointercancel', e => \{ k\._pd = false; up\(e\); \}\)/);
+  assert.match(src, /k\.addEventListener\('pointercancel', e => \{ k\._pd = false; [^\n]*up\(e\); \}\)/);   // (U5: a cancel also marks a held key used, so it does not tap)
 });
 test('the two-button view switch does not shrink on a phone (build 715: it has its own full row, each tab half)', () => {
   assert.match(src, /body\.mob \.top #segView:has\(button:first-child\)\{flex:1 1 100%; min-width:0; overflow:visible\}/);
