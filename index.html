@@ -18145,26 +18145,29 @@ function refreshAll(){
   try { ccBadges(); } catch(e){}   // sliders may have been rebuilt (another layer type or effect)
 }
 document.addEventListener('keydown', e => {
-  if (view === 'tracker' || typing(e) || e.repeat) return;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && view === 'synth' && !pbOpen){ e.preventDefault(); presetStep(e.key === 'ArrowRight' ? 1 : -1); return; }   // PRESET STEP key (owner, 19 Dec): the same as ◀ ▶ beside Presets
+  if (view === 'tracker' || typing(e)) return;
+  // AUTO-REPEAT (audit U4): a held key does not act again, but each key used here still cancels the browser's own use of
+  // it: the handler used to return before preventDefault, so a held F5 reloaded the app.
+  const rp = e.repeat;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && view === 'synth' && !pbOpen){ e.preventDefault(); if (!rp) presetStep(e.key === 'ArrowRight' ? 1 : -1); return; }   // PRESET STEP key (owner, 19 Dec): the same as ◀ ▶ beside Presets
   if (e.ctrlKey || e.metaKey){ if (soloMuteKey(e)) e.preventDefault(); return; }   // (only the solo keys, Ctrl/⌘+/ \, are used with Ctrl here)
   // SPACE (owner, 27 Oct, Phase 2): Space plays or stops the song on every screen; Shift+Space plays this screen, which on
   // the Synth page is the selected pad (it was Space there, and Shift+Space the song).
   if (e.code === 'Space' && !e.altKey){   // (a focused button no longer keeps Space: spaceBtn, by the menu keys, plays first)
-    e.preventDefault();
+    e.preventDefault(); if (rp) return;
     if (e.shiftKey && view === 'synth'){ play(cur); return; }
     if (tp.on) tStopUser(); else tStart('song', {row:songRow()}); return; }
   // SOLO / MUTE (owner, 8 Nov): on this screen too, for the track the panel follows (see soloMuteKey)
   if (soloMuteKey(e)){ e.preventDefault(); return; }
-  if (e.altKey && /^Digit[1-8]$/.test(e.code)){ e.preventDefault(); setView('tracker'); go(VIEWS[+e.code.slice(5) - 1]); return; }
-  if (e.altKey && !e.shiftKey && e.code === 'KeyA' && view === 'synth'){ e.preventDefault(); arrKeyToggle(); return; }   // ARRANGE JUMP AND BACK (14 Nov): Alt/⌥+A from the Synth page too
+  if (e.altKey && /^Digit[1-8]$/.test(e.code)){ e.preventDefault(); if (!rp){ setView('tracker'); go(VIEWS[+e.code.slice(5) - 1]); } return; }
+  if (e.altKey && !e.shiftKey && e.code === 'KeyA' && view === 'synth'){ e.preventDefault(); if (!rp) arrKeyToggle(); return; }   // ARRANGE JUMP AND BACK (14 Nov): Alt/⌥+A from the Synth page too
   // FIX (UI sweep, 4 Nov): Alt/⌥+S, Song settings "from any screen" (owner, 3 Nov), the Synth page too (it was the tracker's only)
-  if (e.altKey && !e.shiftKey && e.code === 'KeyS' && view === 'synth'){ e.preventDefault(); if (!pbOpen) setSheet('song'); return; }
+  if (e.altKey && !e.shiftKey && e.code === 'KeyS' && view === 'synth'){ e.preventDefault(); if (!rp && !pbOpen) setSheet('song'); return; }
   // F-KEYS OFF THE TRACKER (1 Nov, audit #1): F2–F4 go to Phrase / Mixer / Inst, F5 plays the song from the top, F6 this screen
   // (the pad here), F7 the song from the tracker's cursor, F8 stops (again: panic), F9 arms REC, as in the tracker. F5 used to
   // reload the page here.
   if (!e.altKey && !e.shiftKey && /^F[2-9]$/.test(e.key)){
-    e.preventDefault();
+    e.preventDefault(); if (rp) return;
     if (PAGEK[e.key]){ setView('tracker'); go(PAGEK[e.key]); return; }
     if (e.key === 'F5') tStart('song', {row:0});
     else if (e.key === 'F6'){ if (tp.on) tStop(); if (view === 'synth') play(cur); }
@@ -18177,19 +18180,20 @@ document.addEventListener('keydown', e => {
   // Shift+1–8 or ◀ ▶ (▲ ▼ too in the desktop list) pick a pad; − = (or numpad / *) change the octave; Shift+Space plays the pad.
   if (e.altKey) return;
   const pd = /^Digit[1-8]$/.test(e.code) ? +e.code.slice(5) - 1 : -1;
-  if (e.shiftKey && pd >= 0){ padPress(pd); e.preventDefault(); return; }
+  if (e.shiftKey && pd >= 0){ if (!rp) padPress(pd); e.preventDefault(); return; }
   // ◀ ▶ step through the pads; with the desktop layout's list (body.sdesk) ▲ ▼ do it too, and the picked one is kept in view.
   const step = { ArrowLeft:-1, ArrowRight:1, ...(document.body.classList.contains('sdesk') ? { ArrowUp:-1, ArrowDown:1 } : {}) }[e.key];
-  if (step){ if (!e.target.matches('input[type=range]')){ select((cur + step + nslots()) % nslots()); const pe = padEls[cur]; if (pe && document.body.classList.contains('sdesk')) pe.p.scrollIntoView({block:'nearest'}); e.preventDefault(); } return; }
+  if (step){ if (!e.target.matches('input[type=range]')){ e.preventDefault(); if (rp) return; select((cur + step + nslots()) % nslots()); const pe = padEls[cur]; if (pe && document.body.classList.contains('sdesk')) pe.p.scrollIntoView({block:'nearest'}); } return; }
   // (by position too: on a German keyboard the - key sits where the US / is, the top E)
   const octK = e.code ? (e.code === 'Minus' ? -1 : e.code === 'Equal' || e.code === 'NumpadMultiply' ? 1 : e.code === 'NumpadDivide' ? -1 : 0) : (e.key === '-' ? -1 : e.key === '=' ? 1 : 0);
-  if (octK){ setOct(kOct + octK); e.preventDefault(); return; }
+  if (octK){ if (!rp) setOct(kOct + octK); e.preventDefault(); return; }
   const lo = e.key.length === 1 ? e.key.toLowerCase() : '';
   const pn = e.code === 'Slash' ? 16 : pianoOf(e);   // NOTE KEYS BY POSITION (the Synth page keeps / as the top E)
   if (pn !== undefined && !e.shiftKey){
+    e.preventDefault(); if (rp) return;
     const st = scaleKey(kOct * 12 + pn) - ROOT;   // SCALE MODE
     if (isSyn(cur)){ releaseNote(keyHeld.get(e.code)); keyHeld.set(e.code, holdNote(cur, st)); } else playNote(cur, st);
-    e.preventDefault(); return; }
+    return; }
 });
 
 const keyHeld = new Map();
@@ -45580,8 +45584,8 @@ function viewKey(code){
   return false;
 }
 document.addEventListener('keydown', e => {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || typing(e)) return;
-  if (e.code === 'Digit8' || e.code === 'Digit9' || e.code === 'Backquote' || (e.code === 'Digit0' && view !== 'tracker')){ e.preventDefault(); e.stopPropagation(); viewKey(e.code); }
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e)) return;
+  if (e.code === 'Digit8' || e.code === 'Digit9' || e.code === 'Backquote' || (e.code === 'Digit0' && view !== 'tracker')){ e.preventDefault(); e.stopPropagation(); if (!e.repeat) viewKey(e.code); }
 }, true);
 var fitSaw = '', arrSaw = '';   // the sizes fit() and arrSize() last worked from
 function setView(v){

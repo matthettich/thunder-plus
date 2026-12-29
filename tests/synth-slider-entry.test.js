@@ -107,7 +107,7 @@ test('Escape on a focused slider lets go of it; Ctrl / Alt arrows are not taken'
 });
 test('source pins: arrows are stopped on the slider and skipped by the Synth page\'s pad stepping; focus ring on a clicked slider; docs say the new gestures', () => {
   assert.match(src, /inp\.addEventListener\('keydown', e => sliderKey\(e, inp\)\)/);
-  assert.match(src, /if \(!e\.target\.matches\('input\[type=range\]'\)\)\{ select\(\(cur \+ step/, 'pad stepping leaves a focused slider alone');
+  assert.match(src, /if \(!e\.target\.matches\('input\[type=range\]'\)\)\{ e\.preventDefault\(\); if \(rp\) return; select\(\(cur \+ step/, 'pad stepping leaves a focused slider alone');
   assert.match(src, /input\[type=range\]:focus\{outline:2px solid var\(--acc\)/);
   assert.match(src, /inp\.addEventListener\('dblclick', dbl\)/); assert.doesNotMatch(src, /inp\.addEventListener\('dblclick', reset\)/);
   assert.doesNotMatch(src.slice(0, src.indexOf('const CHANGES')), /double-click or Alt-click to reset/);

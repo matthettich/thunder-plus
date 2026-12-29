@@ -7,10 +7,12 @@ on:
     branches: [beta, main]
   pull_request:
   workflow_dispatch:
+  workflow_call:   # the desktop release runs these before it publishes (audit E8)
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  # (called by a release, `github.workflow` is the caller's name: such a run gets a group of its own, so a push to the same branch can't cancel it)
+  group: tests-${{ github.workflow == 'Tests' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   # Three machines share the test files (node's own --test-shard, file by file); the job named `test` at the end is the one check to look at.
