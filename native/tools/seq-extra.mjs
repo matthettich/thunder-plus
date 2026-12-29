@@ -241,6 +241,12 @@ const CASES = [
     mk('x-swing-song-' + b, j => { sparse(j, 220 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.15); }, { opt: { once: false }, max: 700 }),
     mk('x-swing-sect-' + b, j => { sparse(j, 230 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.chains[0] = [[1, 0], [2, 0], [5, 0], [9, 0]]; }, { mode: 'sect', opt: { sect: 0, track: 0, once: false, ...(b % 2 ? { loop: { y0: 1, y1: 2 } } : {}) }, max: 300 }),
     mk('x-swing-phrase-' + b, j => { sparse(j, 240 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 9 + b; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, ...(b % 2 ? { loop: { y0: b % 3, y1: 4 + b } } : {}) }, max: 300 })]),
+  // SWING NOTE 8ths (29 Dec): two steps long, two short. Plain and with the flow commands, a start below the top, a LOOP from a short pair, live, SWING 75
+  mk('x-swing8-song', j => { sparse(j, 251, 1, null); }, { opt: { once: false }, max: 1500 }),
+  mk('x-swing8-flow-live', j => { sparse(j, 252, 1, FLOW, 0.35, 75); }, { opt: { once: false, live: true }, max: 2500 }),
+  mk('x-swing8-mid', j => { sparse(j, 253, 1, ['NUD', 'DEL', 'RET', 'GRV', 'KIL', 'OFF'], 0.4); }, { opt: { row: 9, once: false }, max: 1500 }),
+  mk('x-swing8-loop', j => { sparse(j, 254, 1, ['PUL', 'HLD', 'DIR'], 0.15); }, { opt: { row: 1, loop: { y0: 1, y1: 6 }, once: false, live: true }, max: 1500 }),
+  mk('x-swing8-phrase-loop', j => { sparse(j, 255, 1, null); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 15; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, loop: { y0: 2, y1: 11 } }, max: 300 }),
   // THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): the beat events, the LFOs and the FREE clock count each stretch at the tempo its step was timed with
   mk('x-tpo-beat', j => { lfoB2(j, 4, 301, 0.3); sprinkle(j, 302, ['TPO', 'TPO', 'TPO', 'LPB', 'PDL'], 0.4); }, { opt: { once: false }, max: 2000 }),
   mk('x-tpo-free-live', j => { lfoB3(j, 8, 303); sprinkle(j, 304, ['TPO', 'TPO', 'RLF', 'LD1'], 0.5); }, { opt: { once: false, live: true, freeBt: 3.25 }, max: 2000 }),
