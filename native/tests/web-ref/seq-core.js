@@ -547,8 +547,8 @@ function makeSeq(S, mode, o){
   // Each call plays the next line of every track that is due. Tracks keep their own clocks, so a phrase
   // can use its own lines per beat (LPB) and every track its own groove.
   // The MPC swing factor (50–75%): how late the off-beat lands. SWING NOTE picks how many steps go long, then short
-  // (h: half its number, rounded up): 8ths and 16ths every other step, Triplet and Dotted-8th two by two, and so on.
-  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, h:Math.ceil(clamp(S.swingB || 2, 1, 7) / 2)}; }
+  // (h): 16ths every other step, 8ths two by two (29 Dec: a true 8th-note swing; it was the same as 16ths), the others half their number, rounded up: Triplet and Dotted-8th two by two, and so on.
+  function swingOf(){ const b = clamp(S.swingB || 2, 1, 7); return {amt:clamp(S.swing, 50, 75) / 100, h:b === 1 ? 2 : Math.ceil(b / 2)}; }
   // the master column's SED and TCH on the rows due now (rel0)
   const mstSeeds = rel0 => { const T = tr[MT]; if (mode !== 'phrase' && T.on && !(T.rel > rel0 + 1e-9)){ const cid = sectId(T, MT), ch = cid >= 0 ? S.chains[cid] : null, chRow = ch ? ch[T.cr] : null, r = r0(T, !T.empty && chRow ? chRow[0] : -1);
       if (r && cmdV(r, RNDI) == null && cmdV(r, RNLI) == null && cmdV(r, REPI) == null){ const sd = cmdV(r, SEDI), tc = cmdV(r, TCHI); if (sd != null) sseed = sd ? sd * 2654435761 >>> 0 : null; if (tc != null) mtch = tc; } } };   /* (a row with RND, RNL or REP: they may change the value, so it counts when the master's row itself is read, from the next row on) */

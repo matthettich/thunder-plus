@@ -998,7 +998,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       else { const int y = jto; for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; fresh(T); T.row = y; T.rel = rel0; T.r0 = rel0;
           if ((t < ntr_ || t == MT) && songCell(y, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
         chaseChance(y); } } }
-  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swH = (ci(S_.swingB ? S_.swingB : 2, 1, 7) + 1) / 2;   // swingOf(): h = Math.ceil(SWING NOTE / 2)
+  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7), swH = swB == 1 ? 2 : (swB + 1) / 2;   // swingOf(): 8ths (1) two by two, the others Math.ceil(SWING NOTE / 2)
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
   if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
     if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
