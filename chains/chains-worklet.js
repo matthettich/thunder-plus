@@ -6226,16 +6226,40 @@ class ChainsEngine {
     if ([...g.mods.values()].some(m => m.def === SidechainOut)){
       const nb = new Map(); for (const id of g.mods.keys()) nb.set(id, []);
       for (const c of g.cables){ if (nb.has(c.a[0]) && nb.has(c.b[0])){ nb.get(c.a[0]).push(c.b[0]); nb.get(c.b[0]).push(c.a[0]); } }
+      const lowest = from => {
+        const seen = new Set([from]), w = [from]; let low = CHAN_COUNT;
+        while (w.length){ const id = w.pop(), x = g.mods.get(id); if (x && x.def === ChainOut) low = Math.min(low, clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1)); for (const y of nb.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
+        return low;
+      };
+      // SEND / RECEIVE: a Sidechain Out whose drawn cables reach no Chain Out (it ran nowhere) looks again with the pairs as cables (g.inc). The drawn answer
+      // stands where there is one, so a patch that played keeps its node.
+      const low = new Map(), alone = [];
       for (const m of g.mods.values()){
         if (m.def !== SidechainOut || act.has(m.id)) continue;
-        const seen = new Set([m.id]), w = [m.id]; let low = CHAN_COUNT;
-        while (w.length){ const id = w.pop(), x = g.mods.get(id); if (x && x.def === ChainOut) low = Math.min(low, clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1)); for (const y of nb.get(id) || []) if (!seen.has(y)){ seen.add(y); w.push(y); } }
-        if (low === this.focus){ act.add(m.id); q.push(m.id); }
+        const l = lowest(m.id); if (l < CHAN_COUNT) low.set(m.id, l); else alone.push(m.id);
       }
+      if (alone.length){
+        for (const cs of g.inc.values()) for (const c of cs) if (nb.has(c.a[0]) && nb.has(c.b[0])){ nb.get(c.a[0]).push(c.b[0]); nb.get(c.b[0]).push(c.a[0]); }
+        for (const id of alone) low.set(id, lowest(id));
+      }
+      for (const [id, l] of low) if (l === this.focus){ act.add(id); q.push(id); }
     }
     if (tel) for (const m of g.mods.values()) if ((m.def === SidechainIn || m.def.probe === true) && !act.has(m.id)){ act.add(m.id); q.push(m.id); }   // (a probe, the Scope, has no output to reach a Chain Out by: it runs while the editor watches, with whatever feeds it)
       // its meter shows before it's patched
-    while (q.length){ for (const c of g.inc.get(q.pop()) || []) if (!act.has(c.a[0])){ act.add(c.a[0]); q.push(c.a[0]); } }
+    const grow = () => { while (q.length){ for (const c of g.inc.get(q.pop()) || []) if (!act.has(c.a[0])){ act.add(c.a[0]); q.push(c.a[0]); } } };
+    grow();
+    // RESAMPLE as a side tap (inputs patched, outputs going nowhere): it runs where its audio does, that is when something that already runs here, or this
+    // track's own Track In, is upstream of its inputs (cables into its settings do not count).
+    for (const m of g.mods.values()){
+      if (m.def !== Resample || act.has(m.id)) continue;
+      const seen = new Set([m.id]), w = [m.id]; let fed = false;
+      while (w.length && !fed) for (const c of g.inc.get(w.pop()) || []){
+        const id = c.a[0], x = g.mods.get(id); if (isParamPort(c.b[1]) || !x) continue;
+        if (act.has(id) || (x.def === TrackIn && clamp((x.inst.params.track | 0) - 1, 0, CHAN_COUNT - 1) === this.focus)){ fed = true; break; }
+        if (!seen.has(id)){ seen.add(id); w.push(id); }
+      }
+      if (fed){ act.add(m.id); q.push(m.id); grow(); }
+    }
     this._act = act; this._actKey = key; return act;
   }
   /* BATCH (macros M1, docs/plans/MACROS-DESIGN.md 3.6): many edits, ONE compile. Each add, remove, connect and disconnect compiles the whole graph on the audio
