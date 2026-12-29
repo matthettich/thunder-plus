@@ -250,13 +250,13 @@ jobs:
   #   https://github.com/matthettich/thunder-plus/releases/download/android-beta-test/thunder-plus-beta-test.apk
   # It is ONE rolling pre-release with the fixed tag `android-beta-test`, updated in place (gh release upload --clobber). The tag is NOT v<digit>: the desktop updater reads /releases/latest
   # (never a pre-release) and electron/updater.js only follows tags of the form v<digit>; the Android app's Check for new build only matches ^native-android-(stable|beta|test)-<N>$. Never move this tag onto such a form.
-  # Runs for pull requests from THIS repository only (a fork's token cannot write), manual runs, and pushes to native.
+  # Runs for pushes to native and manual runs ON native only. A manual run on another branch builds (the APKs are its artifacts) but does not touch the link.
   android-beta-test-link:
     name: Rolling beta test APK link
     needs: android-release-build
     # 30 Nov: only the owner-signed builds of `native` (push / manual run) replace the rolling link. A pull request's APK is signed with the public debug key, and once the owner runs
     # signed builds a debug-key APK will not install over them (he had to uninstall, losing the app's songs). A PR's APK is still in that run's artifacts.
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.ref == 'refs/heads/native' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
