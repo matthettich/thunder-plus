@@ -371,10 +371,14 @@ function makeSeq(S, mode, o){
   };
   const rand = () => { if (!seeded) return Math.random(); let x = seeded.s += 0x6D2B79F5; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296; };
   const sectId = (T, t) => mode === 'song' ? (T.row < 256 ? S.song[T.row][t] : -1) : o.sect;
-  // Where in the swing pair this track's current step sits, counting phrase rows from the start of the
-  // song cell (so a 2-row pattern swings exactly like two rows of a longer one would).
-  const offInSong = (T, t) => { let k = 0; const pid = (T, t) => ((S.chains[sectId(T, t)] || [])[T.cr] || [-1])[0];
-    const c0 = T.cr; while (T.cr > 0){ T.cr--; if (pid(T, t) >= 0) k += lenOf(pid(T, t)); } T.cr = c0; return k + T.step; };
+  // How long this step lasts under swing, in lines (S2, 28 Dec: one rule for a song, a chain and a phrase; the song counted the step twice). h steps of 2 x SWING, then h of
+  // 2 x (1 - SWING), counted from the start of the song cell (so a 2-row pattern swings exactly like two rows of a longer one would) over its m steps; the ones left at its end
+  // that don't fill a pair of h's are straight, so a row always lasts m lines. n: the steps played in this phrase. xs: rows held by PUL / HLD count too (the other tracks went on).
+  // A LOOP inside a phrase or chain (b: the steps above it) keeps the swing its steps have without it, and its own end straight, so it lasts its own number of lines.
+  const swingLines = (T, t, n, sw, h) => { let k = 0, b = 0, m = 0;
+    if (mode === 'phrase'){ m = lenOf(o.phrase); if (loop && loop.y0 < m){ b = loop.y0; m = Math.min(loop.y1 + 1, m) - b; } }
+    else { const c = S.chains[sectId(T, t)] || [], lp = mode === 'sect' && loop; for (let q = 0; q < c.length && c[q] && c[q][0] >= 0; q++){ const L = lenOf(c[q][0]); if (q < T.cr) k += L; if (lp && q < loop.y0) b += L; else if (!lp || q <= loop.y1) m += L; } if (!m) m = emptyLen(); }
+    const i = (((n + k - b + T.xs) % m) + m) % m; return i >= m - m % (2 * h) ? 1 : 2 * ((i + b) % (2 * h) < h ? sw : 1 - sw); };
   // Moves a track forward until it points at a sect row with a phrase (song: loops back to the top of
   // the block of filled rows; renders stop at the first empty row instead). With a selection loop,
   // song rows stay inside the loop (every track follows the same rows: a row where nobody has a block is skipped forward, wrapping; a track with no block on a row waits) and sects restart
@@ -532,9 +536,9 @@ function makeSeq(S, mode, o){
   const grvOf = (v, tks) => v ? [(v >> 4) || tks, (v & 15) || tks] : null;
   // Each call plays the next line of every track that is due. Tracks keep their own clocks, so a phrase
   // can use its own lines per beat (LPB) and every track its own groove.
-  // The MPC swing factor (50–75%): how late the off-beat lands. The SWING NOTE setting below picks the
-  // grid it lands on — 8ths swing pairs of steps, 16ths swing the back half of each beat, Triplet a 3-grid.
-  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, beat:clamp(S.swingB || 2, 1, 7)}; }
+  // The MPC swing factor (50–75%): how late the off-beat lands. SWING NOTE picks how many steps go long, then short
+  // (h: half its number, rounded up): 8ths and 16ths every other step, Triplet and Dotted-8th two by two, and so on.
+  function swingOf(){ return {amt:clamp(S.swing, 50, 75) / 100, h:Math.ceil(clamp(S.swingB || 2, 1, 7) / 2)}; }
   // TRACKS MOVED (build 884): MONO / POLY counts changed while playing. Each track's run state goes with it to its new number (S.tid).
   // (a COPY: the core patches S.tid in place. Compared entry by entry: nothing is allocated on a step where nothing moved. T.eng '': the player's engine state is by number, so a moved track sends its own again.)
   let tid = S.tid ? S.tid.slice() : null;
@@ -561,7 +565,7 @@ function makeSeq(S, mode, o){
         else { const y = jc.to; for (let t = 0; t <= MT; t++){ const T = tr[t]; Object.assign(T, fresh()); T.row = y; T.rel = rel0; T.r0 = rel0;
             if ((t < (S.ntr || 16) || t === MT) && S.song[y] && S.song[y][t] >= 0 && (!o.only || o.only.has(t))){ T.on = true; settle(T, t); } }
           chaseChance(y); } } }   /* (CHANCE: the seeds and track chances as a PLAY from that row would have them) */
-    const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
+    const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, h:swH} = swingOf();
     if (api.fxTap) api.fxTap(api.fxOut());
     if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
     let nb = api.bpm, ngrv = api.grv, nlpb = api.lpb, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits; nlpb: LPB, from the end of the step for every track, as nb (TPO)
@@ -669,13 +673,9 @@ function makeSeq(S, mode, o){
       const tick = line / api.tks, gv = T.grv || api.grv;
     // The MPC shuffle: the off-beat step borrows (sw − 50%) of the swing pair and hands it to the beat.
     // sw = 50%: every step lasts one line (straight). sw = 66⅔% on 16ths: the classic triplet feel.
-    // Pair assignment follows the phrase, not a global count (T.g counts steps only while this track runs),
-    // so a 2-row pattern still swings exactly like two rows of a longer one would.
+    // The pairs follow the song row or phrase, not a global count (swingLines), so a 2-row pattern still swings exactly like two rows of a longer one would.
     // (DIR: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
-    const pair = 2 * swB, slot = (((T.dir || T.gj) && !(loop && mode === 'phrase') ? T.cnt : T.step) + (mode === 'song' ? offInSong(T, t) : 0) + T.xs) % pair, offB = slot >= swB;
-    // Each row averages one line: the on-beat half of the swing window is stretched by 2·sw and the off-beat half squeezed
-    // by 2·(1 − sw). (Before song v6 this was pair·line·…, so every row lasted swB lines: SWING NOTE changed the speed.)
-    const dur = gv ? gv[(T.g || 0) % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
+    const dur = gv ? gv[(T.g || 0) % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(loop && mode === 'phrase') ? T.cnt : T.step, sw, swH);
       const ctsp = !T.empty && chRow ? chRow[1] : 0;
       pos[t] = {row:T.row, cr:T.cr, step:T.step, sect:cid, phrase:pid, dur};
       // A muted song block still runs its rows (so tempo and timing carry on) but its notes are dropped.
@@ -907,14 +907,14 @@ function makeSeq(S, mode, o){
       else if (T.cnt >= L){ dirGo = T.dir === 1 ? Infinity : T.dir === 3 ? -2 : T.dir ? dirNext(T, T.step, L) : -1; T.step = L; }
       else T.step = T.dir ? dirNext(T, T.step, L) : T.step + 1 < L ? T.step + 1 : 0;
       // A phrase selection loops mid-phrase: wrap as soon as the step passes the loop's last row.
-      if (mode === 'phrase' && loop && T.next < 0 && (T.step > loop.y1 || T.step < loop.y0)) T.step = loop.y0;
+      if (mode === 'phrase' && loop && T.next < 0 && (T.step > loop.y1 || T.step < loop.y0)){ T.step = loop.y0; T.xs = 0; }
       if (T.step >= L){
         T.cnt = 0; T.gj = 0;
         T.step = T.next >= 0 ? T.next : 0; T.next = -1;
-        if (mode === 'phrase'){ if (loop && T.step >= loop.y1 + 1) T.step = loop.y0; }
+        if (mode === 'phrase'){ T.xs = 0; if (loop && T.step >= loop.y1 + 1) T.step = loop.y0; }   // (xs: S11, the pass starts over, so its swing does)
         else { T.cr++;
           if (loop && mode === 'sect' && (T.cr > loop.y1 || T.cr < loop.y0)) T.cr = loop.y0;
-          settle(T, t); newRow = T.cr === 0; }
+          settle(T, t); newRow = T.cr === 0; if (mode === 'sect' && T.cr === (loop ? loop.y0 : 0)) T.xs = 0; }
       }
       // The row just moved to: an empty numbered song cell counts as an empty pattern, so its steps
       // run to emptyLen() rather than the plain default.
@@ -942,7 +942,7 @@ function makeSeq(S, mode, o){
       if (!any && w){ const ok = t => (t < (S.ntr || 16) || t === MT) && (!o.only || o.only.has(t)), has = y => { const r = S.song[y]; if (!r) return false; for (let t = 0; t <= MT; t++) if (ok(t) && r[t] >= 0) return true; return false; };
         let y = clamp(w - 2, 0, 255); while (y > 0 && has(y - 1)) y--;
         // (review) only where it is in the song is reset: what its commands set (NTH counts, the instrument, TSP, ARC, DIR...) carries over the wrap, as it did when a track went back on its own
-        for (let t = 0; t <= MT; t++){ const T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.rel = re; T.r0 = re; if (ok(t) && S.song[y][t] >= 0){ T.on = true; settle(T, t); } } } }
+        for (let t = 0; t <= MT; t++){ const T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.rel = re; T.r0 = re; if (ok(t) && S.song[y][t] >= 0){ T.on = true; settle(T, t); } } } }
     if (pdl) for (const T of tr) if (T.on) T.rel += pdl;   // PDL: the whole song waits
     let nx = Infinity; for (const T of tr) if (T.on && T.rel < nx) nx = T.rel;
     /* LFOs ALWAYS RUN (owner, 10 Nov): a track with no pattern on this song row (or the master with no MST cell) still moves its

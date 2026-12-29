@@ -202,7 +202,7 @@ struct Seq::Tr {
   int cut = -1, dec = -1, cAtk = -1, cRel = -1 /* -1: null / undefined */, res = 0; bool rsg = false;
   int eng = 0 /* 0 none yet, 1 '' (unknown), 2 engC / engO */; double engC[5], engO[7]; bool mut = false;
   // the step components (build 704): fresh() resets these (ramp is the session counters' Cnt::Ramp, reset with nth)
-  int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far (the swing slot); gj: GTO jumped this pass
+  int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far this pass (swingLines); gj: GTO jumped this pass
   int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value, a muted block's too, -1 none
   int16_t fxvh[16][16];   // the last FXV value (slot, param) SENT, -1 none: not in fresh (makeSeq's T.fxvh; CHASE)
   int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
@@ -586,7 +586,17 @@ int Seq::plpbOf(int id) const {   // api.lpb || plpbOf(S, id)
   if (id >= 0 && id < kNPH && S_.plpb[(size_t)id]) return S_.plpb[(size_t)id];
   return S_.lpb ? S_.lpb : 4;
 }
-int Seq::offInSong(const Tr& T, int t) const { int k = 0; const int cid = sectId(T, t); for (int cr = T.cr - 1; cr >= 0; cr--) { const int p = chainPhrase(cid, cr); if (p >= 0) k += lenOf(p); } return k + T.step; }
+// How long this step lasts under swing, in lines (S2, 28 Dec: one rule for a song, a chain and a phrase; the song counted the step twice). h steps of 2 x SWING, then h of
+// 2 x (1 - SWING), counted from the start of the song cell over its m steps; the ones left at its end that don't fill a pair of h's are straight, so a row always lasts m lines.
+// n: the steps played in this phrase. xs: rows held by PUL / HLD count too. A LOOP inside a phrase or chain (b: the steps above it) keeps the swing its steps have without it,
+// and its own end straight, so it lasts its own number of lines. Mirrors index.html swingLines.
+double Seq::swingLines(const Tr& T, int t, int n, double sw, int h) const { int k = 0, b = 0, m = 0;
+  if (mode_ == SeqMode::Phrase) { m = lenOf(o_.phrase); if (hasLoop_ && loopY0_ < m) { b = loopY0_; m = std::min(loopY1_ + 1, m) - b; } }
+  else { const int cid = sectId(T, t); const bool lp = mode_ == SeqMode::Sect && hasLoop_;
+    for (int q = 0; q < kChainRows; q++) { const int p = chainPhrase(cid, q); if (p < 0) break; const int L = lenOf(p); if (q < T.cr) k += L; if (lp && q < loopY0_) b += L; else if (!lp || q <= loopY1_) m += L; }
+    if (!m) m = emptyLen(); }
+  if (m == 0) return 2 * (1 - sw);   // (a phrase LOOP whose end is just above its start: the JS's % 0 is NaN, which ends here)
+  const int i = (((n + k - b + T.xs) % m) + m) % m; return i >= m - m % (2 * h) ? 1 : 2 * ((i + b) % (2 * h) < h ? sw : 1 - sw); }
 bool Seq::mutedAt(int t, int y) const {
   if (mode_ != SeqMode::Song) return false;
   if (t < MT) return y >= 0 && y < 256 && t >= 0 ? ((S_.smute[(size_t)y] >> t) & 1) != 0 : false;
@@ -906,7 +916,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       else { const int y = jto; for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; fresh(T); T.row = y; T.rel = rel0; T.r0 = rel0;
           if ((t < ntr_ || t == MT) && songCell(y, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
         chaseChance(y); } } }
-  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7);
+  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swH = (ci(S_.swingB ? S_.swingB : 2, 1, 7) + 1) / 2;   // swingOf(): h = Math.ceil(SWING NOTE / 2)
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
   if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
     if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
@@ -938,8 +948,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     { const int16_t* r = rowOf(T, t, pid); if (r) { int tc = 0; bool has = false; for (int k = FX0; k < RW; k += 2) if (r[k] == TIC) { tc = std::max(0, (int)r[k + 1]); has = true; } if (has) tks_ = tc ? ci(tc, 1, 32) : ci(S_.ticks ? S_.ticks : TICKS, 1, 32); }
       int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
     const double tick = line / tks_; const bool hasGv = T.hasGrv || hasGrv_; const int* gv = T.hasGrv ? T.grv : grv_;
-    const int pair = 2 * swB, slot = (((T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step) + (song ? offInSong(T, t) : 0) + T.xs) % pair; const bool offB = slot >= swB;   // (GTO counts steps as DIR; PUL / HLD repeats move the swing on)
-    const double dur = hasGv ? gv[T.g % 2] * tick : 2 * line * (offB ? 1 - sw : sw);
+    // (DIR / GTO: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
+    const double dur = hasGv ? gv[T.g % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step, sw, swH);
     SeqPos& P = pos[t]; P.valid = true; P.row = T.row; P.cr = T.cr; P.step = T.step; P.sect = cid; P.phrase = pid;
     const bool muted = mutedAt(t, T.row); const int ev0 = c.n;
     const int16_t* r = T.phh && T.phv ? nullptr : rowOf(T, t, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
@@ -1178,14 +1188,14 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     else if ((!T.dir && !T.gj) || (hasLoop_ && phrase)) T.step = gto >= 0 ? std::min(gto, L - 1) : T.step + 1;
     else if (T.cnt >= L) { if (T.dir == 1) dirGo = 1; else if (T.dir == 3) dirGo = 2; else if (T.dir) { dirGo = 3; dirRow = dirNext(T, T.step, L); } T.step = L; }
     else T.step = T.dir ? dirNext(T, T.step, L) : T.step + 1 < L ? T.step + 1 : 0;
-    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) T.step = loopY0_;
+    if (phrase && hasLoop_ && T.next < 0 && (T.step > loopY1_ || T.step < loopY0_)) { T.step = loopY0_; T.xs = 0; }
     if (T.step >= L) {
       T.cnt = 0; T.gj = 0;
       T.step = T.next >= 0 ? T.next : 0; T.next = -1;
-      if (phrase) { if (hasLoop_ && T.step >= loopY1_ + 1) T.step = loopY0_; }
+      if (phrase) { T.xs = 0; if (hasLoop_ && T.step >= loopY1_ + 1) T.step = loopY0_; }   // (xs: S11, the pass starts over, so its swing does)
       else { T.cr++;
         if (hasLoop_ && mode_ == SeqMode::Sect && (T.cr > loopY1_ || T.cr < loopY0_)) T.cr = loopY0_;
-        settle(T, t); newRow = T.cr == 0; }
+        settle(T, t); newRow = T.cr == 0; if (mode_ == SeqMode::Sect && T.cr == (hasLoop_ ? loopY0_ : 0)) T.xs = 0; }
     }
     // the row just moved to: an empty numbered song cell counts as an empty pattern
     { const int np = phrase ? o_.phrase : T.on && !T.empty ? chainPhrase(sectId(T, t), T.cr) : -1, L2 = (song && np < 0) ? emptyLen() : lenOf(np);
@@ -1213,7 +1223,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     if (!any && w) { const auto ok = [&](int t) { return (t < ntr_ || t == MT) && (!o_.hasOnly || ((o_.only >> t) & 1)); };
       const auto has = [&](int y) { if (y < 0 || y >= kSongRows) return false; for (int t = 0; t <= MT; t++) if (ok(t) && S_.cell(y, t) >= 0) return true; return false; };
       int y = ci(w - 2, 0, 255); while (y > 0 && has(y - 1)) y--;
-      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
+      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
   if (pdl != 0) for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) tr[t].rel += pdl;   // PDL: the whole song waits
   double nx = kInf; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on && tr[t].rel < nx) nx = tr[t].rel;
   // LFOs ALWAYS RUN: a track with no pattern on this song row still moves its LFOs, on the song's beat clock

@@ -228,6 +228,10 @@ const CASES = [
   mk('x-relay-loop-live', j => { sparse(j, 208, 6, FLOW); }, { opt: { row: 3, loop: { y0: 3, y1: 6 }, once: false, live: true }, max: 1500 }),
   mk('x-relay-loop-once', j => { sparse(j, 209, 7, null); }, { opt: { row: 1, loop: { y0: 1, y1: 9 }, once: true }, max: 1500 }),
   mk('x-relay-lpb', j => { sparse(j, 210, 2, ['LPB', 'LPB', 'RLF', 'TPO'], 0.5, 50); }, { opt: { once: false, live: true }, max: 1500 }),
+  ...[1, 2, 3, 4, 5, 6, 7].flatMap(b => [
+    mk('x-swing-song-' + b, j => { sparse(j, 220 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.15); }, { opt: { once: false }, max: 700 }),
+    mk('x-swing-sect-' + b, j => { sparse(j, 230 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.chains[0] = [[1, 0], [2, 0], [5, 0], [9, 0]]; }, { mode: 'sect', opt: { sect: 0, track: 0, once: false, ...(b % 2 ? { loop: { y0: 1, y1: 2 } } : {}) }, max: 300 }),
+    mk('x-swing-phrase-' + b, j => { sparse(j, 240 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 9 + b; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, ...(b % 2 ? { loop: { y0: b % 3, y1: 4 + b } } : {}) }, max: 300 })]),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),

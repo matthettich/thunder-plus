@@ -277,7 +277,7 @@ class Seq {
   int lenOf(int id) const;
   int emptyLen() const;
   int plpbOf(int id) const;
-  int offInSong(const Tr& T, int t) const;
+  double swingLines(const Tr& T, int t, int n, double sw, int h) const;
   void settle(Tr& T, int t);
   void wake(double rel);
   void chaseChance(int row);

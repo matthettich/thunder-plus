@@ -319,6 +319,14 @@ if(NOT MSVC)
   target_compile_options(test_seq_lpb_track PRIVATE -Wall -Wextra)
 endif()
 add_test(NAME seq_lpb_track COMMAND test_seq_lpb_track)
+# ONE SWING RULE for a song, a chain and a phrase (web S2 + S11, 28 Dec): every SWING NOTE, any length, LOOPs, DIR / GTO, HLD over the wrap
+add_executable(test_seq_swing test_seq_swing.cpp)
+target_link_libraries(test_seq_swing PRIVATE thunder_core)
+target_include_directories(test_seq_swing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(test_seq_swing PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME seq_swing COMMAND test_seq_swing)
 add_executable(test_seq_takeover test_seq_takeover.cpp)
 target_link_libraries(test_seq_takeover PRIVATE thunder_core Threads::Threads)
 target_include_directories(test_seq_takeover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../core/src ${CMAKE_CURRENT_SOURCE_DIR})
@@ -914,6 +922,7 @@ if(THUNDER_SANITIZE AND NOT MSVC)
   target_compile_options(test_seq_takeover PRIVATE -fno-sanitize=vptr)   # SongSnap holds shared_ptrs whose control blocks the -fno-rtti core makes: the same reason
   target_compile_options(test_seq_song_rows PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_lpb_track PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
+  target_compile_options(test_seq_swing PRIVATE -fno-sanitize=vptr)   # as test_seq_loop_sparse
   target_compile_options(test_seq_loop_sparse PRIVATE -fno-sanitize=vptr)   # a Seq's own shared_ptr<SeqSession>, made by the -fno-rtti core: as test_midiout_norecall
 endif()
 
