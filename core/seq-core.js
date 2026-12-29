@@ -926,6 +926,15 @@ function makeSeq(S, mode, o){
       if (newRow) T.r0 = T.rel;   // LIVE SONG EDITS: the song row starts here (what a waking track lines up with)
     }
     // TPO or TIC on this row: tell the player, so tempo-synced chains modules follow (live and in renders).
+    /* EVERY SONG ROW PLAYS (S1, 28 Dec): wake() follows a track that is still on, so a row none of the tracks before it carries on into (track 1 alone, then track 2 alone) was
+       never looked at: the song wrapped too early, a render ended there and a LOOP stopped. When every track waits, the song goes on at once from the row the last of them stopped on
+       (the lowest, if they stopped together on different rows), and on to the next rows while only tracks that ran ahead have a block there (wr: they have played it; a LOOP's rows
+       come round again, so there it does not count, as in wake). An entirely empty row still ends the section. Each track starts as after a gap (wake). */
+    if (mode === 'song' && !tr.some(T => T.on)){ let re = -Infinity, y = 256; for (const T of tr) if (T.wr && T.rel > re) re = T.rel; for (const T of tr) if (T.wr && T.rel >= re - 1e-9 && T.wr - 1 < y) y = T.wr - 1;
+      for (let go = false, any = true; any && !go && y < 256 && !(loop && (y < loop.y0 || y > loop.y1)); y++){ any = false;
+        for (let t = 0; t <= MT; t++){ const T = tr[t]; if (!(t < (S.ntr || 16) || t === MT) || (o.only && !o.only.has(t)) || !(S.song[y] && S.song[y][t] >= 0)) continue;
+          any = true; if ((!loop || once) && T.wr && y < T.wr) continue;
+          Object.assign(T, fresh(), {on:true, row:y, rel:re, r0:re, seed:T.seed, tch:T.tch, skp:T.skp, chd:T.chd}); settle(T, t); go = true; } } }
     // ONE WRAP FOR THE WHOLE SONG (12 Nov, see settle): every track has run off its blocks, so they all start again together, at the moment the
     // last one ended, from the top of the run of song rows that hold a block on any track (an entirely empty row still divides sections, as
     // an empty cell divided a track's before). Tracks with no block there wait for wake(). Not a render (once), not under LOOP.
