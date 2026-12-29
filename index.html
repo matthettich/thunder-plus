@@ -38683,10 +38683,11 @@ grid.addEventListener('pointerdown', e => {
   const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
     const u = document.elementFromPoint(ev.clientX, ev.clientY), c = u && u.closest && u.closest('#tGrid [data-y]'), y = c ? +c.dataset.y : -1, l = c && c.closest('.ln');
     if (tgtLn && tgtLn !== l) tgtLn.classList.remove('fxdrop'); tgtLn = y >= 1 && y <= FXSLOTS && y !== y0 ? l : null; to = tgtLn ? y - 1 : -1; if (tgtLn) tgtLn.classList.add('fxdrop'); };
-  const up = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop');
-    if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
+  const end = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
+  const cancel = ev => { if (ev.pointerId === e.pointerId) end(); };   // the system took the pointer: nothing moves, and no later release drops the slot on a stale row
+  const up = () => { end(); if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
     if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
-  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true);
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true);
 }, true);
 // + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
 grid.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fxadd')) e.preventDefault(); });
