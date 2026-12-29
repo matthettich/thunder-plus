@@ -2056,10 +2056,19 @@
      put; a copy that is only the song.load message restores the song alone: the kit and sample audio, presets and impulse responses are NOT in it); both answers end in `recovery.drop`.
      No put is sent while a copy waits for the answer (it would overwrite the copy the person is deciding about); a prompt closed without an answer keeps the copy and the hold for the session. ---- */
   var RCV_MS = 10000;         // the put interval
-  var RCV_MAX = 24e6;         // characters: a project with more is not put (a bridge message that size would hold the page); the shell's own song.load copy stays
+  var RCV_MAX = 24e6;         // characters: a project with more is not put (a bridge message that size would hold the page); rcvTooBig
   var RCV_COST = 40;          // the next put waits at least this many times the last one's cost (a big project is not stringified every 10 s on a slow phone)
-  var RV = { t: 0, last: '', hold: false, asked: false, cost: 0, big: false, put: false };   // put: a recovery.put of this session may still be on the shell's disk
+  var RV = { t: 0, last: '', hold: false, asked: false, cost: 0, big: null, put: false };   // big: the title of the project last found too big   // put: a recovery.put of this session may still be on the shell's disk
   function rcvPutOn() { return !!(NC.on && NC.caps && NC.caps.recoveryPut && host && typeof host.projText === 'function' && typeof host.dirty === 'function'); }
+  // The older copy the shell holds would be offered as if it were current: it is dropped (no `clean`: the song is still unsaved, so a swipe-away still writes the shell's song.load copy), and the person is told once.
+  function rcvTooBig(n) {
+    var title = typeof host.title === 'function' ? String(host.title()) : '';
+    if (RV.big === title) return;
+    RV.big = title; RV.last = ''; RV.put = false;
+    log('native core client: project too big for recovery.put (' + n + ' characters)');
+    try { Promise.resolve(tc.ask({ t: 'recovery.drop' }, ASK_MS)).then(function () {}, function (e) { log('native core client: recovery.drop failed', e); }); } catch (e) { log('native core client: recovery.drop failed', e); }
+    host.toast('Recovery copies are off for this project: it is too big. Save often.', 6000);
+  }
   function rcvTick() {
     RV.t = 0; if (!NC.on || !rcvPutOn()) return;
     var wait = RCV_MS;
@@ -2068,8 +2077,8 @@
         if (host.dirty()) {
           var t0 = nowMs(), text = host.projText(); RV.cost = nowMs() - t0;
           if (typeof text === 'string' && text && text !== RV.last) {
-            if (text.length > RCV_MAX) { if (!RV.big) { RV.big = true; log('native core client: project too big for recovery.put (' + text.length + ' characters)'); } }
-            else { RV.big = false; RV.last = text; RV.put = true; send({ t: 'recovery.put', project: text }); }
+            if (text.length > RCV_MAX) rcvTooBig(text.length);
+            else { RV.big = null; RV.last = text; RV.put = true; send({ t: 'recovery.put', project: text }); }
           }
         } else { RV.last = ''; rcvClean(); }   // saved: the next unsaved change puts again (and the shell's copy is dropped, in case the page's dirty flag fell between two looks)
       } catch (e) { log('native core client: recovery.put failed', e); }

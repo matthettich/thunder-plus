@@ -21573,13 +21573,14 @@ async function rcdOpen2(){
     if (okN) return true; RCD.note = 'Native input failed: ' + (RCD.ioWhy || 'it didn’t open') + '.'; toastErr(RCD.note, 6000); return false; }
   // NATIVE INPUT (desktop app, INPUT ENGINE Auto): every channel of the interface, through the helper; the browser's input otherwise
   if (IOAPI && aset.inEngine !== 'browser'){
+    let died = IOH.deaths;
     try {
       if (RCD.mod !== ctx){ wkNote(ctx, 'rec'); await addModuleSrc(ctx, RCD_WORKLET); RCD.mod = ctx; }
       const node = new AudioWorkletNode(ctx, 'thunder-rec', {numberOfInputs:1, numberOfOutputs:0, channelCount:2, channelCountMode:'explicit', channelInterpretation:'speakers'});
       const mon = ctx.createGain(); mon.gain.value = rcdSet.mon ? 1 : 0; mon.connect(master); if (rcdSet.mon) webNote('recorder monitor', 'the page plays the monitor');
       node.port.onmessage = e => rcdMsg(e.data);
       Object.assign(RCD, {node, mon, ctx, inLat:0});
-      const okIo = await rcdOpenIo(node, mon);
+      died = IOH.deaths; const okIo = await rcdOpenIo(node, mon);
       if (gone()){ if (RCD.io && RCD.io.node){ const io = RCD.io; RCD.io = null; clearInterval(io.tick); try { io.node.port.onmessage = null; io.node.disconnect(); } catch(e){} }
         IOH.onIn = IOH.onGone = null; iohAsk({op:'close'});   // (always: the helper may have opened the device even if this side gave up; rcdOpen is single-flight, so nothing newer is open)
         try { mon.disconnect(); node.port.onmessage = null; } catch(e){} if (RCD.node === node) Object.assign(RCD, {node:null, mon:null}); return false; }
@@ -21594,7 +21595,7 @@ async function rcdOpen2(){
     } catch(e){ tpLog('native input', e); rcdCloseIo(); Object.assign(RCD, {node:null, mon:null}); RCD.ioWhy = String((e && e.message) || e); }
     // NO SILENT FALLBACK: with Engine Native and the helper there, a failed open says why and records nothing (the browser's input
     // would have quietly given only inputs 1–2). Without the helper at all, the browser's input is used, as the window says.
-    if (IOH.state === 'ready'){ RCD.note = 'Native input failed: ' + (RCD.ioWhy || 'it didn’t open') + '. Try again, or set Engine to Browser.'; toastErr(RCD.note, 6000); return false; }
+    if (IOH.state === 'ready' || IOH.deaths !== died){ RCD.note = 'Native input failed: ' + (RCD.ioWhy || 'it didn’t open') + '. Try again, or set Engine to Browser.'; toastErr(RCD.note, 6000); return false; }
   }
   const md = navigator.mediaDevices; if (!md || !md.getUserMedia){ toastErr('This browser can’t record audio'); return false; }
   const base = {echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:{ideal:32}};   // INPUTS: every channel it has
@@ -23301,6 +23302,15 @@ function moRelease(){
   mx.held = []; mx.pend = []; mx.bend.clear(); mx.ramp.clear(); mx.ccr = []; mx.echo = [];
   try { susUp(); } catch(e){}   // KEYS PLAY's sustain pedal on the gear
 }
+// LEAVING (audit E6): quit, window close, reload: what is booked is dropped and the gear told to stop now, as STOP does; every held note also gets its own off (some gear ignores All Notes Off)
+function moBye(){
+  if (!midi.access || midi.access.ncore) return;   // (the native shell plays its own MIDI)
+  try { mobDrop(); for (let p = 0; p < NPORT; p++){ const o = midiOut(p); if (o && typeof o.clear === 'function') o.clear(); } } catch(e){}
+  const H = mx.held; mx.clk.last = null;   // (the clock's Stop goes now, not after its last booked tick)
+  try { moStop(); } catch(e){}
+  for (const L of H) if (L) for (const h of L) msend([0x80 | h.ch, h.n, 0], null, false, h.p);
+}
+addEventListener('pagehide', moBye);
 function moStop(){
   const was = mx.clk.on, last = mx.clk.last; moRelease();
   if (was){ const at = last != null && ctx && last > ctx.currentTime ? last + 0.001 : null, ps = clkPorts();
@@ -23513,6 +23523,19 @@ function iohPort(p){
   };
   try { p.start && p.start(); } catch(e){}
 }
+// THE HELPER DIED (audit E2; main.js saw it exit): its port says nothing, so it is let go here: a take is ended and kept (IOH.onGone), MIDI reconnects (nmLost), and the next open starts a new helper
+function iohDied(){
+  IOH.deaths = (IOH.deaths | 0) + 1;
+  if (IOH.onGone) IOH.onGone('the audio helper stopped');
+  IOH.devices = [];
+  if (NM.acc) return nmLost();
+  if (IOH.state === 'off') return;
+  clearTimeout(iohHelloT);
+  if (IOH.port){ try { IOH.port.onmessage = null; IOH.port.close(); } catch(e){} }
+  iohPend.forEach(r => r(null)); iohPend.clear();
+  Object.assign(IOH, {state:IOH.state === 'unavailable' ? 'unavailable' : 'off', port:null, midi:false, clk:null, clkT:0});   // ('unavailable': it said why before it left)
+}
+if (IOAPI && IOAPI.onGone) IOAPI.onGone(iohDied);
 function iohAsk(msg, ms){
   return new Promise(res => {
     if (!IOH.port){ res(null); return; }
@@ -23789,7 +23812,8 @@ async function rcdOpenIo(rec, mon){
   // UNPLUGGED MID-TAKE (A2): the take so far is kept (the recorder ends it where it is), then the input is closed
   IOH.onGone = why => { if (!RCD.io || RCD.io.node !== node) return;
     const rec = RCD.on || !!RCD.sync;
-    if (RCD.sync && RCD.sync.phase === 'rec') rcdEndAt(ctx.currentTime); else if (RCD.sync) { rcdAbort(); } else if (RCD.on) rcdStop();
+    const R = RCD.sync;
+    if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a PATTERN take already closing is left to finish)
     toast('Audio input lost (' + why + ')' + (rec ? ': the take so far is kept' : ''), 6000);
     rcdCloseIo();   // the recorder itself stays until the take is in, then closes
     const fin = () => { if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); if (!RCD.io) rcdClose(); rcdUi(); }; fin(); };
