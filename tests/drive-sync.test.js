@@ -104,10 +104,10 @@ test('save (audit D2): a same-named file this project did not come from is not r
   w = mk(0); await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['create']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'N2', 'the new file is the project’s');
   w = mk(1); await w.t.x.driveRun(w.t.x.driveSave); assert.deepEqual(writes(w.t), ['patch E1']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'E1');
 });
-test('save (audit D2): the remembered file is updated in place without a question, under its own name', async () => {
-  const w = saveWorld({ remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1({ name: 'Old name.thunder' })), patchRoute] });
+test('save (audit D2): the remembered file is updated in place without a question', async () => {
+  const w = saveWorld({ remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1()), patchRoute] });
   await w.t.x.driveRun(w.t.x.driveSave);
-  assert.equal(w.asked.length, 0); assert.deepEqual(writes(w.t), ['patch E1']); assert.equal(w.t.toasts.at(-1), 'Saved Old name.thunder to Drive (Thunder Plus).');
+  assert.equal(w.asked.length, 0); assert.deepEqual(writes(w.t), ['patch E1']); assert.equal(w.t.toasts.at(-1), 'Saved My Song.thunder to Drive (Thunder Plus).');
   assert.equal(JSON.parse(w.t.store['thunderplus-drive-v1']).seen.E1, '2026-11-23T12:00:00Z');
 });
 test('save: a remembered copy newer than the one this device saw asks first; No leaves Drive untouched, Yes updates', async () => {
@@ -198,4 +198,9 @@ test('folder: a stored choice is verified once per session; gone (404) or trashe
     assert.ok(t.toasts.some(m => /“Old” is gone or in the trash: using “Thunder Plus”/.test(m))); assert.match(dec(t.calls.find(c => c.url.includes('orderBy=modifiedTime')).url), /'F1' in parents/);
     assert.equal(JSON.parse(t.store[LS]).folder, undefined); assert.equal(JSON.parse(t.store[LS]).consented, true); assert.equal(t.x.driveItems()[3].l, 'Drive folder: Thunder Plus…');
   }
+});
+test('save (audit D2, lead): a project renamed since it was saved makes a new file; the old version on Drive is not replaced', async () => {
+  const w = saveWorld({ remembered: true, seen: '2026-11-23T10:00:00Z', routes: [metaRoute(E1({ name: 'Old name.thunder' })), listReply([]), createRoute] });
+  await w.t.x.driveRun(w.t.x.driveSave);
+  assert.equal(w.asked.length, 0); assert.deepEqual(writes(w.t), ['create']); assert.equal(JSON.parse(w.t.store[PROJ]).id, 'N2', 'the new file is the project’s from now on');
 });

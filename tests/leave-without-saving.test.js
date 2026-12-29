@@ -28,12 +28,16 @@ for (const fail of ['set', 'index', 'loading']) {
   test(`“Don’t save” does not go on when the backup was not written (${fail}): it says so and asks again`, async () => {
     const w = world({ fail, answers: [1, -1] });
     assert.equal(await w.leave(), false); assert.equal(w.asked.length, 2);
-    assert.match(w.asked[1].m.title, /No backup/i); assert.deepEqual(w.asked[1].l, ['Save project', 'Don’t save']);
+    assert.match(w.asked[1].m.title, /No backup/i); assert.deepEqual(w.asked[1].l, ['Save project', 'Try the backup again', 'Go on without a backup']);
   });
 }
-test('after a failed backup, Save project saves, and Don’t save tries the backup again', async () => {
+test('after a failed backup, Save project saves, and the second choice tries the backup again', async () => {
   const s = world({ fail: 'set', answers: [1, 0] });
   assert.equal(await s.leave(), true); assert.equal(s.c.saved, true);
   const r = world({ fail: 'set', answers: [1, 1], between: (o, n) => { if (n === 1) o.fail = null; } });
   assert.equal(await r.leave(), true); assert.equal(r.kv.get('bkIndex').length, 1);
+});
+test('after a failed backup, going on without one is a choice said in words, never the default', async () => {
+  const w = world({ fail: 'set', answers: [1, 2] });
+  assert.equal(await w.leave(), true); assert.equal(w.asked.length, 2); assert.equal(w.kv.get('bkIndex'), undefined);
 });
