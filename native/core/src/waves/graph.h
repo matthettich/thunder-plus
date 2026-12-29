@@ -34,6 +34,7 @@ struct GCable { ModNode* src = nullptr; int srcPort = -1; bool srcAudio = false;
 struct CableRec { std::string a0, a1, b0, b1; bool fb = false; };
 
 struct Slot {
+  std::unique_ptr<WSeeds> ownSeeds;   // …waves live (WavesEngine::remakeNow): the seeds of a fresh object the control thread made (its module may keep a reference: declared before `mod`, so it goes after it); null: the patch's own
   std::unique_ptr<Module> mod; bool armed = false; uint32_t drawn = 0;
   std::vector<float> buf; float* in[modfx::kMaxPorts] = {}; float* out[modfx::kMaxPorts] = {};
   bool asleep = false;
@@ -150,8 +151,8 @@ class PatchImpl {
   std::vector<float> fbS = std::vector<float>(kBlock);
   // U31 (…chains): per-patch data the …chains engine computes on the control thread: the run list (focus) and the bypass numbers, by module index; chains: this patch is a …chains one
   // rawParams: a parameter is used as set (the JS: io.p = io.base), in …waves as in …chains
-  // chains: uaS / uaL: the cables as undirected adjacency by module index (CSR), cmp / cmpLow: scratch of the run list's connected components; built / sized by compile() so the audio thread's prepareDerived (setParam of `track` / `_bn`) is index-only and allocation-free
-  std::vector<int> uaS, uaL, cmp, cmpLow;
+  // chains: uaS / uaL: the cables as undirected adjacency by module index (CSR), cmp / cmpLow: scratch of the run list's connected components, cmpUp: the same components joined by the resolved Send / Receive cables (a union-find parent by component number); fwS / fwL: what each module feeds, over the RESOLVED cables into inputs (not into settings), CSR: the walk that asks whether a tapped Resample hears something that runs; built / sized by compile() so the audio thread's prepareDerived (setParam of `track` / `_bn`) is index-only and allocation-free
+  std::vector<int> uaS, uaL, cmp, cmpLow, cmpUp, fwS, fwL;
   std::vector<float> tpk;   // n1/chains-telemetry (chains.h TELEMETRY): the running jack peaks since the last telemetry read, one float per out port, in port and 'scbus' of every module (ModNode::tOff); sized on the control thread, written and read by the audio thread that runs this patch
   bool chains = false, rawParams = true; std::vector<char> act, actTel; bool hasAct = false; std::vector<int> bn; std::vector<char> seen; std::vector<int> stk;   // act: the run list without telemetry, actTel: with it; seen / stk: scratch (sized by compile, so the audio thread allocates nothing)
   // scratch of compile()
@@ -259,11 +260,17 @@ class PatchImpl {
     }
     for (size_t i = 0; i < n; i++) if (!inOrder[i]) order.push_back(mods[i].get());
     if (chains) { act.assign(n, 1); actTel.assign(n, 1); bn.assign(n, 0); seen.assign(n, 0); stk.assign(2 * n + 2, 0);
-      cmp.assign(n, -1); cmpLow.assign(n + 1, 0); uaS.assign(n + 1, 0); uaL.clear();
+      cmp.assign(n, -1); cmpLow.assign(n + 1, 0); cmpUp.assign(n, 0); uaS.assign(n + 1, 0); uaL.clear();
       for (const CableRec& c : cables) { ModNode* x = find(c.a0); ModNode* y = find(c.b0); if (!x || !y) continue; uaS[(size_t)x->idx + 1]++; uaS[(size_t)y->idx + 1]++; }
       for (size_t i = 0; i < n; i++) uaS[i + 1] += uaS[i];
       uaL.assign((size_t)uaS[n], 0); { std::vector<int>& fill = q; fill.assign(uaS.begin(), uaS.begin() + (long)n);   // (q is rebuilt below; used here as the fill cursor)
         for (const CableRec& c : cables) { ModNode* x = find(c.a0); ModNode* y = find(c.b0); if (!x || !y) continue; uaL[(size_t)fill[(size_t)x->idx]++] = y->idx; uaL[(size_t)fill[(size_t)y->idx]++] = x->idx; } }
+    }
+    if (chains) {
+      fwS.assign(n + 1, 0); for (const auto& m : mods) for (const GCable& c : m->inc) if (c.src && !c.isParam) fwS[(size_t)c.src->idx + 1]++;
+      for (size_t i = 0; i < n; i++) fwS[i + 1] += fwS[i];
+      fwL.assign((size_t)fwS[n], 0); q.assign(fwS.begin(), fwS.begin() + (long)n);   // (q: the fill cursor, as above)
+      for (const auto& m : mods) for (const GCable& c : m->inc) if (c.src && !c.isParam) fwL[(size_t)q[(size_t)c.src->idx]++] = m->idx;
     }
     ver++; cullKeep.assign(n, 0); cullStack.clear(); cullStack.reserve(2 * n + 2);
     for (ModNode* m : order) {
@@ -396,8 +403,9 @@ class PatchImpl {
   void arm(Slot& s) {
     if (s.armed) return; s.armed = true;
     if (!s.mod) return;
-    const uint32_t d0 = seeds.drawn; s.mod->arm(seeds);
-    if (seeds.drawn == d0 && host) for (uint32_t k = 0; k < s.drawn; k++) host->nextSeed();
+    WSeeds& sd = s.ownSeeds ? *s.ownSeeds : seeds;
+    const uint32_t d0 = sd.drawn; s.mod->arm(sd);
+    if (sd.drawn == d0 && host) for (uint32_t k = 0; k < s.drawn; k++) host->nextSeed();
   }
 };
 

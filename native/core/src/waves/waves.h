@@ -199,7 +199,9 @@ class WavesEngine {
   void nanHit(detail::ModNode& m, detail::Slot& s, int v);     // AUDIO: the JS's _nan
   bool remakeNow(detail::ModNode& m, detail::Slot& s, int v);  // AUDIO, at the module's turn: the fresh state (true: swapped in or made)
   void dropRemakes(PatchImpl* p);                              // control: the asks of patch p (about to be freed) dropped, p null: every one
-  struct Remake { std::atomic<int> st{0}; PatchImpl* p = nullptr; detail::ModNode* m = nullptr; int v = 0; modfx::Module* fresh = nullptr; modfx::Module* old = nullptr; uint32_t drawn = 0; };   // st: 0 free, 6 being filled, 1 asked, 2 fresh ready, 5 swapping, 3 old handed back, 4 being dropped
+  // st: 0 free, 6 being filled, 1 asked, 2 fresh ready, 5 swapping, 3 old handed back, 4 being dropped. The control thread touches nothing the audio thread writes: bp is the module's parameter values, copied by the ask
+  // (sized in the constructor for the widest type), seeds the fresh object's own WSeeds (Slot::ownSeeds after the swap; the old object's comes back in oldSeeds)
+  struct Remake { std::atomic<int> st{0}; PatchImpl* p = nullptr; detail::ModNode* m = nullptr; int v = 0; modfx::Module* fresh = nullptr; modfx::Module* old = nullptr; uint32_t drawn = 0; std::vector<double> bp; std::unique_ptr<WSeeds> seeds, oldSeeds; };
   static constexpr int kRemakes = 16;
   Remake remakes_[kRemakes]; int64_t blk_ = 0; bool inlineService_ = true; char nanLast_[64] = {};
   double sr_; bool valid_ = true; Host* host_; std::unique_ptr<Host> ownHost_;
@@ -231,7 +233,20 @@ struct LiveEvent {
 constexpr int kLiveLanes = 4, kLiveLatency = 127, kLiveQueue = 4096, kLivePending = 4096, kLiveSlots = 8;
 void waves_free_patch(PatchImpl* p);   // deletes a patch preparePatch / swapPatch handed out (PatchImpl is private to engine.cpp)
 double waves_live_pitch(double tune, double rate);   // the page's pitch(r): 36 + tune + 12 log2 r - 60 (r floored at 1e-6)
-struct LiveStats { uint64_t blocks = 0, cutBlocks = 0, lateEvents = 0, droppedEvents = 0, refusedPatches = 0, failedBlocks = 0, nanScrubs = 0; };   // nanScrubs: non-finite output samples replaced by 0 (waves-worklet.js live node)
+struct LiveStats { uint64_t blocks = 0, cutBlocks = 0, lateEvents = 0, droppedEvents = 0, refusedPatches = 0, failedBlocks = 0, nanScrubs = 0, nanRemakes = 0; };   // nanScrubs: non-finite output samples replaced by 0 (waves-worklet.js live node); nanRemakes: fresh module states swapped in after a module went non-finite (Stats::nanRemakes)
+class WavesLive;
+// Every runner a live host owns, wherever it is (a pool offered, in use, replaced or fading; the set of a structural edit; the dry path's pools). A runner's place changes on the AUDIO thread (LivePool::wavesSwap, adoptLivePool),
+// so the control thread cannot find it through the pools; but it is made and freed on the CONTROL thread only, so a list kept by its maker (join) and its destructor is always right there. CONTROL THREAD ONLY, no lock.
+// It outlives its runners (LiveHost: the first member).
+class WavesLiveList {
+ public:
+  void collect();   // WavesLive::collectRetired of each
+  size_t size() const { return v_.size(); }
+  WavesLive* at(size_t i) const { return v_[i]; }
+ private:
+  friend class WavesLive;
+  std::vector<WavesLive*> v_;
+};
 class WavesLive {
  public:
   WavesLive(double sampleRate, int maxVoices, Host* host = nullptr);
@@ -241,7 +256,8 @@ class WavesLive {
   // control thread
   bool post(const LiveEvent& e);                                // false: the queue is full (counted)
   bool preparePatch(Json doc, int64_t at);                      // builds the patch off the audio thread and posts its swap at `at`; false: refused (the playing patch stays)
-  void collectRetired();                                        // frees the patches the audio thread gave back (and any prepared one that was never applied)
+  void collectRetired();                                        // makes the fresh module states asked for (serviceNanRemakes) and frees the patches the audio thread gave back. The live host: every few ms, through its WavesLiveList
+  void join(WavesLiveList* l);                                  // on the maker's list until the destructor (once, before the audio thread has the runner)
   // audio thread: no allocation, no lock. n is any number of frames
   void process(float* L, float* R, int n);
   int latency() const { return kLiveLatency; }
@@ -262,7 +278,8 @@ class WavesLive {
   std::atomic<PatchImpl*> slot_[kLiveSlots]; std::atomic<PatchImpl*> retired_[kLiveSlots];
   int lane_[kLiveLanes]; int64_t pos_ = 0, hostPos_ = 0; double level_ = 0, drive_ = 0; int bus_ = 1;
   float ringL_[512], ringR_[512];
-  struct Ctr { std::atomic<uint64_t> blocks{0}, cutBlocks{0}, lateEvents{0}, droppedEvents{0}, refusedPatches{0}, failedBlocks{0}, nanScrubs{0}; } ctr_;
+  struct Ctr { std::atomic<uint64_t> blocks{0}, cutBlocks{0}, lateEvents{0}, droppedEvents{0}, refusedPatches{0}, failedBlocks{0}, nanScrubs{0}, nanRemakes{0}; } ctr_;
+  WavesLiveList* list_ = nullptr;   // control
 };
 
 // ---- the web page's offline renders of a waves patch (index.html wavesPre / wavesLiveRender) ----

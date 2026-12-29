@@ -644,6 +644,7 @@ int thunder_render_set_pad_live(thunder_render* r, int pad, int kind, const uint
     const size_t each = live_pad_bytes_estimate(kind, cfg.trackMask, cfg.psyn.type, r->sr);
     if (r->padBytes + each > THUNDER_RENDER_MAX_PAD_BYTES) return THUNDER_RENDER_E_LIMIT;
     const size_t old = L.padBytes(pad);
+    L.setWavesInline(true);   // (one thread, no collect: a …waves module that goes NaN gets its fresh state in place)
     if (!L.addPad(pad, cfg)) return THUNDER_RENDER_E_ARG;
     r->padBytes = r->padBytes - old + L.padBytes(pad);
     return 0;

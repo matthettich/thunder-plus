@@ -70,10 +70,11 @@ const float* ChainsEngine::keyCb(void* user, double sck) {
 }
 
 // ---- the run list and the bypass numbers (_active, _bnMap): functions of the graph and the parameters, worked out on the control thread, allocation-free once compile() sized the scratch ----
-static int chainOutTrack(const ModNode& m) { const int k = waves::wparam(*m.wi, "track"); const double v = k >= 0 ? m.base[(size_t)k] : 0; return (int)clamp(((double)i32(v) - 1), 0, kChannels - 1); }
+// a Chain Out's or a Track In's track, from 0
+static int trackOf(const ModNode& m) { const int k = waves::wparam(*m.wi, "track"); const double v = k >= 0 ? m.base[(size_t)k] : 0; return (int)clamp(((double)i32(v) - 1), 0, kChannels - 1); }
 void ChainsEngine::prepareDerived(PatchImpl& P) const {
   const size_t n = P.mods.size();
-  if (P.act.size() != n || P.actTel.size() != n || P.bn.size() != n || P.seen.size() != n || P.stk.size() < 2 * n + 2 || P.cmp.size() != n || P.cmpLow.size() != n + 1 || P.uaS.size() != n + 1) return;
+  if (P.act.size() != n || P.actTel.size() != n || P.bn.size() != n || P.seen.size() != n || P.stk.size() < 2 * n + 2 || P.cmp.size() != n || P.cmpLow.size() != n + 1 || P.cmpUp.size() != n || P.uaS.size() != n + 1 || P.fwS.size() != n + 1) return;
   // bypass numbers: a module's own _bn, else the lowest free one, in patch order
   { bool used[16] = {}; for (size_t i = 0; i < n; i++) { ModNode& m = *P.mods[i]; P.bn[i] = 0; if (!m.bypOk) continue; const int v = i32(m.bnP); if (v >= 1 && v <= 15 && !used[v]) { used[v] = true; P.bn[i] = v; } }
     int k = 1; for (size_t i = 0; i < n; i++) { ModNode& m = *P.mods[i]; if (!m.bypOk || P.bn[i]) continue; while (k <= 15 && used[k]) k++; if (k > 15) break; used[k] = true; P.bn[i] = k; } }
@@ -82,8 +83,10 @@ void ChainsEngine::prepareDerived(PatchImpl& P) const {
     std::vector<char>& act = tel ? P.actTel : P.act; std::fill(act.begin(), act.end(), (char)0);
     int* q = P.stk.data(); int nq = 0; int* w = P.stk.data() + n + 1;
     if (focus_ < 0) { std::fill(act.begin(), act.end(), (char)1); continue; }
-    bool anyScout = false;
-    for (auto& up : P.mods) { ModNode& m = *up; const std::string_view t = m.wi->type; if (t == "scout") anyScout = true; if (t == "chainOut" && chainOutTrack(m) == focus_) { act[(size_t)m.idx] = 1; q[nq++] = m.idx; } }
+    // the active set grows upstream from what is in q (every cable of `inc`, into a setting or not)
+    const auto grow = [&]() { while (nq) { const int k = q[--nq]; for (const waves::detail::GCable& c : P.mods[(size_t)k]->inc) if (c.src && !act[(size_t)c.src->idx]) { act[(size_t)c.src->idx] = 1; q[nq++] = c.src->idx; } } };
+    bool anyScout = false, anyResample = false;
+    for (auto& up : P.mods) { ModNode& m = *up; const std::string_view t = m.wi->type; if (t == "scout") anyScout = true; if (t == "resample") anyResample = true; if (t == "chainOut" && trackOf(m) == focus_) { act[(size_t)m.idx] = 1; q[nq++] = m.idx; } }
     // SENDS: a Sidechain Out runs in one node only: the node of the lowest track a Chain Out in its chain (the modules joined to it by cables, either way) goes to
     if (anyScout) {
       // the connected components of the graph (cables either way), by index: the lowest track of a Chain Out in a scout's component decides whether this node runs it. One pass over the modules and the cables
@@ -96,11 +99,43 @@ void ChainsEngine::prepareDerived(PatchImpl& P) const {
         while (nw) { const int cur = w[--nw]; for (int e = P.uaS[(size_t)cur]; e < P.uaS[(size_t)cur + 1]; e++) { const int y = P.uaL[(size_t)e]; if (P.cmp[(size_t)y] < 0) { P.cmp[(size_t)y] = ncomp; w[nw++] = y; } } }
         ncomp++;
       }
-      for (auto& up : P.mods) { const ModNode& x = *up; if (std::string_view(x.wi->type) == "chainOut") { int& lo = P.cmpLow[(size_t)P.cmp[(size_t)x.idx]]; lo = std::min(lo, chainOutTrack(x)); } }
-      for (auto& up : P.mods) { ModNode& m = *up; if (std::string_view(m.wi->type) != "scout" || act[(size_t)m.idx]) continue; if (P.cmpLow[(size_t)P.cmp[(size_t)m.idx]] == focus_) { act[(size_t)m.idx] = 1; q[nq++] = m.idx; } }
+      for (auto& up : P.mods) { const ModNode& x = *up; if (std::string_view(x.wi->type) == "chainOut") { int& lo = P.cmpLow[(size_t)P.cmp[(size_t)x.idx]]; lo = std::min(lo, trackOf(x)); } }
+      // SEND / RECEIVE (web audit M2): a Sidechain Out whose DRAWN cables reach no Chain Out ran nowhere: it looks again with the pairs as cables. The drawn answer stands where there is one, so a patch that played keeps its node.
+      // Joining the pairs' cables to the drawn ones joins whole components, so the walk is a union of component numbers over the resolved cables (`inc`): the lowest track of a joined set is the lowest of its parts.
+      bool alone = false; std::fill(P.seen.begin(), P.seen.end(), (char)0);   // seen: the scouts that look again
+      for (auto& up : P.mods) {
+        ModNode& m = *up; if (std::string_view(m.wi->type) != "scout" || act[(size_t)m.idx]) continue;
+        const int lo = P.cmpLow[(size_t)P.cmp[(size_t)m.idx]];
+        if (lo >= kChannels) { P.seen[(size_t)m.idx] = 1; alone = true; } else if (lo == focus_) { act[(size_t)m.idx] = 1; q[nq++] = m.idx; }
+      }
+      if (alone) {
+        int* const U = P.cmpUp.data(); for (int i = 0; i < ncomp; i++) U[i] = i;
+        const auto root = [U](int i) { while (U[i] != i) { U[i] = U[U[i]]; i = U[i]; } return i; };
+        for (auto& up : P.mods) for (const waves::detail::GCable& c : up->inc) if (c.src) {
+          const int a = root(P.cmp[(size_t)c.src->idx]), b = root(P.cmp[(size_t)up->idx]); if (a == b) continue;
+          const int r = std::min(a, b), o = std::max(a, b); U[o] = r; P.cmpLow[(size_t)r] = std::min(P.cmpLow[(size_t)r], P.cmpLow[(size_t)o]);
+        }
+        for (size_t i = 0; i < n; i++) if (P.seen[i] && P.cmpLow[(size_t)root(P.cmp[i])] == focus_) { act[i] = 1; q[nq++] = (int)i; }
+      }
     }
     if (tel) for (auto& up : P.mods) { ModNode& m = *up; if ((std::string_view(m.wi->type) == "scin" || (m.wi->flags & waves::kWF_Probe)) && !act[(size_t)m.idx]) { act[(size_t)m.idx] = 1; q[nq++] = m.idx; } }
-    while (nq) { const int k = q[--nq]; for (const waves::detail::GCable& c : P.mods[(size_t)k]->inc) if (c.src && !act[(size_t)c.src->idx]) { act[(size_t)c.src->idx] = 1; q[nq++] = c.src->idx; } }
+    grow();
+    // RESAMPLE as a side tap (web audit M2: inputs patched, outputs going nowhere): it runs where its audio does, that is when something that already runs here, or this track's own Track In, is upstream of its inputs
+    // (cables into its settings, or into the settings of what feeds it, do not count). In patch order, each on the active set the ones before it left, as the JS. (Its take buffers are the module's own, made with it.)
+    // The JS walks upstream from each Resample. The same question asked from the other end: `seen` is everything downstream of what runs and of the own Track In, over the cables into inputs (fwS / fwL); the active set only
+    // grows, so `seen` only grows with it: one pass over the modules and the cables whatever the number of Resamples, and a look through the modules for each that runs (this runs on the audio thread: setParam of `track`).
+    if (anyResample) {
+      int nw = 0;   // (w: a module goes on it once, when it is first seen)
+      const auto flood = [&]() { while (nw) { const int k = w[--nw]; for (int e = P.fwS[(size_t)k]; e < P.fwS[(size_t)k + 1]; e++) { const int y = P.fwL[(size_t)e]; if (!P.seen[(size_t)y]) { P.seen[(size_t)y] = 1; w[nw++] = y; } } } };
+      for (size_t i = 0; i < n; i++) { const ModNode& x = *P.mods[i]; P.seen[i] = act[i] || (std::string_view(x.wi->type) == "trackIn" && trackOf(x) == focus_) ? 1 : 0; if (P.seen[i]) w[nw++] = (int)i; }
+      flood();
+      for (size_t i = 0; i < n; i++) {
+        if (act[i] || !P.seen[i] || std::string_view(P.mods[i]->wi->type) != "resample") continue;
+        act[i] = 1; q[nq++] = (int)i; grow();
+        for (size_t k = 0; k < n; k++) if (act[k] && !P.seen[k]) { P.seen[k] = 1; w[nw++] = (int)k; }
+        flood();
+      }
+    }
   }
 }
 

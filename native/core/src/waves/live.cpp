@@ -20,12 +20,15 @@ WavesLive::WavesLive(double sr, int maxVoices, Host* host) : eng_(sr, liveOpts(m
   std::memset(ringL_, 0, sizeof ringL_); std::memset(ringR_, 0, sizeof ringR_);
   eng_.setOnly(1); eng_.setInlineService(false);   // M4: the audio thread makes no fresh module state; collectRetired does (serviceNanRemakes)
 }
-WavesLive::~WavesLive() { eng_.dropRemakes(nullptr); for (auto& p : slot_) waves_free_patch(p.exchange(nullptr)); for (auto& p : retired_) waves_free_patch(p.exchange(nullptr)); }
+WavesLive::~WavesLive() {
+  if (list_) for (size_t i = 0; i < list_->v_.size(); i++) if (list_->v_[i] == this) { list_->v_[i] = list_->v_.back(); list_->v_.pop_back(); break; }
+  eng_.dropRemakes(nullptr); for (auto& p : slot_) waves_free_patch(p.exchange(nullptr)); for (auto& p : retired_) waves_free_patch(p.exchange(nullptr));
+}
 
 static inline void bump(std::atomic<uint64_t>& c) { c.fetch_add(1, std::memory_order_relaxed); }   // (droppedEvents is counted by both the control thread (post) and the audio thread: every counter is a relaxed atomic, as ChainsLive's)
 LiveStats WavesLive::stats() const {
   LiveStats s; auto g = [](const std::atomic<uint64_t>& c) { return c.load(std::memory_order_relaxed); };
-  s.blocks = g(ctr_.blocks); s.cutBlocks = g(ctr_.cutBlocks); s.lateEvents = g(ctr_.lateEvents); s.droppedEvents = g(ctr_.droppedEvents); s.refusedPatches = g(ctr_.refusedPatches); s.failedBlocks = g(ctr_.failedBlocks); s.nanScrubs = g(ctr_.nanScrubs); return s;
+  s.blocks = g(ctr_.blocks); s.cutBlocks = g(ctr_.cutBlocks); s.lateEvents = g(ctr_.lateEvents); s.droppedEvents = g(ctr_.droppedEvents); s.refusedPatches = g(ctr_.refusedPatches); s.failedBlocks = g(ctr_.failedBlocks); s.nanScrubs = g(ctr_.nanScrubs); s.nanRemakes = g(ctr_.nanRemakes); return s;
 }
 bool WavesLive::post(const LiveEvent& e) {
   const uint32_t t = qt_.load(std::memory_order_relaxed), h = qh_.load(std::memory_order_acquire);
@@ -43,6 +46,8 @@ bool WavesLive::preparePatch(Json doc, int64_t at) {
   return true;
 }
 void WavesLive::collectRetired() { eng_.serviceNanRemakes(); for (auto& p : retired_) { PatchImpl* q = p.exchange(nullptr); if (q) { eng_.dropRemakes(q); waves_free_patch(q); } } }   // M4: the fresh module states asked for first (an ask's patch is alive until its drop here)
+void WavesLive::join(WavesLiveList* l) { if (list_ || !l) return; l->v_.push_back(this); list_ = l; }
+void WavesLiveList::collect() { for (WavesLive* w : v_) w->collectRetired(); }
 
 void WavesLive::drain() {
   for (;;) {
@@ -96,6 +101,7 @@ void WavesLive::segment(int64_t end) {
   const int n = (int)(end - pos_);
   if (!eng_.process(n)) bump(ctr_.failedBlocks);
   bump(ctr_.blocks); if (n < 128) bump(ctr_.cutBlocks);
+  ctr_.nanRemakes.store(eng_.stats_.nanRemakes, std::memory_order_relaxed);
   const float* bl = eng_.bus(bus_); const float* br = eng_.busR(bus_);
   const double g = js_pow(10, (level_ == level_ ? level_ : 0) / 20), dv = drive_ == drive_ ? drive_ : 0, dr = dv > 0.001 ? 1 + dv * dv * 10 : 0, dn = dr ? 1 / js_tanh(dr) : 1;
   for (int i = 0; i < n; i++) {

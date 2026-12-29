@@ -43,6 +43,7 @@
 #include "seq/session.h"
 #include "sf/sf.h"
 #include "song/song.h"
+#include "waves/waves.h"
 
 namespace thunder {
 
@@ -491,6 +492,8 @@ class LiveHost {
   // ============================================================================================================================================================================================
   // STATE
   // ============================================================================================================================================================================================
+  // ---- THE FIRST MEMBER (destroyed last): the …waves runners' list, CONTROL ONLY. Whatever holds a runner (players_, dry_, the live pools and edit messages in flight) is gone before it: a runner leaves the list in its destructor.
+  waves::WavesLiveList wavesLives_;                  // web audit M4: every runner this host made and has not freed; collect() serves them (WavesLive::collectRetired)
   // ---- constants (written in create(), read by both: no order needed) ----
   double sr_ = 48000; int maxBlock_ = 128; uint32_t flags_ = 0; uint64_t budget_ = 0, maxSongBytes_ = 0;
 
@@ -577,6 +580,7 @@ class LiveHost {
   uint32_t liveParamsAppliedForTest() const { return liveParamsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: parameter updates the audio side applied
   uint32_t wavesEditsAppliedForTest() const { return wavesEditsApplied_.load(std::memory_order_acquire); }   // TEST ONLY: waves edit messages the audio side applied (n1/waves-live-edits)
   uint64_t wavesInflightForTest() const { return wavesInflight_; }   // TEST ONLY (control thread)
+  const waves::WavesLiveList& wavesLivesForTest() const { return wavesLives_; }   // TEST ONLY (control thread): the …waves runners collect() serves
  private:
   // P2: the control side's numbers that statsGet (ANY thread) reads: atomics, relaxed (each a valid value, the set not one instant)
   std::atomic<uint32_t> cmdBusy_{0};                 // stats.cmd_busy

@@ -80,7 +80,7 @@ const betaCommit = fs.readFileSync(path.join(REF, 'BETA-COMMIT'), 'utf8').trim()
 useSources(fs.readFileSync(path.join(REF, 'seq-core.js'), 'utf8').replace(/\r\n/g, '\n'), fs.readFileSync(path.join(REF, 'mix-excerpt.js'), 'utf8').replace(/\r\n/g, '\n'));
 
 // ---- the chains scope: exactly chains-dump.mjs's scope(), on the pinned worklet ----
-function chainsScope() { const ctx = H.freezeClock(H.workletScope()); H.load(ctx, WORKLET, ['soft']); ctx.ChainsDSP.wasmInit({ tfxBytes: BYTES }); ctx.__pumpBytes = PUMP; return ctx; }
+function chainsScope(worklet) { const ctx = H.freezeClock(H.workletScope()); H.load(ctx, worklet || WORKLET, ['soft']); ctx.ChainsDSP.wasmInit({ tfxBytes: BYTES }); ctx.__pumpBytes = PUMP; return ctx; }
 
 // ---- the inputs (G9) ----
 const xs = s => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; return s >>> 0; };
@@ -221,6 +221,11 @@ addCase({ name: 's/send-and-tap-bus', note: 'a bus with a sidechain: tracks 1, 2
   song: scSong([0, 1, 2, 3], PATCH([TI('i1', 1), TI('i2', 2), SMX('mx', [0.7, 0.7]), SCC('cb', TRK(3)), CO('o3', 3), SCOUT('sb', 4), TI('i4', 4), SCIN('s4', 4), mod('v4', 'vca', { gain: 1 }), CO('o4', 4)],
     cabs(wire('i1', 'mx', 'in1'), wire('i2', 'mx', 'in2'), wire('mx', 'cb'), wire('cb', 'o3'), wire('cb', 'sb'), wire('i4', 'v4'), [{ from: ['s4', 'env'], to: ['v4', 'cv'] }], wire('v4', 'o4')))),
   inputs: SC_IN, controls: ['noTaps', 'noSends'] });
+// web audit M2 (web build 925): a Sidechain Out fed only through Send / Receive ran in no node. The pin (web-ref) is from before that fix, so these cases name the repository root's worklet (the field goes when the pin moves;
+// every other case gives the same hash with either file). Control pinned: the pin's worklet, which has no such send, gives another hash (nothing ducks).
+const M2_DUCK = PATCH([TI('i1', 1), CO('o1', 1), mod('s1', 'send', { lab: 1 }), mod('r1', 'recv', { lab: 1 }), SCOUT('so', 1), TI('i3', 3), SCC('c3', 1), CO('o3', 3)], cabs(wire('i1', 'o1'), wire('i1', 's1'), wire('r1', 'so'), wire('i3', 'c3'), wire('c3', 'o3')));
+addCase({ name: 'm2/duck-through-a-pair', note: "s/send-across-tracks with the Sidechain Out behind a Send / Receive pair: track 1 -> Chain Out 1 and a Send; the Receive -> Sidechain Out (Send 1), which runs in track 1's node; track 3's comp ducks. The same sound as s/send-across-tracks",
+  worklet: 'chains/chains-worklet.js', song: scSong([0, 2], M2_DUCK), inputs: SC_IN, controls: ['sendNoDelay', 'noSends', 'pinned'] });
 // macros (M1, docs/plans/MACROS-DESIGN.md): a patch as the page saves one with a macro: the flat modules (ids with a '/') and the `macro` key beside them, which no engine reads. A frozen xv 1 expansion (tests/golden/macros-xv1.json).
 const MACRO = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/golden/macros-xv1.json'), 'utf8'))['chains: feedback inside'];
 addCase({ name: 'm/macro-loops', note: 'track 1 through two placed copies of one macro (a Delay Line and a VCA in a feedback loop, inside the macro); the patch carries its `macro` key', song: scSong([0], MACRO), inputs: SC_IN });
@@ -331,7 +336,7 @@ function run(c, opt = {}) {
   const M = new ChainModel(S, N); c.inputs.forEach(q => { M.tr[q.t].mono = !!q.mono; });
   const ins = c.inputs.map(q => makeInput(q.t, q.mono, n));
   // the nodes (G5, G6)
-  const ctx = chainsScope(), Cls = ctx.__registered['thunder-chains'], nodes = new Map();
+  const ctx = chainsScope(opt.pinned ? null : c.worklet), Cls = ctx.__registered['thunder-chains'], nodes = new Map();
   // G10 / G11 (C3): the merger of the listed tracks' taps on input 2 (while chnTaps) and the send sum on input 3 (while chnSends); tapMap = the list (chainsNode, index.html:22207)
   const SC = sidechainOf(S.chainPatch);
   M.sc = { list: SC.list, sends: SC.sends && !opt.noSends, noDelay: !!opt.sendNoDelay, wrote: [], tap: Array.from({ length: NT }, () => new Float32Array(N)), sendIn: Array.from({ length: 8 }, () => new Float32Array(N)) };

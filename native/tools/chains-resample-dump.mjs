@@ -50,6 +50,9 @@ function patchOf(params, mono) {
   return { format: 'chains.patch', version: 1, modules: mods, cables: cab };
 }
 
+// M2's own patches: TAP(modules, cables as ['from.port', 'to.port'])
+const T1 = { id: 'a', type: 'trackIn', params: { track: 1 } }, AT = { id: 'm', type: 'atten', params: { amount: 0.5, offset: 0 } }, OUT = t => ({ id: 'c', type: 'chainOut', params: { track: t, level: 1 } }), RS1 = params => ({ id: 'rs1', type: 'resample', params });
+const TAP = (modules, cables) => ({ format: 'chains.patch', version: 1, ti2: 1, st2: 1, modules, cables: cables.map(([a, b]) => ({ from: a.split('.'), to: b.split('.') })) });
 // The cases. sr: the engine's rate; tempo / playing: the engine's starting transport; blocks: the block sizes, cycled; nb: how many blocks; events: see above.
 // bar = Math.max(1, Math.round(4 * 60 / Math.max(20, tempo) * sr)) samples (the module's own arithmetic), noted per case for the reader.
 const CASES = [
@@ -79,12 +82,27 @@ const CASES = [
     params: { rec: 1, bars: 0, pad: 6, slices: 4 }, sr: 48000, tempo: 100, playing: false, blocks: [64, 128], nb: 2000, events: [{ b: 333, transport: { playing: true } }] },
   { name: 'fractional-bars/odd-blocks', note: 'Bars 1.6 (| 0: 2 bars), Pad 12.7 (| 0: 12), Slices 2.2 (| 0: 8 slices) as raw values; block sizes 128, 77, 128, 3',
     params: { rec: 1, bars: 1.6, pad: 12.7, slices: 2.2 }, sr: 48000, tempo: 160, playing: true, blocks: [128, 77, 128, 3], nb: 3000, events: [] },
+  // ---- web audit M2: Resample as a SIDE TAP (inputs patched, outputs going nowhere). `patch`: the case's own; `focus`: the node's track from 0 (0 when absent); `bus`: the output that is recorded (1 when absent) ----
+  { name: 'tap/running-chain', note: 'Track In 1 -> Atten (0.5) -> Chain Out 1, and the Atten into a Resample that goes nowhere: it runs with the chain and takes what the Atten gives; the chain plays as without it',
+    patch: TAP([T1, AT, OUT(1), RS1({ rec: 1, bars: 0, pad: 5, slices: 3 })], [['a.out', 'm.in'], ['m.out', 'c.in'], ['m.out', 'rs1.in']]), sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 900, events: [] },
+  { name: 'tap/running-chain-track-2', note: 'the chain ends in Chain Out 2: the tap runs in the node of track 2, where the chain does (bus 2)', focus: 1, bus: 2,
+    patch: TAP([T1, AT, OUT(2), RS1({ rec: 1, bars: 1, pad: 6, slices: 2 })], [['a.out', 'm.in'], ['m.out', 'c.in'], ['a.out', 'rs1.in'], ['m.out', 'rs1.inR']]), sr: 48000, tempo: 240, playing: true, blocks: [128, 50], nb: 1300, events: [] },
+  { name: 'tap/track-in', note: 'only Track In 1 -> Resample, no Chain Out at all: this node\'s own Track In is upstream, so it records (armed in block 100); nothing is heard',
+    patch: TAP([T1, RS1({ rec: 0, bars: 0, pad: 3, slices: 4 })], [['a.out', 'rs1.in'], ['a.outR', 'rs1.inR']]), sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 1000, events: [{ b: 100, param: ['rs1', 'rec', 1] }] },
+  { name: 'tap/through-a-pair', note: 'Track In 1 -> Chain Out 1 and a Send; its Receive -> Resample',
+    patch: TAP([T1, OUT(1), { id: 's', type: 'send', params: { lab: 1 } }, { id: 'r', type: 'recv', params: { lab: 1 } }, RS1({ rec: 1, bars: 0, pad: 1, slices: 0 })], [['a.out', 'c.in'], ['a.out', 's.in'], ['a.outR', 's.inR'], ['r.out', 'rs1.in'], ['r.outR', 'rs1.inR']]),
+    sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 700, events: [] },
+  { name: 'tap/unpatched', note: 'nothing cabled into the Resample: it does not run, no take', patch: TAP([T1, OUT(1), RS1({ rec: 1, bars: 0, pad: 0, slices: 0 })], [['a.out', 'c.in']]), sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 700, events: [] },
+  { name: 'tap/reaches-nothing-running', note: 'an LFO -> VCA -> Resample, none of which reaches a Chain Out: it does not run, no take',
+    patch: TAP([T1, OUT(1), { id: 'l', type: 'lfo', params: {} }, { id: 'v', type: 'vca', params: {} }, RS1({ rec: 1, bars: 0, pad: 0, slices: 0 })], [['a.out', 'c.in'], ['l.out', 'v.in'], ['v.out', 'rs1.in']]), sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 700, events: [] },
+  { name: 'tap/another-tracks-track-in', note: 'Track In 1 -> Resample in the node of track 2: not this node\'s Track In, no take here', focus: 1, bus: 2,
+    patch: TAP([T1, RS1({ rec: 1, bars: 0, pad: 0, slices: 0 }), { id: 'b', type: 'trackIn', params: { track: 1 } }, OUT(2)], [['a.out', 'rs1.in'], ['b.out', 'c.in']]), sr: 48000, tempo: 240, playing: true, blocks: [128], nb: 700, events: [] },
 ];
 
 function run(c) {
   const ctx = scope();
-  const E = new ctx.ChainsDSP.ChainsEngine(c.sr, { focus: 0, quality: 'full', transport: { tempo: c.tempo, lpb: 4, ticks: 6, playing: c.playing } });
-  E.loadPatch(patchOf(c.params, !!c.mono));
+  const E = new ctx.ChainsDSP.ChainsEngine(c.sr, { focus: c.focus || 0, quality: 'full', transport: { tempo: c.tempo, lpb: 4, ticks: 6, playing: c.playing } });
+  const patch = c.patch || patchOf(c.params, !!c.mono), bus = c.bus || 1; E.loadPatch(JSON.parse(JSON.stringify(patch)));
   const takes = []; let curBlock = 0, curFrame = 0;
   // (audit M3, build 925: the worklet hands over its 32 s buffers and says the take's length in v.len; the page cuts them to it, so this does too)
   E.onResample = v => { const n = v.len > 0 && v.len < v.L.length ? v.len : v.L.length, L = v.L.subarray(0, n), R = v.R.subarray(0, n);
@@ -96,11 +114,11 @@ function run(c) {
     for (const ev of c.events) if (ev.b === b) { if (ev.param){ E.setParam(ev.param[0], ev.param[1], ev.param[2]); if (E._rsPrep) E._rsPrep(); /* the page's param op goes through handleMessage, which prepares Resample's buffers after it (audit M3) */ } if (ev.transport) E.setTransport(ev.transport); }
     const n = c.blocks[b % c.blocks.length];
     curBlock = b; E.setTrackInputs(inL.subarray(curFrame, curFrame + n), inR.subarray(curFrame, curFrame + n)); E.process(n);
-    outL.set(E.bus(1).subarray(0, n), curFrame); outR.set(E.busR(1).subarray(0, n), curFrame);
+    outL.set(E.bus(bus).subarray(0, n), curFrame); outR.set(E.busR(bus).subarray(0, n), curFrame);
     curFrame += n;
   }
   if (E.quality !== 'full') throw new Error('engine shed to draft quality in ' + c.name);
-  return { name: c.name, note: c.note, mono: !!c.mono, patch: patchOf(c.params, !!c.mono), sr: c.sr, tempo: c.tempo, playing: c.playing, blocks: c.blocks, nb: c.nb, events: c.events,
+  return { name: c.name, note: c.note, mono: !!c.mono, ...(c.focus ? { focus: c.focus } : {}), ...(bus > 1 ? { bus } : {}), patch, sr: c.sr, tempo: c.tempo, playing: c.playing, blocks: c.blocks, nb: c.nb, events: c.events,
     input: { seedL: 0x1234567, ampL: 0.5, seedR: 0x89abcdef, ampR: 0.25 }, takes, out: H.hashFloats([outL, outR]) };
 }
 

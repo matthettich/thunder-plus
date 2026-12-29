@@ -183,6 +183,7 @@ int LiveHost::collect() {
   { TrackMove* m; while (moveBack_.pop(m)) dropMove(m); }
   { FxPlan* fp; while (fxBack_.pop(fp)) { delete fp; n++; fxOut_--; } }   // a committed plan: the effects it retired go with it, freed HERE (never on the audio thread)
   { ChainsPlan* cp; while (chBack_.pop(cp)) { if (chains_) chains_->settle(cp); delete cp; n++; } }   // C2 R7: settled only AFTER the pop (release on push, acquire on pop: the happens-before for committed_ and the retired nodes), then deleted: the swapped-out patches and removed nodes are freed here
+  wavesLives_.collect();   // web audit M4: every …waves live runner of this host, wherever it is (the pool in use, one offered or fading, an edit's set, the dry path's): a module that went NaN gets its fresh state made HERE, the state it replaced and any retired patch are freed HERE (WavesLive::collectRetired)
   if (chains_) chains_->serviceSpares();   // audit W-3: a …chains module that went NaN gets its fresh state made here (the audio side keeps it silent until then). C4: and the …chains pump modules' spares: the dead instances the audio side handed back are freed HERE and the next spare is made HERE (PumpMod::service; at most one make per pump module per collect, and only after a block of that module went bad)
   if (chains_) {   // C4 (live.h 6c): the Resample takes serviceSpares / the settles above collected, to the poll queue (at most 8: the oldest goes, counted). Copies made and moved on the control thread only.
     ChainsTake tk; std::lock_guard<std::mutex> g(rsMu_);
@@ -716,6 +717,7 @@ int LiveHost::wavesEditSong(const uint8_t* ed, size_t n, const uint8_t* doc, siz
         for (int i = 0; i < k; i++) {
           std::unique_ptr<waves::WavesLive> r(new waves::WavesLive(sr_, kWavesVoices));
           if (!r->valid() || !r->engine().loadPatch(dj.root())) return THUNDER_LIVE_E_MEMORY;   // (the probe loaded the same patch: a refusal here is out of memory)
+          r->join(&wavesLives_);
           m->wset.push_back(std::move(r));
         }
         msgs.push_back(std::move(m)); cfgs.push_back(std::move(c));
@@ -777,7 +779,7 @@ int LiveHost::rebuildLive() {
   uint64_t est = 0;
   for (int i = 0; i < kRenderPads; i++) if (liveWant_[i]) est += live_pad_bytes_estimate(liveWant_[i]->kind, liveWant_[i]->mask, liveWant_[i]->cfg.psyn.type, sr_, liveWant_[i]->cfg.wavesBytes);
   if ((uint64_t)padsHost_->bytesHeld() + stagedVarBytes_ + fontBytes_ + wavesInflight_ + est > budget_) return THUNDER_LIVE_E_LIMIT;   // judged before a node is made (the pool being replaced is freed when it comes back)
-  std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_));
+  std::unique_ptr<LivePool> p(new (std::nothrow) LivePool(sr_, &wavesLives_));
   if (!p) return THUNDER_LIVE_E_MEMORY;
   size_t tot = 0, each[kRenderPads] = {};
   for (int i = 0; i < kRenderPads; i++) {
@@ -1228,7 +1230,7 @@ int LiveHost::dryPadLiveSet(int pad, int kind, const uint8_t* json, size_t n, do
     if (dryPools_ >= kDryLiveMsgs / 2) return THUNDER_LIVE_E_BUSY;
     nw->bytes = live_pad_bytes_estimate(kind, 1, cfg.psyn.type, sr_, cfg.wavesBytes) + sizeof(LivePool);
     if (nw->bytes > kDryLiveBudget) return THUNDER_LIVE_E_LIMIT;
-    m->pool.reset(new LivePool(sr_));
+    m->pool.reset(new LivePool(sr_, &wavesLives_));
     if (!m->pool->addPad(pad, cfg)) return THUNDER_LIVE_E_MEMORY;
     // its slot: the pad's own, a free one, else the one asked for longest ago; then the budget: the others go, oldest first
     auto oldest = [&](int but) { int o = -1; for (int i = 0; i < kDryLiveSlots; i++) if (i != but && dryWant_[i] && (o < 0 || dryWant_[i]->used < dryWant_[o]->used)) o = i; return o; };
@@ -1249,7 +1251,7 @@ void LiveHost::dryRenew() {
     if (!dry_->live().spent(i)) { W->renewed = false; continue; }
     if (W->renewed || W->stale || dryMsgs_ >= kDryLiveMsgs / 2 || dryPools_ >= kDryLiveMsgs / 2) continue;
     try {
-      std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->op = DryLiveMsg::Set; m->slot = i; m->pad = W->pad; m->bpm = W->bpm; m->pool.reset(new LivePool(sr_));
+      std::unique_ptr<DryLiveMsg> m(new DryLiveMsg()); m->op = DryLiveMsg::Set; m->slot = i; m->pad = W->pad; m->bpm = W->bpm; m->pool.reset(new LivePool(sr_, &wavesLives_));
       W->renewed = true; if (!m->pool->addPad(W->pad, W->w.cfg)) continue;
       dry_->live().send(m.release()); dryMsgs_++; dryPools_++;
     } catch (...) { W->renewed = true; }

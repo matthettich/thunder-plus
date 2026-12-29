@@ -66,6 +66,8 @@ WavesEngine::WavesEngine(double sampleRate, const EngineOptions& o, Host* host)
   std::memset(busesL_, 0, sizeof busesL_); std::memset(busesR_, 0, sizeof busesR_);
   for (float& k : knobs_) k = -1.f;
   p_.reset(new PatchImpl(this, valid_ ? sr_ : 48000, voices_.max, host_));
+  int np = 0; for (int i = 0; i < winfo_count(); i++) np = std::max(np, winfo_at(i).np);
+  for (Remake& r : remakes_) r.bp.assign((size_t)np, 0.0);   // (sized here for the widest type: an ask copies into it on the audio thread)
 }
 WavesEngine::~WavesEngine() { dropRemakes(nullptr); p_.reset(); }
 void waves_free_patch(PatchImpl* p) { delete p; }
@@ -401,7 +403,10 @@ void WavesEngine::render(int frames) {
 void WavesEngine::nanHit(ModNode& m, Slot& s, int v) {
   (void)v;
   for (int k = 0; k < m.wi->nout; k++) std::memset(s.out[k], 0, sizeof(float) * kBlock);
-  const int64_t b = blk_; s.nanN = s.nanAt >= b - 1 ? s.nanN + 1 : 1; s.nanAt = b;
+  // (live, still waiting for the control thread's fresh object: the OLD state ran again, which the JS never does. Such a block is not another bad state, so it is not counted towards the rest, nor does it end the run of
+  //  bad ones: a module that went NaN once plays on as soon as its fresh state is in, however long collect() took, and one that is NaN with every fresh state rests after the fourth, as in the JS.)
+  const bool waiting = s.nanDead;   // (inline: never, remakeNow has just cleared it)
+  const int64_t b = blk_; if (!waiting) s.nanN = s.nanAt >= b - 1 ? s.nanN + 1 : 1; s.nanAt = b;
   if (s.nanN > 3) { s.nanHold = b + (int64_t)std::ceil(sr_ / kBlock); s.nanN = 0; }   // NaN block after block (a bad setting): rest a second at a time instead of re-creating delay lines every block
   if (inlineService_) p_->destroySlot(m, s);
   s.nanDead = true;
@@ -421,35 +426,37 @@ bool WavesEngine::remakeNow(ModNode& m, Slot& s, int v) {
     if (r.m != &m || r.v != v || r.p != &G) continue;
     int e = 2;
     if (st == 2 && r.st.compare_exchange_strong(e, 5, std::memory_order_acq_rel)) {   // 5: this thread is swapping
-      G.destroySlot(m, s); r.old = s.mod.release(); s.mod.reset(r.fresh); r.fresh = nullptr; s.drawn = r.drawn; s.armed = false;
+      G.destroySlot(m, s); r.old = s.mod.release(); r.oldSeeds = std::move(s.ownSeeds); s.mod.reset(r.fresh); r.fresh = nullptr; s.ownSeeds = std::move(r.seeds); /* (both targets are null here: nothing is freed) */ s.drawn = r.drawn; s.armed = false;
       r.st.store(3, std::memory_order_release); s.nanDead = false; stats_.nanRemakes++; return true;
     }
     return false;   // asked, not ready yet
   }
-  for (Remake& r : remakes_) { int e = 0; if (r.st.load(std::memory_order_relaxed) == 0 && r.st.compare_exchange_strong(e, 6, std::memory_order_acq_rel)) { r.p = &G; r.m = &m; r.v = v; r.st.store(1, std::memory_order_release); return false; } }   // 6: being filled
+  for (Remake& r : remakes_) { int e = 0; if (r.st.load(std::memory_order_relaxed) == 0 && r.st.compare_exchange_strong(e, 6, std::memory_order_acq_rel)) { r.p = &G; r.m = &m; r.v = v; std::copy(m.bp.begin(), m.bp.end(), r.bp.begin()); r.st.store(1, std::memory_order_release); return false; } }   // 6: being filled
   return false;   // every place busy: ask again next turn
 }
 // CONTROL: the live half. An ask's patch is alive here: a patch is freed only after dropRemakes(it) on this same thread (loadPatch, WavesLive::collectRetired, the destructors).
-// (p->seeds: made unarmed, so nothing is drawn from the host here; its drawn counter is the audio thread's too, as in ChainsEngine::serviceRemakes.)
+// What it reads is the ask's (r.p, r.m, r.v, r.bp) or never written while the patch plays (sr, def, text: a live runner takes no text op); the seeds are the fresh object's own, made unarmed (nothing is drawn from the
+// host here, which is the audio thread's) and armed for its new owner before st 2 is published.
 void WavesEngine::serviceNanRemakes() {
   for (Remake& r : remakes_) {
     const int st = r.st.load(std::memory_order_acquire);
-    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (st == 3) { delete r.old; r.old = nullptr; r.oldSeeds.reset(); r.st.store(0, std::memory_order_release); continue; }
     if (st != 1) continue;
     PatchImpl* p = r.p; ModNode& m = *r.m; std::unique_ptr<modfx::Module> f;
-    if (m.def) { p->seeds.armed = false; const uint32_t d0 = p->seeds.drawn; f = m.def->make(p->sr, p->seeds); r.drawn = p->seeds.drawn - d0; p->seeds.armed = true; }
-    if (f) { f->prepare(m.bp.data()); if (m.wi->flags & kWF_Text) f->prepareText(m.text.data(), m.textLen); }
-    if (!f) { r.st.store(0, std::memory_order_release); continue; }   // (no object to make: the old one stays)
+    if (m.def) { r.seeds.reset(new WSeeds()); r.seeds->host = p->host; f = m.def->make(p->sr, *r.seeds); r.drawn = r.seeds->drawn; r.seeds->armed = true; }
+    if (f) { f->prepare(r.bp.data()); if (m.wi->flags & kWF_Text) f->prepareText(m.text.data(), m.textLen); }
+    if (!f) { r.seeds.reset(); r.st.store(0, std::memory_order_release); continue; }   // (no object to make: the old one stays)
     r.fresh = f.release(); r.st.store(2, std::memory_order_release);
   }
 }
 void WavesEngine::dropRemakes(PatchImpl* p) {
   for (Remake& r : remakes_) {
     int st = r.st.load(std::memory_order_acquire);
-    if (st == 3) { delete r.old; r.old = nullptr; r.st.store(0, std::memory_order_release); continue; }
+    if (st == 3) { delete r.old; r.old = nullptr; r.oldSeeds.reset(); r.st.store(0, std::memory_order_release); continue; }
+    if (st != 1 && st != 2) continue;   // (r.p is the audio thread's to write until st 1 is published: read only once it is, and only this thread frees the place again)
     if (p && r.p != p) continue;
     if (st == 1) { int e = 1; r.st.compare_exchange_strong(e, 0, std::memory_order_acq_rel); }
-    else if (st == 2) { int e = 2; if (r.st.compare_exchange_strong(e, 4, std::memory_order_acq_rel)) { delete r.fresh; r.fresh = nullptr; r.st.store(0, std::memory_order_release); } }
+    else if (st == 2) { int e = 2; if (r.st.compare_exchange_strong(e, 4, std::memory_order_acq_rel)) { delete r.fresh; r.fresh = nullptr; r.seeds.reset(); r.st.store(0, std::memory_order_release); } }
   }
 }
 bool WavesEngine::process(int frames) {
