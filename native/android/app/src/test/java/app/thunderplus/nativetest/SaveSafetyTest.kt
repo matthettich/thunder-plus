@@ -36,6 +36,17 @@ class SaveSafetyTest {
         assertFalse(SaveRules.targetSpaceOk(1000, 0, 1_000_000))
     }
 
+    @Test fun onlyAnEmptyDocumentCountsAsNew() {   // audit N1: "save as" over an existing song must never delete it
+        assertTrue(SaveRules.holdsNothing(0L, -1))
+        assertTrue(SaveRules.holdsNothing(null, -1))
+        assertTrue(SaveRules.holdsNothing(-1L, -1))
+        assertFalse(SaveRules.holdsNothing(10L, '{'.code))
+        assertFalse(SaveRules.holdsNothing(10L, -1))
+        assertFalse(SaveRules.holdsNothing(0L, '{'.code))     // a provider that reports 0 for a file with content
+        assertFalse(SaveRules.holdsNothing(0L, null))         // unreadable: kept
+        assertFalse(SaveRules.holdsNothing(null, null))
+    }
+
     @Test fun timeouts() {   // H3-4
         assertEquals(SaveRules.SAVE_MS, SaveRules.timeoutMs("file.save"))
         assertEquals(SaveRules.SAVE_MS, SaveRules.timeoutMs("file.saveAs"))

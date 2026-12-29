@@ -431,16 +431,16 @@ object WebFiles {
     /** temp file -> the chosen document, `"wt"` (truncate), flushed to the provider; the number of bytes written must equal the temp file's. */
     private fun copyOut(ctx: Context, src: File, uri: Uri) {
         val want = src.length()
-        val pfd = ctx.contentResolver.openFileDescriptor(uri, "wt") ?: throw java.io.IOException("the location could not be opened")
         var got = 0L
-        pfd.use { p ->
-            FileOutputStream(p.fileDescriptor).use { out ->
-                src.inputStream().use { inp ->
+        src.inputStream().use { inp ->   // opened BEFORE the document: "wt" empties it, so nothing is touched unless the new bytes are there to read
+            val pfd = ctx.contentResolver.openFileDescriptor(uri, "wt") ?: throw java.io.IOException("the location could not be opened")
+            pfd.use { p ->
+                FileOutputStream(p.fileDescriptor).use { out ->
                     val buf = ByteArray(256 * 1024)
                     while (true) { val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); got += n }
+                    out.flush()
+                    try { out.fd.sync() } catch (e: Exception) { }   // a cloud provider's pipe cannot sync: not an error
                 }
-                out.flush()
-                try { out.fd.sync() } catch (e: Exception) { }   // a cloud provider's pipe cannot sync: not an error
             }
         }
         if (got != want) throw java.io.IOException("wrote $got of $want bytes")

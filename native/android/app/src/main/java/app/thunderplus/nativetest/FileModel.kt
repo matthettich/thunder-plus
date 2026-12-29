@@ -147,6 +147,10 @@ object SaveRules {
         else -> null
     }
 
+    /** "Save as": is the chosen document a new, empty one (safe to delete if the write fails)? [size]: what the provider reports (null / negative = unknown); [firstByte]: the first read of it (-1 = end of file,
+     *  null = it cannot be read). A size above 0, any byte, or no answer: it may be the user's own song. */
+    fun holdsNothing(size: Long?, firstByte: Int?): Boolean = (size == null || size <= 0L) && firstByte == -1
+
     /** The backup goes to the app's private storage: room for the old content and a margin. */
     fun backupSpaceOk(usable: Long, oldSize: Long): Boolean = usable >= oldSize + MARGIN
 
