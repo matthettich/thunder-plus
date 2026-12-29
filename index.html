@@ -19629,7 +19629,7 @@ function setKit(k, noUndo){
   if (!noUndo) try { kitFlush(); undoPush('K', kitUndoJSON()); } catch(e){}
   NSLOT = k.slots = kitSlots(k);   // SLOTS: the new kit's count
   setTimeout(() => sfPrepare(null), 0); kit = k; syncHeld(); setTimeout(() => { for (let i = 0; i < kit.voices.length; i++) try { livePush(i); } catch(e){} }, 0);
-  setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.frame.remove(); WV.frame = null; } cur = 0;
+  setTimeout(kitUndoBase, 0); setTimeout(() => resolveSamples(), 0); WV.doc = kit.waves || null; if (WV.frame){ WV.dropping = true; try { WV.frame.remove(); } finally { WV.dropping = false; } WV.frame = null; } cur = 0;   /* (the removed …waves editor's pagehide hands over the old kit's patch: WV.dropping has it ignored, as CH.dropping does for …chains) */
   if (kit.voices.length < nslots()) growKit();
   try { instFit(); } catch(e){}
   forgetPresetPicks();   // the names on the Presets buttons belonged to the kit that just went
@@ -24052,7 +24052,7 @@ function hostTempoNow(){ try { return tp.on && tp.bpm > 0 ? tp.bpm : S.bpm || 12
 window.thunderWaves = {
   // LIVE EDITS: one edit of the patch, as the editor sends it to its own engine ({op:'param' | 'params' | 'text' | 'add' | 'remove' | 'connect' | 'disconnect' | 'rename', ...},
   // or {op:'batch', list:[edits]}: many as one): to the live nodes at once
-  mod: m => { try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
+  mod: m => { if (WV.dropping) return; try { wvLiveMod(m); } catch(e){ tpLog('waves live edit', e); } idleFadeWake(); },
   // what a waves pad plays right now: 'live' (the patch runs as you play), 'render' (a rendered copy: Settings, Audio, Live engines is on Rendered, or this device could not keep up live), 'wait' (the live engine is not loaded yet)
   liveState: () => { try { return (psLive.off || aset.psLive === 'render') ? 'render' : (rt && rt.pl && ctx && wlOK.has(ctx) && globalThis.__wlMods && globalThis.__wlMods.dsp ? 'live' : 'wait'); } catch(e){ return 'wait'; } },
   viewKey: code => viewKey(code),   // VIEW KEYS from inside the editor
@@ -24060,7 +24060,7 @@ window.thunderWaves = {
   appKey: e => editorKey(e),   // APP KEYS from inside the editor (transport, files, help)
   load: () => kit.waves ? JSON.parse(JSON.stringify(kit.waves)) : null,
   // (a hand-off of the same patch isn't an edit) ONE UNDO: an edit is a step in the song's history ('W': the patch before)
-  save: d => { idleFadeWake(); const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
+  save: d => { if (WV.dropping) return; idleFadeWake(); const was = JSON.stringify(kit.waves || null), edit = patchKey(kit.waves) !== patchKey(d);
     // (a hand-off that only moved the view, or the first one, the editor's starter patch, is no step: review, 27 Oct)
     // (nor the hand-off as it opens)
     if (edit && kit.waves && !undo.busy && !(WV.born && performance.now() - WV.born < 3000)) undoPush('W', was);
