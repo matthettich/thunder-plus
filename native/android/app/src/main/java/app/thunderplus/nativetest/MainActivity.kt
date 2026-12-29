@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         WebFiles.floorHook = { on -> saveHold = on; applyFloor() }   // main thread (WebFiles posts it)
         WebFiles.attachWeb(webView)
         SongFiles.attach(this)            // N2 H3: the folder pickers answer to this activity
+        WebFiles.restoreState(savedInstanceState); SongFiles.restoreState(savedInstanceState)   // N6: a picker asked for before this Activity; its result comes after onStart
         DriveAuth.install(this, webView)  // n1/android-drive-oauth: only with a Drive client id (empty = nothing added)
         if (!DriveAuth.onIntent(intent)) SongFiles.onIntent(this, intent)  // a project opened from a file manager (VIEW / SEND); the Drive sign-in redirect is not one
         if (Build.VERSION.SDK_INT >= 33) registerBack()
@@ -179,6 +180,9 @@ class MainActivity : Activity() {
         if (WebFiles.onResult(requestCode, resultCode, data)) return
         SongFiles.onResult(applicationContext, requestCode, resultCode, data)
     }
+
+    // N6: Android may kill the app (or re-create the Activity) behind a picker: what the picker was for has to survive that
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); WebFiles.saveState(outState); SongFiles.saveState(outState) }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
     // 30 Nov (build 600, the Fold): a small click switching apps (9 short reads after one PLAY, 6 under the background floor). onPause comes a few hundred ms before onStop, while the switch animation and the

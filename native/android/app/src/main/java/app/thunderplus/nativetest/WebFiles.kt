@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -37,6 +38,10 @@ object WebFiles {
     const val REQ_SAVE = 7312
     private const val MODE_SAVE = 3                     // WebChromeClient.FileChooserParams.MODE_SAVE (File System Access save); never answered with an open picker
     private const val PREFIX = "webdl-"
+    private const val K_SAVE_FILE = "webfiles.save.file"
+    private const val K_SAVE_NAME = "webfiles.save.name"
+    private const val K_SAVE_MIME = "webfiles.save.mime"
+    private const val K_CHOOSER = "webfiles.chooser"
     private const val MAX_OPEN = 3                      // transfers in flight (receiving or waiting for the save picker)
     private val main = Handler(Looper.getMainLooper())
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "thunder-webfiles-write").also { t -> t.isDaemon = true } }
@@ -82,6 +87,37 @@ object WebFiles {
     private var chooser: Chooser? = null                // main thread only
 
     fun attach(a: Activity) { act = WeakReference(a); main.post { cleanStale() } }
+
+    // ---- N6: a picker whose Activity is gone when it answers ----------------------------------------------------------------------------------------------------------------------
+    private var lostChooser = -1                        // main thread: request code of an open picker asked for by an earlier Activity (its page callback is gone)
+    private var lostSave: String? = null                // main thread: name of a save whose temp file did not survive
+
+    fun saveState(out: Bundle) {
+        val code = chooser?.code ?: lostChooser
+        if (code >= 0) out.putInt(K_CHOOSER, code)
+        val s = saving ?: return
+        out.putString(K_SAVE_FILE, s.file.absolutePath); out.putString(K_SAVE_NAME, nameOf(s)); out.putString(K_SAVE_MIME, s.mime)
+    }
+
+    /** MainActivity.onCreate, after [attach] and before the posted cache clean: a save dialog that is still open gets its transfer back (the bytes are in the cache file). */
+    fun restoreState(st: Bundle?) {
+        lostChooser = st?.getInt(K_CHOOSER, -1) ?: -1
+        lostSave = null
+        val path = st?.getString(K_SAVE_FILE)
+        val old = saving
+        if (old != null && old.file.absolutePath == path) return   // same process: onActivityDestroyed kept it
+        if (old != null) { saving = null; old.reporter.report(SaveOutcome.FAILED, "the app was closed"); drop(old.id) }
+        if (st == null || path == null) return
+        val name = st.getString(K_SAVE_NAME) ?: "the file"
+        val f = File(path)
+        if (!f.isFile) { lostSave = name; return }
+        // a new process counts from 1 again: the next save must not take this file's name
+        if (f.name.startsWith(PREFIX)) f.name.filter { it.isDigit() }.toIntOrNull()?.let { n -> ids.updateAndGet { maxOf(it, n + 1) } }
+        val t = Transfer("k" + ids.getAndIncrement(), f, ChunkAssembler(FileSink(f)), null)
+        t.name = name; t.mime = st.getString(K_SAVE_MIME) ?: ""; t.gotChunk = true; t.done = true
+        transfers[t.id] = t
+        saving = t
+    }
 
     /** WebChromeClient.onShowFileChooser (main thread). Always returns true: the callback is answered here, once, whatever happens. */
     fun chooseFiles(a: Activity, cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
@@ -130,7 +166,14 @@ object WebFiles {
         if (req == REQ_SAVE) { savePicked(if (resultCode == Activity.RESULT_OK) data?.data else null); return true }
         if (!ChooserRules.isChooserCode(req)) return false
         val c = chooser
-        if (c == null || c.code != req) return true       // the result of a chooser that a newer one cancelled: already answered, dropped
+        if (c == null || c.code != req) {                 // the result of a chooser that a newer one cancelled: already answered, dropped
+            if (req == lostChooser) {                     // N6: asked for before a restart: the new page cannot take the file
+                lostChooser = -1
+                val a = act?.get()
+                if (a != null && resultCode == Activity.RESULT_OK) toast(a, "The app restarted while the file picker was open: pick the file again.")
+            }
+            return true
+        }
         chooser = null
         val uris = try { if (resultCode == Activity.RESULT_OK) WebChromeClient.FileChooserParams.parseResult(resultCode, data) else null } catch (t: Throwable) { Log.i(TAG, "parse: $t"); null }
         notePicked(if (uris == null || uris.isEmpty()) null else uris)   // before the answer: the page asks for the name as the file arrives
@@ -374,6 +417,11 @@ object WebFiles {
                     }
                 } catch (e: Throwable) { Stats.failed++; Stats.last = "failed: ${SaveMessages.reason(e)}"; t.reporter.report(SaveOutcome.FAILED, SaveMessages.reason(e)); drop(t.id); toast(a, SaveMessages.failed(nameOf(t), SaveMessages.reason(e))) }
             }
+        } else if (uri != null) {   // N6: a place was picked and there is nothing to write into it
+            val name = lostSave ?: "the file"
+            lostSave = null
+            postResult(name, SaveOutcome.FAILED, "the app restarted")
+            if (a != null) toast(a, SaveMessages.failed(name, "the app restarted, save it again"))
         }
         showNext()
     }
@@ -389,8 +437,11 @@ object WebFiles {
         // A-02: a save picker (or chooser) the destroyed Activity owned never delivers its result; without this `saving` stays set and every later save queues behind it for the life of the process.
         // Only when the destroyed Activity is the attached one (a newer one may already own the pickers).
         if (a == null || act?.get() === a) {
-            val s = saving; saving = null
-            if (s != null) { try { s.reporter.report(SaveOutcome.FAILED, "the app was closed") } catch (e: Throwable) { }; drop(s.id) }
+            // N6: an Activity that is destroyed but not finishing is re-created and gets the picker's answer: its save waits for that ([restoreState])
+            if (a == null || a.isFinishing) {
+                val s = saving; saving = null
+                if (s != null) { try { s.reporter.report(SaveOutcome.FAILED, "the app was closed") } catch (e: Throwable) { }; drop(s.id) }
+            }
             while (true) { val t = ready.removeFirstOrNull() ?: break; try { t.reporter.report(SaveOutcome.FAILED, "the app was closed") } catch (e: Throwable) { }; drop(t.id) }
             chooser?.let { chooser = null; answer(it.cb, null) }
         }
