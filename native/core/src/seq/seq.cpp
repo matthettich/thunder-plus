@@ -1195,6 +1195,18 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     T.rel += dur; T.g++;
     if (newRow) T.r0 = T.rel;
   }
+  /* EVERY SONG ROW PLAYS (S1, 28 Dec): wake() follows a track that is still on, so a row none of the tracks before it carries on into (track 1 alone, then track 2 alone) was
+     never looked at: the song wrapped too early, a render ended there and a LOOP stopped. When every track waits, the song goes on at once from the row the last of them stopped on
+     (the lowest, if they stopped together on different rows), and on to the next rows while only tracks that ran ahead have a block there (wr: they have played it; a LOOP's rows
+     come round again, so there it does not count, as in wake). An entirely empty row still ends the section. Each track starts as after a gap (wake). Mirrors index.html. */
+  if (song && !alive()) { double re = -kInf; int y = 256;
+    for (int t = 0; t < kSeqTracks; t++) if (tr[t].wr && tr[t].rel > re) re = tr[t].rel;
+    for (int t = 0; t < kSeqTracks; t++) if (tr[t].wr && tr[t].rel >= re - 1e-9 && tr[t].wr - 1 < y) y = tr[t].wr - 1;
+    for (bool go = false, any = true; any && !go && y < 256 && !(hasLoop_ && (y < loopY0_ || y > loopY1_)); y++) { any = false;
+      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; if (!(t < ntr_ || t == MT) || (o_.hasOnly && !((o_.only >> t) & 1)) || songCell(y, t) < 0) continue;
+        any = true; if ((!hasLoop_ || once_) && T.wr && y < T.wr) continue;
+        const bool hs = T.hasSeed; const uint32_t sd = T.seed; const int tch = T.tch, skp = T.skp, chd = T.chd;
+        fresh(T); T.on = true; T.row = y; T.rel = re; T.r0 = re; T.hasSeed = hs; T.seed = sd; T.tch = tch; T.skp = skp; T.chd = chd; settle(T, t); go = true; } } }
   // ONE WRAP FOR THE WHOLE SONG: every track has run off its blocks, so they all start again together
   if (song && !hasLoop_ && !once_) { bool any = false; int w = 0; double re = -kInf;
     for (int t = 0; t < kSeqTracks; t++) { const Tr& T = tr[t]; if (T.on) { any = true; break; } if (T.wr) { if (T.wr > w) w = T.wr; if (T.rel > re) re = T.rel; } }

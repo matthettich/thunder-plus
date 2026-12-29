@@ -69,7 +69,7 @@ if (problems.length){
     '  node native/tools/web-pin.mjs DIR <commit>\n' +
     '  node native/tools/web-pin-chains.mjs DIR <commit>      (first update its index.html line numbers)\n' +
     '  node native/tools/stretch-dump.mjs --pin DIR/index.html <commit>\n' +
-    'then regenerate the goldens made from the pin, run the native tests, and empty the recorded entries (see also native/tests/web-ref-lfo/README.md).');
+    'then regenerate the goldens made from the pin, run the native tests, and empty the recorded entries.');
   process.exit(1);
 }
 console.log('web pin check: ' + same + ' pinned files and pieces equal the root, ' + used.size + ' recorded as drifted');
