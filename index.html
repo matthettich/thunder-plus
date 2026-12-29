@@ -15443,11 +15443,16 @@ async function importPresetsFile(f){
     // Imported samples go to IndexedDB and the preset keeps a reference, as presets saved in the app do. Keeping the
     // audio inside the song (as before) put megabytes of base64 into every autosave and undo step, and two imports
     // could fill localStorage. Without IndexedDB the audio stays inside, as a fallback.
-    // A song keeps 24 kit presets (every load drops the rest, audit D6): take what there is room for and say how many were left out. Counted on the file
-    // itself (normPresets already stops at 24), and trimmed before the samples are stored.
-    const inKits = Array.isArray(j.kits) ? j.kits.filter(p => p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)).length : 0;
-    if (n.kits) n.kits = n.kits.slice(0, Math.max(0, 24 - (P.kits || []).length));
-    const left = inKits - (n.kits ? n.kits.length : 0);
+    // A song keeps only so many presets of each kind (every load drops the rest, audit D6, F5): take what there is room for and say how many were left
+    // out. Counted on the file itself (normPresets already stops at the limits), and trimmed before the samples are stored.
+    const over = [], fit = (got, file, have, cap, key, what) => { const take = (got || []).slice(0, Math.max(0, cap - (have || []).length));
+      const out = (Array.isArray(file) ? file.filter(p => p && typeof p.name === 'string' && key(p)).length : 0) - take.length;
+      if (out > 0) over.push(` A song keeps up to ${cap} ${what}: ${out} left out.`); return take; }, obj = o => o && typeof o === 'object';
+    n.voices = fit(n.voices, j.voices, P.voices, 500, p => obj(p.v), 'pad presets');
+    n.layers = fit(n.layers, j.layers, P.layers, 1000, p => obj(p.l), 'layer presets');
+    if (n.engines) n.engines = fit(n.engines, j.engines, P.engines, 500, p => typeof p.engine === 'string' && obj(p.p), 'engine presets');
+    if (n.fx) for (const t in n.fx) n.fx[t] = fit(n.fx[t], j.fx[t], P.fx && P.fx[t], 100, p => obj(p.f), 'presets for each effect');
+    if (n.kits) n.kits = fit(n.kits, j.kits, P.kits, 24, p => p.kit && Array.isArray(p.kit.voices), 'kit presets');
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
@@ -15457,7 +15462,7 @@ async function importPresetsFile(f){
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
     saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : '')
-      + (left ? ` A song keeps up to 24 kit presets: ${left} left out.` : ''), left ? 8000 : undefined);
+      + over.join(''), over.length ? 8000 : undefined);
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
@@ -21616,8 +21621,8 @@ async function rcdOpen2(){
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
     // UNPLUGGED MID-TAKE (A1): as the helper's and the shell's input: a running take is ended here and kept, then the input is closed
     tr && tr.addEventListener('ended', () => { if (RCD.stream !== s) return;
-      const R = RCD.sync, rec = RCD.on && (!R || R.phase !== 'armed');
-      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish)
+      const R = RCD.sync, rec = !RCD.meas && RCD.on && (!R || R.phase !== 'armed');
+      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (RCD.meas) rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish; a delay measurement is not a take)
       toast('Audio input lost' + (rec ? ': the take so far is kept' : ''), 6000);
       const fin = () => { if (RCD.stream !== s) return; if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); rcdClose(); rcdUi(); }; fin(); });   // (closing now would drop the take still on its way from the worklet)
     return true;
@@ -21807,17 +21812,28 @@ async function midiLatRun(p, ch, note, n){
   const sr = ctx.sampleRate, buf = ctx.createBuffer(1, Math.round(sr * 0.004), sr), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (i & 1 ? -0.9 : 0.9) * (1 - i / d.length);   // a 4 ms, full-scale click
   rcdMonSet(0);   // (monitoring would feed the click back in)
-  mapUpd(); RCD.chunks = []; RCD.on = true; rcdGo('go'); rcdMonSet(0);
-  const t0 = ctx.currentTime + 0.6, T = [];
+  mapUpd(); RCD.chunks = []; RCD.on = true; RCD.meas = true; rcdGo('go'); rcdMonSet(0);
+  const t0 = ctx.currentTime + 0.6, T = [], clicks = [];
   webNote('Measure clicks', 'latency measuring plays on the page');
-  for (let k = 0; k < n; k++){ const tc = t0 + k * MLT.PER, src = ctx.createBufferSource(); src.buffer = buf; src.connect(master); src.start(tc);
+  for (let k = 0; k < n; k++){ const tc = t0 + k * MLT.PER, src = ctx.createBufferSource(); src.buffer = buf; src.connect(master); src.start(tc); clicks.push(src);
     msend([0x90 | ch, note, 127], tc + MLT.GAP, true, p); msend([0x80 | ch, note, 0], tc + MLT.GAP + 0.08, true, p); T.push(tc); }
   const end = t0 + n * MLT.PER + rcdLat() + 0.4;
-  await new Promise(r => { let k0 = -1; const w = () => { const now = ctx.currentTime;
-    const k = Math.min(n, Math.max(0, Math.floor((now - t0) / MLT.PER) + 1)); if (k !== k0){ k0 = k; say(k ? `Measuring: hit ${k} of ${n}… keep quiet near any microphone.` : 'Starting… keep quiet near any microphone.'); }
-    now >= end ? r() : setTimeout(w, 50); }; w(); });
-  say('Working it out…');
-  const take = await new Promise(r => { RCD.onDone = () => r(rcdCollect(null, null)); rcdGo('stop'); rcdMonSet(0); }); RCD.on = false;
+  // NO WAITING FOR EVER (audit F2): an input lost mid-run, or audio that stops answering (by the page's own clock), ends the run and says so
+  const until = (done, ms) => new Promise((res, rej) => { const w0 = performance.now(); const w = () => {
+    if (done()) return res();
+    if (!RCD.on || !(RCD.io || RCD.stream)) return rej(new Error('the audio input was lost'));
+    if (performance.now() - w0 > ms) return rej(new Error('the audio stopped answering'));
+    setTimeout(w, 50); }; w(); });
+  let take = null;
+  try {
+    let k0 = -1; await until(() => { const now = ctx.currentTime, k = Math.min(n, Math.max(0, Math.floor((now - t0) / MLT.PER) + 1));
+      if (k !== k0){ k0 = k; say(k ? `Measuring: hit ${k} of ${n}… keep quiet near any microphone.` : 'Starting… keep quiet near any microphone.'); }
+      return now >= end; }, (end - ctx.currentTime) * 1000 + 5000);
+    say('Working it out…');
+    let got = false; RCD.onDone = () => { got = true; take = rcdCollect(null, null); }; rcdGo('stop'); rcdMonSet(0);
+    await until(() => got, 5000); RCD.on = false;
+  } catch(e){ for (const c of clicks) try { c.stop(); } catch(_){} rcdAbort(); rcdMonSet(); if (!RCD.ui) rcdClose(); throw e; }
+  finally { RCD.meas = false; }
   // READ BEFORE CLOSING (CodeRabbit, PR #14): run from Settings (Record a sample closed) the input closes here, and after that RCD.io is
   // null: the timestamp fallback never ran, and rcdLat() gave the browser's latency, so the click was looked for D (≥ 120 ms) off
   const ts = !!RCD.io, lat = rcdLat(), f0 = RCD.firstF != null ? RCD.firstF : 0;
@@ -23817,9 +23833,9 @@ async function rcdOpenIo(rec, mon){
     node.port.postMessage({f0:m.frame0, t:p2a(m.hostNs / 1e6 + IOH.clk), n:m.frames, nch:m.channels, data:m.data}, [m.data.buffer]); };
   // UNPLUGGED MID-TAKE (A2): the take so far is kept (the recorder ends it where it is), then the input is closed
   IOH.onGone = why => { if (!RCD.io || RCD.io.node !== node) return;
-    const rec = RCD.on || !!RCD.sync;
+    const rec = !RCD.meas && (RCD.on || !!RCD.sync);
     const R = RCD.sync;
-    if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a PATTERN take already closing is left to finish)
+    if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (RCD.meas || (R && R.phase === 'armed')) rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a PATTERN take already closing is left to finish; a delay measurement is not kept as a take)
     toast('Audio input lost (' + why + ')' + (rec ? ': the take so far is kept' : ''), 6000);
     rcdCloseIo();   // the recorder itself stays until the take is in, then closes
     const fin = () => { if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); if (!RCD.io) rcdClose(); rcdUi(); }; fin(); };
@@ -27906,8 +27922,8 @@ let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use arrV.top as set */ 
 const UNDO_MAX = 200, UNDO_BYTES = 32e6;   /* UNDO BYTE BUDGET: the 200-step count cap stays; also drop the oldest steps while the past stack's JSON is over ~32 MB (always keeping the newest) */
 function undoTrim(){ const p = undo.past; while (p.length > UNDO_MAX) p.shift(); let n = 0; for (const e of p) n += e && e.j ? e.j.length : 0; while (p.length > 1 && n > UNDO_BYTES){ const e = p.shift(); n -= e && e.j ? e.j.length : 0; } }
 // One step onto the history (build 865, D1): k is the kind (S song, K kit, V pad i, W waves patch), j the state to go back to. A new step ends what could be redone.
-function undoPush(k, j, i){ const e = i == null ? {k, j} : {k, i, j}; if (k === 'S' && undo.kv){ e.kv = undo.kv; undo.kv = null; } undo.past.push(e); undoTrim(); undo.future = []; }
-function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); undo.kv = null; try { kitUndoBase(); } catch(e){} }
+function undoPush(k, j, i){ const e = i == null ? {k, j} : {k, i, j}; if (k === 'S' && undo.curDoc) e.d = undo.curDoc; if (k === 'S' && undo.kv){ e.kv = undo.kv; undo.kv = null; } undo.past.push(e); undoTrim(); undo.future = []; }
+function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); undo.curDoc = undo.doc; undo.kv = null; try { kitUndoBase(); } catch(e){} }
 /* ONE UNDO STEP PER GESTURE (27 Oct, Phase 2): while a pointer is down (a fader, a value or a selection being dragged), the
    changes it makes wait, and become one step when it lets go. A drag of the Mixer's faders made a step per mouse move. */
 let undoHeld = false, undoWant = false, undoQuiet = false;   // undoQuiet: the next snap only takes the state as it is (no step)
@@ -27927,7 +27943,7 @@ function snap(){
     const j = JSON.stringify(S);
     if (undoQuiet) undoQuiet = false;
     else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur);
-    undo.cur = j; undo.kv = null;
+    undo.cur = j; undo.curDoc = undo.doc; undo.kv = null;
   });
 }
 // Sound edits (the Synth page, and the bottom panel's instrument controls) share the same history: each pad's last
@@ -27968,7 +27984,7 @@ function kitMoveBack(ops){
 function undoStep(dir){
   workT = performance.now();   // (27 Dec, owner) undo / redo is your hand on the song, from any route: FOLLOW's 4 s wait starts again, so it never pulls the cursor to the playhead right after
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
-  if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; }
+  if (!undo.busy && !recTake){ const j = JSON.stringify(S); if (undoQuiet) undoQuiet = false; else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; undo.curDoc = undo.doc; }
   try { recEndTake(); } catch(e){}   // REC: the take so far is a step of its own (recording goes on as a new take)
   kitFlush();
   const from = dir < 0 ? undo.past : undo.future, to = dir < 0 ? undo.future : undo.past;
@@ -27993,7 +28009,9 @@ function undoStep(dir){
       kit.voices[e.i] = v; changed(e.i); if (miss) resolveSamples(); try { refreshAll(); } catch(_){} } finally { undo.busy = false; }
     const v = kit.voices[e.i]; draw(); return toast(`${dir < 0 ? 'Undo' : 'Redo'}: pad ${hx(e.i)} ${(v && v.name) || ''}`.trim());
   }
-  const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
+  const back = {k:'S', j:undo.cur, d:undo.curDoc}; to.push(back); undo.cur = e.j;
+  // (audit F1) undo keeps the song from before New project (the owner's choice), but a step into another project leaves the remembered file behind: Save must not write one project over the other's file
+  const crossed = e.d !== undo.curDoc; undo.doc = undo.curDoc = e.d; let lost = false;
   const rowsWas = S.song.map(r => r.join());
   const tidWas = S.tid;
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
@@ -28001,6 +28019,8 @@ function undoStep(dir){
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
   // ONE UNDO: an open chains editor is shown the patch put back (it was thrown away and reloaded, losing its view)
   const chWas = JSON.stringify(S.chainPatch || null);
+  // (audit F3) Armed is an action, not a setting: undo / redo never put a …chains Resample back to Armed (it would record over a pad again)
+  for (const m of (n.chainPatch && n.chainPatch.modules) || []) if (m.type === 'resample' && m.params && m.params.rec) m.params.rec = 0;
   for (const k of Object.keys(S)) if (!Object.hasOwn(n, k)) delete S[k];
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}   // CHAIN OFF: CHN may have changed
@@ -28010,12 +28030,14 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveSong(); } finally { undo.busy = false; }
+  if (undo.cur === back.j && !back.kv && !crossed){ to.pop(); return undoStep(dir); }   // a step that changes nothing (only Record had been Armed): take the next one
+  if (crossed){ lost = !!(projPath || projFile || projUri || projLoose || driveProjGet()); try { projLinkNew(); projSet(null, null); } catch(err){ tpLog('undo: the other project’s file', err); } }   // projLinkNew first: the Drive file stays behind too, as in setSong
   if (typeof tp !== 'undefined' && tp.on) try { moTracksMoved(tidWas); } catch(e){ tpLog('undo: MIDI notes', e); }   // an undone MONO / POLY change renumbers too
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
     if (ch.length && !ch.some(y => y >= top && y < top + VR)){ arrV.top = clamp(ch[0] - 2, 0, Math.max(0, 256 - VR)); arrKeepOff = 2; } } catch(_){}
-  try { draw(); } finally { arrKeepOff = 0; } toast(dir < 0 ? 'Undo' : 'Redo');
+  try { draw(); } finally { arrKeepOff = 0; } toast(lost ? (dir < 0 ? 'Undo' : 'Redo') + ': back to the other project. Save asks where' : dir < 0 ? 'Undo' : 'Redo');
   try { PumpFX._notifyAll('undo'); } catch(e){}   // …PUMP: open pop-up windows read their slot again
 }
 setTimeout(kitUndoReset, 0);
@@ -32135,7 +32157,7 @@ $('tMet').addEventListener('click', () => setMet((recS.met + 1) % 3));
 function recEndTake(){
   if (!recTake) return; recTake = false;
   // at once, not in snap()'s microtask: an undo straight after must find the take as its own step
-  try { const j = JSON.stringify(S); if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; } catch(e){}
+  try { const j = JSON.stringify(S); if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur); undo.cur = j; undo.curDoc = undo.doc; } catch(e){}
 }
 // The track REC writes into: the one under the cursor (the Song screen's column, else the open phrase's track).
 const recTrack = () => tv === 'song' ? (cs.song.x < MT ? cs.song.x : -1) : (cTrack < MT ? cTrack : -1);
@@ -33767,7 +33789,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projLinkNew(); } catch(e){} try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; undo.doc = {}; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projLinkNew(); } catch(e){} try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -38801,10 +38823,11 @@ grid.addEventListener('pointerdown', e => {
   const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
     const u = document.elementFromPoint(ev.clientX, ev.clientY), c = u && u.closest && u.closest('#tGrid [data-y]'), y = c ? +c.dataset.y : -1, l = c && c.closest('.ln');
     if (tgtLn && tgtLn !== l) tgtLn.classList.remove('fxdrop'); tgtLn = y >= 1 && y <= FXSLOTS && y !== y0 ? l : null; to = tgtLn ? y - 1 : -1; if (tgtLn) tgtLn.classList.add('fxdrop'); };
-  const up = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop');
-    if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
+  const end = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
+  const cancel = ev => { if (ev.pointerId === e.pointerId) end(); };   // the system took the pointer: nothing moves, and no later release drops the slot on a stale row
+  const up = () => { end(); if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
     if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
-  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true);
+  addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true);
 }, true);
 // + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
 grid.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fxadd')) e.preventDefault(); });
@@ -44227,7 +44250,9 @@ document.querySelectorAll('#trk .k[data-b]').forEach(k => {
   const b = k.dataset.b, ptrs = new Set();
   k.addEventListener('pointerdown', e => { e.preventDefault(); try { k.setPointerCapture(e.pointerId); } catch(_){} ptrs.add(e.pointerId); k._pd = true; if (!(b in held)) k.classList.add('dn'); press(b); });
   const up = e => { if (!ptrs.delete(e.pointerId)) return; if (!(b in held)) k.classList.remove('dn'); release(b); };
-  k.addEventListener('pointerup', up); k.addEventListener('pointercancel', e => { k._pd = false; up(e); });
+  k.addEventListener('pointerup', up);
+  // a touch the system takes (a swipe from the edge, palm rejection) is no tap: a held key lets go as if it had been used (no EDIT, copy or latch), and EDIT's double tap starts again
+  k.addEventListener('pointercancel', e => { k._pd = false; if (b in held && ptrs.has(e.pointerId)){ used[b] = true; if (b === 'edit') lastTap.t = 0; } up(e); });
   k.addEventListener('click', () => { const pd = k._pd; k._pd = false; if (pd) return;   /* (a click that follows its own pointerdown never runs the key again, however slow: SAVE 9 Nov, every pad key 10 Nov) */
     if (!ptrJust()){ press(b, true); release(b, true); } });
 });
