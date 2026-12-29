@@ -15437,6 +15437,11 @@ async function importPresetsFile(f){
     // Imported samples go to IndexedDB and the preset keeps a reference, as presets saved in the app do. Keeping the
     // audio inside the song (as before) put megabytes of base64 into every autosave and undo step, and two imports
     // could fill localStorage. Without IndexedDB the audio stays inside, as a fallback.
+    // A song keeps 24 kit presets (every load drops the rest, audit D6): take what there is room for and say how many were left out. Counted on the file
+    // itself (normPresets already stops at 24), and trimmed before the samples are stored.
+    const inKits = Array.isArray(j.kits) ? j.kits.filter(p => p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)).length : 0;
+    if (n.kits) n.kits = n.kits.slice(0, Math.max(0, 24 - (P.kits || []).length));
+    const left = inKits - (n.kits ? n.kits.length : 0);
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
@@ -15445,7 +15450,8 @@ async function importPresetsFile(f){
     if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
+    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : '')
+      + (left ? ` A song keeps up to 24 kit presets: ${left} left out.` : ''), left ? 8000 : undefined);
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
@@ -27814,15 +27820,15 @@ setTimeout(() => { if (swingConv || scConv) try { saveSong(); } catch(e){ tpLog(
 let sT = 0, sPend = false;   // sPend (12 Nov): a change is waiting for its autosave (the 600 ms timer has not run yet)
 // Undo: every saved change keeps the state before it (up to 200 steps). Changes made by one key or tap
 // (a paste, a cut, a note plus its instrument) settle at the end of that event, so they undo as one step.
-const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false};
+const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false, kv:null};   // kv: track voices moved since the last step (setTracks), for the next song step
 globalThis.tpSongNow = () => S;   // (build 699) the ENGINE block's songBpm / songLpb sit outside this IIFE and cannot see S: they ask here
 var recTake = false;   // REC: a live take is under way; its notes become one undo step when it ends (recEndTake)
 let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use arrV.top as set */   /* UNDO KEEPS ARRANGE'S VIEW (build 609): undoStep's redraw does not scroll Arrange back to the selection / cursor */
 const UNDO_MAX = 200, UNDO_BYTES = 32e6;   /* UNDO BYTE BUDGET: the 200-step count cap stays; also drop the oldest steps while the past stack's JSON is over ~32 MB (always keeping the newest) */
 function undoTrim(){ const p = undo.past; while (p.length > UNDO_MAX) p.shift(); let n = 0; for (const e of p) n += e && e.j ? e.j.length : 0; while (p.length > 1 && n > UNDO_BYTES){ const e = p.shift(); n -= e && e.j ? e.j.length : 0; } }
 // One step onto the history (build 865, D1): k is the kind (S song, K kit, V pad i, W waves patch), j the state to go back to. A new step ends what could be redone.
-function undoPush(k, j, i){ undo.past.push(i == null ? {k, j} : {k, i, j}); undoTrim(); undo.future = []; }
-function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); try { kitUndoBase(); } catch(e){} }
+function undoPush(k, j, i){ const e = i == null ? {k, j} : {k, i, j}; if (k === 'S' && undo.kv){ e.kv = undo.kv; undo.kv = null; } undo.past.push(e); undoTrim(); undo.future = []; }
+function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); undo.kv = null; try { kitUndoBase(); } catch(e){} }
 /* ONE UNDO STEP PER GESTURE (27 Oct, Phase 2): while a pointer is down (a fader, a value or a selection being dragged), the
    changes it makes wait, and become one step when it lets go. A drag of the Mixer's faders made a step per mouse move. */
 let undoHeld = false, undoWant = false, undoQuiet = false;   // undoQuiet: the next snap only takes the state as it is (no step)
@@ -27842,7 +27848,7 @@ function snap(){
     const j = JSON.stringify(S);
     if (undoQuiet) undoQuiet = false;
     else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur);
-    undo.cur = j;
+    undo.cur = j; undo.kv = null;
   });
 }
 // Sound edits (the Synth page, and the bottom panel's instrument controls) share the same history: each pad's last
@@ -27859,8 +27865,8 @@ function kitUndoBase(){
 // Undo keeps samples by id (the audio itself stays in smpHeld), not as base64: a 30 s sample made every undo step
 // 3.7 MB and ~100 ms of work.
 function vSnap(v){ for (const L of v.layers) if (L.sample && L.sample.data){ if (!L.sample.id) L.sample.id = smpId(); smpHeld.set(L.sample.id, L.sample); } return JSON.stringify(voiceToJSON(v, 'ref')); }
-function kitSettle(i){
-  if (undoHeld){ clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); return; }   // ONE GESTURE: not while the pointer is down
+function kitSettle(i, now){
+  if (undoHeld && !now){ clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); return; }   // ONE GESTURE: not while the pointer is down
   const v = kit.voices[i]; if (!v) return; const j = vSnap(v), prev = vUndo.cur[i];
   if (prev != null && j !== prev)undoPush('V', prev, i);
   vUndo.cur[i] = j;
@@ -27868,7 +27874,18 @@ function kitSettle(i){
 function kitSnap(i){
   try { if (undo.busy) return; clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); } catch(e){}
 }
-function kitFlush(){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i); } }); }
+function kitFlush(now){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i, now); } }); }
+/* Undo / redo of a track-count change with a voice per track: the track voices go back with the song, in the same step (audit D1; they stayed moved and tracks
+   played each other's instruments). ops is what setTracks noted ({P}: the tracks moved, {i, j}: pad i was j), taken back last first. Returns the ops for the way back. */
+function kitMoveBack(ops){
+  const back = [];
+  for (let k = ops.length - 1; k >= 0; k--){ const o = ops[k];
+    if (o.P){ const Q = []; o.P.forEach((was, t) => { Q[was] = t; }); moveTrackPads(kit.voices, Q); back.push({P:Q}); }
+    else { back.push({i:o.i, j:vSnap(kit.voices[o.i])}); kit.voices[o.i] = voiceFromJSON(JSON.parse(o.j)); } }
+  for (let i = 0; i < kit.voices.length; i++){ if (!kit.voices[i]) kit.voices[i] = trackVoice(i - NPAD); dirty[i] = true; cache[i] = null; }
+  growKit(); kitUndoBase(); try { prerender(); } catch(e){ tpLog('prerender after undo', e); }
+  return back;
+}
 function undoStep(dir){
   workT = performance.now();   // (27 Dec, owner) undo / redo is your hand on the song, from any route: FOLLOW's 4 s wait starts again, so it never pulls the cursor to the playhead right after
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
@@ -27897,7 +27914,7 @@ function undoStep(dir){
       kit.voices[e.i] = v; changed(e.i); if (miss) resolveSamples(); try { refreshAll(); } catch(_){} } finally { undo.busy = false; }
     const v = kit.voices[e.i]; draw(); return toast(`${dir < 0 ? 'Undo' : 'Redo'}: pad ${hx(e.i)} ${(v && v.name) || ''}`.trim());
   }
-  to.push({k:'S', j:undo.cur}); undo.cur = e.j;
+  const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
   const rowsWas = S.song.map(r => r.join());
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
@@ -27908,6 +27925,7 @@ function undoStep(dir){
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}   // CHAIN OFF: CHN may have changed
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){ tpLog('undo: chains editor', err); } if (!ok) chainsDropFrame(); }
+  if (e.kv && kit && kit.voices) back.kv = kitMoveBack(e.kv);
   // (31 Oct) the song as it now is: normSong can add what the stored text lacked (fxPre: {}), and a cur that differs from S
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
@@ -33968,7 +33986,7 @@ function ntrPlan(n0, m0, n1, m1, h0, holds){
 const ntrPerm = (n0, m0, n1, m1, h0, holds) => { const r = ntrPlan(n0, m0, n1, m1, h0, holds); return r ? r.P : null; };
 // Does slot t of song Sx hold anything the person made? Notes in any song row's phrases (through its chains), a non-default mixer strip, effects, a chain, a voice of its own (a voice per track),
 // Perform data (LFOs, locks, scene / macro targets, parts naming it), or another track pointing at it (a side-chain source, a Track In / Chain Out / SCIN pick). An empty one may be overwritten.
-function trackHolds(Sx, t){
+function trackHolds(Sx, t, noVoice){   // noVoice: for a caller that leaves the track's voice alone (dupTrack)
   if (!Sx || !(t >= 0 && t < NT)) return false;
   const m = Sx.mix && Sx.mix[t], d = freshMix(); if (m) for (const k in d) if (m[k] != null && m[k] !== d[k]) return true;
   for (const r of Sx.song || []){ const cid = r ? r[t] : -1; if (cid >= 0){ const ch = Sx.chains && Sx.chains[cid]; if (ch) for (const q of ch){ const p = q && q[0] >= 0 ? Sx.phrases[q[0]] : null; if (p && p.some(w => w.some(v => v >= 0))) return true; } } }
@@ -33992,7 +34010,7 @@ function trackHolds(Sx, t){
     if ((mo.type === 'trackIn' || mo.type === 'chainOut') && +q.track === t + 1) return true;
     if (q.sck != null && sckTrack(q.sck) === t) return true;
     if (mo.type === 'scin' && +q.src === t + 1) return true; }
-  try { if (vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
+  try { if (!noVoice && vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
     const nj = v => { const j = voiceToJSON(v); j.name = ''; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
     if (![false, true].some(po => nj(trackVoiceOf(t, po)) === mine)) return true; } } catch(e){ return true; }
   return false;
@@ -34056,12 +34074,12 @@ function ntrRemap(P){
     if ((m.type === 'trackIn' || m.type === 'chainOut') && +p.track >= 1 && +p.track <= NT) p.track = tN((p.track | 0) - 1) + 1;
     if (+p.sck > SCK_SEND) p.sck = sck(+p.sck);
     if (m.type === 'scin' && +p.src >= 1 && +p.src <= NT) p.src = tN((p.src | 0) - 1) + 1; }
-  if (vtrk && kit && kit.voices){ const V = kit.voices, c = V.slice(), nv = [];
-    for (let t = 0; t < NT && NPAD + t < c.length; t++) nv.push(NPAD + P[t] < c.length ? c[NPAD + P[t]] : null);
-    nv.forEach((v, t) => { V[NPAD + t] = v; }); while (V.length && V[V.length - 1] === null) V.pop();
-    return tN; }
+  if (vtrk && kit && kit.voices) moveTrackPads(kit.voices, P);
   return tN;
 }
+/* The track voices (pads NPAD + t) of list A, moved as the tracks were: P[new] = old. All NT numbers, not only the ones A already reaches: a track moving
+   up past the end of the kit lost its voice (audit D1). A number left without one is null (the caller makes a new voice). */
+function moveTrackPads(A, P){ const c = A.slice(); for (let t = 0; t < NT; t++) A[NPAD + t] = NPAD + P[t] < c.length ? c[NPAD + P[t]] : null; while (A.length && A[A.length - 1] == null) A.pop(); }
 // setTracks(mono, poly): the song gets `mono` mono and `poly` poly tracks (each at least 1; 8 to 24 / 32 in all). One undo step (everything below is one saveSong). Returns {why, tN}: why is '' when it was done,
 // else the reason it was refused (nothing changed; the Settings rows show it); tN maps an old track number to its new one. Nothing is ever deleted: a count that shrinks parks its last tracks (ntrPlan), and
 // one that grows takes its own kind back first; it may not take a hidden track of the other kind that holds something (tracksCheck). S.nmono / S.hmono are stored only when the split needs them.
@@ -34071,7 +34089,9 @@ function setTracks(mono, poly){
   const n0 = ck.n0, m0 = ck.m0, n1 = ck.n1, m1 = mono;
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
   const tidWas = S.tid;
-  if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
+  const voiced = vtrk && kit && kit.voices && (n1 !== n0 || m1 !== m0), kv = [];   // (a voice per track: what happens to the track voices is noted for undo)
+  if (voiced) kitFlush(true);   // a sound edit still settling belongs to the number its pad has now
+  if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; if (voiced) kv.push({P}); { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
     if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
     try { CH.doc = S.chainPatch || null; chainsDropFrame(); } catch(e){}
@@ -34081,11 +34101,12 @@ function setTracks(mono, poly){
   /* A track that took an OVER slot (a hidden slot of the other kind, empty by trackHolds, which counts either kind's stock voice as empty) may still hold that other kind's stock voice: a poly track would play the mono
      drum one-shot, a mono track the poly saw. Give it its own kind's voice. A voice somebody made is never touched (trackHolds would have refused the slot). (CodeRabbit, #145) */
   if (vtrk && kit && kit.voices && (n1 !== n0 || m1 !== m0)) for (const o of ck.plan.over){ const i = ck.plan.P.indexOf(o.t), v = i >= 0 && i < n1 ? kit.voices[NPAD + i] : null, poly = !o.mono;
-    if (v && voiceIsStock(v, i, !poly)) kit.voices[NPAD + i] = trackVoiceOf(i, poly); }
+    if (v && voiceIsStock(v, i, !poly)){ kv.push({i:NPAD + i, j:vSnap(v)}); kit.voices[NPAD + i] = trackVoiceOf(i, poly); } }
   if (vtrk && (n1 !== n0 || m1 !== m0)){ kit.voices.forEach((v, i) => { if (v === null) kit.voices[i] = trackVoice(i - NPAD); }); for (let i = 0; i < kit.voices.length; i++){ dirty[i] = true; cache[i] = null; } }
   if (cTrack >= n) cTrack = n - 1; if (cs.song.x >= n && cs.song.x !== MT) cs.song.x = n - 1; if (cs.mixer.x >= n) cs.mixer.x = n - 1;
   // A new track instantiates its voice before the redraw, so the kit keeps one-to-one voice/track parity.
   if (vtrk) growKit();
+  if (voiced){ undo.kv = (undo.kv || []).concat(kv); kitUndoBase(); }   // the pads' settled states move with them, and the next song step carries the move
   /* The counts changed: every pad's render was dropped above, and nothing made them again until a note needed one, which while the
      song plays means that note is silent (owner, 15 Nov: "added a new poly track with an instrument, but when I played it nothing
      played until second pass"). Start the renders now, in the Worker. */
@@ -36052,7 +36073,7 @@ function dupPattern(){
   toast(`Duplicated ${made} block${made > 1 ? 's' : ''} as unique copies, row${h > 1 ? 's ' + rS(at, 3) + '–' + rS(at + h - 1, 3) : ' ' + rS(at, 3)} · rows below moved down`);
 }
 // The pattern editor's Duplicate Track: Thunder's tracks are fixed, so the copy goes into the next track to the right of the
-// same kind (mono or poly) that has nothing on the song. It gets the volume, pan, sidechain-out and the track's effects
+// same kind (mono or poly) that has nothing on the song and holds nothing (trackHolds). It gets the volume, pan, sidechain-out and the track's effects
 // (not mute or solo); with notes, every block of the track too, as unique copies on the same rows (block mutes kept).
 // chains isn't copied: its patch is one for the whole song.
 // tAt: the track to copy (the Song / Arrange right-click menu's block), else the screen's own track.
@@ -36060,16 +36081,18 @@ function dupTrack(notes, tAt){
   const isMaster = tAt != null ? tAt === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= MT : cTrack === MT;
   if (isMaster) return toast('The master can’t be duplicated.');
   let t = tAt != null ? tAt : dkTrack(), PF = polyFrom(), poly = t >= PF, end = poly ? ntr() : PF;
-  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
-  let to = free(), grew = false;
+  // Free: no block, and nothing else of its own either (audit D5: a bus, or a track with only effects, chains or mixer settings, was overwritten). Its voice stays
+  // where it is, so a voice alone doesn't count: with a voice per track the factory kit's pads would leave no track free.
+  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !trackHolds(S, u, true) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
+  let to = free(), grew = 0;
   // MORE TRACKS (owner, 4 Nov: "create a track of the type you're trying to duplicate rather than ask where to go"; "ok if it
   // created a mono and poly track"): with no empty track of its kind to the right, MONO and POLY TRACKS each go up by one (setTracks; refused with its reason when
   // the song is full or a hidden track in the way holds something) and the copy goes into the new one. At the most tracks there are, it says so.
-  if (to < 0){
+  // A hidden track that comes back may hold something: then up by one more, until an empty one turns up.
+  while (to < 0){
     const n0 = ntr(), most = vtrk ? 24 : NT;
     if (n0 + 2 > most) return toast(`No empty ${poly ? 'poly' : 'mono'} track right of track ${d2(t + 1)}, and the song is at its track limit (${most})`);
-    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew = true;
-    if (to < 0) return toast(`Couldn’t make room for a copy of track ${d2(t + 1)}.`);
+    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew++;
   }
   const a = S.mix[t], b = S.mix[to]; b.vol = a.vol; b.trim = a.trim; b.pan = a.pan; b.sc = a.sc;   // trim: GAIN STAGING
   S.tfx[to] = clone(S.tfx[t] || freshFxSlots());
@@ -36086,7 +36109,7 @@ function dupTrack(notes, tAt){
   draw();
   const extra = notes ? (made < want ? ` and ${made} of ${want} blocks (no free sects or phrases left)` : want ? ` and its ${made} block${made > 1 ? 's' : ''}, as unique copies` : ' (it has no blocks yet)')
     : ` · no notes (${keyHint('mod+alt+D')} brings them too)`;
-  toast((grew ? `The song has ${ntr()} tracks now (a mono and a poly track added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
+  toast((grew ? `The song has ${ntr()} tracks now (${grew > 1 ? grew + ' mono and ' + grew + ' poly tracks' : 'a mono and a poly track'} added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
 }
 // CLN↓ (command row, Ctrl/⌘+Shift+C) on the song: the block under the cursor, or every block in the
 // selection, is cloned into new, unique numbers on the row(s) just below; the cursor follows.
