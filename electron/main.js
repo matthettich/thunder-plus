@@ -97,7 +97,8 @@ let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false,
 const ACK_WATCHDOG_MS = 5 * 60 * 1000;
 function forceClose(){ closeOk = true; closeAsk = 0; if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
 const sendPath = p => { allow.allow(p); if (pageReady && win) win.webContents.send('thunder:open-path', p); else pendingPath = p; };
-app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } });
+// (audit E7: the Mac app runs on with no window: one is made, and gets the file when its page is ready. Before ready, whenReady makes it)
+app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } else if (app.isReady()) createWindow(); });
 app.on('before-quit', () => { quitting = true; });
 async function readProj(p){
   if (!isProj(p)) return { error: 'that isn’t a .thunder or .json file' };
