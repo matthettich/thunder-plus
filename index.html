@@ -27771,7 +27771,9 @@ function songHash(t){ let h = 0x811c9dc5 >>> 0; for (let i = 0; i < t.length; i+
 const PJK = 'thunderplus-projlink-v1';
 var projLink = (() => { try { return localStorage.getItem(PJK) || ''; } catch(e){ return ''; } })();
 function projLinkStore(){ try { if ((localStorage.getItem(PJK) || '') !== projLink) localStorage.setItem(PJK, projLink); } catch(e){ tpLog('the project link could not be kept', e); } return true; }
-function projLinkNew(){ projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+// keep: the same project under a new id (it was saved to a file here), so the Drive file it is remembered with (audit D2) comes along; without it that memory is left behind.
+function projLinkNew(keep){ const old = projLink; projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (keep) try { const r = JSON.parse(localStorage.getItem('thunderplus-drive-proj-v1') || 'null'); if (r && r.k === old){ r.k = projLink; localStorage.setItem('thunderplus-drive-proj-v1', JSON.stringify(r)); } } catch(e){} }
 function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))) && projLinkStore(); }   // true: stored, or deliberately skipped
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'input', 'wheel', 'paste']) addEventListener(ev, () => { START.inT = performance.now(); }, true);   // a deliberate change follows a touch, click or key within a moment
 function songRelease(why){ if (!START.held) return; START.held = false; START.then = (START.then ? START.then + '; ' : '') + 'autosave back on (' + why + ')'; try { tpLog('song autosave released', why); } catch(e){} startShow(); }
@@ -32768,7 +32770,7 @@ const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replac
 function projSet(path, handle){
   projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
-  projLinkNew(); try { songStore(); } catch(e){ tpLog('the song could not be stored with its file', e); }   // the song and its file are stored as a pair (audit D9)
+  projLinkNew(true); try { songStore(); } catch(e){ tpLog('the song could not be stored with its file', e); }   // the song and its file are stored as a pair (audit D9)
   if (!DESK && canFS){ kvSet('cur', projFile || null); kvSet('curk', projLink); }
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
   try { msMeta(); } catch(e){}   // the notification's title follows the file
@@ -32964,6 +32966,12 @@ const driveFolderName = () => drv.folderName || (driveChosen() || {}).name || DR
 const driveSeenSet = (id, mt) => { try { const o = driveSeenGet(); o.seen = o.seen || {}; o.seen[id] = mt; localStorage.setItem(DRIVE_LS, JSON.stringify(o)); } catch(e){} };
 const driveAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const driveQ = x => String(x).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+// THE DRIVE FILE THIS PROJECT IS (audit D2): the one it was opened from or last saved to is the only one replaced without asking. A device setting, not part of the song:
+// {id, f: the folder it was in, k: the project's link id}, so New project, opening another project or choosing another folder leaves it behind.
+const DRIVE_PROJ = 'thunderplus-drive-proj-v1';
+const driveLink = () => typeof projLink === 'string' ? projLink : '';
+const driveProjGet = () => { try { const r = JSON.parse(localStorage.getItem(DRIVE_PROJ) || 'null'); return r && r.id && r.k === driveLink() ? r : null; } catch(e){ return null; } };
+const driveProjSet = (id, f) => { try { localStorage.setItem(DRIVE_PROJ, JSON.stringify({id, f, k:driveLink()})); } catch(e){} };
 class DriveErr extends Error { constructor(m, status, quiet){ super(m); this.status = status; this.quiet = !!quiet; } }
 // The sign-in script, injected once (File ▾ opening starts it, so it is ready before the click that needs the popup).
 function driveLoadGsi(){
@@ -33044,29 +33052,50 @@ async function driveRun(fn){
   try { return await fn(); }
   catch(e){ if (e && e.quiet) return toast(e.message); try { toastErr((e && e.message) || 'Google Drive didn’t work.', 6000); } catch(_){} }
 }
+// The remembered file as Drive has it now; null when there is none, it is in the trash or gone, or it was remembered in another folder.
+async function driveProjFile(fid){
+  const r = driveProjGet(); if (!r || r.f !== fid) return null;
+  let g; try { g = await driveJson(DRIVE_API + '/' + r.id + '?fields=' + encodeURIComponent('id,name,modifiedTime,trashed,capabilities/canEdit') + '&supportsAllDrives=true'); }
+  catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; return null; }
+  return g && g.id && !g.trashed ? g : null;
+}
 async function driveSave(){
   await driveToken();   // first, so the sign-in popup is still inside the click
   flushSong(); await presetSmpFill();
   if (!await smpSaveGate()) return;
-  const name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
-  const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
-  const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
-  const mine = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
-  if (mine){
-    const seen = (driveSeenGet().seen || {})[mine.id];
-    if (!seen || Date.parse(mine.modifiedTime) > Date.parse(seen)){
-      if (!await askYes({title:'Replace the newer copy on Drive?', body:name + ' on Drive was saved ' + driveAgo(Date.parse(mine.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+  const song = typeof S === 'undefined' ? null : S, name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
+  const done = j => { driveSeenSet(j.id, j.modifiedTime); if (song === (typeof S === 'undefined' ? null : S)) driveProjSet(j.id, fid); };   // not when another project was opened while this one uploaded
+  const known = await driveProjFile(fid);
+  let target = null, readOnly = false;
+  if (known){
+    if (!known.capabilities || !known.capabilities.canEdit) readOnly = true;
+    else {
+      const seen = (driveSeenGet().seen || {})[known.id];
+      if (!seen || Date.parse(known.modifiedTime) > Date.parse(seen)){
+        if (!await askYes({title:'Replace the newer copy on Drive?', body:known.name + ' on Drive was saved ' + driveAgo(Date.parse(known.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+      }
+      target = known;
     }
+  } else {   // a same-named file this project did not come from may be another song (every new project is "Song 1"): ask
+    const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
+    const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
+    const other = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
+    if (other){
+      const k = await askPick({title:name + ' is already on Drive', body:'It was saved ' + driveAgo(Date.parse(other.modifiedTime)) + ', and this project wasn’t opened from it or saved to it here. Keep both, or replace that file?'}, ['Keep both', 'Replace it']);
+      if (k < 0) return;
+      if (k === 1) target = other;
+    }
+  }
+  if (target){
     let r = null;
-    try { r = await driveFetch(DRIVE_UP + '/' + mine.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
-    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
-    if (r){ const j = await r.json(); driveSeenSet(j.id, j.modifiedTime); return toast('Saved ' + name + ' to Drive (' + fn + ').'); }
+    try { r = await driveFetch(DRIVE_UP + '/' + target.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
+    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; readOnly = true; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
+    if (r){ done(await r.json()); return toast('Saved ' + target.name + ' to Drive (' + fn + ').'); }
   }
   const bd = 'tpdrive' + Date.now();
   const body = new Blob(['--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({name, parents:[fid]}) + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n', blob, '\r\n--' + bd + '--'], {type:'multipart/related; boundary=' + bd});
-  const j = await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body});
-  driveSeenSet(j.id, j.modifiedTime);
-  toast(mine ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', mine ? 6000 : undefined);
+  done(await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body}));
+  toast(readOnly ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', readOnly ? 6000 : undefined);
 }
 async function driveList(n){
   const fid = await driveFolderId();
@@ -33077,7 +33106,7 @@ async function driveList(n){
 async function driveOpenFile(f){
   const r = await driveFetch(DRIVE_API + '/' + f.id + '?alt=media');
   const file = new File([await r.blob()], f.name, {type:'application/json'});
-  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
+  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); driveProjSet(f.id, drv.folder); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
 }
 async function driveOpenLatest(){
   await driveToken();
@@ -33513,7 +33542,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projLinkNew(); } catch(e){} try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);

@@ -16,7 +16,7 @@ function tab(ls, kv, name) {
     projLooseSet() {}, recentAdd() {}, projLabel: () => '', msMeta() {}, dirtyShow() {}, tpLog() {} });
   vm.runInContext('let projFile = null, projPath = null;\n' + link + cut(/function songStore\(\)\{[^\n]*\n/, 'songStore') +
     cut(/function projSet\(path, handle\)\{[\s\S]*?\n\}\n/, 'projSet') + cut(/if \(!DESK && canFS\) [^\n]*kvGet\('cur'\)[^\n]*\n/, 'the start-up file line'), c);
-  return { open(h) { c.__h = h; vm.runInContext('projSet(null, __h)', c); }, edit() { vm.runInContext('songStore()', c); }, file: () => vm.runInContext('projFile', c) };
+  return { open(h) { c.__h = h; vm.runInContext('projSet(null, __h)', c); }, edit() { vm.runInContext('songStore()', c); }, another() { vm.runInContext('projLinkNew(); projSet(null, null)', c); }, file: () => vm.runInContext('projFile', c) };
 }
 const tick = () => new Promise(r => setTimeout(r, 10));
 const song = ls => JSON.parse(ls['thunderplus-song-v1']).name;
@@ -40,4 +40,11 @@ test('one tab, edit after opening, reload: the file comes back; a handle stored 
   const a = tab(ls, kv, 'song A'); await tick(); a.open({ name: 'a.thunder' }); a.edit(); await tick();
   const again = tab(ls, kv, song(ls)); await tick(); assert.equal(again.file().name, 'a.thunder');
   const old = tab({}, { cur: { name: 'old.thunder' } }, 'x'); await tick(); assert.equal(old.file().name, 'old.thunder');
+});
+test('audit D2: saving the project to a local file keeps its Drive file; opening another project leaves it behind', async () => {
+  const ls = {}, a = tab(ls, {}, 'song A'); await tick(); a.open({ name: 'a.thunder' });
+  const K = 'thunderplus-drive-proj-v1'; ls[K] = JSON.stringify({ id: 'D1', f: 'F', k: ls['thunderplus-projlink-v1'] });
+  a.open({ name: 'a.thunder' }); assert.equal(JSON.parse(ls[K]).k, ls['thunderplus-projlink-v1'], 'still this project’s');
+  a.another(); assert.notEqual(JSON.parse(ls[K]).k, ls['thunderplus-projlink-v1']);
+  assert.match(cut(/function setSong\(s, msg\)\{[^\n]*\n/, 'setSong'), /try \{ projLinkNew\(\); \} catch\(e\)\{\} try \{ projSet\(null, null\); \}/);
 });
