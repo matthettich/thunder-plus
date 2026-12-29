@@ -208,7 +208,7 @@ test('undo / redo and RELOAD: the chains patch, effects, route, mix and masterin
 });
 test('a song opened: the same without the mastering (that is asked for on its own, a moment later)', () => {
   const { log, g } = liveRig(), later = [];
-  const f = take(Object.assign(g, { S: sceneS(), songRelease: NOP, tStop: NOP, lpSelClear: NOP, tp: {}, freeBt: 0, pendPlace: null, sectPicked: 0, lastChord: 0, lastOff: 0, irsAdopt: NOP, NCON: () => false, irsResolve: NOP, swingNote: NOP, scNote: NOP, projSet: NOP, resetCursors: NOP, last: {}, phraseToCursor: NOP, CH: {}, chainsDropFrame: NOP,
+  const f = take(Object.assign(g, { S: sceneS(), songRelease: NOP, undo: {}, tStop: NOP, lpSelClear: NOP, tp: {}, freeBt: 0, pendPlace: null, sectPicked: 0, lastChord: 0, lastOff: 0, irsAdopt: NOP, NCON: () => false, irsResolve: NOP, swingNote: NOP, scNote: NOP, projSet: NOP, resetCursors: NOP, last: {}, phraseToCursor: NOP, CH: {}, chainsDropFrame: NOP,
     saveSong: NOP, draw: NOP, toast: NOP, PumpFX: { clearLast: NOP, _notifyAll: NOP }, setTimeout: h => later.push(h) }), ['setSong']);
   f.setSong(sceneS(), ''); assert.deepEqual(log, [...SENT, 'rtAllFx', 'rtRoute', 'applyMix']); log.length = 0; later.forEach(h => h()); assert.deepEqual(log, ['mstSync']);
 });
