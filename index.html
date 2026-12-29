@@ -11361,6 +11361,7 @@ function padOut(){
 function padRoute(){
   const b = padBus, to = S.limiter !== false ? b.lim : b.master; if (b.to === to) return;
   try { b.in.disconnect(); } catch(e){} b.in.connect(b.an); b.in.connect(to); b.to = to;
+  sumRoute();
 }
 function padLevel(){
   const nd = dryLvl(); if (!padBus || padBus.ctx !== ctx) return nd;   // N2: the native engine's dry notes, or the page's own bus
@@ -30170,6 +30171,24 @@ function softClip(ac){
   const w = ac.createWaveShaper(); w.curve = softCurve; return w;
 }
 const safeLims = new Set();
+/* THE SUM (audit A5): the pads' limiter and the song's each hold their own path, but the two are added at `master`, so together they could pass full scale and clip. One more of the same limiter sits after the sum: ceiling 0 dB, no look-ahead
+   (one sample) and no true-peak estimate, so a path already under its own ceiling passes unchanged. LIMITER off: out of the path. */
+const SUM_LIM = {lim:{on:true, drive:0, ceil:0, rel:120, look:0, tp:false}};
+let sumLim = null;   // {m: the master it follows, out: the device, node, dead, on}
+function sumMake(){
+  if (!master || (sumLim && sumLim.m === master)) return;
+  if (sumLim) try { sumLim.node.port.postMessage({dispose:true}); sumLim.node.disconnect(); } catch(e){}   // (the master before a reset)
+  try {
+    const node = new AudioWorkletNode(ctx, 'thunder-master', {numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], channelCount:2, channelCountMode:'explicit', processorOptions:{set:SUM_LIM, meters:false}});
+    const F = sumLim = {m:master, out:ctx.destination, node, dead:false, on:false}; node.connect(F.out);
+    node.onprocessorerror = () => { F.dead = true; sndNote('output limiter: its worklet stopped (processor error)'); sumRoute(); };   // (a dead processor outputs silence: master goes straight out again)
+    sumRoute();
+  } catch(e){ tpLog('output limiter', e); }
+}
+function sumRoute(){
+  const F = sumLim; if (!F || F.m !== master) return; const on = !F.dead && S.limiter !== false; if (on === F.on) return;
+  try { F.m.disconnect(F.on ? F.node : F.out); F.m.connect(on ? F.node : F.out); F.on = on; } catch(e){ tpLog('output limiter route', e); }   // (only that connection: the meters' tap on master stays)
+}
 function safeLim(ac, dest){
   const inp = ac.createGain(), stand = mkLimiter(ac), sc = softClip(ac); inp.connect(stand); stand.connect(sc); sc.connect(dest);
   let wk = null, dead = false, up = false; const extra = [], who = dest === master ? 'pad limiter: ' : 'song limiter: '; inp._st = 'stand-in';   // (_st: which limiter this is, for the playback report's hand-played lines)
@@ -30177,7 +30196,7 @@ function safeLim(ac, dest){
   // thread anyway), so it fades over 40 ms from the stand-in; on a computer it is the swap at start-up, as before.
   const upgrade = fade => { if (up || dead) return; up = true;
     mwReady(ac).then(ok => { if (!ok && !dead){ const off = wkOff(ac); inp._st = off ? 'stand-in (Worklets is off)' : 'stand-in (the worklet did not load)'; if (ac === ctx && !off) sndNote(who + 'its worklet did not load, the stand-in stays'); } if (!ok || dead) return; try { wk = safeWk(ac);
-      inp._st = 'worklet'; wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote(who + 'its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
+      inp._st = 'worklet'; if (ac === ctx) sumMake(); wk.onprocessorerror = () => { inp._st = 'worklet STOPPED (processor error)'; if (!dead && ac === ctx) sndNote(who + 'its worklet stopped (processor error)'); };   // (a dead processor outputs silence for good: said, not repaired)
       if (!fade){ inp.disconnect(); sc.disconnect(); inp.connect(wk); wk.connect(dest); return; }
       const gs = ac.createGain(), gw = ac.createGain(), t = ac.currentTime; extra.push(gs, gw);
       sc.disconnect(); sc.connect(gs); gs.connect(dest); gw.gain.value = 0; inp.connect(wk); wk.connect(gw); gw.connect(dest);
@@ -30773,6 +30792,7 @@ function rtRoute(){
   const into = ms ? ms.input : dest;
   if (rt.mfx){ try { rt.mfx.disconnect(); } catch(e){} rt.out.connect(rt.mfx); rt.mfx.connect(into); } else rt.out.connect(into);
   rt.out.gain.value = curve(S.master);
+  sumRoute();
   moApply();
 }
 // The master OUT fader's level to the live graph (GAIN STAGING, 27 Oct). Gliding, and without rtRoute's rewire, so a drag
