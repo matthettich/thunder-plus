@@ -247,7 +247,9 @@ app.whenReady().then(() => {
         if (!ioGate.canStart()) return { ok: false, why: 'helper stopped', deaths: ioGate.deaths() };
         const child = utilityProcess.fork(path.join(__dirname, 'io-helper.js'), [ioAddonPath()], { serviceName: 'thunder-io' });
         ioChild = child;
-        child.once('exit', () => { if (ioChild !== child) return; ioChild = null; ioGate.died(); });   // ioStop's kills aren't deaths
+        // (audit E2: the page's port says nothing when its other end dies, so the page is told here)
+        child.once('exit', () => { if (ioChild !== child) return; ioChild = null; ioGate.died();   // ioStop's kills aren't deaths
+          if (win && !win.isDestroyed()) win.webContents.send('thunder:io-gone'); });
       }
       const { port1, port2 } = new MessageChannelMain();
       ioChild.postMessage({ op: 'port' }, [port1]);
