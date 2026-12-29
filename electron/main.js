@@ -93,25 +93,40 @@ const allow = createAllowList({ file: path.join(app.getPath('userData'), 'allowe
 const fromApp = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && isAppUrl(f.url); } catch (_) { return false; } };
 const NOT_APP = 'not allowed: not called from the app page';
 const argPath = argv => (argv || []).slice(1).find(a => /\.thunder$/i.test(a) && fs.existsSync(a)) || null;
-let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = 0;
-const ACK_WATCHDOG_MS = 5 * 60 * 1000;
-function forceClose(){ closeOk = true; closeAsk = 0; if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
+let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = false, pingT = null, afterClose = null;
+const PING_MS = 5000;
+function endAsk(){ closeAsk = false; afterClose = null; clearTimeout(ackT); clearTimeout(pingT); pingT = null; }
+function forceClose(){
+  const go = afterClose; closeOk = true; endAsk();
+  // an update's Restart now: the installer quits the app itself. Should it fail to start, the next close asks again.
+  if (go){ go(); setTimeout(() => { closeOk = false; }, 10000); return; }
+  if (win) win.close(); if (quitting) app.quit();   // the timeout path quits too when this was Cmd-Q (audit L-3)
+}
+// RESTART NOW for an update (updater.js): the same question as closing the window, before the installer starts.
+function restartAsk(go){ if (!win || win.isDestroyed() || !pageReady) return go(); afterClose = go; win.close(); }
+// CLOSE AGAIN while the question is up (owner, 28 Dec): the dialog stays, however long it has been. Only a page that has stopped
+// responding (no answer to a ping within PING_MS) is forced shut; a repeated press doesn't restart that wait.
+function pingPage(){
+  if (win.isMinimized()) win.restore(); win.focus();
+  if (pingT) return;
+  pingT = setTimeout(forceClose, PING_MS); win.webContents.send('thunder:close-ping');
+}
 const sendPath = p => { allow.allow(p); if (pageReady && win) win.webContents.send('thunder:open-path', p); else pendingPath = p; };
 // (audit E7: the Mac app runs on with no window: one is made, and gets the file when its page is ready. Before ready, whenReady makes it)
 app.on('open-file', (e, p) => { e.preventDefault(); sendPath(p); if (win){ if (win.isMinimized()) win.restore(); win.focus(); } else if (app.isReady()) createWindow(); });
 app.on('before-quit', () => { quitting = true; });
 async function readProj(p){
   if (!isProj(p)) return { error: 'that isn’t a .thunder or .json file' };
-  const bad = allow.check(p, 'proj'); if (bad) return { error: bad };
-  try { return { path: p, name: path.basename(p), text: await fsp.readFile(p, 'utf8') }; }
+  const { at, bad } = allow.pick(p, 'proj'); if (bad) return { error: bad };   // fs gets `at`, never `p`; the page keeps its own spelling
+  try { return { path: p, name: path.basename(p), text: await fsp.readFile(at, 'utf8') }; }
   catch (e) { return { error: e.code === 'ENOENT' ? 'it isn’t there any more' : e.message }; }
 }
 // Written next to the file first, then renamed over it, so a crash mid-save never leaves half a project.
 async function writeProj(p, text){
   if (!isProj(p) || typeof text !== 'string') return { error: 'not a project file' };
-  const bad = allow.check(p, 'proj'); if (bad) return { error: bad };
-  const tmp = p + '.saving';
-  try { await fsp.writeFile(tmp, text, 'utf8'); await fsp.rename(tmp, p); return { ok: true, path: p }; }
+  const { at, bad } = allow.pick(p, 'proj'); if (bad) return { error: bad };
+  const tmp = at + '.saving';
+  try { await fsp.writeFile(tmp, text, 'utf8'); await fsp.rename(tmp, at); return { ok: true, path: p }; }
   catch (e) { try { await fsp.unlink(tmp); } catch (_) {} return { error: e.message }; }
 }
 const PROJ_FILTERS = [{ name: 'Thunder Plus project', extensions: ['thunder', 'json'] }];
@@ -133,18 +148,17 @@ function createWindow(){
   // a reload: wait for the page again. ABLETON LINK goes off with the page (a reload turns it on again from its own setting)
   // SLEEP BLOCKER (audit L-2): the new page after a reload, or a crashed one, never sends "stopped": let go here (a main-frame
   // navigation only: the chains / waves editors are frames and their loads must not drop it).
-  // (not did-start-loading: it fires for any frame, so opening Waves / Chains (iframes) left pageReady false for good: no close prompt, no queued file, no Link)
-  win.webContents.on('did-start-navigation', d => { if (d && d.isMainFrame && !d.isSameDocument) { pageReady = false; if (link) link.off(); setPlaying(false); closeAsk = 0; clearTimeout(ackT); } });
-  win.webContents.on('render-process-gone', () => { pageReady = false; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); });
+  // (not did-start-loading: it fires for any frame, so opening Waves / Chains (iframes) left pageReady false for good: no close prompt, no queued file, no Link.
+  // Nor did-start-navigation: it fires before will-navigate, so a navigation cancelled below still switched the close prompt off. did-navigate: main frame, gone through.)
+  win.webContents.on('did-navigate', () => { pageReady = false; if (link) link.off(); setPlaying(false); endAsk(); });
+  win.webContents.on('render-process-gone', () => { pageReady = false; endAsk(); setPlaying(false); if (link) link.off(); });
   // CLOSE (audit L-1, L-3): the page is asked first (unsaved work). No ack in 3 s: it is wedged, close anyway. An ack means a dialog may
-  // be up (a person can take their time), so a longer watchdog replaces the 3 s one rather than cancelling it, and closing again 5 s
-  // after the ask forces it, so a page that acked and then hung can still be closed (Cmd-W again, or Cmd-Q again).
+  // be up (a person can take their time), so no timer runs after it; closing again only checks the page still answers (pingPage).
   win.on('close', e => {
     if (closeOk || !pageReady) return;
-    if (closeAsk && Date.now() - closeAsk > 5000){ closeOk = true; clearTimeout(ackT); closeAsk = 0; if (quitting) setImmediate(() => app.quit()); return; }
     e.preventDefault();
-    if (closeAsk) return;   // already asked: the dialog is up
-    closeAsk = Date.now();
+    if (closeAsk) return pingPage();   // already asked: the dialog is up
+    closeAsk = true;
     win.webContents.send('thunder:close-ask');
     clearTimeout(ackT); ackT = setTimeout(forceClose, 3000);
   });
@@ -155,7 +169,7 @@ function createWindow(){
   win.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); });
   // ... and neither may a frame inside it (the chains / waves editors are app:// frames): only the app's own pages load there.
   win.webContents.on('will-frame-navigate', (e, url) => { if (e.isMainFrame) return; if (!isAppUrl(url) && url !== 'about:blank') { e.preventDefault(); if (isWebUrl(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; closeAsk = 0; clearTimeout(ackT); setPlaying(false); if (link) link.off(); ioStop(); });
+  win.on('closed', () => { win = null; endAsk(); setPlaying(false); if (link) link.off(); ioStop(); });
 }
 
 app.on('second-instance', (e, argv) => { if (win){ if (win.isMinimized()) win.restore(); win.focus(); } const p = argPath(argv); if (p) sendPath(p); });
@@ -176,7 +190,7 @@ app.whenReady().then(() => {
   // DEVICE RECOVERY (10 Nov): the computer woke from sleep / the screen was unlocked: the page checks its audio output again (thunder:power).
   try { for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => { if (win && !win.isDestroyed()) win.webContents.send('thunder:power', ev); }); } catch (e) {}
   // New versions come from the GitHub Releases page (see updater.js). The page asks through preload.js.
-  const updates = setupUpdates({ name: 'Thunder Plus', page: 'https://github.com/matthettich/thunder-plus/releases/latest', repo: 'matthettich/thunder-plus' });
+  const updates = setupUpdates({ name: 'Thunder Plus', page: 'https://github.com/matthettich/thunder-plus/releases/latest', repo: 'matthettich/thunder-plus', beforeRestart: restartAsk });
   ipcMain.handle('thunder:upd-state', e => fromApp(e) ? updates.state() : null);
   ipcMain.handle('thunder:upd-check', e => fromApp(e) ? updates.check() : false);
   ipcMain.handle('thunder:upd-act', e => fromApp(e) ? updates.act() : false);
@@ -221,12 +235,12 @@ app.whenReady().then(() => {
   ipcMain.handle('thunder:out-write', async (e, f, data) => {
     try {
       if (!fromApp(e)) return { error: NOT_APP };
-      const bad = allow.check(f, 'out'); if (bad) return { error: bad };
-      await fs.promises.writeFile(f, Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data));
+      const { at, bad } = allow.pick(f, 'out'); if (bad) return { error: bad };
+      await fs.promises.writeFile(at, Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data));
       return { ok: true, path: f };
     } catch (err) { return { error: String((err && err.message) || err) }; }
   });
-  ipcMain.handle('thunder:out-show', (e, f) => { if (fromApp(e) && allow.has(f) && fs.existsSync(f)) shell.showItemInFolder(f); return true; });
+  ipcMain.handle('thunder:out-show', (e, f) => { const at = fromApp(e) && allow.has(f) && allow.resolve(f); if (at && fs.existsSync(at)) shell.showItemInFolder(at); return true; });
   // ABLETON LINK: the session (link-session.js) and the page's calls. Every handler answers safely without the addon.
   ipcMain.on('thunder:link-avail', e => { e.returnValue = !fromApp(e) ? { available: false, why: NOT_APP } : { available: !!link, why: link ? '' : LINK_WHY || 'not built' }; });
   ipcMain.handle('thunder:link-enable', (e, on, bpm) => fromApp(e) && link ? link.enable(on, bpm) : false);
@@ -280,8 +294,9 @@ app.whenReady().then(() => {
   ipcMain.on('thunder:reload', e => { try { if (fromApp(e) && !e.sender.isDestroyed()) e.sender.reload(); } catch (_) {} });
   ipcMain.on('thunder:playing', (e, on) => { if (fromApp(e)) setPlaying(!!on); });   // APP NAP: held while the song plays
   ipcMain.on('thunder:page-ready', e => { if (!fromApp(e)) return; pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
-  ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); if (closeAsk) ackT = setTimeout(forceClose, ACK_WATCHDOG_MS); });
-  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; clearTimeout(ackT); closeAsk = 0; if (!ok){ quitting = false; return; } forceClose(); });
+  ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); });
+  ipcMain.on('thunder:close-pong', e => { if (!fromApp(e)) return; clearTimeout(pingT); pingT = null; });
+  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; if (!ok){ endAsk(); quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 // With a MIDI output open the helper is asked to go (it sends the note-offs, then exits) and killed only if it takes longer than IO_BYE_MS.

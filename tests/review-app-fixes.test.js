@@ -68,7 +68,7 @@ test('waves: MIDI clock tempo is clamped and reset on start / stop', () => {
 });
 test('electron: only a main-frame navigation resets pageReady / Link', () => {
   assert.doesNotMatch(main, /on\('did-start-loading'/);
-  assert.match(main, /on\('did-start-navigation', d => \{ if \(d && d\.isMainFrame && !d\.isSameDocument\) \{ pageReady = false; if \(link\) link\.off\(\);/);
+  assert.match(main, /on\('did-navigate', \(\) => \{ pageReady = false; if \(link\) link\.off\(\);/);   // did-navigate is main frame only, and not for a cancelled one (desk-nav-cancel)
 });
 test('electron updater cancels the reader on failure', () => {
   assert.match(upd, /\} finally \{ try \{ await rd\.cancel\(\); \} catch \(e3\) \{\}/);
