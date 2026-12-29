@@ -10514,6 +10514,11 @@ const DRIVE_CLIENT_ID = '619815961895-bjn84v7u0oavpemeu5ip2ii4s9eb8h3l.apps.goog
 const inAI = !!(window.claude && typeof window.claude.use === 'function');
 // Thunder Plus saves under its own names. The first time it opens it starts from a copy of Thunder's kit and song (only read, never written).
 const KEY = 'thunderplus-kit-v1', OLD_KEY = 'thunder-kit-v1';
+// the default project (File ▾ › Save as default project…); declared here because the sample tidy reads it
+const DSK = 'thunderplus-default-song-v1';
+// a saved kit that could not be read: its text (kitRescue). kitUnread: that text this start; kitHeld: no copy could be made, so the kit key is not written
+const KIT_RESCUE = 'thunderplus-kit-rescue-v1';
+let kitUnread = null, kitHeld = false;
 
 /* ---------- parameter definitions ---------- */
 const st = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + ' st';
@@ -15437,6 +15442,11 @@ async function importPresetsFile(f){
     // Imported samples go to IndexedDB and the preset keeps a reference, as presets saved in the app do. Keeping the
     // audio inside the song (as before) put megabytes of base64 into every autosave and undo step, and two imports
     // could fill localStorage. Without IndexedDB the audio stays inside, as a fallback.
+    // A song keeps 24 kit presets (every load drops the rest, audit D6): take what there is room for and say how many were left out. Counted on the file
+    // itself (normPresets already stops at 24), and trimmed before the samples are stored.
+    const inKits = Array.isArray(j.kits) ? j.kits.filter(p => p && typeof p.name === 'string' && p.kit && Array.isArray(p.kit.voices)).length : 0;
+    if (n.kits) n.kits = n.kits.slice(0, Math.max(0, 24 - (P.kits || []).length));
+    const left = inKits - (n.kits ? n.kits.length : 0);
     const puts = presetsByRef(n);
     for (const p of n.voices){ p.name = uniqName(P.voices, p.name); P.voices.push(p); a++; }
     for (const p of n.layers){ p.name = uniqName(P.layers, p.name); P.layers.push(p); b++; }
@@ -15445,7 +15455,8 @@ async function importPresetsFile(f){
     if (n.fx){ P.fx = P.fx || {}; for (const t in n.fx){ P.fx[t] = P.fx[t] || []; for (const p of n.fx[t]){ p.name = uniqName(P.fx[t], p.name); P.fx[t].push(p); c++; } } }
     if (n.kits){ P.kits = P.kits || []; for (const p of n.kits){ p.name = uniqName(P.kits, p.name); P.kits.push(p); c++; } }
     try { await Promise.all(puts); } catch(e){ console.warn('Couldn’t store an imported sample', e); }
-    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : ''));
+    saveSong(); toast(`Imported ${a} pad and ${b} layer preset${b === 1 ? '' : 's'}.` + (c ? ` Plus ${c} engine, effect or kit preset${c === 1 ? '' : 's'}.` : '')
+      + (left ? ` A song keeps up to 24 kit presets: ${left} left out.` : ''), left ? 8000 : undefined);
   } catch(e){ toast((e && e.message) || 'Couldn’t read that presets file'); }
 }
 
@@ -19467,6 +19478,7 @@ setInterval(() => {
     for (const e of undo.past.concat(undo.future)) if (e && e.j) for (const m of e.j.matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]);
     for (const m of JSON.stringify(S.presets || {}).matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]);
     for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) keep.add(c.ref);
+    try { for (const k of [DSK, KIT_RESCUE]) for (const m of (localStorage.getItem(k) || '').matchAll(/"ref":"([^"]+)"/g)) keep.add(m[1]); } catch(e){ tpLog('default project / rescued kit sample refs', e); }   // the default project and a rescued kit name audio too
     for (const id of [...smpHeld.keys()]) if (!keep.has(id)) smpHeld.delete(id);
     // IRDATA (the decoded impulse responses) is a second reference to the same audio, and was never pruned: every project
     // opened with IRs in it added a few MB that lived until the page reloaded. An id outside `keep` (the current song's IRs,
@@ -19549,8 +19561,8 @@ async function smpSaveGate(capMs, quiet){
   return await askYes(smpGateLoading() ? {title:what + ' not loaded yet', body:what + (pl ? ' have' : ' has') + ' not finished loading, so the file would be saved without ' + (pl ? 'them' : 'it') + '. Wait a moment and save again, or save anyway.'}
     : {title:what + ' could not be found', body:what + (pl ? ' were' : ' was') + ' not found in this browser’s storage: the file would be saved without ' + (pl ? 'them' : 'it') + '. Save anyway?'}, 'Save anyway');
 }
-// Drops stored samples the kit no longer uses (only from this app's own store). Samples the saved kit and song still
-// name count as used (another tab may have saved them), and nothing is dropped while another tab of the app is open:
+// Drops stored samples the kit no longer uses (only from this app's own store). Samples the saved kit, song and default
+// project still name count as used (another tab may have saved them), and nothing is dropped while another tab of the app is open:
 // a second tab loading a kit used to delete the first tab's samples from under it.
 var tabCh = null, tabPeers = 0;
 try { tabCh = new BroadcastChannel('thunderplus-tabs'); tabCh.onmessage = e => { if (e.data === 'ping') tabCh.postMessage('pong'); else if (e.data === 'pong') tabPeers++; }; } catch(e){}
@@ -19563,19 +19575,21 @@ function smpTidy(){
   for (const r of smbRecent()) used.add(r.id);   // SAMPLE BROWSER: RECENT keeps its samples
   try { for (const e of S.irs || []) if (e) for (const c of [e.L, e.R]) if (c && c.ref) used.add(c.ref); } catch(e){}
   try { const P = S.presets || {}; for (const p of P.voices || []) for (const l of (p.v && p.v.layers) || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); for (const p of P.layers || []) if (p.l && p.l.sample && p.l.sample.ref) used.add(p.l.sample.ref); for (const p of P.kits || []) for (const v of p.kit.voices || []) for (const l of v.layers || []) if (l.sample && l.sample.ref) used.add(l.sample.ref); } catch(e){}
-  try { for (const k of [KEY, TK]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
+  try { for (const k of [KEY, TK, DSK, KIT_RESCUE]){ const j = localStorage.getItem(k) || ''; for (const m of j.matchAll(/"ref":"([^"]+)"/g)) used.add(m[1]); } } catch(e){}
   otherTabs().then(busy => { if (busy) return;
     Promise.all([kvGet('bkIndex'), kvGet('rescueIndex')]).then(ix => { for (const l of ix) for (const e of l || []) for (const id of (e && e.refs) || []) used.add(id); return smpDb(); }).then(db => { const tx = db.transaction('smp', 'readwrite'), st = tx.objectStore('smp'), q = st.getAllKeys();
       q.onsuccess = () => { for (const k of q.result) if (!used.has(k)){ st.delete(k); smpStored.delete(k); } }; }).catch(() => {}); });
 }
 // Every autosave goes through here. localStorage is ~5 MB for the whole origin: when a write fails (storage full,
 // private mode, blocked) the app used to carry on silently and the next reload lost the work. Now a banner stays up
-// until a write succeeds again, and tapping it exports the project.
-var storeBad = false;   // var: saveKit() can run before this part of the script
+// until each key that failed has been written again, and tapping it exports the project.
+var storeBad;   // the keys whose last write failed: the banner shows while any is left. var, no initial value: saveKit() can run before this part of the script
 function storeWrite(key, json){
-  try { localStorage.setItem(key, json); if (storeBad){ storeBad = false; const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
+  if (kitHeld && key === KEY) return true;   // (kitRescue: the only copy of an unreadable kit is in that key)
+  try { localStorage.setItem(key, json); if (storeBad && storeBad.delete(key) && !storeBad.size){ const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
   catch(e){
-    if (!storeBad){ storeBad = true; console.warn('Couldn’t save', key, e);
+    if (!storeBad) storeBad = new Set();
+    if (!storeBad.has(key)){ storeBad.add(key); console.warn('Couldn’t save', key, e);
       try { if (!document.getElementById('storeB')){ const b = document.createElement('button'); b.className = 'updb storeb'; b.id = 'storeB'; b.type = 'button';
         b.textContent = 'Can’t save: storage is full · tap to export the project'; b.addEventListener('click', () => { if (typeof saveProj === 'function') saveProj(false); }); document.body.append(b); } } catch(e2){} }
     return false;
@@ -19594,7 +19608,17 @@ function saveKit(){
     if (storeWrite(KEY, JSON.stringify(kitToJSON(true))) && typeof toast === 'function') toastErr('Storage full: kit saved without its samples. Export a kit or project file to keep them.');
   }
 }
-function loadSaved(){ try { const s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); return null; } }
+function loadSaved(){ let s = null; try { s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); return s ? kitFromJSON(JSON.parse(s)) : null; } catch(e){ console.warn('Couldn’t load the saved kit', e); if (s) kitRescue(s); return null; } }
+// An unreadable saved kit is copied aside here, at once: the factory kit that replaces it is saved over it by the first pad edit.
+function kitRescue(raw){ kitUnread = raw; try { localStorage.setItem(KIT_RESCUE, raw); } catch(e){ kitHeld = true; console.warn('Couldn’t copy the unreadable kit', e); } }
+function kitRescueShow(){
+  if (!kitUnread) return;
+  const b = document.createElement('button'); b.className = 'updb storeb'; b.id = 'kitRescueB'; b.type = 'button';
+  b.textContent = 'Your last kit could not be opened, so this is the factory kit. ' + (kitHeld ? 'Kit changes are not saved until you save a copy of yours · tap to save it' : 'Yours is kept · tap to save a copy of it');
+  b.addEventListener('click', async () => { try { const n = 'thunder-unreadable-kit.json', to = await pickOut(n); if (!to) return; await writeOut(to, n, new Blob([kitUnread], {type:'application/json'})); } catch(e){ return toastErr('Couldn’t save that text.'); } kitHeld = false; b.remove(); });
+  document.body.append(b);
+}
+setTimeout(() => { try { kitRescueShow(); } catch(e){ console.warn('kit rescue message', e); } }, 1200);
 // The whole kit as undo keeps it: settings as JSON, samples by id (their audio stays in smpHeld for the session).
 function kitUndoJSON(){ for (const v of kit.voices) try { vSnap(v); } catch(e){} return JSON.stringify(kitToJSON('ref')); }
 // Replaces the kit. Undo puts the previous kit back (one step), samples and all, until the app is closed.
@@ -21584,7 +21608,12 @@ async function rcdOpen2(){
     Object.assign(RCD, {stream:s, src, node, mon, inLat:+st.latency || 0, ctx, nch});
     if (!rcdSet.nchs || typeof rcdSet.nchs !== 'object') rcdSet.nchs = {};
     rcdSet.nchs[rcdSet.input || ''] = nch; rcdSave(); rcdRoute(); if (RCD.ui && RCD.ui.fillCh) RCD.ui.fillCh();
-    tr && tr.addEventListener('ended', () => { toast('Audio input lost'); rcdAbort(); rcdClose(); rcdUi(); });
+    // UNPLUGGED MID-TAKE (A1): as the helper's and the shell's input: a running take is ended here and kept, then the input is closed
+    tr && tr.addEventListener('ended', () => { if (RCD.stream !== s) return;
+      const R = RCD.sync, rec = RCD.on && (!R || R.phase !== 'armed');
+      if (R && R.phase === 'rec') rcdEndAt(ctx.currentTime); else if (R && R.phase === 'armed') rcdAbort(); else if (!R && RCD.on) rcdStop();   // (a take already finishing is left to finish)
+      toast('Audio input lost' + (rec ? ': the take so far is kept' : ''), 6000);
+      const fin = () => { if (RCD.stream !== s) return; if (RCD.on || RCD.sync || RCD.onDone) return void setTimeout(fin, 100); rcdClose(); rcdUi(); }; fin(); });   // (closing now would drop the take still on its way from the worklet)
     return true;
   } catch(e){ s.getTracks().forEach(t => t.stop()); if (RCD.stream === s) rcdClose(); tpLog('recorder', e); toastErr('Couldn’t start recording'); return false; }   // rcdClose: a half-set RCD would make the next open report a dead input as open
 }
@@ -27124,7 +27153,8 @@ function resampleApply(v){
   // Record back to Off, in the song's patch and on every running node, so a new take needs a new Armed.
   try { const m = S.chainPatch && S.chainPatch.modules && S.chainPatch.modules.find(x => x.id === v.id);
     if (m){ m.params = Object.assign({}, m.params, {rec:0}); saveSong();
-      if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } }); } } catch(e){}
+      if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } });
+      const a = chApi(); if (a && a.setParam) a.setParam(v.id, 'rec', 0); } } catch(e){ tpLog('resample: Record back to Off', e); }   // and in the editor, open or hidden (M1): its next save put Armed back, and it recorded over the pad
   if (v.peak < 0.0005){ toast('Resample recorded silence. Is the track playing into it?', 5000); return; }
   const pad = Math.min(v.pad | 0, kit.voices.length - 1), d = Float32Array.from(v.L), d2 = Float32Array.from(v.R);   // STEREO SAMPLES: kept in stereo (was summed to mono)
   const vo = kit.voices[pad]; vo.layers.forEach(L => { L.on = false; }); vo.sel = 0; vo.name = 'Resample ' + v.bars + (v.bars === 1 ? ' bar' : ' bars');
@@ -27766,7 +27796,15 @@ let S = (() => {
 // A song that could not be read is kept three ways before anything can write over it: the song key itself is not written (songStore), a copy goes into IndexedDB as a project the File menu's
 // Restore a backup… lists (never rotated out by the 10 newest backups), and a small one also into a second localStorage key. A message stays on screen until it is clicked.
 function songHash(t){ let h = 0x811c9dc5 >>> 0; for (let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16) + '-' + t.length; }
-function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))); }   // true: stored, or deliberately skipped
+// WHICH PROJECT THE STORED SONG IS (audit D9): the file Save writes to is kept apart from the autosaved song, and two tabs could leave one of each. Both carry this id;
+// a remembered file is only taken back when they match.
+const PJK = 'thunderplus-projlink-v1';
+var projLink = (() => { try { return localStorage.getItem(PJK) || ''; } catch(e){ return ''; } })();
+function projLinkStore(){ try { if ((localStorage.getItem(PJK) || '') !== projLink) localStorage.setItem(PJK, projLink); } catch(e){ tpLog('the project link could not be kept', e); } return true; }
+// keep: the same project under a new id (it was saved to a file here), so the Drive file it is remembered with (audit D2) comes along; without it that memory is left behind.
+function projLinkNew(keep){ const old = projLink; projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (keep) try { const r = JSON.parse(localStorage.getItem('thunderplus-drive-proj-v1') || 'null'); if (r && r.k === old){ r.k = projLink; localStorage.setItem('thunderplus-drive-proj-v1', JSON.stringify(r)); } } catch(e){ tpLog('the project’s Drive file could not be carried over', e); } }
+function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))) && projLinkStore(); }   // true: stored, or deliberately skipped
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'input', 'wheel', 'paste']) addEventListener(ev, () => { START.inT = performance.now(); }, true);   // a deliberate change follows a touch, click or key within a moment
 function songRelease(why){ if (!START.held) return; START.held = false; START.then = (START.then ? START.then + '; ' : '') + 'autosave back on (' + why + ')'; try { tpLog('song autosave released', why); } catch(e){} startShow(); }
 function startHow(how, note){ if (Date.now() - START.t0 < 20000){ START.how = how; START.note = note || ''; } else START.then = note || how; startShow(); }
@@ -27806,15 +27844,15 @@ setTimeout(() => { if (swingConv || scConv) try { saveSong(); } catch(e){ tpLog(
 let sT = 0, sPend = false;   // sPend (12 Nov): a change is waiting for its autosave (the 600 ms timer has not run yet)
 // Undo: every saved change keeps the state before it (up to 200 steps). Changes made by one key or tap
 // (a paste, a cut, a note plus its instrument) settle at the end of that event, so they undo as one step.
-const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false};
+const undo = {past:[], future:[], cur:JSON.stringify(S), busy:false, pend:false, kv:null};   // kv: track voices moved since the last step (setTracks), for the next song step
 globalThis.tpSongNow = () => S;   // (build 699) the ENGINE block's songBpm / songLpb sit outside this IIFE and cannot see S: they ask here
 var recTake = false;   // REC: a live take is under way; its notes become one undo step when it ends (recEndTake)
 let arrKeepOff = 0;   /* 1: keep the scroll as it is, 2: use arrV.top as set */   /* UNDO KEEPS ARRANGE'S VIEW (build 609): undoStep's redraw does not scroll Arrange back to the selection / cursor */
 const UNDO_MAX = 200, UNDO_BYTES = 32e6;   /* UNDO BYTE BUDGET: the 200-step count cap stays; also drop the oldest steps while the past stack's JSON is over ~32 MB (always keeping the newest) */
 function undoTrim(){ const p = undo.past; while (p.length > UNDO_MAX) p.shift(); let n = 0; for (const e of p) n += e && e.j ? e.j.length : 0; while (p.length > 1 && n > UNDO_BYTES){ const e = p.shift(); n -= e && e.j ? e.j.length : 0; } }
 // One step onto the history (build 865, D1): k is the kind (S song, K kit, V pad i, W waves patch), j the state to go back to. A new step ends what could be redone.
-function undoPush(k, j, i){ undo.past.push(i == null ? {k, j} : {k, i, j}); undoTrim(); undo.future = []; }
-function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); try { kitUndoBase(); } catch(e){} }
+function undoPush(k, j, i){ const e = i == null ? {k, j} : {k, i, j}; if (k === 'S' && undo.kv){ e.kv = undo.kv; undo.kv = null; } undo.past.push(e); undoTrim(); undo.future = []; }
+function undoReset(){ undo.past.length = 0; undo.future.length = 0; undo.cur = JSON.stringify(S); undo.kv = null; try { kitUndoBase(); } catch(e){} }
 /* ONE UNDO STEP PER GESTURE (27 Oct, Phase 2): while a pointer is down (a fader, a value or a selection being dragged), the
    changes it makes wait, and become one step when it lets go. A drag of the Mixer's faders made a step per mouse move. */
 let undoHeld = false, undoWant = false, undoQuiet = false;   // undoQuiet: the next snap only takes the state as it is (no step)
@@ -27834,7 +27872,7 @@ function snap(){
     const j = JSON.stringify(S);
     if (undoQuiet) undoQuiet = false;
     else if (undo.cur !== null && j !== undo.cur)undoPush('S', undo.cur);
-    undo.cur = j;
+    undo.cur = j; undo.kv = null;
   });
 }
 // Sound edits (the Synth page, and the bottom panel's instrument controls) share the same history: each pad's last
@@ -27851,8 +27889,8 @@ function kitUndoBase(){
 // Undo keeps samples by id (the audio itself stays in smpHeld), not as base64: a 30 s sample made every undo step
 // 3.7 MB and ~100 ms of work.
 function vSnap(v){ for (const L of v.layers) if (L.sample && L.sample.data){ if (!L.sample.id) L.sample.id = smpId(); smpHeld.set(L.sample.id, L.sample); } return JSON.stringify(voiceToJSON(v, 'ref')); }
-function kitSettle(i){
-  if (undoHeld){ clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); return; }   // ONE GESTURE: not while the pointer is down
+function kitSettle(i, now){
+  if (undoHeld && !now){ clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); return; }   // ONE GESTURE: not while the pointer is down
   const v = kit.voices[i]; if (!v) return; const j = vSnap(v), prev = vUndo.cur[i];
   if (prev != null && j !== prev)undoPush('V', prev, i);
   vUndo.cur[i] = j;
@@ -27860,7 +27898,18 @@ function kitSettle(i){
 function kitSnap(i){
   try { if (undo.busy) return; clearTimeout(vUndo.t[i]); vUndo.t[i] = setTimeout(() => { vUndo.t[i] = 0; kitSettle(i); }, 350); } catch(e){}
 }
-function kitFlush(){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i); } }); }
+function kitFlush(now){ vUndo.t.forEach((h, i) => { if (h){ clearTimeout(h); vUndo.t[i] = 0; kitSettle(i, now); } }); }
+/* Undo / redo of a track-count change with a voice per track: the track voices go back with the song, in the same step (audit D1; they stayed moved and tracks
+   played each other's instruments). ops is what setTracks noted ({P}: the tracks moved, {i, j}: pad i was j), taken back last first. Returns the ops for the way back. */
+function kitMoveBack(ops){
+  const back = [];
+  for (let k = ops.length - 1; k >= 0; k--){ const o = ops[k];
+    if (o.P){ const Q = []; o.P.forEach((was, t) => { Q[was] = t; }); moveTrackPads(kit.voices, Q); back.push({P:Q}); }
+    else { back.push({i:o.i, j:vSnap(kit.voices[o.i])}); kit.voices[o.i] = voiceFromJSON(JSON.parse(o.j)); } }
+  for (let i = 0; i < kit.voices.length; i++){ if (!kit.voices[i]) kit.voices[i] = trackVoice(i - NPAD); dirty[i] = true; cache[i] = null; }
+  growKit(); kitUndoBase(); try { prerender(); } catch(e){ tpLog('prerender after undo', e); }
+  return back;
+}
 function undoStep(dir){
   workT = performance.now();   // (27 Dec, owner) undo / redo is your hand on the song, from any route: FOLLOW's 4 s wait starts again, so it never pulls the cursor to the playhead right after
   if (undoHeld || undoWant){ undoHeld = false; undoWant = false; }   // ONE GESTURE: a waiting step first (below)
@@ -27889,7 +27938,7 @@ function undoStep(dir){
       kit.voices[e.i] = v; changed(e.i); if (miss) resolveSamples(); try { refreshAll(); } catch(_){} } finally { undo.busy = false; }
     const v = kit.voices[e.i]; draw(); return toast(`${dir < 0 ? 'Undo' : 'Redo'}: pad ${hx(e.i)} ${(v && v.name) || ''}`.trim());
   }
-  to.push({k:'S', j:undo.cur}); undo.cur = e.j;
+  const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
   const rowsWas = S.song.map(r => r.join());
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
@@ -27900,6 +27949,7 @@ function undoStep(dir){
   Object.assign(S, n); CH.doc = S.chainPatch || null;
   try { const a = chApi(); if (a && a.chainOnChanged) a.chainOnChanged(); } catch(e){}   // CHAIN OFF: CHN may have changed
   if (chWas !== JSON.stringify(S.chainPatch || null)){ const a = chApi(); let ok = false; if (a && a.setDoc && CH.frame) try { a.setDoc(S.chainPatch); ok = true; } catch(err){ tpLog('undo: chains editor', err); } if (!ok) chainsDropFrame(); }
+  if (e.kv && kit && kit.voices) back.kv = kitMoveBack(e.kv);
   // (31 Oct) the song as it now is: normSong can add what the stored text lacked (fxPre: {}), and a cur that differs from S
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
@@ -30514,7 +30564,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=923', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=924', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -32751,7 +32801,7 @@ function projLooseSet(f, keepMeta){ projUriSet(null); projLoose = f ? {f:String(
 try { const o = JSON.parse(localStorage.getItem(PLK) || 'null'); if (o && typeof o.f === 'string' && typeof o.s === 'string') projLoose = {f:o.f, s:o.s}; } catch(e){ tpLog('the stored file name could not be read', e); }
 const PPK = 'thunderplus-projpath-v1', DTK = 'thunderplus-dirty-v1';
 try { projPath = DESK ? localStorage.getItem(PPK) || null : null; } catch(e){}
-if (!DESK && canFS) kvGet('cur').then(h => { if (h && !projFile){ projFile = h; try { msMeta(); } catch(e){} } });
+if (!DESK && canFS) Promise.all([kvGet('cur'), kvGet('curk')]).then(([h, k]) => { if (h && !projFile && (k || '') === projLink){ projFile = h; try { msMeta(); } catch(e){} } });
 const projLabel = () => projPath ? projPath.split(/[\\/]/).pop() : projFile ? projFile.name : '';
 const projTitle = () => projLabel() || (projLoose && projLoose.s === S.name ? projLoose.f : '');
 /* THE SONG'S NAME FROM ITS FILE (14 Nov, owner: "the program still thinks every track I load is called 'song 1' instead of the file name"): a song still
@@ -32762,7 +32812,8 @@ const fileSongName = f => String(f == null ? '' : f).split(/[\\/]/).pop().replac
 function projSet(path, handle){
   projPath = path || null; projFile = handle || null; projLooseSet(null, true);
   try { if (DESK){ if (projPath) localStorage.setItem(PPK, projPath); else localStorage.removeItem(PPK); } } catch(e){}
-  if (!DESK && canFS) kvSet('cur', projFile || null);
+  projLinkNew(true); try { songStore(); } catch(e){ tpLog('the song could not be stored with its file', e); }   // the song and its file are stored as a pair (audit D9)
+  if (!DESK && canFS){ kvSet('cur', projFile || null); kvSet('curk', projLink); }
   if (projPath || projFile) recentAdd({name:projLabel(), path:projPath, h:projFile});
   try { msMeta(); } catch(e){}   // the notification's title follows the file
   try { dirtyShow(); } catch(e){}   // and so does the window title (Save as: setDirty ran before the file changed)
@@ -32781,18 +32832,22 @@ function dirtyShow(){
     const b = $('bFile'); if (b){ b.classList.toggle('dirty', projDirty); b.title = 'File: new, open, save, share, render and export' + (projDirty ? ' · the project has unsaved changes' : ''); } } catch(e){}
 }
 // Before anything replaces the song: true when that's fine (nothing unsaved, it was saved now, or the person chose not to).
-// A backup of what was there is made either way, so even "Don't save" can be brought back (File ▾ → Restore a backup…).
+// "Don't save" goes on only once a backup of what was there is written, so it can be brought back (File ▾ → Restore a backup…).
 async function okToLeave(what){
   if (!projDirty) return true;
   // CLEARER (owner, 6 Nov: closing with recorded samples "pops up a very confusing message"; it read "…, and closing the app
   // replaces it"): says what isn't saved (new samples, or song changes) and what's about to happen, and asks to save
   const nm = '“' + (S.name || 'Song') + '”', lbl = projLabel() ? ' (' + projLabel() + ')' : '';
-  const i = await askPick(smpNew
+  let i = await askPick(smpNew
     ? {title:'You have unsaved samples', body:'Samples you recorded or loaded aren’t saved in a project file yet. Save the project' + lbl + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'}
     : {title:'Save changes to ' + nm + '?', body:'The project has changes that aren’t saved in a file yet' + lbl + '. Save the project' + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'},
     ['Save project', 'Don’t save']);
+  while (i === 1){
+    if (await backupNow(true)) return true;
+    i = await askPick({title:'No backup was made', body:'The backup of ' + nm + ' couldn’t be written (the browser’s storage may be full, or samples are still loading), so nothing has been replaced. Save the project to a file, try the backup again, or go on without one.'}, ['Save project', 'Try the backup again', 'Go on without a backup']);
+    if (i === 2) return true;   // said in so many words: a browser with its storage blocked could otherwise never leave without a file
+  }
   if (i < 0) return false;
-  if (i === 1){ await backupNow(true); return true; }
   return await saveProj(false);
 }
 const guardLeave = (what, fn) => async () => { if (await okToLeave(what)) fn(); };
@@ -32800,7 +32855,6 @@ const guardLeave = (what, fn) => async () => { if (await okToLeave(what)) fn(); 
 /* DEFAULT SONG (owner, 1 Nov): File ▾ → Save as default song keeps this song (tracks, buses, chains, effects, mixer,
    tempo, its phrases and all) on this device; New song then starts from it instead of the blank one. The kit is not part of
    it, as New song never touches the kit. Forget the default song goes back to the blank one. */
-const DSK = 'thunderplus-default-song-v1';
 const defSongTxt = () => { try { return localStorage.getItem(DSK); } catch(e){ return null; } };
 function defSongItems(){
   const has = !!defSongTxt();
@@ -32887,6 +32941,7 @@ async function saveProj(as){
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); }
     if (!await deliverProj()) return false; setDirty(false); return true;
+  } catch(e){ tpLog('save', e); toastErr('Couldn’t save: ' + ((e && e.message) || e), 8000); return false;   // (E3: it used to go unseen; still unsaved)
   } finally { saving = false; smpB64Mode = null; }
 }
 // A project's text → the song (and kit). where: {path, h} of the file it came from, or nothing (a backup, a picked file
@@ -32957,6 +33012,12 @@ const driveFolderName = () => drv.folderName || (driveChosen() || {}).name || DR
 const driveSeenSet = (id, mt) => { try { const o = driveSeenGet(); o.seen = o.seen || {}; o.seen[id] = mt; localStorage.setItem(DRIVE_LS, JSON.stringify(o)); } catch(e){} };
 const driveAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const driveQ = x => String(x).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+// THE DRIVE FILE THIS PROJECT IS (audit D2): the one it was opened from or last saved to is the only one replaced without asking. A device setting, not part of the song:
+// {id, f: the folder it was in, k: the project's link id}, so New project, opening another project or choosing another folder leaves it behind.
+const DRIVE_PROJ = 'thunderplus-drive-proj-v1';
+const driveLink = () => typeof projLink === 'string' ? projLink : '';
+const driveProjGet = () => { try { const r = JSON.parse(localStorage.getItem(DRIVE_PROJ) || 'null'); return r && r.id && r.k === driveLink() ? r : null; } catch(e){ return null; } };
+const driveProjSet = (id, f) => { try { localStorage.setItem(DRIVE_PROJ, JSON.stringify({id, f, k:driveLink()})); } catch(e){ tpLog('the project’s Drive file could not be remembered', e); } };
 class DriveErr extends Error { constructor(m, status, quiet){ super(m); this.status = status; this.quiet = !!quiet; } }
 // The sign-in script, injected once (File ▾ opening starts it, so it is ready before the click that needs the popup).
 function driveLoadGsi(){
@@ -33037,29 +33098,50 @@ async function driveRun(fn){
   try { return await fn(); }
   catch(e){ if (e && e.quiet) return toast(e.message); try { toastErr((e && e.message) || 'Google Drive didn’t work.', 6000); } catch(_){} }
 }
+// The remembered file as Drive has it now; null when there is none, it is in the trash or gone, or it was remembered in another folder.
+async function driveProjFile(fid){
+  const r = driveProjGet(); if (!r || r.f !== fid) return null;
+  let g; try { g = await driveJson(DRIVE_API + '/' + r.id + '?fields=' + encodeURIComponent('id,name,modifiedTime,trashed,capabilities/canEdit') + '&supportsAllDrives=true'); }
+  catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; return null; }
+  return g && g.id && !g.trashed ? g : null;
+}
 async function driveSave(){
   await driveToken();   // first, so the sign-in popup is still inside the click
   flushSong(); await presetSmpFill();
   if (!await smpSaveGate()) return;
-  const name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
-  const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
-  const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
-  const mine = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
-  if (mine){
-    const seen = (driveSeenGet().seen || {})[mine.id];
-    if (!seen || Date.parse(mine.modifiedTime) > Date.parse(seen)){
-      if (!await askYes({title:'Replace the newer copy on Drive?', body:name + ' on Drive was saved ' + driveAgo(Date.parse(mine.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+  const song = typeof S === 'undefined' ? null : S, name = projName(), blob = projBlob(), fid = await driveFolderId(), fn = driveFolderName();
+  const done = j => { driveSeenSet(j.id, j.modifiedTime); if (song === (typeof S === 'undefined' ? null : S)) driveProjSet(j.id, fid); };   // not when another project was opened while this one uploaded
+  const known0 = await driveProjFile(fid), known = known0 && known0.name === name ? known0 : null;   // a renamed project is a new file, as it always was (a version saved under a new name must not replace the old one)
+  let target = null, readOnly = false;
+  if (known){
+    if (!known.capabilities || !known.capabilities.canEdit) readOnly = true;
+    else {
+      const seen = (driveSeenGet().seen || {})[known.id];
+      if (!seen || Date.parse(known.modifiedTime) > Date.parse(seen)){
+        if (!await askYes({title:'Replace the newer copy on Drive?', body:known.name + ' on Drive was saved ' + driveAgo(Date.parse(known.modifiedTime)) + (seen ? ', after the copy this device last saw.' : ', and this device hasn’t seen it.') + ' Saving replaces it.'}, 'Replace')) return;
+      }
+      target = known;
     }
+  } else {   // a same-named file this project did not come from may be another song (every new project is "Song 1"): ask
+    const q = "'" + fid + "' in parents and name='" + driveQ(name) + "' and trashed=false";
+    const L = await driveJson(DRIVE_API + '?q=' + encodeURIComponent(q) + '&orderBy=' + encodeURIComponent('modifiedTime desc') + '&fields=' + encodeURIComponent('files(id,name,modifiedTime,capabilities/canEdit)'));
+    const other = ((L && L.files) || []).find(f => f.capabilities && f.capabilities.canEdit);
+    if (other){
+      const k = await askPick({title:name + ' is already on Drive', body:'It was saved ' + driveAgo(Date.parse(other.modifiedTime)) + ', and this project wasn’t opened from it or saved to it here. Keep both, or replace that file?'}, ['Keep both', 'Replace it']);
+      if (k < 0) return;
+      if (k === 1) target = other;
+    }
+  }
+  if (target){
     let r = null;
-    try { r = await driveFetch(DRIVE_UP + '/' + mine.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
-    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
-    if (r){ const j = await r.json(); driveSeenSet(j.id, j.modifiedTime); return toast('Saved ' + name + ' to Drive (' + fn + ').'); }
+    try { r = await driveFetch(DRIVE_UP + '/' + target.id + '?uploadType=media&fields=id,modifiedTime', {method:'PATCH', headers:{'Content-Type':'application/json'}, body:blob}); }
+    catch(e){ if (!e || (e.status !== 403 && e.status !== 404)) throw e; readOnly = true; }   // a file this app didn't make (synced by Drive for desktop) can be read, not changed: a new copy is made
+    if (r){ done(await r.json()); return toast('Saved ' + target.name + ' to Drive (' + fn + ').'); }
   }
   const bd = 'tpdrive' + Date.now();
   const body = new Blob(['--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({name, parents:[fid]}) + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n', blob, '\r\n--' + bd + '--'], {type:'multipart/related; boundary=' + bd});
-  const j = await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body});
-  driveSeenSet(j.id, j.modifiedTime);
-  toast(mine ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', mine ? 6000 : undefined);
+  done(await driveJson(DRIVE_UP + '?uploadType=multipart&fields=id,modifiedTime', {method:'POST', headers:{'Content-Type':'multipart/related; boundary=' + bd}, body}));
+  toast(readOnly ? 'Saved ' + name + ' to Drive (' + fn + ') as a new copy (the old one is read-only to this app).' : 'Saved ' + name + ' to Drive (' + fn + ').', readOnly ? 6000 : undefined);
 }
 async function driveList(n){
   const fid = await driveFolderId();
@@ -33070,7 +33152,7 @@ async function driveList(n){
 async function driveOpenFile(f){
   const r = await driveFetch(DRIVE_API + '/' + f.id + '?alt=media');
   const file = new File([await r.blob()], f.name, {type:'application/json'});
-  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
+  if (await openProjectFile(file)){ driveSeenSet(f.id, f.modifiedTime); driveProjSet(f.id, drv.folder); toast('Opened ' + f.name + ' from ' + driveFolderName() + ' (saved ' + driveAgo(Date.parse(f.modifiedTime)) + ')'); }
 }
 async function driveOpenLatest(){
   await driveToken();
@@ -33168,7 +33250,7 @@ async function backupNow0(force){
     idx.unshift({k, at:Date.now(), name:S.name || 'Song', kb:Math.round(text.length / 1024), refs});
     while (idx.length > BK_N){ const o = idx.pop(); await kvDel(o.k); }
     if (!await kvSet('bkIndex', idx)) throw new Error('the browser would not store the backup list');
-    bkBad = false;
+    bkBad = false; return true;   // true: written (okToLeave waits for it)
   } catch(e){ bkDirty = true; tpLog('backup failed', e); if (!bkBad){ bkBad = true; toastErr('Backups are failing. Export a project file to keep your work (File → Save).', 8000); } }
 }
 setInterval(() => { if (!rendering && !tp.on) backupNow(false); }, BK_MS);   // not mid-render or while playing (a big kit takes a moment)
@@ -33188,7 +33270,8 @@ async function restoreBackup(){
 // DESKTOP APP: closing the window asks first when there are unsaved changes; a .thunder file opened from the desktop
 // (double-click, or dropped on the app's icon) arrives here by path.
 if (DESK_APP){
-  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = true; try { ok = await okToLeave('closing the app'); } catch(e){} DESK_APP.closeReply(ok); }); } catch(e){}
+  // FAIL CLOSED (E3): an error while saving or asking keeps the app open and says why; it used to close with nothing saved
+  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = false; try { ok = await okToLeave('closing the app'); } catch(e){ tpLog('unsaved changes check (close)', e); toastErr('The app stays open: something went wrong before closing (' + ((e && e.message) || e) + ').', 8000); } DESK_APP.closeReply(ok); }); } catch(e){ tpLog('close question hook', e); }
   try { DESK_APP.onOpenPath(async p => { if (!await okToLeave('opening ' + String(p).split(/[\\/]/).pop())) return; startHow('file', String(p).split(/[\\/]/).pop()); const r = await DESK.read(p); if (r && r.text != null) loadProjText(r.text, r.name, {path:r.path, file:true}); else toastErr('Couldn’t open ' + p + (r && r.error ? ': ' + r.error : '')); }); } catch(e){}
   try { DESK_APP.ready(); } catch(e){}
 }
@@ -33506,7 +33589,7 @@ function irsUI(sec){
   }
   sec.append(box);
 }
-function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
+function setSong(s, msg){ songRelease('a song was opened'); tStop(true); lpSelClear(); tp.paused = null; freeBt = 0; pendPlace = null; try { sectPicked = -1; } catch(e){} try { lastChord = null; lastOff = null; } catch(e){}   /* (14 Nov: a chord picked up in the old song is not dropped into the new one) */   /* (12 Nov: a phrase waiting in the old song must not follow into the new one) */ irsAdopt(s); S = s; if (NCON()) NC().newSong(ncPadApi()); setTimeout(() => { try { irsResolve(); } catch(e){ tpLog('could not load the song’s impulse responses', e); } }, 0); swingNote(); scNote(); setTimeout(mstSync, 0); try { projLinkNew(); } catch(e){} try { projSet(null, null); } catch(e){ projFile = null; } resetCursors(); last.sect = last.phrase = 0; phraseToCursor(); CH.doc = S.chainPatch || null; chainsDropFrame(); if (rt) rtResync({patch:true, route:true}); saveSong(); draw(); try { shPart = []; shapeSoon(); } catch(e){} if (msg) toast(msg); try { PumpFX.clearLast(); PumpFX._notifyAll('load'); } catch(e){} }
 
 /* ---------- views ---------- */
 const MID = ['song', 'sect', 'phrase', 'inst'], VIEWS = ['song', 'sect', 'phrase', 'inst', 'mixer', 'fx', 'mod', 'project'], GRIDV = new Set(['song', 'sect', 'phrase']);
@@ -33595,7 +33678,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 923;
+const BUILD = 924;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -33928,7 +34011,7 @@ function ntrPlan(n0, m0, n1, m1, h0, holds){
 const ntrPerm = (n0, m0, n1, m1, h0, holds) => { const r = ntrPlan(n0, m0, n1, m1, h0, holds); return r ? r.P : null; };
 // Does slot t of song Sx hold anything the person made? Notes in any song row's phrases (through its chains), a non-default mixer strip, effects, a chain, a voice of its own (a voice per track),
 // Perform data (LFOs, locks, scene / macro targets, parts naming it), or another track pointing at it (a side-chain source, a Track In / Chain Out / SCIN pick). An empty one may be overwritten.
-function trackHolds(Sx, t){
+function trackHolds(Sx, t, noVoice){   // noVoice: for a caller that leaves the track's voice alone (dupTrack)
   if (!Sx || !(t >= 0 && t < NT)) return false;
   const m = Sx.mix && Sx.mix[t], d = freshMix(); if (m) for (const k in d) if (m[k] != null && m[k] !== d[k]) return true;
   for (const r of Sx.song || []){ const cid = r ? r[t] : -1; if (cid >= 0){ const ch = Sx.chains && Sx.chains[cid]; if (ch) for (const q of ch){ const p = q && q[0] >= 0 ? Sx.phrases[q[0]] : null; if (p && p.some(w => w.some(v => v >= 0))) return true; } } }
@@ -33952,7 +34035,7 @@ function trackHolds(Sx, t){
     if ((mo.type === 'trackIn' || mo.type === 'chainOut') && +q.track === t + 1) return true;
     if (q.sck != null && sckTrack(q.sck) === t) return true;
     if (mo.type === 'scin' && +q.src === t + 1) return true; }
-  try { if (vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
+  try { if (!noVoice && vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
     const nj = v => { const j = voiceToJSON(v); j.name = ''; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
     if (![false, true].some(po => nj(trackVoiceOf(t, po)) === mine)) return true; } } catch(e){ return true; }
   return false;
@@ -34016,12 +34099,12 @@ function ntrRemap(P){
     if ((m.type === 'trackIn' || m.type === 'chainOut') && +p.track >= 1 && +p.track <= NT) p.track = tN((p.track | 0) - 1) + 1;
     if (+p.sck > SCK_SEND) p.sck = sck(+p.sck);
     if (m.type === 'scin' && +p.src >= 1 && +p.src <= NT) p.src = tN((p.src | 0) - 1) + 1; }
-  if (vtrk && kit && kit.voices){ const V = kit.voices, c = V.slice(), nv = [];
-    for (let t = 0; t < NT && NPAD + t < c.length; t++) nv.push(NPAD + P[t] < c.length ? c[NPAD + P[t]] : null);
-    nv.forEach((v, t) => { V[NPAD + t] = v; }); while (V.length && V[V.length - 1] === null) V.pop();
-    return tN; }
+  if (vtrk && kit && kit.voices) moveTrackPads(kit.voices, P);
   return tN;
 }
+/* The track voices (pads NPAD + t) of list A, moved as the tracks were: P[new] = old. All NT numbers, not only the ones A already reaches: a track moving
+   up past the end of the kit lost its voice (audit D1). A number left without one is null (the caller makes a new voice). */
+function moveTrackPads(A, P){ const c = A.slice(); for (let t = 0; t < NT; t++) A[NPAD + t] = NPAD + P[t] < c.length ? c[NPAD + P[t]] : null; while (A.length && A[A.length - 1] == null) A.pop(); }
 // setTracks(mono, poly): the song gets `mono` mono and `poly` poly tracks (each at least 1; 8 to 24 / 32 in all). One undo step (everything below is one saveSong). Returns {why, tN}: why is '' when it was done,
 // else the reason it was refused (nothing changed; the Settings rows show it); tN maps an old track number to its new one. Nothing is ever deleted: a count that shrinks parks its last tracks (ntrPlan), and
 // one that grows takes its own kind back first; it may not take a hidden track of the other kind that holds something (tracksCheck). S.nmono / S.hmono are stored only when the split needs them.
@@ -34031,7 +34114,9 @@ function setTracks(mono, poly){
   const n0 = ck.n0, m0 = ck.m0, n1 = ck.n1, m1 = mono;
   let tOut = null;   // (MORE TRACKS, 4 Nov: the old → new track numbers, for dupTrack)
   const tidWas = S.tid;
-  if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
+  const voiced = vtrk && kit && kit.voices && (n1 !== n0 || m1 !== m0), kv = [];   // (a voice per track: what happens to the track voices is noted for undo)
+  if (voiced) kitFlush(true);   // a sound edit still settling belongs to the number its pad has now
+  if (n1 !== n0 || m1 !== m0){ const P = ck.plan.P; if (voiced) kv.push({P}); { const tN = ntrRemap(P); tOut = tN; cTrack = tN(cTrack); if (cs.song.x !== MT) cs.song.x = tN(cs.song.x); cs.mixer.x = tN(cs.mixer.x); if (cFxT < NT) cFxT = tN(cFxT); tp.paused = null; busPlanH = null;
     // the sound follows the tracks (owner, 31 Oct: a new track kept the delay of the track that had been at its number)
     if (rt) try { rtResync({patch:true, pump:true, route:true}); } catch(e){ tpLog('tracks: re-routing the sound', e); }
     try { CH.doc = S.chainPatch || null; chainsDropFrame(); } catch(e){}
@@ -34041,11 +34126,12 @@ function setTracks(mono, poly){
   /* A track that took an OVER slot (a hidden slot of the other kind, empty by trackHolds, which counts either kind's stock voice as empty) may still hold that other kind's stock voice: a poly track would play the mono
      drum one-shot, a mono track the poly saw. Give it its own kind's voice. A voice somebody made is never touched (trackHolds would have refused the slot). (CodeRabbit, #145) */
   if (vtrk && kit && kit.voices && (n1 !== n0 || m1 !== m0)) for (const o of ck.plan.over){ const i = ck.plan.P.indexOf(o.t), v = i >= 0 && i < n1 ? kit.voices[NPAD + i] : null, poly = !o.mono;
-    if (v && voiceIsStock(v, i, !poly)) kit.voices[NPAD + i] = trackVoiceOf(i, poly); }
+    if (v && voiceIsStock(v, i, !poly)){ kv.push({i:NPAD + i, j:vSnap(v)}); kit.voices[NPAD + i] = trackVoiceOf(i, poly); } }
   if (vtrk && (n1 !== n0 || m1 !== m0)){ kit.voices.forEach((v, i) => { if (v === null) kit.voices[i] = trackVoice(i - NPAD); }); for (let i = 0; i < kit.voices.length; i++){ dirty[i] = true; cache[i] = null; } }
   if (cTrack >= n) cTrack = n - 1; if (cs.song.x >= n && cs.song.x !== MT) cs.song.x = n - 1; if (cs.mixer.x >= n) cs.mixer.x = n - 1;
   // A new track instantiates its voice before the redraw, so the kit keeps one-to-one voice/track parity.
   if (vtrk) growKit();
+  if (voiced){ undo.kv = (undo.kv || []).concat(kv); kitUndoBase(); }   // the pads' settled states move with them, and the next song step carries the move
   /* The counts changed: every pad's render was dropped above, and nothing made them again until a note needed one, which while the
      song plays means that note is silent (owner, 15 Nov: "added a new poly track with an instrument, but when I played it nothing
      played until second pass"). Start the renders now, in the Worker. */
@@ -36012,7 +36098,7 @@ function dupPattern(){
   toast(`Duplicated ${made} block${made > 1 ? 's' : ''} as unique copies, row${h > 1 ? 's ' + rS(at, 3) + '–' + rS(at + h - 1, 3) : ' ' + rS(at, 3)} · rows below moved down`);
 }
 // The pattern editor's Duplicate Track: Thunder's tracks are fixed, so the copy goes into the next track to the right of the
-// same kind (mono or poly) that has nothing on the song. It gets the volume, pan, sidechain-out and the track's effects
+// same kind (mono or poly) that has nothing on the song and holds nothing (trackHolds). It gets the volume, pan, sidechain-out and the track's effects
 // (not mute or solo); with notes, every block of the track too, as unique copies on the same rows (block mutes kept).
 // chains isn't copied: its patch is one for the whole song.
 // tAt: the track to copy (the Song / Arrange right-click menu's block), else the screen's own track.
@@ -36020,16 +36106,18 @@ function dupTrack(notes, tAt){
   const isMaster = tAt != null ? tAt === MT : tv === 'mixer' ? onMasterCell() : tv === 'fx' || tv === 'mod' ? cFxT >= MT : cTrack === MT;
   if (isMaster) return toast('The master can’t be duplicated.');
   let t = tAt != null ? tAt : dkTrack(), PF = polyFrom(), poly = t >= PF, end = poly ? ntr() : PF;
-  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
-  let to = free(), grew = false;
+  // Free: no block, and nothing else of its own either (audit D5: a bus, or a track with only effects, chains or mixer settings, was overwritten). Its voice stays
+  // where it is, so a voice alone doesn't count: with a voice per track the factory kit's pads would leave no track free.
+  const free = () => { for (let u = t + 1; u < end; u++) if (S.song.every(row => row[u] < 0) && !trackHolds(S, u, true) && !(notes && busTrack(u))) return u; return -1; };   // (12 Nov, owner: with notes, never onto a bus)
+  let to = free(), grew = 0;
   // MORE TRACKS (owner, 4 Nov: "create a track of the type you're trying to duplicate rather than ask where to go"; "ok if it
   // created a mono and poly track"): with no empty track of its kind to the right, MONO and POLY TRACKS each go up by one (setTracks; refused with its reason when
   // the song is full or a hidden track in the way holds something) and the copy goes into the new one. At the most tracks there are, it says so.
-  if (to < 0){
+  // A hidden track that comes back may hold something: then up by one more, until an empty one turns up.
+  while (to < 0){
     const n0 = ntr(), most = vtrk ? 24 : NT;
     if (n0 + 2 > most) return toast(`No empty ${poly ? 'poly' : 'mono'} track right of track ${d2(t + 1)}, and the song is at its track limit (${most})`);
-    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew = true;
-    if (to < 0) return toast(`Couldn’t make room for a copy of track ${d2(t + 1)}.`);
+    const r = setTracks(PF + 1, n0 - PF + 1); if (r.why) return toast(r.why, 5000); const tN = r.tN; t = tN(t);   /* one of each kind, whatever the split (the half rule gives the same as TRACKS + 2) */ PF = polyFrom(); poly = t >= PF; end = poly ? ntr() : PF; to = free(); grew++;
   }
   const a = S.mix[t], b = S.mix[to]; b.vol = a.vol; b.trim = a.trim; b.pan = a.pan; b.sc = a.sc;   // trim: GAIN STAGING
   S.tfx[to] = clone(S.tfx[t] || freshFxSlots());
@@ -36046,7 +36134,7 @@ function dupTrack(notes, tAt){
   draw();
   const extra = notes ? (made < want ? ` and ${made} of ${want} blocks (no free sects or phrases left)` : want ? ` and its ${made} block${made > 1 ? 's' : ''}, as unique copies` : ' (it has no blocks yet)')
     : ` · no notes (${keyHint('mod+alt+D')} brings them too)`;
-  toast((grew ? `The song has ${ntr()} tracks now (a mono and a poly track added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
+  toast((grew ? `The song has ${ntr()} tracks now (${grew > 1 ? grew + ' mono and ' + grew + ' poly tracks' : 'a mono and a poly track'} added). ` : '') + `Track ${d2(t + 1)} duplicated to track ${d2(to + 1)} with its trim, volume, pan and effects${extra}.` + (S.chainOn[t] ? ' chains isn’t copied.' : ''), grew ? 6000 : undefined);
 }
 // CLN↓ (command row, Ctrl/⌘+Shift+C) on the song: the block under the cursor, or every block in the
 // selection, is cloned into new, unique numbers on the row(s) just below; the cursor follows.
@@ -45556,6 +45644,13 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [924, '28 Dec', ['Save to Drive no longer replaces a different song that has the same name: it asks (Keep both / Replace it), and remembers which Drive file a project is',
+    'A kit slot per track: changing MONO / POLY TRACKS no longer loses the sound of a track that moves past the end of the kit, and Undo / Redo of the change put every track’s sound back',
+    'Duplicate track no longer takes a bus, or a track that only has effects, chains or mixer settings, as free',
+    'Recording: if the input goes away mid-take, the take so far is kept',
+    'chains Resample no longer arms itself again after a take',
+    'Samples and impulse responses only your default project uses are no longer cleared away',
+    '“Don’t save” goes on only once the backup is really written; the desktop app stays open when saving on close fails; a kit that cannot be read is kept as a copy; preset import stops at 24 kit presets and says so']],
   [923, '28 Dec', ['Computers: picking from the Edit menu with the mouse no longer leaves an error behind in the log']],
   [922, '28 Dec', ['Computers: the top bar fits on one row, the bottom panel is a one-line bar until the track has an effect (FOLD and EXPAND are remembered), the key hints are behind ? (Settings › Screen › KEY HINTS pins them), and Pattern view shows more rows and tracks on a large screen.', 'Computers: the Edit menu fits the window, with submenus for Rows, Song blocks, Track, Make, Move and Play. On a short window the Synth page draws the waveform behind the Shape, and the spectrum and the dogs show there too.', 'Folded phone: the Mixer uses the full width, FX shows all 8 slots with + ADD EFFECT, and Inst has taller rows.', 'Unfolded phone: larger text in Phrase and wider strips in the Mixer. In Flat grip, the folder, settings, play and CPU buttons stay in one place on every screen. Half open with Flex with Arrange, the Synth page keeps clear of the hinge.']],
   [921, '28 Dec', ['In the native apps the playback report’s list of sounds the page still plays itself now survives closing the app, so one report covers several days.']],
