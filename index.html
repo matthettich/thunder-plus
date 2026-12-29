@@ -30827,7 +30827,7 @@ function livePush(i){ dryLiveEdit(i); const v = kit.voices[i], vx = isVoxV(v), l
       if (ch.length){ b.fileRef = fs; b.node.port.postMessage({set:p}); for (const sl of ch) b.node.port.postMessage({file:fs[sl] ? {d:fs[sl].data, sr:fs[sl].sr, slot:sl} : {d:null, slot:sl}}); } else b.node.port.postMessage({set:p}); } catch(e){ tpLog('bass voice parameters to the worklet', e); } }   // the pad's own sounds (FREEZE, ZIP, PRISM, BREAK): a file only when it changed
 const MW_URL = 'master-worklet.js?v=9', mwLoad = new WeakMap();
 let mwAgain = false;   // once a load has failed, a retry reads the file itself (from the offline cache too) and loads that copy
-const mwAdd = ac => !mwAgain ? ac.audioWorklet.addModule(MW_URL) : fetch(MW_URL).then(async r => { if (!r.ok) throw new Error('master module ' + r.status); await addModuleSrc(ac, await r.text()); });
+const mwAdd = ac => !mwAgain ? ac.audioWorklet.addModule(MW_URL) : fetch(MW_URL).then(async r => { if (!r.ok) throw new Error('master module ' + r.status); const mwSrc = await r.text(); await addModuleSrc(ac, mwSrc); });   // (mwSrc: master-worklet.js, fetched whole)
 function mwReady(ac){ if (!mwLoad.has(ac)){ const go = ac.audioWorklet && !wkOff(ac), pr = go ? mwAdd(ac).then(() => true, e => { tpLog('master module', e); mwAgain = true; wkRetry(mwLoad, ac); return false; }) : Promise.resolve(false); mwLoad.set(ac, pr); if (go) wkNote(ac, 'master'); } return mwLoad.get(ac); }
 const mstSet = M => ({sup:M.sup, comp:M.comp, lim:M.lim});
 const mstNeedsWk = M => M.sup.on || M.comp.on || M.lim.on;
