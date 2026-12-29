@@ -4,7 +4,7 @@ Pick-up notes for continuing this work in a later session. Read this together wi
 [`README.md`](README.md) (the app's own docs) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 Keep this file up to date at the end of a work session.
 
-## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 922 (the GUI audit's mockups, pairs 1 to 5 and 7 to 13); native = 921 until its sync; main = 856
+## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 923 (922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
 - **28 Dec, 14:30: a code audit found 59 bugs; nothing is fixed.** The plan is "Code audit (28 Dec 2026)" below, with `docs/audits/2026-12-28-code-audit.md`. It starts on his word, when his other agent is done; Fable leads and reviews, sub agents build.
 - **28 Dec, 11:00: he sent the N6 prompt with the report and the results still blank; nothing in it has been started.**
@@ -15,7 +15,7 @@ Keep this file up to date at the end of a work session.
 - **Not tested by anyone yet:** N4 and N5 on a real phone (how fast a long file starts; how long a big preset takes to get in, and the page's memory with a font of hundreds of MB), and an output device changed in the middle of a sample (an engine reset is tested).
 - **Waits for his word** (from the N5 audit, `docs/port/OWN-FONTS.md` on `native`): a bigger pad budget on phones that have the memory (128 MB now); NOTES FROM natively (150 to 200 lines of audio-thread code; BOUNCE with NOTES FROM hears no notes natively today, with no message).
 - **Live chips: planned, not built** (not low risk): `docs/LIVE-CHIPS-NATIVE-PLAN.md`. Their render plays in the native apps, as before. Waits for his word.
-- **Branches:** `beta` = build 922. `native` = page build 921, then 922 once its sync PR is merged (no new hello caps since N5). `main` = build 856. Nobody asked for `main`: do not touch it.
+- **Branches:** `beta` = build 923. `native` = page build 921, then 923 once its sync PR is merged (no new hello caps since N5). `main` = build 856. Nobody asked for `main`: do not touch it.
 - **The rolling test links follow `native`:** each push to it builds and replaces `android-beta-test` and `desktop-native-test`.
 - **The 18 Dec review PRs are settled** (#1044, merged with #1047): every fix of #912 and #913 went in except **D-10 on Mac** (freeing a parked CoreMIDI context: it could race a callback in flight; native's parking stays). #914 left out: native has a newer fix. A review of the carried fixes found two faults in #912's own Stop fix, repaired there: a restored FXV value could land on a newer effect edit, and an FXV booked ahead outlived Stop. Never fixed by those PRs, still open: Song IR 1 to 4 silent natively, D-05, D-06, D-08, D-09, A-06, A-07, A-08, A-11. #912, #913 and #914 are closed (26 Dec, his word).
 - **Held drum keys on a track ring out on the native engine** (owner, 26 Dec: "Ring out"): build 910, page only. The N3 prompt's line about it is settled.
@@ -97,6 +97,7 @@ Owner: "do everything but pair 6" (6 = the folded song strip, 8 tracks at a time
 - **Decided without the owner:** the panel never opens under the pointer in mid-press (`deckOpenWait`); adding an effect opens the panel even after FOLD; pressing right on an empty folded FX slot lands on EQ WINDOW, since ADD TO SLOT is gone there; TEXT SIZE in the computer Pattern view counts from its new default; 6 whole tracks at 11 px on a laptop.
 - **Lesson: no `:has()` that starts at `body` or a tracker header.** Two such rules made every redraw recheck the whole page, up to 5 times slower on the Song screen while playing. They are classes now (`body.fxno`, `.thl.haspv`). Found by `tests/loop-queue-cursor.test.js`.
 - **Lesson: check a new function's name.** A second `instFit` silently replaced the first (now `instRowsFit`).
+- **Build 923:** a hover still waiting (220 ms) when an Edit item was picked reached into the closed menu: an error in the log, nothing lost. Found by the desktop menu sweep on the native sync, which `beta`'s checks do not run: run `tests/sweep/menus.mjs` before merging menu work. The sweep opens the bottom panel before it looks for the VOL fader.
 - Not checked: a real phone or computer window, every skin by eye, TEXT SIZE above 100 % on every screen.
 - Owner's punch list:
   - [ ] **Computer**, Phrase, window 1280 x 720 or larger: one-row top bar, KEY beside TRANSP, all 32 rows, a one-line panel on an empty track. Add an effect: it opens. FOLD: it closes, also after a restart. (922)

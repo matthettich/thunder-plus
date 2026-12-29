@@ -114,3 +114,13 @@ test('1280x720 Mixer: the spectrum is on by default and no words are under 11 px
     assert.equal(await t.ev('stage'), 'off'); assert.equal(await t.ev('dkMiniOn'), false); assert.equal(await t.ev("$('tKeyTrans').classList.contains('tsong')"), true);
   } finally { await t.B.close(); }
 });
+
+test('EDIT: a pick made while a hover still waits (220 ms) closes the menu and leaves no error (build 923)', opt, async () => {
+  const { boot, app } = await import('./sweep/ui-lib.mjs'); const B = await boot({ width: 1280, height: 720, storage: { 'thunderplus-platform-v1': 'desktop' } }), p = B.page, errs = []; p.on('pageerror', e => errs.push(e.message));
+  try {
+    await app(p, "(setView('tracker'), go('song'), 1)"); await p.waitForTimeout(400); await p.click('#bEdit'); await p.waitForTimeout(200);
+    await p.locator('#gedit > .msub').first().hover(); await p.waitForTimeout(400); assert.equal(await app(p, "!!document.querySelector('#gedit > .msubbox:not([hidden])')"), true, 'the box is open');
+    await p.locator('#gedit > button', { hasText: 'Copy' }).first().click(); await p.waitForTimeout(500);
+    assert.equal(await app(p, "$('gedit').hidden"), true); assert.deepEqual(errs, []);
+  } finally { await B.close(); }
+});
