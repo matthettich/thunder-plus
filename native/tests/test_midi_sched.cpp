@@ -1,6 +1,7 @@
 // U35: MidiSched's own rules, beyond the web's ledgers: cadence independence (the live core's blocks give the web pump's stream), B7 (a stalled host: late ticks
 // dropped and counted, no burst, the phase kept), B4 (per-track ownership, the per-pitch count), B5 / B6 (STOP forgets), B8, B9, the shared lateness test, and
-// hostile input to the C++ entry points.
+// hostile input to the C++ entry points; C1: no hung note from a release while playing.
+#include <algorithm>
 #include <cstdio>
 
 #include "midi_drive.h"
@@ -398,8 +399,43 @@ static void boundaries() {
   std::printf("boundaries: done\n");
 }
 
+// ---- C1: a release while the song plays (a device plugged / unplugged, an OUTPUT / PORT / CH edit) with a note still to come -------------------------
+// the notes left sounding once everything sent has played, in frame order
+static int hung(const std::vector<Out>& out) {
+  std::vector<Out> v = out; std::stable_sort(v.begin(), v.end(), [](const Out& a, const Out& b) { return a.frame < b.frame; });
+  std::vector<int> on;
+  for (const Out& o : v) {
+    const int ty = o.b[0] & 0xF0; if (ty != 0x90 && ty != 0x80) continue;
+    const int key = (o.port * 16 + (o.b[0] & 15)) * 128 + o.b[1];
+    on.erase(std::remove(on.begin(), on.end(), key), on.end());
+    if (ty == 0x90 && o.b[2] > 0) on.push_back(key);
+  }
+  return (int)on.size();
+}
+static void releaseWhilePlaying() {
+  // booked at 0.95: the note (1.05) is still in the outbox; booked at 1.001: it is already on the ring, stamped for later
+  for (const double booked : {0.95, 1.001}) for (const bool row : {false, true}) {   // row: its OFF row is already waiting when the release comes
+    Rig r; r.s.start(0, 0.9);
+    r.s.onEvent(Rig::note(0, 0, 60, 1.05), nullptr, 120, false, 0.95); r.book(booked);
+    if (row) r.s.onEvent(Rig::off(0, 1.5), nullptr, 120, false, booked);
+    r.s.cableChanged(1, true, 7, booked + 0.001); r.drain();
+    if (!row) r.s.onEvent(Rig::off(0, 1.5), nullptr, 120, false, booked + 0.002);
+    r.book(1.0); r.book(1.05); r.book(1.2); r.book(1.5); r.book(1.6);
+    CHECK(r.count(0x90, 60) == 1 && hung(r.out) == 0, "C1: a note booked at %.3f, release while playing (OFF row %s): no note left sounding (on %d, hung %d)", booked, row ? "waiting" : "later", r.count(0x90, 60), hung(r.out));
+  }
+  { Rig r; r.s.start(0, 0.9);   // two releases before the note goes out (two devices plugged in)
+    r.s.onEvent(Rig::note(0, 0, 60, 1.05), nullptr, 120, false, 0.95); r.book(0.95);
+    r.s.release(0.96, true); r.s.release(0.97, true); r.drain(); r.book(1.0); r.book(1.05); r.book(1.2);
+    CHECK(r.count(0x90, 60) == 1 && hung(r.out) == 0, "C1: two releases: no hung note (on %d, hung %d)", r.count(0x90, 60), hung(r.out)); }
+  { Rig r; r.s.start(0, 0.9);   // a live key pressed just before the release, not yet out
+    CHECK(r.s.liveNoteOn(0, 48, 255, 16, 1.0) >= 0, "C1: the live key is taken");
+    r.s.release(1.0, true); r.drain(); r.book(1.0); r.book(1.05); r.book(1.2);
+    CHECK(r.count(0x90) == 1 && hung(r.out) == 0, "C1: a live key's note is not left sounding (on %d, hung %d)", r.count(0x90), hung(r.out)); }
+  std::printf("release while playing: done\n");
+}
+
 int main() {
-  cadence(); ownership(); stopRules(); stall(); rules(); stopSweep(); stalledConsumer(); startPriority(); boundaries(); tempoRows();
+  cadence(); ownership(); stopRules(); stall(); rules(); stopSweep(); stalledConsumer(); startPriority(); boundaries(); tempoRows(); releaseWhilePlaying();
   std::printf("%d failures\n", fails);
   return fails ? 1 : 0;
 }

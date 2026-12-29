@@ -195,6 +195,17 @@ int main() {
     b3.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"id\":1}"); b3.drain(); b3.post("{\"t\":\"engine.reset\"}"); b3.drain();
     CHECK(s3.find({"\"t\":\"engine\"", "\"up\":false", "\"error\":\"the live engine did not restart"}) != "" && s3.find({"\"t\":\"err\"", "\"where\":\"engine.reset\"", "\"fatal\":true"}) != "" && s3.count("\"up\":true") == 0 && !h3.active(), "a failed engine.reset: engine up:false + error, a fatal err, never up:true");
     b3.shutdown(); h3.shutdown(); }
+  // N3: a hello on an engine that is playing (the page reloaded, or its web process died) stops the transport: the new page shows "stopped"
+  { std::atomic<ManualOut*> m5{nullptr}; tpd::LiveHost h5([&] { auto o = std::unique_ptr<ManualOut>(new ManualOut(48000)); m5 = o.get(); return std::unique_ptr<tpd::AudioOut>(std::move(o)); });
+    Sink s5; tpd::BridgeSession b5(h5, [&](const std::string& l) { s5.add(l); });
+    std::atomic<bool> run5{true}; std::thread dev5([&] { while (run5) { ManualOut* m = m5; if (m && h5.active()) m->tick(480); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } });
+    auto waitState = [&](const char* want) { for (int i = 0; i < 600; i++) { if (h5.statusJson().find(want) != std::string::npos) return true; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return false; };
+    b5.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"id\":1}"); b5.post("{\"t\":\"kit.load\",\"kit\":" + K + ",\"rev\":1}"); b5.post("{\"t\":\"song.load\",\"title\":\"x\",\"S\":" + S + ",\"vars\":null,\"rev\":7,\"id\":3}");
+    b5.post("{\"t\":\"play\",\"mode\":\"song\",\"row\":0}"); b5.drain();
+    CHECK(waitState("\"state\":1,"), "the song plays: %s", h5.statusJson().c_str());
+    b5.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"id\":2}"); b5.drain();
+    CHECK(waitState("\"state\":0,"), "a second hello stops the transport: %s", h5.statusJson().c_str());
+    run5 = false; dev5.join(); b5.shutdown(); h5.shutdown(); }
   // N4: the queue at capacity (kMaxQueueMsgs). The worker is held inside an emit (only on its own thread), so nothing is taken from the queue; every song.load before hello is an ask that gets an error reply, in order.
   { tpd::LiveHost h4([] { return std::unique_ptr<tpd::AudioOut>(new ManualOut(48000)); });
     std::mutex gm; std::condition_variable gcv; bool gate = false; std::atomic<bool> held{false}; std::thread::id wid; std::atomic<bool> wset{false};

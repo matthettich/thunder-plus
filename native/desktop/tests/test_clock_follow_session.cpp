@@ -1,5 +1,5 @@
 // n1/clock-follow: the session's `clock.follow {on}` message. `midi.cfg clockIn` (the page's midi.clkIn) alone must leave the clock bytes going to the PAGE and the core's follow off; only
-// `clock.follow {on:true}` turns the core's follow on (and the reader's routing); it is given again at every hello; SongFit keeps `clock-follow` until then.
+// `clock.follow {on:true}` turns the core's follow on (and the reader's routing); it is given again at every hello and every engine rebuild; SongFit keeps `clock-follow` until then.
 #include <atomic>
 #include <thread>
 #include "bridge_session.h"
@@ -53,6 +53,10 @@ int main() {
   CHECK(fm.clockIn == 0, "clock.follow off");
   s.post("{\"t\":\"clock.follow\",\"on\":true}"); s.drain();
   s.post("{\"t\":\"engine.reset\"}"); s.drain();
+  // N2: the rebuilt engine has the follow state at once: the page sends `clock.follow {on:true}` again after `engine up`, which the shell takes as no change
+  s.post("{\"t\":\"clock.follow\",\"on\":true}"); s.drain();
+  { thunder_live_clock_status st; std::memset(&st, 0, sizeof st); st.size = sizeof st; int rc = host.call([&](thunder_live* L) { return thunder_live_clock_status_get(L, &st); });
+    CHECK(rc == 0 && st.on == 1 && fm.clockIn == 1, "engine.reset: the rebuilt engine follows the clock again (on %d)", st.on); }
   s.post("{\"t\":\"hello\",\"v\":1,\"live\":true,\"app\":\"x\",\"id\":9}"); s.drain();
   { thunder_live_clock_status st; std::memset(&st, 0, sizeof st); st.size = sizeof st; int rc = host.call([&](thunder_live* L) { return thunder_live_clock_status_get(L, &st); });
     CHECK(rc == 0 && st.on == 1 && fm.clockIn == 1, "a new hello gives the rebuilt engine the follow state again (on %d)", st.on); }

@@ -592,6 +592,23 @@ void MidiSched::releaseAll(double now, bool playing, bool stopping) {
   std::memset(wire_, 0, kMidiPorts * 16 * 128);
   if (!playing) nFut_ = 0; else for (int k = 0; k < nFut_; k++) if (fut_[k].fr > nf) wire_[fut_[k].idx] = fut_[k].on;   // the queued messages still play: the gear's state after them
   std::memset(cnt_, 0, kMidiPorts * 16 * 128); std::memset(owner_, -1, kMidiPorts * 16 * 128);
+  // While playing, a note-on still to come plays, and what would have ended it (the held list, its count) has just been dropped: it gets its off 1 ms after itself (moRelease's `h.t + 0.001`).
+  if (playing) {
+    for (int i = nPend_ - 1; i >= 0; i--) {   // still in the outbox: the off joins it, and passes emit()'s count like any other
+      PendMsg m = pend_[i];
+      if (m.track == 0xFF || m.len != 3 || (m.b[0] & 0xF0) != 0x90 || !m.b[2]) continue;
+      m.at += 0.001; m.ord = ord_++; m.kind = MK_RELEASE; m.b[0] = (uint8_t)(0x80 | (m.b[0] & 15)); m.b[2] = 0;
+      pendInsert(m);   // later than the on, so it lands above i: the walk down is not disturbed
+    }
+    // already on the ring, stamped for later (wire_: that on is the last message queued for the pitch). Looked up afresh each time: pushNote shifts fut_ when it is full.
+    for (;;) {
+      int k = nFut_ - 1; while (k >= 0 && !(fut_[k].on && fut_[k].fr > nf && wire_[fut_[k].idx])) k--;
+      if (k < 0) break;
+      const int idx = fut_[k].idx, p = idx / (16 * 128), ch = (idx / 128) & 15;
+      const uint8_t b[3] = {(uint8_t)(0x80 | ch), (uint8_t)(idx & 127), 0};
+      if (!pushNote(p, b, fut_[k].fr + frameOf(0.001), MK_RELEASE, -1000, idx, false)) wire_[idx] = 0;   // (dropped: push() has flagged mayHang)
+    }
+  }
   for (int k = 0; k < kMidiPorts * 16; k++) if ((used_ >> k) & 1) {
     const int p = k >> 4, ch = k & 15; if (!conn_[p]) continue;
     const uint8_t a[3] = {(uint8_t)(0xB0 | ch), 123, 0}; push(p, a, 3, nf, MK_RELEASE, 0);
