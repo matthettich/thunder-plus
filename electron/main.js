@@ -93,10 +93,17 @@ const allow = createAllowList({ file: path.join(app.getPath('userData'), 'allowe
 const fromApp = e => { try { const f = e.senderFrame; return !!f && f === e.sender.mainFrame && isAppUrl(f.url); } catch (_) { return false; } };
 const NOT_APP = 'not allowed: not called from the app page';
 const argPath = argv => (argv || []).slice(1).find(a => /\.thunder$/i.test(a) && fs.existsSync(a)) || null;
-let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = false, pingT = null;
+let pendingPath = allow.allow(argPath(process.argv)) || null, pageReady = false, closeOk = false, quitting = false, ackT = null, closeAsk = false, pingT = null, afterClose = null;
 const PING_MS = 5000;
-function endAsk(){ closeAsk = false; clearTimeout(ackT); clearTimeout(pingT); pingT = null; }
-function forceClose(){ closeOk = true; endAsk(); if (win) win.close(); if (quitting) app.quit(); }   // the timeout path quits too when this was Cmd-Q (audit L-3)
+function endAsk(){ closeAsk = false; afterClose = null; clearTimeout(ackT); clearTimeout(pingT); pingT = null; }
+function forceClose(){
+  const go = afterClose; closeOk = true; endAsk();
+  // an update's Restart now: the installer quits the app itself. Should it fail to start, the next close asks again.
+  if (go){ go(); setTimeout(() => { closeOk = false; }, 10000); return; }
+  if (win) win.close(); if (quitting) app.quit();   // the timeout path quits too when this was Cmd-Q (audit L-3)
+}
+// RESTART NOW for an update (updater.js): the same question as closing the window, before the installer starts.
+function restartAsk(go){ if (!win || win.isDestroyed() || !pageReady) return go(); afterClose = go; win.close(); }
 // CLOSE AGAIN while the question is up (owner, 28 Dec): the dialog stays, however long it has been. Only a page that has stopped
 // responding (no answer to a ping within PING_MS) is forced shut; a repeated press doesn't restart that wait.
 function pingPage(){
@@ -181,7 +188,7 @@ app.whenReady().then(() => {
   // DEVICE RECOVERY (10 Nov): the computer woke from sleep / the screen was unlocked: the page checks its audio output again (thunder:power).
   try { for (const ev of ['resume', 'unlock-screen']) powerMonitor.on(ev, () => { if (win && !win.isDestroyed()) win.webContents.send('thunder:power', ev); }); } catch (e) {}
   // New versions come from the GitHub Releases page (see updater.js). The page asks through preload.js.
-  const updates = setupUpdates({ name: 'Thunder Plus', page: 'https://github.com/matthettich/thunder-plus/releases/latest', repo: 'matthettich/thunder-plus' });
+  const updates = setupUpdates({ name: 'Thunder Plus', page: 'https://github.com/matthettich/thunder-plus/releases/latest', repo: 'matthettich/thunder-plus', beforeRestart: restartAsk });
   ipcMain.handle('thunder:upd-state', e => fromApp(e) ? updates.state() : null);
   ipcMain.handle('thunder:upd-check', e => fromApp(e) ? updates.check() : false);
   ipcMain.handle('thunder:upd-act', e => fromApp(e) ? updates.act() : false);
@@ -284,7 +291,7 @@ app.whenReady().then(() => {
   ipcMain.on('thunder:page-ready', e => { if (!fromApp(e)) return; pageReady = true; if (pendingPath && win){ const p = pendingPath; pendingPath = null; win.webContents.send('thunder:open-path', p); } });
   ipcMain.on('thunder:close-ack', e => { if (!fromApp(e)) return; clearTimeout(ackT); });
   ipcMain.on('thunder:close-pong', e => { if (!fromApp(e)) return; clearTimeout(pingT); pingT = null; });
-  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; endAsk(); if (!ok){ quitting = false; return; } forceClose(); });
+  ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; if (!ok){ endAsk(); quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 function ioStop(){ const c = ioChild; ioChild = null; if (c){ try { c.kill(); } catch (e) {} } }
