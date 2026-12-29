@@ -80,7 +80,7 @@ for (const [ed, src] of Object.entries(ED)) {
   });
 }
 test('chains H4: Space is only taken when embedded; H2: the hidden keys checkbox is gone', () => {
-  assert.match(ED.chains, /if \(!EMBED \|\| e\.key !== ' ' \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.altKey \|\| e\.repeat\) return;/);
+  assert.match(ED.chains, /if \(!EMBED \|\| e\.key !== ' ' \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.altKey\) return;/);   // (a repeat is handled below it: prevented, not acted on, audit U4)
   assert.doesNotMatch(ED.chains, /id="setkeys"/); assert.doesNotMatch(ED.chains, /function paintKeys/);
 });
 test('U2: waves reports and sets Voices and On-screen keys; the host Patch tab shows them for waves only', () => {

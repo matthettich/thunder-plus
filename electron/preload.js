@@ -3,6 +3,9 @@
 // downloaded update, or open the download page). The website never has window.thunderDesktop.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// "are you still there?" (close pressed again while Save changes? is up): answered here, on the page's own thread, so a hung page can't
+ipcRenderer.on('thunder:close-ping', () => ipcRenderer.send('thunder:close-pong'));
+
 contextBridge.exposeInMainWorld('thunderDesktop', {
   // FILE SAFETY (21 Oct): project files by path (open, read a recent one, save, save as), and the window's close / a
   // .thunder file opened from the desktop. Only .thunder and .json files can be read or written, and only the ones the person chose in a dialog or opened / dropped (electron/path-allow.js).
@@ -45,7 +48,7 @@ contextBridge.exposeInMainWorld('thunderDesktop', {
   })(),
   // NATIVE I/O HELPER: start() forks the helper (first call) and hands the page a MessagePort, which arrives as a window
   // 'message' ({thunderIo:true}, ports[0]; the first thing on it is the helper's hello). available: this app has the helper path.
-  io: { start: () => ipcRenderer.invoke('thunder:io-start'), mic: () => ipcRenderer.invoke('thunder:io-mic'), reset: () => ipcRenderer.invoke('thunder:io-reset'), available: true },   // mic: asked for when an input opens (the helper also runs for MIDI alone)
+  io: { start: () => ipcRenderer.invoke('thunder:io-start'), mic: () => ipcRenderer.invoke('thunder:io-mic'), reset: () => ipcRenderer.invoke('thunder:io-reset'), onGone: cb => { ipcRenderer.on('thunder:io-gone', () => cb()); }, available: true },   // mic: asked for when an input opens (the helper also runs for MIDI alone)
   power: { on: cb => { const f = (e, why) => cb(why); ipcRenderer.on('thunder:power', f); return () => ipcRenderer.removeListener('thunder:power', f); } },   // 'resume' / 'unlock-screen': the computer woke (DEVICE RECOVERY)
   updates: {
     state: () => ipcRenderer.invoke('thunder:upd-state'),   // {version, avail, ready, notifyOnly, dl (0–1 while downloading), file}

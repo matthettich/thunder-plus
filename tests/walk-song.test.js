@@ -208,13 +208,13 @@ test('undo / redo and RELOAD: the chains patch, effects, route, mix and masterin
 });
 test('a song opened: the same without the mastering (that is asked for on its own, a moment later)', () => {
   const { log, g } = liveRig(), later = [];
-  const f = take(Object.assign(g, { S: sceneS(), songRelease: NOP, tStop: NOP, lpSelClear: NOP, tp: {}, freeBt: 0, pendPlace: null, sectPicked: 0, lastChord: 0, lastOff: 0, irsAdopt: NOP, NCON: () => false, irsResolve: NOP, swingNote: NOP, scNote: NOP, projSet: NOP, resetCursors: NOP, last: {}, phraseToCursor: NOP, CH: {}, chainsDropFrame: NOP,
+  const f = take(Object.assign(g, { S: sceneS(), songRelease: NOP, undo: {}, tStop: NOP, lpSelClear: NOP, tp: {}, freeBt: 0, pendPlace: null, sectPicked: 0, lastChord: 0, lastOff: 0, irsAdopt: NOP, NCON: () => false, irsResolve: NOP, swingNote: NOP, scNote: NOP, projSet: NOP, resetCursors: NOP, last: {}, phraseToCursor: NOP, CH: {}, chainsDropFrame: NOP,
     saveSong: NOP, draw: NOP, toast: NOP, PumpFX: { clearLast: NOP, _notifyAll: NOP }, setTimeout: h => later.push(h) }), ['setSong']);
   f.setSong(sceneS(), ''); assert.deepEqual(log, [...SENT, 'rtAllFx', 'rtRoute', 'applyMix']); log.length = 0; later.forEach(h => h()); assert.deepEqual(log, ['mstSync']);
 });
 function tracksRig(edit) {
   const { log, g } = liveRig(); if (edit) edit(g, log); const S = Object.assign(sceneS(), { ntr: 16 });
-  const f = take(Object.assign(g, { S, NT: 4, MT: 4, tracksCheck: () => ({ why: '', n0: 16, m0: 8, n1: 18, plan: { P: [], h1: null } }), ntrRemap: () => t => t, cTrack: 0, cFxT: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, tp: {}, busPlanH: null, CH: {}, chainsDropFrame: NOP, PumpFX: { _notifyAll: NOP } }), ['setTracks']);
+  const f = take(Object.assign(g, { S, vtrk: false, NT: 4, MT: 4, tracksCheck: () => ({ why: '', n0: 16, m0: 8, n1: 18, plan: { P: [], h1: null } }), ntrRemap: () => t => t, cTrack: 0, cFxT: 0, cs: { song: { x: 0 }, mixer: { x: 0 } }, tp: {}, busPlanH: null, CH: {}, chainsDropFrame: NOP, PumpFX: { _notifyAll: NOP } }), ['setTracks']);
   try { f.setTracks(9, 9); } catch (e) { /* the voices of the new tracks come after the re-send and need the kit */ } return log;
 }
 test('MONO / POLY count changed: every track\'s pump effects first, no mastering; a failure is logged and goes no further', () => {
