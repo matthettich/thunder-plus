@@ -32790,18 +32790,21 @@ function dirtyShow(){
     const b = $('bFile'); if (b){ b.classList.toggle('dirty', projDirty); b.title = 'File: new, open, save, share, render and export' + (projDirty ? ' · the project has unsaved changes' : ''); } } catch(e){}
 }
 // Before anything replaces the song: true when that's fine (nothing unsaved, it was saved now, or the person chose not to).
-// A backup of what was there is made either way, so even "Don't save" can be brought back (File ▾ → Restore a backup…).
+// "Don't save" goes on only once a backup of what was there is written, so it can be brought back (File ▾ → Restore a backup…).
 async function okToLeave(what){
   if (!projDirty) return true;
   // CLEARER (owner, 6 Nov: closing with recorded samples "pops up a very confusing message"; it read "…, and closing the app
   // replaces it"): says what isn't saved (new samples, or song changes) and what's about to happen, and asks to save
   const nm = '“' + (S.name || 'Song') + '”', lbl = projLabel() ? ' (' + projLabel() + ')' : '';
-  const i = await askPick(smpNew
+  let i = await askPick(smpNew
     ? {title:'You have unsaved samples', body:'Samples you recorded or loaded aren’t saved in a project file yet. Save the project' + lbl + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'}
     : {title:'Save changes to ' + nm + '?', body:'The project has changes that aren’t saved in a file yet' + lbl + '. Save the project' + (what ? ' before ' + what : '') + '? If you don’t, a backup is kept (File ▾ → Restore a backup…).'},
     ['Save project', 'Don’t save']);
+  while (i === 1){
+    if (await backupNow(true)) return true;
+    i = await askPick({title:'No backup was made', body:'The backup of ' + nm + ' couldn’t be written (the browser’s storage may be full, or samples are still loading), so nothing has been replaced. Save the project to a file, or choose Don’t save to try the backup again.'}, ['Save project', 'Don’t save']);
+  }
   if (i < 0) return false;
-  if (i === 1){ await backupNow(true); return true; }
   return await saveProj(false);
 }
 const guardLeave = (what, fn) => async () => { if (await okToLeave(what)) fn(); };
@@ -33204,7 +33207,7 @@ async function backupNow0(force){
     idx.unshift({k, at:Date.now(), name:S.name || 'Song', kb:Math.round(text.length / 1024), refs});
     while (idx.length > BK_N){ const o = idx.pop(); await kvDel(o.k); }
     if (!await kvSet('bkIndex', idx)) throw new Error('the browser would not store the backup list');
-    bkBad = false;
+    bkBad = false; return true;   // true: written (okToLeave waits for it)
   } catch(e){ bkDirty = true; tpLog('backup failed', e); if (!bkBad){ bkBad = true; toastErr('Backups are failing. Export a project file to keep your work (File → Save).', 8000); } }
 }
 setInterval(() => { if (!rendering && !tp.on) backupNow(false); }, BK_MS);   // not mid-render or while playing (a big kit takes a moment)
