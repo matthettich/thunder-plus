@@ -3284,6 +3284,18 @@ body:not(.mob) #dkStrip > .dkh .dkfold{padding:0 4px; letter-spacing:0}
 .tstage{position:absolute; z-index:2; pointer-events:none; display:flex; flex-direction:column}
 body.rszing .tstage{visibility:hidden}   /* while the window is being resized (build 676): it sits in pixels beside the grid's text and would be over it until the refit */
 .tstage[hidden]{display:none}
+/* MIXER SPECTRUM COLUMN (owner, 29 Dec; computers only, body.mxcol, set by phRuleSync): the master spectrum at the right of the Mixer. Closed (the default), a strip one button wide; open
+   (body.mxcolo), a column --mxcw wide left of the strip. The room is the pane's right padding, so the Mixer's strips fit what is left; the spectrum is the stage's own (stageLayout). */
+.mxspec{display:none}
+body.mxcol .tscr{padding-right:36px}
+body.mxcolo .tscr{padding-right:calc(var(--mxcw, 200px) + 46px)}
+body.mxcolo .tscr::before{content:''; position:absolute; top:0; bottom:0; right:calc(var(--mxcw, 200px) + 45px); width:1px; background:var(--ts-line)}
+body.mxcol .mxspec{position:absolute; z-index:3; top:0; right:0; bottom:0; width:30px; min-width:0; min-height:0; margin:0; padding:8px 0; display:flex; flex-direction:column; align-items:center; gap:8px;
+  border:0; border-left:1px solid var(--ts-line); border-radius:0; box-shadow:none; background:var(--ts-bg); color:var(--ts-th); font:600 11px/1 var(--mono); letter-spacing:.08em; cursor:pointer}
+body.mxcol .mxspec:hover{color:var(--ts-ink)}
+body.mxcol .mxspec:focus-visible{outline:2px solid var(--ts-ink); outline-offset:-3px}
+.mxspec span{writing-mode:vertical-rl}
+.tstage.col .stgx{display:none}   /* the column has its own control */
 .stgx{position:absolute; top:0; right:0; pointer-events:auto; min-height:0; width:22px; height:22px; padding:0; border:0; background:transparent; color:var(--muted); opacity:0; transition:opacity .15s; font-size:var(--fs-3)}
 .tstage:hover .stgx, .stgx:focus-visible{opacity:1}
 .tstage.dogk .stgx{opacity:.6}   /* U2 (609): the dogs' off control is always visible (it was hover-only: MOD seemed to have none) */
@@ -4793,6 +4805,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </div></div>
   <div class="tbody">
     <div class="tscr" id="tScr">
+      <button type="button" class="mxspec" id="tMixSpec" aria-expanded="false" aria-label="Spectrum" title="Show the master spectrum"><svg class="ic" aria-hidden="true"><use href="#ic-left"/></svg><span aria-hidden="true">SPECTRUM</span></button>
       <div class="tstage" id="tStage" hidden aria-hidden="true">
         <button type="button" class="stgx" id="tStageX" title="Hide (Settings → Screen → Side picture brings it back)" aria-label="Hide the stage"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
         <div class="stgdogs" id="tStageDogs"><svg class="dogs" viewBox="0 0 280 222" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
@@ -33829,6 +33842,19 @@ const PH_UNFOLD = {id:'uf', rows:32, min:11, max:13, lh:12 / 11, chrome:66, head
 const PH_UNFOLDC = {id:'uc', rows:16, min:11, max:13, lh:12 / 11, chrome:64};
 let ucWas = false;
 var mxStrips = false;   // the Mixer's strips are up (body.ucmx, set by phRuleSync): everywhere but the folded phone
+// MIXER SPECTRUM COLUMN (owner, 29 Dec): computers only; closed unless opened, kept per device (never in the song).
+const MXSK = 'thunderplus-mixspec-v1';
+let mixSpecOpen = (() => { try { return localStorage.getItem(MXSK) === 'open'; } catch(e){ return false; } })();
+const mixSpecHere = () => document.body.classList.contains('mxcol');   // the column is on screen (phRuleSync)
+function setMixSpec(on){ mixSpecOpen = !!on; try { localStorage.setItem(MXSK, mixSpecOpen ? 'open' : 'closed'); } catch(e){ tpLog('save spectrum column', e); } fit(); draw(); }
+// The classes, the open column's width (from the pane's, leaving the strips 400 px where it can) and the control's arrow.
+function mixSpecSync(here){ const B = document.body.classList, open = here && mixSpecOpen;
+  if (open){ const W = scr.offsetWidth, w = Math.max(160, Math.min(clamp(Math.round(W * 0.3), 200, 480), W - 400)) + 'px'; if (scr.style.getPropertyValue('--mxcw') !== w) scr.style.setProperty('--mxcw', w); }
+  if (B.contains('mxcol') === here && B.contains('mxcolo') === open) return false; B.toggle('mxcol', here); B.toggle('mxcolo', open);
+  const b = $('tMixSpec'); b.setAttribute('aria-expanded', String(open)); b.title = open ? 'Hide the master spectrum' : 'Show the master spectrum'; b.querySelector('use').setAttribute('href', open ? '#ic-right' : '#ic-left');
+  return true; }
+$('tMixSpec').addEventListener('pointerdown', e => e.stopPropagation());   // a button, not the start of a drag on the screen
+$('tMixSpec').addEventListener('click', e => { e.currentTarget.blur(); setMixSpec(!mixSpecOpen); });   // (blur: Space stays the app's)
 const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
 // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
@@ -33842,7 +33868,8 @@ const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, uc = r === PH_UNFOLDC, B = document.body.classList;
   // (GUI audit, 28 Dec) the Mixer's strips (owner, 28 Dec: one look in every state: any unfolded layout, any track count, computers), and the larger PHRASE | PATTERN on every unfolded layout but Flat grip
   const mx = view === 'tracker' && tv === 'mixer' && !foldMob(), sw = view === 'tracker' && tv === 'phrase' && isMobile() && mqUnfolded.matches && !ufActive();
-  if (B.contains('foldph') === fold && B.contains('ufph') === uf && B.contains('ucph') === uc && B.contains('ucmx') === mx && B.contains('unsw') === sw) return false; B.toggle('foldph', fold); B.toggle('ufph', uf); B.toggle('ucph', uc); B.toggle('ucmx', mx); B.toggle('unsw', sw);
+  const col = mixSpecSync(mx && !isMobile());
+  if (B.contains('foldph') === fold && B.contains('ufph') === uf && B.contains('ucph') === uc && B.contains('ucmx') === mx && B.contains('unsw') === sw) return col; B.toggle('foldph', fold); B.toggle('ufph', uf); B.toggle('ucph', uc); B.toggle('ucmx', mx); B.toggle('unsw', sw);
   mxStrips = mx; if (!mx) grid.style.removeProperty('--mxs'), grid.style.removeProperty('--mxn');
   if (!r){ fpRH = 0; grid.style.removeProperty('--fprh'); }
   if (!fold){ const h = $('fpHelp'), q = $('fpQ'); if (h) h.hidden = true; if (q) q.setAttribute('aria-expanded', 'false'); }
@@ -35166,7 +35193,7 @@ function projRows(){
     {l:'BOTTOM PANEL', ck:'Show the bottom panel (KEYS mode, keypad off)', get:() => deck.on ? 1 : 0, set:v => setDeck('on', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'Only in KEYS mode (INPUT) with the on-screen keypad off; in PAD mode the pad takes its place. A panel at the bottom with a spectrum of the master, quick controls for the current instrument, its chains and the current track’s effects, and a channel strip for the current track. Click INST, …CHAINS or FX to fold that part to a narrow strip; click the strip to open it again'},
     {l:'STAGE', opts:true, get:() => STG.indexOf(stage), set:v => setStage(STG[v]), min:0, max:STG.length - 1, d:smallScr() ? 2 : 0, fmt:v => STG_NAMES[v],
-      info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum; FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
+      info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum (on a computer it is the SPECTRUM column at the Mixer\'s right, opened and closed there); FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
     {l:'ANIMATIONS', ck:'All animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'The master switch. OFF: the dancing dogs, the Simple rainbow dynamic skin’s moving colours and every animation below are off, and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
     {l:'PLAYING BLOCK FILL', ck:'Fill the playing blocks', get:() => anSw.fill ? 1 : 0, set:v => anSet('fill', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange and Song: the block that is playing fills from top to bottom with its pattern’s progress' + anOffNote()},
@@ -38929,7 +38956,7 @@ function fit(){
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   // the Mixer's strips (GUI audit, 28 Dec): the phone 11 px; a computer the size it had before (the window's height), 11 to 22 px, while every track still fits across. CSS sizes the strips. MIXER SIZE scales either, only as far as every row still shows.
   if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; fmRH = 0; grid.style.maxHeight = '';
-    const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40) / (30 + 20 * ntr())), 1, 2);
+    const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40 - (mixSpecHere() ? parseFloat(getComputedStyle(scr).paddingRight) - 12 : 0)) / (30 + 20 * ntr())), 1, 2);   // (less the spectrum column's room)
     let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 220)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
     set();
     // by the grid's own height, never its lines: on the way in from another screen they are that screen's still. 220 px a size: the eight value rows, eight meter lines at their least and a narrow pane's four master lines.
@@ -39699,7 +39726,8 @@ let stgFxDogs = false;   // the dogs under the FX screen's signal chain (stageLa
 let stgKindNow = '', stgSig = '', stgReq = '';   // stgReq: what the last layout was asked for
 // It sits in the space to the right of the grid's text, the grid's height, when that space is big enough.
 // What the stage should show now ('' = nothing). SIMPLE PHRASE: no piano beside the phrase.
-const stageWant = () => view !== 'tracker' || stage === 'off' || spActive() ? '' : stageKind();
+// (the computer Mixer's spectrum column is its own switch: the Side picture setting does not reach it)
+const stageWant = () => view !== 'tracker' || spActive() ? '' : tv === 'mixer' && mixSpecHere() ? (mixSpecOpen ? 'spec' : '') : stage === 'off' ? '' : stageKind();
 // The room beside the grid (or beside Arrange when it is the Song screen): where the stage goes.
 function stageRoom(){
   const asg = asongOn(), sr = scr.getBoundingClientRect(), gr = (asg ? arrEl : grid).getBoundingClientRect(), rg = document.createRange();
@@ -39720,6 +39748,11 @@ function stageRoom(){
   const ovf = !asg && grid.scrollLeft > 1;
   return {right, left, w:sr.width - left - 14, top:gr.top - sr.top, h:gr.height, ovf};
 }
+// The open spectrum column's place: left of its control, the grid's height.
+function mixSpecRoom(){
+  const sr = scr.getBoundingClientRect(), gr = grid.getBoundingClientRect(), w = parseFloat(scr.style.getPropertyValue('--mxcw')) || 200;
+  return {right:1, left:sr.width - w - 38, w, top:gr.top - sr.top, h:gr.height, ovf:false};
+}
 /* DANCE / DRUM / KEYS / HIDE (owner, 19 Oct): when there's no room for the dogs beside the phrase (narrower than
    150 px), DANCE and DRUM are hidden and KEYS shows lit (the keys stand in); with no room even for the keys
    (90 px, or under 150 px tall), the whole switch goes. The room is measured on every layout, HIDE included. */
@@ -39731,15 +39764,16 @@ function fxDogsRoom(A, w, h){
   return (top - 10) / (n * 1.6) >= 18;
 }
 function stageLayout(){
-  const box = $('tStage'); stgReq = stageWant();
+  const box = $('tStage'), col = view === 'tracker' && tv === 'mixer' && mixSpecHere(); stgReq = stageWant();
+  box.classList.toggle('col', col);
   const phOn = view === 'tracker' && tv === 'phrase' && stage === 'screen' && !masterView() && !spActive();
-  const R = stgReq || phOn ? stageRoom() : null;
+  const R = !stgReq && !phOn ? null : col ? mixSpecRoom() : stageRoom();
   if (phOn) stgRoomPh = !(R.right > 0 && R.h >= 150) ? 0 : R.w >= 150 ? 2 : R.w >= 90 ? 1 : 0;
   phStageSwitch();
   stgFxDogs = false;
   if (!stgReq){ box.hidden = true; stgKindNow = ''; return; }
   const {right, left, w, top, h} = R;
-  let kind = stageKind(); if (tv === 'phrase' && (kind === 'dogs' || kind === 'drum') && w < 150) kind = 'piano';   // too narrow for the dogs: the keys
+  let kind = col ? 'spec' : stageKind(); if (tv === 'phrase' && (kind === 'dogs' || kind === 'drum') && w < 150) kind = 'piano';   // too narrow for the dogs: the keys
   const minW = kind === 'piano' ? 90 : kind === 'peek' ? 220 : 150, show = right > 0 && w >= minW && h >= 150 && !R.ovf; box.hidden = !show; if (!show){ stgKindNow = ''; return; }
   Object.assign(box.style, {left:left + 'px', top:top + 'px', width:w + 'px', height:h + 'px'});
   const dg = kind === 'dogs' || kind === 'drum';
