@@ -19573,12 +19573,13 @@ function smpTidy(){
 }
 // Every autosave goes through here. localStorage is ~5 MB for the whole origin: when a write fails (storage full,
 // private mode, blocked) the app used to carry on silently and the next reload lost the work. Now a banner stays up
-// until a write succeeds again, and tapping it exports the project.
-var storeBad = false;   // var: saveKit() can run before this part of the script
+// until each key that failed has been written again, and tapping it exports the project.
+var storeBad;   // the keys whose last write failed: the banner shows while any is left. var, no initial value: saveKit() can run before this part of the script
 function storeWrite(key, json){
-  try { localStorage.setItem(key, json); if (storeBad){ storeBad = false; const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
+  try { localStorage.setItem(key, json); if (storeBad && storeBad.delete(key) && !storeBad.size){ const b = document.getElementById('storeB'); if (b) b.remove(); } return true; }
   catch(e){
-    if (!storeBad){ storeBad = true; console.warn('Couldn’t save', key, e);
+    if (!storeBad) storeBad = new Set();
+    if (!storeBad.has(key)){ storeBad.add(key); console.warn('Couldn’t save', key, e);
       try { if (!document.getElementById('storeB')){ const b = document.createElement('button'); b.className = 'updb storeb'; b.id = 'storeB'; b.type = 'button';
         b.textContent = 'Can’t save: storage is full · tap to export the project'; b.addEventListener('click', () => { if (typeof saveProj === 'function') saveProj(false); }); document.body.append(b); } } catch(e2){} }
     return false;
