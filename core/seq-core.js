@@ -948,6 +948,7 @@ function makeSeq(S, mode, o){
       // DIR: backwards, ping-pong or random steps; a pass still lasts L steps (T.cnt), so the song keeps its timing. dirGo:
       // where the next pass starts (-1 the top, Infinity the bottom, -2 a random row, else a row).
       let dirGo = -1, newRow = false;
+      if (T.phh){ if (T.phv){ hop = T.hhop; gto = T.hgto; } else { T.hhop = hop; T.hgto = gto; } }   // S8: a held row is read once; its HOP / GTO happen when the hold ends
       if (T.ph > 0){ T.ph--; T.phv = 1; T.xs++; }   // PUL / HLD: this row again (the pass count, T.cnt, waits with it)
       else { T.ph = null; T.phv = 0; T.phh = false; T.cnt++;
       // GTO: the next row is XX; from then on this pass counts its steps (T.cnt) as DIR does, so it still lasts L steps
