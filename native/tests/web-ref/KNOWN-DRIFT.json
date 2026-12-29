@@ -41,6 +41,6 @@
   },
   "seq-core.js": {
     "root": "595470a5eed6113d",
-    "why": "28 Dec: the pin is the web's core with the audit fixes S1 (every song row plays), S6 (LPB from the end of the step) and S2 + S11 (one swing rule), moved ahead of the root's copy so that the native port is compared with them; the root here is still the core before them. No longer needed once the root is synced"
+    "why": "28 Dec: the pin is the web's core with the audit fixes S1 (every song row plays), S6 (LPB from the end of the step), S2 + S11 (one swing rule) and S5 (the beat clock across a TPO), moved ahead of the root's copy so that the native port is compared with them; the root here is still the core before them. No longer needed once the root is synced"
   }
 }

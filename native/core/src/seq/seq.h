@@ -197,6 +197,7 @@ class Seq {
   double freeBt0() const { return fb0_; }    // api.fb0: the FREE clock's beats at bt 0
   void setFreeBt(double v) { fb0_ = v > 0 && std::isfinite(v) ? v : 0; }   // the live host sets it when the play starts (audio thread: no allocation)
   double bt() const { return bt_; }          // api.bt: the song position in beats at the last step
+  double btBpm() const { return btBpm_; }    // api.btBpm (S5): the tempo the last step's rows were timed with, so the beat between btT() and the next step runs at it (bpm() is already the next step's, after a TPO)
   uint64_t badSets() const { return badSets_; }   // setter calls ignored or clamped (setTime, setBpm, shift), ever
   int tks() const { return tks_; }
   const double* arp(const SeqEvent& e) const { return arpPool_.get() + 2 * (size_t)e.arpOff; }   // e.arpN pairs [time, rate multiplier]
@@ -341,7 +342,7 @@ class Seq {
   // api
   double fb0_ = 0;
   int lx_ = 0;                               // LXP: the live transpose in semitones (setLx); read only by step()'s nOf
-  double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0; bool hasBase_ = false, hasBtT_ = false;
+  double time_ = 0, bpm_ = 120, base_ = 0, bt_ = 0, btT_ = 0, btBpm_ = 120; bool hasBase_ = false, hasBtT_ = false;   // btBpm_: the tempo the last step was timed with (S5: bt_ counts from btT_ at it)
   double end_ = 0;   // endTime(): the latest step start plus its line so far
   int tks_ = 6; bool hasGrv_ = false; int grv_[2] = {0, 0}; bool hasLpb_ = false; int lpb_ = 0;
   // random

@@ -495,7 +495,7 @@ Seq::Seq(SeqSession& session, const Song& song, const SeqVars& vars, bool succes
   buildCounters();
   for (int t = 0; t < kSeqTracks; t++) fresh(tr_[t]);
   buildBus(); buildPerf(); buildParts(); buildChase();
-  bpm_ = S_.bpm; tks_ = ci(S_.ticks ? S_.ticks : TICKS, 1, 32);
+  bpm_ = btBpm_ = S_.bpm; tks_ = ci(S_.ticks ? S_.ticks : TICKS, 1, 32);
   PL_ = o_.live && !o_.sim;
   Tr* tr = tr_.get();
   wakeOk_ = mode_ == SeqMode::Song && (once_ || o_.live || o_.wake);   // o_.wake: the native live host's PLAY (it keeps live false): seq-core.js:394 wakes in the page's live play
@@ -550,7 +550,7 @@ bool Seq::takeOver(const Seq& old) {
   fb0_ = old.fb0_;   // MOD PHASE FREE: the free clock's base goes on
   lx_ = old.lx_;     // LXP: the live transpose goes on (the page's lxp.st is one global the next song's sequencer reads too); the live host also sets it after every adopt
   for (size_t t = 0; t < (size_t)kSeqTracks; t++) for (size_t i = 0; i < (size_t)kLfN; i++) lfS_[t * kLfN + i] = old.lfS_[(size_t)from[t] * kLfN + i];   // MOD build 2: the LFOs' trigger / depth state goes on
-  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
+  time_ = old.time_; base_ = old.base_; bt_ = old.bt_; btT_ = old.btT_; btBpm_ = old.btBpm_; hasBase_ = old.hasBase_; hasBtT_ = old.hasBtT_; end_ = old.end_;
   bpm_ = old.bpm_; tks_ = old.tks_; hasGrv_ = old.hasGrv_; grv_[0] = old.grv_[0]; grv_[1] = old.grv_[1]; hasLpb_ = old.hasLpb_; lpb_ = old.lpb_;
   mrand_ = old.mrand_; seeded_ = old.seeded_; rbase_ = old.rbase_; hasRbase_ = old.hasRbase_; isSeeded_ = old.isSeeded_; hasSseed_ = old.hasSseed_; sseed_ = old.sseed_; hasPseed_ = old.hasPseed_; pseed_ = old.pseed_; mtch_ = old.mtch_;
   hasGscl_ = old.hasGscl_; gsclScale_ = old.gsclScale_; gsclRoot_ = old.gsclRoot_;
@@ -926,7 +926,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
   const double bpm0 = bpm_;   // the tempo this step is timed with (line = 60 / bpm_ / lpb below); nb (and nlpb) are applied only at the end
   double nb = bpm_, pdl = 0; bool nHasGrv = hasGrv_, nHasLpb = hasLpb_; int ngrv[2] = {grv_[0], grv_[1]}, nlpb = lpb_; const int tks0 = tks_;   // nlpb: LPB, from the end of the step for every track, as nb (TPO)
   // the song position in beats at this step
-  if (!hasBtT_) { hasBtT_ = true; btT_ = t0; bt_ = 0; } else { bt_ += (t0 - btT_) * bpm_ / 60; btT_ = t0; }
+  if (!hasBtT_) { hasBtT_ = true; btT_ = t0; bt_ = 0; } else { bt_ += (t0 - btT_) * btBpm_ / 60; btT_ = t0; }
+  btBpm_ = bpm_;   // S5: the tempo this step's rows are timed with; a TPO on them (or a setBpm between steps) counts from the next step (makeSeq's api.btBpm)
   { SeqEvent* e = push(c); e->type = SEV_BEAT; e->t = t0; e->v = bt_; }
   if (perfFirst_) { perfFirst_ = false; perfDiff(c, t0); }
   const auto cmdV = [](const int16_t* r, int cmd, int* v) { bool has = false; if (r) for (int k = FX0; k < RW; k += 2) if (r[k] == cmd) { *v = std::max(0, (int)r[k + 1]); has = true; } return has; };

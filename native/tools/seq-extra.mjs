@@ -232,6 +232,9 @@ const CASES = [
     mk('x-swing-song-' + b, j => { sparse(j, 220 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.15); }, { opt: { once: false }, max: 700 }),
     mk('x-swing-sect-' + b, j => { sparse(j, 230 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.chains[0] = [[1, 0], [2, 0], [5, 0], [9, 0]]; }, { mode: 'sect', opt: { sect: 0, track: 0, once: false, ...(b % 2 ? { loop: { y0: 1, y1: 2 } } : {}) }, max: 300 }),
     mk('x-swing-phrase-' + b, j => { sparse(j, 240 + b, b, ['PUL', 'HLD', 'DIR', 'GTO', 'HOP'], 0.2); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 9 + b; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, ...(b % 2 ? { loop: { y0: b % 3, y1: 4 + b } } : {}) }, max: 300 })]),
+  // THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): the beat events, the LFOs and the FREE clock count each stretch at the tempo its step was timed with
+  mk('x-tpo-beat', j => { lfoB2(j, 4, 301, 0.3); sprinkle(j, 302, ['TPO', 'TPO', 'TPO', 'LPB', 'PDL'], 0.4); }, { opt: { once: false }, max: 2000 }),
+  mk('x-tpo-free-live', j => { lfoB3(j, 8, 303); sprinkle(j, 304, ['TPO', 'TPO', 'RLF', 'LD1'], 0.5); }, { opt: { once: false, live: true, freeBt: 3.25 }, max: 2000 }),
   mk('x-vtrk', j => { sprinkle(j, 20, NOTEY, 0.2); }, { vars: { vtrk: true } }),
   mk('x-sect', j => { perform(j); sprinkle(j, 21, ALL, 0.5); }, { mode: 'sect', opt: { sect: 4, track: 8, once: false }, max: 700 }),
   mk('x-sect-loop', j => { sprinkle(j, 22, NOTEY, 0.5); }, { mode: 'sect', opt: { sect: 0, track: 0, loop: { y0: 0, y1: 2 } }, max: 500 }),
