@@ -19,7 +19,7 @@ test('writeNew deletes only a document that was new, decided before the write', 
   assert.equal((body.match(/deleteNew\(/g) || []).length, 1, 'every delete goes through the guard');
   assert.equal((songs.match(/[^n] deleteNew\(ctx/g) || []).length, 1, 'no other caller');
 });
-test('only the shell\'s own createDocument is taken as new without looking', () => {
+test('only the shell\'s own createDocument is taken as new without looking', opt, () => {
   assert.equal((songs.match(/made = true/g) || []).length, 1);
   assert.match(songs, /writeNew\(ctx, made, text, false, made = true\)/);
   assert.match(songs, /REQ_CREATE -> reply\(p\.id, writeNew\(ctx, uri, p\.text \?: "", p\.bom\)\)/);
