@@ -20,7 +20,7 @@ const link = LINK_ADDON ? linkSession(LINK_ADDON, (ch, m) => { if (win && !win.i
    (io-helper.js), forked the first time the page asks (thunder:io-start) so a session that never records never runs it. Same
    unpacked-path rule as Link's. */
 const ioAddonPath = () => path.join(__dirname, 'io', 'thunder_io.node').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
-let ioChild = null; const ioGate = createRestartGate();
+let ioChild = null, ioMidi = false, ioBye = null; const ioGate = createRestartGate(), IO_BYE_MS = 200;   // ioMidi: the helper has a MIDI output open; ioBye: it is letting go of the notes
 
 // The app is served from app://thunder/ rather than opened as plain files. Plain files can't fetch each
 // other, load audio worklets or talk across frames, which the waves and chains editors (frames inside
@@ -234,7 +234,7 @@ app.whenReady().then(() => {
   ipcMain.handle('thunder:link-start', (e, at, sync) => fromApp(e) && link ? link.start(at, sync) : 0);
   ipcMain.handle('thunder:link-stop', e => fromApp(e) && link ? link.stop() : false);
   ipcMain.handle('thunder:link-now', e => fromApp(e) && LINK_ADDON ? LINK_ADDON.now() : 0);   // Link's clock now (µs): the page's clock ping
-  app.on('will-quit', () => { if (link) link.off(); ioStop(); });
+  app.on('will-quit', e => { if (link) link.off(); ioStop(); if (ioBye){ e.preventDefault(); ioBye.then(() => app.quit()); } });   // STUCK NOTES (E6): a moment for the note-offs
   // NATIVE I/O HELPER: fork on the first start; every start (also a page reload) hands both ends a fresh MessagePort. One restart
   // if it died, then {ok:false}. The helper's own hello (available or not, and why) comes to the page over the port.
   // ONE MICROPHONE ASK (owner, 7 Nov: "enable the microphone 28 times"): the app asks macOS once (thunder:io-mic, below), before
@@ -246,7 +246,8 @@ app.whenReady().then(() => {
       if (!ioChild) {
         if (!ioGate.canStart()) return { ok: false, why: 'helper stopped', deaths: ioGate.deaths() };
         const child = utilityProcess.fork(path.join(__dirname, 'io-helper.js'), [ioAddonPath()], { serviceName: 'thunder-io' });
-        ioChild = child;
+        ioChild = child; ioMidi = false;
+        child.on('message', m => { if (ioChild === child && m && m.op === 'midiOpen') ioMidi = !!m.on; });
         // (audit E2: the page's port says nothing when its other end dies, so the page is told here)
         child.once('exit', () => { if (ioChild !== child) return; ioChild = null; ioGate.died();   // ioStop's kills aren't deaths
           if (win && !win.isDestroyed()) win.webContents.send('thunder:io-gone'); });
@@ -282,5 +283,16 @@ app.whenReady().then(() => {
   ipcMain.on('thunder:close-reply', (e, ok) => { if (!fromApp(e)) return; clearTimeout(ackT); closeAsk = 0; if (!ok){ quitting = false; return; } forceClose(); });
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
-function ioStop(){ const c = ioChild; ioChild = null; if (c){ try { c.kill(); } catch (e) {} } }
+// With a MIDI output open the helper is asked to go (it sends the note-offs, then exits) and killed only if it takes longer than IO_BYE_MS.
+function ioStop(){
+  const c = ioChild; ioChild = null; if (!c) return;
+  const kill = () => { try { c.kill(); } catch (e) {} };
+  if (!ioMidi) return kill();
+  ioMidi = false;
+  ioBye = new Promise(res => {
+    const done = () => { clearTimeout(t); ioBye = null; res(); }, t = setTimeout(() => { kill(); done(); }, IO_BYE_MS);
+    c.once('exit', done);
+    try { c.postMessage({ op: 'bye' }); } catch (e) { kill(); done(); }
+  });
+}
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

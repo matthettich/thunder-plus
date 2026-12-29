@@ -23298,6 +23298,15 @@ function moRelease(){
   mx.held = []; mx.pend = []; mx.bend.clear(); mx.ramp.clear(); mx.ccr = []; mx.echo = [];
   try { susUp(); } catch(e){}   // KEYS PLAY's sustain pedal on the gear
 }
+// LEAVING (audit E6): quit, window close, reload: what is booked is dropped and the gear told to stop now, as STOP does; every held note also gets its own off (some gear ignores All Notes Off)
+function moBye(){
+  if (!midi.access || midi.access.ncore) return;   // (the native shell plays its own MIDI)
+  try { mobDrop(); for (let p = 0; p < NPORT; p++){ const o = midiOut(p); if (o && typeof o.clear === 'function') o.clear(); } } catch(e){}
+  const H = mx.held; mx.clk.last = null;   // (the clock's Stop goes now, not after its last booked tick)
+  try { moStop(); } catch(e){}
+  for (const L of H) if (L) for (const h of L) msend([0x80 | h.ch, h.n, 0], null, false, h.p);
+}
+addEventListener('pagehide', moBye);
 function moStop(){
   const was = mx.clk.on, last = mx.clk.last; moRelease();
   if (was){ const at = last != null && ctx && last > ctx.currentTime ? last + 0.001 : null, ps = clkPorts();
