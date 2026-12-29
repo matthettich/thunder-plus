@@ -22937,6 +22937,12 @@ function offOne(h, at){ if (h.end <= at) return; msend([0x80 | h.ch, h.n, 0], Ma
 // A poly column's OFF: only the notes started from those columns (moNote tags each held note with its column).
 function moOffCols(t, cols, at){ pendAt(t, at); const H = mx.held[t]; if (!H) return; for (const h of [...H]) if (cols.includes(h.col) && h.end > at) offNote(t, h.nid, at); }
 function moOff(t, at){ pendAt(t, at); const H = mx.held[t]; if (!H || !H.length) return; for (const h of H) offOne(h, at); mx.held[t] = H.filter(h => h.end > at); }
+/* TRACKS RENUMBERED WHILE PLAYING (audit C2): held MIDI notes and waiting ARP returns are filed by track number, so a moved track's note-off
+   never found them and the gear hung. They let go, as that track's own voices do. was: S.tid before the change. */
+function moTracksMoved(was){
+  for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
+    mx.pend[t] = []; if (ctx) moOff(t, ctx.currentTime); }
+}
 // Pitch bend, `st` semitones on a channel whose gear bends `rng` semitones at full throw (the whole channel bends).
 // A channel never bent counts as centred, and a value already sent isn't sent again, so gear only sees bends when a
 // song uses them.
@@ -27950,6 +27956,7 @@ function undoStep(dir){
   }
   const back = {k:'S', j:undo.cur}; to.push(back); undo.cur = e.j;
   const rowsWas = S.song.map(r => r.join());
+  const tidWas = S.tid;
   // Swap the contents in place rather than the object: the running sequencer holds this object, so
   // replacing it would keep playing the old song (the screen would show the undo, the speakers wouldn't).
   undo.busy = true; try { const n = normSong(JSON.parse(undo.cur));   // finally: a throw must not leave busy set (it switches the history off)
@@ -27964,6 +27971,7 @@ function undoStep(dir){
   // made the next undo / redo take a fresh step and throw the redo history away
   undo.cur = JSON.stringify(S);
   saveSong(); } finally { undo.busy = false; }
+  if (typeof tp !== 'undefined' && tp.on) try { moTracksMoved(tidWas); } catch(e){ tpLog('undo: MIDI notes', e); }   // an undone MONO / POLY change renumbers too
   if (rt) rtResync({patch:true, route:true, master:true});
   /* UNDO KEEPS ARRANGE'S VIEW (owner, build 609: undo kept jumping Arrange to the selected area): the scroll stays; it moves only when every row the undo changed is off screen (then to the first of them) */
   try { arrKeepOff = 1; let top = arrV.top || 0; try { if (arrGrid.offsetParent) top = arrRowAt(arrGrid.scrollTop); } catch(_){} const VR = Math.max(2, arrRows()), ch = []; S.song.forEach((r, y) => { if (r.join() !== rowsWas[y]) ch.push(y); });
@@ -34170,6 +34178,7 @@ function setTracks(mono, poly){
    the song goes to the core now (not at its 100 ms) and the voices still sounding at a number that now holds another track are cut: they would ring through its
    effects, or none. The sequencers move their per-track state by S.tid. (The native engine does the same when it takes the song: live_host.cpp.) */
 function tracksMovedLive(was){
+  try { moTracksMoved(was); } catch(e){ tpLog('tracks moved: MIDI notes', e); }
   try { if (tp.core && core.mir && core.ready){ clearTimeout(core.sT); core.sT = 0; const ops = coreOps(coreDiff()); if (ops.length) corePost({op:'patch', ops}); } } catch(e){ tpLog('tracks moved: core', e); }
   for (let t = 0; t < NT; t++){ if ((was ? was[t] : t) === (S.tid ? S.tid[t] : t)) continue;
     try { if (rt && rt.pl && ctx) rt.pl.play({type:'stp', t:ctx.currentTime, track:t}); } catch(e){ tpLog('tracks moved: voices', e); }
