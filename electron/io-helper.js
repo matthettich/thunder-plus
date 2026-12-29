@@ -7,12 +7,39 @@
 
 // loadAddon(): the addon, or throws. post(msg, transfer): to the page's port. Returns {hello, handle}: hello is what the
 // wiring posts on every new port; when hello.available is false the wiring exits the process after posting it.
-// timers: {setInterval, clearInterval}, injectable so tests tick the input poll by hand. shutdown() closes any open input.
-const POLL_MS = 5, MAX_READS_PER_TICK = 8, MIDI_POLL_MS = 2;
-function createIoHelper({ loadAddon, post, timers }) {
+// timers: {setInterval, clearInterval, setTimeout}, injectable so tests tick the input poll by hand. shutdown() closes any open input.
+// midiState(open): a MIDI output is open / none is (main.js only waits at quit when one is).
+const POLL_MS = 5, MAX_READS_PER_TICK = 8, MIDI_POLL_MS = 2, DRAIN_MS = 60;   // DRAIN_MS: the last note-offs go out before their port closes (midiClose drops what is still queued)
+function createIoHelper({ loadAddon, post, timers, midiState }) {
   const T = timers || { setInterval: (f, ms) => setInterval(f, ms), clearInterval: h => clearInterval(h) };
   let addon = null, hello, poll = null, inputOpen = false, midiPoll = null;
   const midiPorts = new Set(), midiIns = new Set();   // every MIDI port this page opened (closed with it: a reload, shutdown); the inputs among them
+  // STUCK NOTES (audit E6): what each output was sent, so leaving can let it go whatever the page managed to do (quit, reload, a crash).
+  // "port:ch:note" -> the latest times a note-on and a note-off were booked for (ns); used: "port:ch"
+  const held = new Map(), used = new Set();
+  let outOpen = false;
+  const sayOut = () => { const v = midiPorts.size > midiIns.size; if (v !== outOpen) { outOpen = v; if (midiState) midiState(v); } };
+  const nowNs = () => (addon && typeof addon.now === 'function' ? addon.now() : 0);
+  function note(port, b, at) {
+    if (!b || !midiPorts.has(port) || !(b[0] >= 0x80 && b[0] < 0xF0)) return;
+    const hi = b[0] & 0xF0, ch = b[0] & 15; used.add(port + ':' + ch);
+    if (hi !== 0x90 && hi !== 0x80) return;
+    const k = port + ':' + ch + ':' + b[1], h = held.get(k) || { on: -1, off: -1 }, t = Math.max(at || 0, nowNs());
+    if (hi === 0x90 && b[2] > 0) h.on = Math.max(h.on, t); else h.off = Math.max(h.off, t);
+    held.set(k, h);
+  }
+  // drops what is booked, then sends an off for every note that may be on and All Notes Off (sustain up) on each channel used.
+  // Returns whether anything was sent.
+  function release() {
+    if (!used.size) return false;
+    try { addon.midiClear(0); } catch (_) {}
+    const recent = nowNs() - DRAIN_MS * 1e6;   // (an off just queued may have been dropped by the clear: sent again)
+    const out = (port, b) => { try { addon.midiSend(port, b, 0); } catch (_) {} };
+    for (const [k, h] of held) if (h.off < h.on || h.off > recent) { const [p, ch, n] = k.split(':').map(Number); out(p, [0x80 | ch, n, 0]); }
+    for (const k of used) { const [p, ch] = k.split(':').map(Number); out(p, [0xB0 | ch, 64, 0]); out(p, [0xB0 | ch, 123, 0]); }
+    held.clear(); used.clear();
+    return true;
+  }
   try { addon = loadAddon(); hello = { op: 'hello', available: true, version: String(addon && addon.version ? addon.version() : ''), midi: !!(addon && typeof addon.midiPorts === 'function') }; }   // (midi: phase B; an older addon has none)
   catch (e) { addon = null; hello = { op: 'hello', available: false, why: String((e && e.message) || e) }; }
   const err = (id, e) => post({ op: 'error', id, why: typeof e === 'string' ? e : String((e && e.message) || e) });
@@ -28,9 +55,11 @@ function createIoHelper({ loadAddon, post, timers }) {
   }
   function closeMidi() {
     if (!addon || typeof addon.midiClose !== 'function') return;
-    try { addon.midiClear(0); } catch (_) {}
-    for (const p of midiPorts) { try { addon.midiClose(p); } catch (_) {} }
-    midiPorts.clear(); midiIns.clear(); midiPollSet(false);
+    const sent = release();
+    if (!sent) { try { addon.midiClear(0); } catch (_) {} }
+    const ports = [...midiPorts], close = () => { for (const p of ports) { try { addon.midiClose(p); } catch (_) {} } };
+    midiPorts.clear(); midiIns.clear(); midiPollSet(false); sayOut();
+    if (sent) ((timers && timers.setTimeout) || setTimeout)(close, DRAIN_MS); else close();   // (the next page's ports get new numbers)
   }
   const hasMidi = () => !!addon && typeof addon.midiPorts === 'function';
   function closeInput() {
@@ -75,11 +104,12 @@ function createIoHelper({ loadAddon, post, timers }) {
       try { post({ op: 'devices', id, devices: addon.devices() }); } catch (e) { err(id, e); }
     // MIDI (phase B). midiSend / midiSendMany / midiClear get no answer (they come in streams: notes, clock).
     } else if (op === 'midiSend') {
-      if (hasMidi()) { try { addon.midiSend(msg.port, msg.bytes, msg.at || 0); } catch (_) {} }
+      if (hasMidi()) { note(msg.port, msg.bytes, msg.at); try { addon.midiSend(msg.port, msg.bytes, msg.at || 0); } catch (_) {} }
     } else if (op === 'midiSendMany') {   // [[port, bytes, at], …]: one port message for a whole booking pass
-      if (hasMidi() && Array.isArray(msg.list)) for (const m of msg.list) { try { addon.midiSend(m[0], m[1], m[2] || 0); } catch (_) {} }
+      if (hasMidi() && Array.isArray(msg.list)) for (const m of msg.list) { note(m[0], m[1], m[2]); try { addon.midiSend(m[0], m[1], m[2] || 0); } catch (_) {} }
     } else if (op === 'midiClear') {
       if (hasMidi()) { try { addon.midiClear(msg.port || 0); } catch (_) {} }
+      const t = nowNs(); for (const [k, h] of held) if (h.off > t && (!msg.port || +k.split(':')[0] === msg.port)) h.off = -1;   // a booked off was dropped with the rest
     } else if (op === 'midiPorts') {
       if (!hasMidi()) return err(id, hello.why || 'no MIDI in this helper');
       try { const r = addon.midiPorts(); post({ op: 'midiPorts', id, outs: r.outs, ins: r.ins }); } catch (e) { err(id, e); }
@@ -89,15 +119,15 @@ function createIoHelper({ loadAddon, post, timers }) {
     } else if (op === 'midiOpenOut' || op === 'midiOpenIn') {
       if (!hasMidi()) return err(id, hello.why || 'no MIDI in this helper');
       let r; try { r = op === 'midiOpenOut' ? addon.midiOpenOut(String(msg.name || '')) : addon.midiOpenIn(String(msg.name || '')); } catch (e) { return err(id, e); }
-      if (r && r.ok) { midiPorts.add(r.port); if (op === 'midiOpenIn') { midiIns.add(r.port); midiPollSet(true); } }
+      if (r && r.ok) { midiPorts.add(r.port); if (op === 'midiOpenIn') { midiIns.add(r.port); midiPollSet(true); } sayOut(); }
       post({ op: 'midiOpened', id, ...r });
     } else if (op === 'midiClose') {
-      if (hasMidi()) { try { addon.midiClose(msg.port); } catch (_) {} midiPorts.delete(msg.port); if (midiIns.delete(msg.port) && !midiIns.size) midiPollSet(false); }   // (the last input closed: no more polling)
+      if (hasMidi()) { try { addon.midiClose(msg.port); } catch (_) {} midiPorts.delete(msg.port); if (midiIns.delete(msg.port) && !midiIns.size) midiPollSet(false); sayOut(); }   // (the last input closed: no more polling)
       if (id != null) post({ op: 'midiClosed', id });
     } else err(id, 'unknown op');
   }
   const shutdown = () => { closeInput(); closeMidi(); };
-  return { hello, handle, shutdown };
+  return { hello, handle, shutdown, DRAIN_MS };
 }
 
 // main.js's "restart once" rule, pure so it can be tested: the first death is answered by a fresh start on the next
@@ -116,9 +146,10 @@ if (process.parentPort) {
   // NO TRANSFER LIST (CodeRabbit, PR #14; the owner's beta.2 failures): Electron's MessagePortMain only transfers ports, so an
   // ArrayBuffer in the list threw on the first audio chunk and the helper died (twice, then the page fell back to inputs 1–2).
   // The chunk is copied instead (structured clone): ~5 MB/s for 28 channels at 48 kHz, nothing for this process.
-  const helper = createIoHelper({ loadAddon: () => require(addonPath), post: m => { if (port) port.postMessage(m); } });
+  const helper = createIoHelper({ loadAddon: () => require(addonPath), post: m => { if (port) port.postMessage(m); }, midiState: on => parent.postMessage({ op: 'midiOpen', on }) });
   process.on('exit', () => helper.shutdown());
   parent.on('message', e => {
+    if (e.data && e.data.op === 'bye') { helper.shutdown(); setTimeout(() => process.exit(0), helper.DRAIN_MS + 20); return; }   // the app is going: let go of the notes first
     if (!(e.data && e.data.op === 'port') || !e.ports || !e.ports[0]) return;
     helper.shutdown();                                  // the page reloaded: its input is gone with it
     if (port) { try { port.close(); } catch (_) {} }   // the old port is dead

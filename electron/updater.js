@@ -30,7 +30,12 @@ function newer(a, b){
   return false;
 }
 
-function setupUpdates({ name, page, repo }){
+// STABLE CHANNEL (audit E1): a copy with a plain X.Y.Z version is never offered a version with a suffix (-beta.N),
+// even if its GitHub release was wrongly marked as the latest. A beta copy takes both, as before.
+const isPre = v => String(v).split('+')[0].includes('-');
+const skipPre = v => !isPre(app.getVersion()) && isPre(v);
+
+function setupUpdates({ name, page, repo, beforeRestart }){
   const state = { version: app.getVersion(), avail: null, ready: false, notifyOnly: true, dl: null, file: null };   // dl: 0–1 while downloading, 1 done
   const win = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0] || null;
   const box = o => { const w = win(); return w ? dialog.showMessageBox(w, o) : dialog.showMessageBox(o); };
@@ -124,7 +129,7 @@ function setupUpdates({ name, page, repo }){
       const r = await net.fetch('https://api.github.com/repos/' + repo + '/releases/latest', { headers: GH });
       if (!r.ok) return false;
       const v = String((await r.json()).tag_name || '').replace(/^v+/i, '');
-      if (v && newer(v, app.getVersion())){ announce(v, byHand); return true; }
+      if (v && !skipPre(v) && newer(v, app.getVersion())){ announce(v, byHand); return true; }
       if (byHand) box({ type: 'info', buttons: ['OK'], title: name, message: 'You have the newest ' + name + ' (' + app.getVersion() + ').' });
       return true;
     } catch (e) { return false; }
@@ -133,8 +138,12 @@ function setupUpdates({ name, page, repo }){
     message: 'Couldn’t check for updates.', detail: 'You may be offline. The newest version is always on the download page.' })
     .then(r => { if (r.response === 0) shell.openExternal(page); });
 
+  // RESTART INTO IT: quitAndInstall starts the installer BEFORE the app quits, and the installer force-closes an app still showing
+  // "Save changes?". So main.js asks first (beforeRestart) and runs this only on a yes; on Cancel it installs at the next quit.
+  const restart = () => { const go = () => setImmediate(() => au.quitAndInstall()); if (beforeRestart) beforeRestart(go); else go(); };
+
   const act = async () => {
-    if (state.ready && au){ setImmediate(() => au.quitAndInstall()); return true; }
+    if (state.ready && au){ restart(); return true; }
     if (state.avail && !state.notifyOnly){ box({ type: 'info', buttons: ['OK'], title: name + ' update', message: 'Downloading ' + name + ' ' + state.avail + '…', detail: 'You’ll be asked to restart when it’s ready.' }); return true; }
     if (state.avail){ download(state.avail); return true; }   // Mac / portable: fetch it straight into Downloads
     shell.openExternal(page); return true;
@@ -150,6 +159,8 @@ function setupUpdates({ name, page, repo }){
   au.autoDownload = !notifyOnly;
   au.autoInstallOnAppQuit = true;
   au.logger = null;
+  const supported = au.isUpdateSupported;   // electron-updater's own check (minimum OS version); asked before anything is downloaded
+  au.isUpdateSupported = info => !skipPre(info.version) && (!supported || supported.call(au, info));
   let manual = false;
 
   au.on('update-available', info => {
@@ -163,7 +174,7 @@ function setupUpdates({ name, page, repo }){
     told.add('dl' + info.version);
     box({ type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, title: name + ' update',
       message: name + ' ' + info.version + ' is ready.', detail: 'Restart to use it, or keep working: it installs the next time you quit.' })
-      .then(r => { if (r.response === 0) setImmediate(() => au.quitAndInstall()); });
+      .then(r => { if (r.response === 0) restart(); });
   });
   au.on('update-not-available', () => {
     if (manual){ manual = false; box({ type: 'info', buttons: ['OK'], title: name, message: 'You have the newest ' + name + ' (' + app.getVersion() + ').' }); }

@@ -16,7 +16,7 @@ test('every addModule in the pages names something lint covers', async () => {
   const covered = [...WORKLET_FILES, CORE.generated];
   // a variable holding a Blob URL -> the lint program that assembles that Blob (chnURL: chains-worklet.js, fetched whole)
   const blobs = { 'index.html:url': 'cpu-probe', 'index.html:tfxURL': 'track-fx', 'index.html:liveURL': 'bass-live', 'index.html:chnURL': 'chains/chains-worklet.js',
-    'index.html:RCD_WORKLET': 'recorder', 'index.html:IOIN_WORKLET': 'io-in', 'chains/index.html:url': 'chains/chains-worklet.js', 'waves/index.html:url': 'waves/waves-worklet.js' };
+    'index.html:RCD_WORKLET': 'recorder', 'index.html:IOIN_WORKLET': 'io-in', 'index.html:mwSrc': 'master-worklet.js', 'chains/index.html:url': 'chains/chains-worklet.js', 'waves/index.html:url': 'waves/waves-worklet.js' };
   const names = [...PAGE_PROGRAMS.map(p => p.name), ...covered];
   for (const page of ['index.html', 'chains/index.html', 'waves/index.html']){
     const t = read(page);
