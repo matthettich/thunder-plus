@@ -27154,7 +27154,7 @@ function resampleApply(v){
   try { const m = S.chainPatch && S.chainPatch.modules && S.chainPatch.modules.find(x => x.id === v.id);
     if (m){ m.params = Object.assign({}, m.params, {rec:0}); saveSong();
       if (rt) rt.pl.buses.forEach(b => { if (b && b.chn && b.chn._send){ b.chn._send({target:'chains-host', op:'param', id:v.id, name:'rec', value:0}); if (b.chn._sent) b.chn._sent = chnClone(S.chainPatch); } });
-      const a = chApi(); if (a && a.setParam) a.setParam(v.id, 'rec', 0); } } catch(e){}   // and in the editor, open or hidden (M1): its next save put Armed back, and it recorded over the pad
+      const a = chApi(); if (a && a.setParam) a.setParam(v.id, 'rec', 0); } } catch(e){ tpLog('resample: Record back to Off', e); }   // and in the editor, open or hidden (M1): its next save put Armed back, and it recorded over the pad
   if (v.peak < 0.0005){ toast('Resample recorded silence. Is the track playing into it?', 5000); return; }
   const pad = Math.min(v.pad | 0, kit.voices.length - 1), d = Float32Array.from(v.L), d2 = Float32Array.from(v.R);   // STEREO SAMPLES: kept in stereo (was summed to mono)
   const vo = kit.voices[pad]; vo.layers.forEach(L => { L.on = false; }); vo.sel = 0; vo.name = 'Resample ' + v.bars + (v.bars === 1 ? ' bar' : ' bars');
@@ -27803,7 +27803,7 @@ var projLink = (() => { try { return localStorage.getItem(PJK) || ''; } catch(e)
 function projLinkStore(){ try { if ((localStorage.getItem(PJK) || '') !== projLink) localStorage.setItem(PJK, projLink); } catch(e){ tpLog('the project link could not be kept', e); } return true; }
 // keep: the same project under a new id (it was saved to a file here), so the Drive file it is remembered with (audit D2) comes along; without it that memory is left behind.
 function projLinkNew(keep){ const old = projLink; projLink = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  if (keep) try { const r = JSON.parse(localStorage.getItem('thunderplus-drive-proj-v1') || 'null'); if (r && r.k === old){ r.k = projLink; localStorage.setItem('thunderplus-drive-proj-v1', JSON.stringify(r)); } } catch(e){} }
+  if (keep) try { const r = JSON.parse(localStorage.getItem('thunderplus-drive-proj-v1') || 'null'); if (r && r.k === old){ r.k = projLink; localStorage.setItem('thunderplus-drive-proj-v1', JSON.stringify(r)); } } catch(e){ tpLog('the project’s Drive file could not be carried over', e); } }
 function songStore(){ if (START.held) return true; return storeWrite(TK, JSON.stringify(songOut(S))) && projLinkStore(); }   // true: stored, or deliberately skipped
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'input', 'wheel', 'paste']) addEventListener(ev, () => { START.inT = performance.now(); }, true);   // a deliberate change follows a touch, click or key within a moment
 function songRelease(why){ if (!START.held) return; START.held = false; START.then = (START.then ? START.then + '; ' : '') + 'autosave back on (' + why + ')'; try { tpLog('song autosave released', why); } catch(e){} startShow(); }
@@ -30564,7 +30564,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=923', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=924', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=60', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33017,7 +33017,7 @@ const driveQ = x => String(x).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const DRIVE_PROJ = 'thunderplus-drive-proj-v1';
 const driveLink = () => typeof projLink === 'string' ? projLink : '';
 const driveProjGet = () => { try { const r = JSON.parse(localStorage.getItem(DRIVE_PROJ) || 'null'); return r && r.id && r.k === driveLink() ? r : null; } catch(e){ return null; } };
-const driveProjSet = (id, f) => { try { localStorage.setItem(DRIVE_PROJ, JSON.stringify({id, f, k:driveLink()})); } catch(e){} };
+const driveProjSet = (id, f) => { try { localStorage.setItem(DRIVE_PROJ, JSON.stringify({id, f, k:driveLink()})); } catch(e){ tpLog('the project’s Drive file could not be remembered', e); } };
 class DriveErr extends Error { constructor(m, status, quiet){ super(m); this.status = status; this.quiet = !!quiet; } }
 // The sign-in script, injected once (File ▾ opening starts it, so it is ready before the click that needs the popup).
 function driveLoadGsi(){
@@ -33271,7 +33271,7 @@ async function restoreBackup(){
 // (double-click, or dropped on the app's icon) arrives here by path.
 if (DESK_APP){
   // FAIL CLOSED (E3): an error while saving or asking keeps the app open and says why; it used to close with nothing saved
-  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = false; try { ok = await okToLeave('closing the app'); } catch(e){ tpLog('unsaved changes check (close)', e); toastErr('The app stays open: something went wrong before closing (' + ((e && e.message) || e) + ').', 8000); } DESK_APP.closeReply(ok); }); } catch(e){}
+  try { DESK_APP.onCloseAsk(async () => { DESK_APP.closeAck(); let ok = false; try { ok = await okToLeave('closing the app'); } catch(e){ tpLog('unsaved changes check (close)', e); toastErr('The app stays open: something went wrong before closing (' + ((e && e.message) || e) + ').', 8000); } DESK_APP.closeReply(ok); }); } catch(e){ tpLog('close question hook', e); }
   try { DESK_APP.onOpenPath(async p => { if (!await okToLeave('opening ' + String(p).split(/[\\/]/).pop())) return; startHow('file', String(p).split(/[\\/]/).pop()); const r = await DESK.read(p); if (r && r.text != null) loadProjText(r.text, r.name, {path:r.path, file:true}); else toastErr('Couldn’t open ' + p + (r && r.error ? ': ' + r.error : '')); }); } catch(e){}
   try { DESK_APP.ready(); } catch(e){}
 }
@@ -33678,7 +33678,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 923;
+const BUILD = 924;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45644,6 +45644,13 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [924, '28 Dec', ['Save to Drive no longer replaces a different song that has the same name: it asks (Keep both / Replace it), and remembers which Drive file a project is',
+    'A kit slot per track: changing MONO / POLY TRACKS no longer loses the sound of a track that moves past the end of the kit, and Undo / Redo of the change put every track’s sound back',
+    'Duplicate track no longer takes a bus, or a track that only has effects, chains or mixer settings, as free',
+    'Recording: if the input goes away mid-take, the take so far is kept',
+    'chains Resample no longer arms itself again after a take',
+    'Samples and impulse responses only your default project uses are no longer cleared away',
+    '“Don’t save” goes on only once the backup is really written; the desktop app stays open when saving on close fails; a kit that cannot be read is kept as a copy; preset import stops at 24 kit presets and says so']],
   [923, '28 Dec', ['Computers: picking from the Edit menu with the mouse no longer leaves an error behind in the log']],
   [922, '28 Dec', ['Computers: the top bar fits on one row, the bottom panel is a one-line bar until the track has an effect (FOLD and EXPAND are remembered), the key hints are behind ? (Settings › Screen › KEY HINTS pins them), and Pattern view shows more rows and tracks on a large screen.', 'Computers: the Edit menu fits the window, with submenus for Rows, Song blocks, Track, Make, Move and Play. On a short window the Synth page draws the waveform behind the Shape, and the spectrum and the dogs show there too.', 'Folded phone: the Mixer uses the full width, FX shows all 8 slots with + ADD EFFECT, and Inst has taller rows.', 'Unfolded phone: larger text in Phrase and wider strips in the Mixer. In Flat grip, the folder, settings, play and CPU buttons stay in one place on every screen. Half open with Flex with Arrange, the Synth page keeps clear of the hinge.']],
   [921, '28 Dec', ['In the native apps the playback report’s list of sounds the page still plays itself now survives closing the app, so one report covers several days.']],
