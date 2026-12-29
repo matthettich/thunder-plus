@@ -28675,7 +28675,7 @@ function makeSeq(S, mode, o){
     const t0 = api.base + rel0, evs = [], pos = new Array(NT + 1).fill(null), {amt:sw, beat:swB} = swingOf();
     if (api.fxTap) api.fxTap(api.fxOut());
     if (fx0){ for (const [t, , vv] of fx0) for (const q of vv) if (Array.isArray(q)){ const k = String(q[0]).split(':'); evs.push({type:'fxp', t:t0, track:t, slot:k[0] | 0, pi:k[1] | 0, v:q[1] | 0}); } fx0 = null; }   // CHASE: what FXV left above the start row
-    let nb = api.bpm, ngrv = api.grv, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits
+    let nb = api.bpm, ngrv = api.grv, nlpb = api.lpb, pdl = 0; const tks0 = api.tks;   // pdl: PDL, the rows every track waits; nlpb: LPB, from the end of the step for every track, as nb (TPO)
     // The song position in beats at this step, for the player's beat clock (tempo-locked effects).
     if (api.btT == null){ api.btT = t0; api.bt = 0; } else { api.bt += (t0 - api.btT) * api.bpm / 60; api.btT = t0; }
     evs.push({type:'beat', t:t0, b:api.bt});
@@ -28825,7 +28825,7 @@ function makeSeq(S, mode, o){
         if (fx.SKP != null) T.skp = fx.SKP ? 1 : 0;
         if (fx.CHD != null) T.chd = fx.CHD ? 1 : 0;
         if (fx.TSP != null) T.tsp = s8(fx.TSP);
-        if (fx.LPB != null) api.lpb = fx.LPB ? clamp(fx.LPB, 1, 16) : 0;
+        if (fx.LPB != null) nlpb = fx.LPB ? clamp(fx.LPB, 1, 16) : 0;
         if (fx.PDL) pdl = Math.max(pdl, fx.PDL * line);
         /* SWP XY (28 Nov, the OP-Z's sweep): this row's TVL, TPN and FXV glide to their value over XY ticks (00: across the step) from
            where the last one left them, in steps of a tick (at most 32); the first one a track is given jumps, as without SWP. */
@@ -29068,7 +29068,7 @@ function makeSeq(S, mode, o){
         if (ld && t < MT && blockMuted(S, ld.row, t)) continue;
         lfoEvs(t, t0, dI); } }
     if (nb !== api.bpm || api.tks !== tks0) evs.push({type:'tempo', t:t0, bpm:nb, tks:api.tks});
-    api.bpm = nb; api.grv = ngrv;
+    api.bpm = nb; api.grv = ngrv; api.lpb = nlpb;
     api.time = api.base + (nx === Infinity ? rel0 : nx);
     return {t:t0, evs, pos, tks:api.tks, line:60 / api.bpm / (S.lpb || 4)};
   };
@@ -31440,7 +31440,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = '1e69qgz';
+const CORE_REV = '1k0oru4';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)
