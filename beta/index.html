@@ -28668,7 +28668,7 @@ function makeSeq(S, mode, o){
       T.on = true; T.cr = cr;
       if (dt >= -1e-9 && d < lenOf(pid)){ T.step = T.g = T.cnt = d; T.r0 = -d * line; } else if (dt < 0) T.rel = T.r0 = -dt;
       settle(T, t); } }
-  api.alive = () => tr.some(T => T.on);
+  api.alive = () => { for (let t = 0; t < tr.length; t++) if (tr[t].on) return true; return false; };   // a plain loop: the core calls this several times every audio block, and some() made a closure each call (owner, 30 Dec)
   api.setLoop = l => { loop = l || null; };
   /* LIVE SONG EDITS (owner, 24 Oct: notes typed into a track while the SONG plays never sounded when that track had no
      block when PLAY started, e.g. a new phrase on an empty track in Pattern view: each track walks the song on its own and
@@ -31653,7 +31653,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'gg5dpz';
+const CORE_REV = 'cu43lv';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)

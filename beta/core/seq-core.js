@@ -467,7 +467,7 @@ function makeSeq(S, mode, o){
       T.on = true; T.cr = cr;
       if (dt >= -1e-9 && d < lenOf(pid)){ T.step = T.g = T.cnt = d; T.r0 = -d * line; } else if (dt < 0) T.rel = T.r0 = -dt;
       settle(T, t); } }
-  api.alive = () => tr.some(T => T.on);
+  api.alive = () => { for (let t = 0; t < tr.length; t++) if (tr[t].on) return true; return false; };   // a plain loop: the core calls this several times every audio block, and some() made a closure each call (owner, 30 Dec)
   api.setLoop = l => { loop = l || null; };
   /* LIVE SONG EDITS (owner, 24 Oct: notes typed into a track while the SONG plays never sounded when that track had no
      block when PLAY started, e.g. a new phrase on an empty track in Pattern view: each track walks the song on its own and
