@@ -6,7 +6,7 @@ const LINE = read('index.html').split('\n').find(l => l.includes('DESK_APP.onClo
 
 function app(over) {
   const replies = [], toasts = []; let ask = null;
-  const env = Object.assign({ projDirty: true, smpNew: false, saving: false, smpB64Mode: null, S: { name: 'A' }, window: {}, projPath: '/x/a.thunder', projFile: null,
+  const env = Object.assign({ projDirty: true, smpNew: false, saving: false, smpB64Mode: null, S: { name: 'A' }, window: {}, projPath: '/x/a.thunder', projFile: null, projLoose: null,
     DESK_APP: { onCloseAsk: f => { ask = f; }, closeAck() {}, closeReply: ok => replies.push(ok) },
     DESK: { save: async () => ({ ok: true }), saveAs: async () => ({ ok: true, path: '/x/a.thunder' }) },
     askPick: async () => 0, backupNow: async () => {}, projLabel: () => 'a.thunder', projName: () => 'a.thunder', projText: () => '{}', projSet() {}, setDirty() {}, adoptFileName: () => false,
