@@ -20881,9 +20881,9 @@ function anMuteCheck(NA){
 }
 /* BUS PULSE: the places are measured with the bus bars (arrBoxes, when the layout changes); a note on a feeding track then costs one element and one animation. */
 var anGeo = null, anBusAt = [];
-function anBusGeo(host, a, g, bot){
+function anBusGeo(host, a, bot, vl, vr){
   const th = $('tArrTh'), rectOf = t => { const i = th.querySelector(`i[data-t="${t}"]`), r = i && i.getBoundingClientRect(); return r && r.width ? {i, r} : null; };
-  const inside = x => x >= g.left - 2 && x <= g.right + 2; anGeo = {host, t:new Map()};
+  const inside = x => x >= vl && x <= vr; anGeo = {host, t:new Map()};
   for (const [t, L] of busPlan().targets){ const f = rectOf(t); if (!f) continue; const x0 = f.r.left + f.r.width / 2; if (!inside(x0)) continue;
     const runs = [];
     for (const b of L){ const u = rectOf(b); if (!u) continue; const x1 = x0 < u.r.left ? u.r.left - 1 : u.r.right + 1; if (!inside(x1)) continue;
@@ -43180,13 +43180,14 @@ function arrBoxes(){
   if ((!ms && !buses.length) || !arrEl.offsetWidth){ anGeo = null; if (host) host.hidden = true; arrBoxKey = ''; return; }
   if (!host){ host = el('div', 'agboxes'); host.setAttribute('aria-hidden', 'true'); arrEl.append(host); }
   host.hidden = false;
-  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
+  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrZoom, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
   if (key === arrBoxKey) return; arrBoxKey = key;
   const a = arrEl.getBoundingClientRect(), gp = $('tArrGp').getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), G = {gm:[], gp:[], gx:[]};
   for (const i of $('tArrTh').querySelectorAll('i')) G[i.classList.contains('gx') ? 'gx' : i.classList.contains('gp') ? 'gp' : 'gm'].push(i.getBoundingClientRect());
   const top = gp.top - a.top - 1, bot = g.bottom - a.top + 3; let html = '';
-  // BUS FRAME (3 Nov): from the bus's number down to the bottom of the grid, a pixel outside its column (inside the clip)
-  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width) continue; const l = Math.max(r.left, g.left) - a.left - 2, rr = Math.min(r.right, g.right) - a.left + 2; if (rr - l < 4) continue;
+  // BUS BARS SIDEWAYS (owner, 29 Dec: a bus just off screen kept its lines): only for what shows of the column, right of the row numbers (sticky when zoomed) and left of the grid's edge
+  const rn = arrGrid.querySelector('.rn'), vl = rn ? Math.max(g.left, rn.getBoundingClientRect().right) : g.left, vr = g.left + arrGrid.clientWidth;
+  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width || Math.min(r.right, vr) - Math.max(r.left, vl) < 4) continue;
     // BUS BARS: from the bottom of the group bar (they meet it) down to the bottom of the grid, in the group bar's colour,
     // each centred in the gap between the bus column and its neighbour (owner, 3 Nov: "it intersects the phrase blocks in
     // an awkward way… center them"), as wide as that gap allows (2 px at most)
@@ -43195,14 +43196,14 @@ function arrBoxes(){
     const t0 = (tr && tr.height ? tr.bottom : gp.bottom) - a.top, b0 = arrBusBot(g) - a.top, tn = +i.dataset.t;
     const nb = d => { const q = $('tArrTh').querySelector(`i[data-t="${tn + d}"]`); const b = q && q.getBoundingClientRect(); return b && b.width ? b : null; };
     const P = nb(-1), N = nb(1), bar = (x0, x1) => { const gap = Math.max(1, x1 - x0), w = Math.min(2, gap), cx = (x0 + x1) / 2;
-      if (cx < g.left - 2 || cx > g.right + 2) return;
+      if (cx < vl || cx > vr) return;
       html += `<div class="agbus" style="left:${(cx - w / 2 - a.left).toFixed(1)}px;top:${t0.toFixed(1)}px;width:${w.toFixed(1)}px;height:${(b0 - t0).toFixed(1)}px${col ? ';--abc:' + col : ''}"></div>`; };
     bar(P ? P.right : r.left - 2, r.left); bar(r.right, N ? N.left : r.right + 2); }
   if (ms) for (const k of ['gm', 'gp', 'gx']){ const L = G[k]; if (!L.length) continue;
     const l = L[0].left - a.left - 4, r = L[L.length - 1].right - a.left + 4;
     html += `<div class="agbox ${k}" style="left:${l.toFixed(1)}px;top:${top.toFixed(1)}px;width:${(r - l).toFixed(1)}px;height:${(bot - top).toFixed(1)}px"></div>`; }
   host.innerHTML = html;
-  if (anSwOn('bus') && buses.length) anBusGeo(host, a, g, arrBusBot(g) - a.top); else anGeo = null;
+  if (anSwOn('bus') && buses.length) anBusGeo(host, a, arrBusBot(g) - a.top, vl, vr); else anGeo = null;
 }
 // ARRANGE and the Song screen show the same rows: the panel's top row is always the Song screen's top row, and
 // scrolling the panel scrolls the Song screen with it (they used to scroll apart, e.g. the panel at row 000, Song at 002).
@@ -43319,7 +43320,7 @@ function arrSize(){
   if (ARR_ZOOM_BTNS){ $('tArrZo').disabled = arrZoom <= arrZMin() + 0.01; $('tArrZf').disabled = Math.abs(arrZoom - 1) < 0.01; $('tArrZi').disabled = arrZoom >= arrZMax() - 0.01; }
   return rh;
 }
-function arrHSync(){ const x = arrGrid.scrollLeft; $('tArrTh').scrollLeft = x; $('tArrGp').scrollLeft = x; if (asongOn()) arrBoxes(); }
+function arrHSync(){ const x = arrGrid.scrollLeft; $('tArrTh').scrollLeft = x; $('tArrGp').scrollLeft = x; arrBoxes(); }   // on every layout: the bus bars follow a sideways scroll (owner, 29 Dec)
 // fx: the point to keep still, as a fraction of the content's width; cx: where it sits in the panel (px). On a computer
 // the song cursor's block is the point kept still instead (or brought to the middle if it was out of view).
 function arrSetZoom(z, fx, cx){
