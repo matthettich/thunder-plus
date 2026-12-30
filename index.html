@@ -39432,7 +39432,11 @@ function draw(){
     if (E.dataset.t !== sub){ E.dataset.t = sub; E.title = m ? sub + (tv === 'phrase' && !COARSE_PT ? ' · double-click to name the track' : '') : '';
       if (m) E.replaceChildren(el('span', 'lfull', sub), el('span', 'lmid', 'TRACK ' + m[1] + (nm ? ' ' + nm : '')), el('span', 'lshort', nm ? m[1] + ' ' + nm : 'T' + m[1])); else E.textContent = sub; } }
   queueMicrotask(thdFit);   // TITLE LINE FIT (after the switches beside it are set)
-  { const e = $('tInfo'), s = tv === 'phrase' && pvActive() ? pvInfo() : info(); if (e.textContent !== s) e.textContent = s; }   // PATTERN VIEW: the track and phrase first
+  // ARRANGE HAS THE KEYS (30 Dec, owner, Windows: meters, playhead and dogs choppy with the focus in Arrange beside Phrase): apAfterDraw gives the info and hint
+  // lines, the lit tab and the command row the Song screen's (apSongLines); this redraw writes those already (apK), so they no longer flip to Phrase's and back
+  // on every redraw (each flip laid the screen out again, and the hint was fitted twice). (No apOk here: it measures Arrange mid-redraw; apAfterDraw checks it and redraws.)
+  const apK = apReady && !apHold && !!apF;
+  if (!apK){ const e = $('tInfo'), s = tv === 'phrase' && pvActive() ? pvInfo() : info(); if (e.textContent !== s) e.textContent = s; }   // PATTERN VIEW: the track and phrase first
   let hintTxt = (tv === 'song' && !sectsOn) ? (inMode === 'keys' ? HINTK.songP : HINT.songP) : (inMode === 'keys' ? HINTK : HINT)[tv];
   if (tv === 'phrase' && inMode !== 'keys' && !patNavOn) hintTxt = hintTxt.replace('ALT+arrows go to phrase', 'ALT+▲▼ page');
   if (tv === 'song' && inMode !== 'keys' && !patNavOn) hintTxt = songHintOld(hintTxt);   // PATTERN NAV off: the old ALT keys
@@ -39445,7 +39449,7 @@ function draw(){
   if (tv === 'phrase' && busTrack(cTrack)) hintTxt = 'BUS: FX commands only · ' + (hasNotes(S.phrases[cPhrase]) ? 'old notes are silent (Del clears) · ' : '')
     + (inMode === 'keys' ? 'letters pick a command · Shift+Space plays it with its tracks' : 'EDIT on FX picks a command · SHIFT+PLAY plays it with its tracks');   // BUS FX ONLY
   { const h = $('tHint'), txt = (tv === 'phrase' && !masterP ? 'NOW ' + curS() + (inMode === 'keys' ? ' · oct ' + kOct + ' · step ' + kStep : '') + ' · ' : '') + hintTxt;
-    hintFit(h, txt); }
+    if (!apK) hintFit(h, txt); }
   // The fit check comes after the title, info and hint lines have this screen's text (19 Oct): before, it measured with
   // the previous screen's lines, so entering the Mixer left it a few px too big and the first cursor move shrank it.
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
@@ -39464,8 +39468,8 @@ function draw(){
   drawPat();
   $('tOct').hidden = !km; setText($('tOctN'), kOct); if (patMode !== km){ patMode = km; patFit(); }
   if (km) drawKeypad();
-  document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
-  document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
+  document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === (apK ? 'song' : tv)));
+  document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (apK ? 'song' : tv)));
   if (lpW){ if (tp.on) lpW.seen = true; else if (lpW.seen) lpRestore(); }   // LOOP PLAY ended: LOOP back as it was
   if (lsLock && !loopSel) lsLock = false;   // (LOOP SEL is a state, build 760: STOP leaves it; only turning it off ends the lock)
   $('kPlay').classList.toggle('on', tp.on);
@@ -39494,9 +39498,9 @@ function draw(){
     const pc = {}; i = 0; for (const k of ['up', 'left', 'down', 'right', 'xposeUp', 'xposeDn', 'shift', 'play', 'loop', 'opt', 'edit', 'gen', 'mute', 'solo']) pc[k] = TCV[seq[i++ % seq.length]];
     const g = Object.keys(pc).reverse().find(k => pc[k] === TCV.phrase && k !== 'play'); if (g && pc.play !== TCV.phrase){ pc[g] = pc.play; pc.play = TCV.phrase; }
     for (const k in pc){ const b = $('tPad').querySelector(`.k[data-b=${k}]`); if (b) b.style.setProperty('--sh', pc[k]); } }
-  $('tCmd').querySelectorAll('[data-c="b:-16"],[data-c="b:16"]').forEach(b => b.hidden = onSong);
-  $('tCmd').querySelectorAll('[data-c="b:-1"],[data-c="b:1"],[data-c=prev],[data-c=next]').forEach(b => b.hidden = false);   // Arrange's row hides them (apSongLines)
-  $('tCmd').querySelectorAll('[data-c=uniq],[data-c=clone],[data-c=cldn],[data-c=mpat]').forEach(b => b.hidden = !onSong); $('tCmd').classList.toggle('song', onSong);    // CLN's narrow-screen hiding is in the CSS (.tcmd)
+  $('tCmd').querySelectorAll('[data-c="b:-16"],[data-c="b:16"]').forEach(b => b.hidden = onSong || !!apK);
+  $('tCmd').querySelectorAll('[data-c="b:-1"],[data-c="b:1"],[data-c=prev],[data-c=next]').forEach(b => b.hidden = !!apK);   // Arrange's row hides them (apSongLines)
+  $('tCmd').querySelectorAll('[data-c=uniq],[data-c=clone],[data-c=cldn],[data-c=mpat]').forEach(b => b.hidden = !(onSong || apK)); $('tCmd').classList.toggle('song', onSong || !!apK);    // CLN's narrow-screen hiding is in the CSS (.tcmd)
   const selB = $('tCmd').querySelector('[data-c=sel]'); if (selB) selB.classList.toggle('on', !!selA);
   { const e = $('tState'), h = tp.on ? ico('play') + 'PLAYING ' + VNAME[tp.mode] : rendering ? ico('render') + 'RENDERING' : ico('stop') + 'STOPPED'; if (e._h !== h){ e._h = h; e.innerHTML = h; } }
   setText($('tBpm'), (tp.on ? bpmTxt(tp.bpm) : S.bpm) + ' BPM · ' + (tp.on ? tp.tks : S.ticks || TICKS) + ' TICKS' + (S.swing > 50 ? ' · SWING ' + S.swing + '%' : ''));
@@ -44206,7 +44210,10 @@ const frameIdle = () => !tp.on && !rendering && performance.now() - audioWake > 
    - playTick: when what the screen shows has not changed since the last full redraw the frame made (the cursors, the phrase, the tempo...: plStamp), the
      playhead is moved in place: the playing-row marks (Sect, Phrase, Pattern view's gutter and per-track bands) and Arrange's blocks (drawArr, which has its own
      rate on a touch screen); the Mixer, Inst, FX, MOD and Project show nothing of the playhead, so nothing is drawn for a row. Song and Arrange as the Song screen
-     (their grid text carries the playing row) and every screen with a selection, a drag, Arrange focus or paging in progress take the full redraw as before.
+     (their grid text carries the playing row) and every screen with a selection, a drag or paging in progress take the full redraw as before.
+   - ARRANGE HAS THE KEYS (30 Dec, owner, Windows: meters, playhead and dogs choppy with Phrase showing and the focus in Arrange or its dock): that took the full redraw
+     too, every row (the screen, Arrange, the song lines under it: ~4x the work a second). Now it moves the playhead in place like the rest (who has the keys, apF,
+     is in the stamp already); an Arrange selection (apSel) still takes the full redraw.
    - The window's size is in the stamp (vpW, vpH: a refit draws it), but not while the window is being resized (rzOn): a drag changed it every event and every playhead step drew the whole screen again (build 676).
    - A full redraw still runs when the stamp differs (the cursor or page moved: FOLLOW, an edit that moved it) and at least every PL_BEAT ms, so anything that
      changed without its own redraw is picked up within half a second. Anything the user does draws at once (it never comes through here), and STOP / PLAY draw.
@@ -44223,7 +44230,7 @@ function playTick(){
   else { playDraw = true; try { draw(); } finally { playDraw = false; } plBase = {t:now, sig:plStamp(), sigN:plStamp(true)}; }
 }
 function playLite(now){
-  if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apF || selA || sdrag || drag || arrFast || arrSoon) return false;
+  if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apSel || selA || sdrag || drag || arrFast || arrSoon) return false;
   if (!(tv === 'sect' || tv === 'phrase' || tv === 'inst' || tv === 'mixer' || tv === 'fx' || tv === 'mod' || tv === 'project')) return false;
   if (rzOn ? plStamp(true) !== plBase.sigN : plStamp() !== plBase.sig) return false;   // WINDOW RESIZE (build 676): the window's size changing is the refit's to draw (it runs every RZ_GAP ms, and once more at the end), not every playhead step's
   const P = tp.on ? posNow() : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
@@ -45679,13 +45686,13 @@ function apArrGo(y, t){
 // lines under the screen while the song has the keys, Arrange's footer and the strip.
 function apAfterDraw(){
   if (!apReady || apHold) return;
-  if (apF && !apOk(apF)){ apF = null; apSel = null; }
+  if (apF && !apOk(apF)){ apF = null; apSel = null; draw(); return; }   // (this redraw gave the lines the Song screen's words: apK)
   if (arrBack && !arrBackLive()) arrBack = null;   /* ARRANGE JUMP AND BACK: the keys left Arrange another way (a block opened, a tab): no back */
   if (apF && apFollow()){ draw(); return; }
   const B = document.body.classList, arrOk = apArrOk();
   B.toggle('apf', !!apF); B.toggle('apfa', apF === 'arr'); B.toggle('apfs', apF === 'strip');
   apPinB.hidden = !arrOk; arrEl.classList.toggle('appinv', arrOk); apPinB.classList.toggle('on', apPin); apPinB.setAttribute('aria-pressed', String(apPin));
-  apTagEl.hidden = !apF; if (apF) apTagEl.textContent = apPin ? 'PINNED' : 'FOLLOWS';
+  apTagEl.hidden = !apF; if (apF) setText(apTagEl, apPin ? 'PINNED' : 'FOLLOWS');
   queueMicrotask(thdFit);   // TITLE LINE FIT: the tag takes room on the line
   // The song has the keys: its tab is the lit one (draw() lit PHRASE, the screen underneath).
   if (apF) document.querySelectorAll('#tTabs [data-v], #tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === 'song'));
@@ -45715,7 +45722,7 @@ function hintFit(h, txt){
 // and, in KEYS mode, its keypad (hex).
 function apSongLines(){
   const keys = inMode === 'keys';
-  $('tInfo').textContent = (apF === 'arr' ? 'ARRANGE · ' : 'SONG STRIP · ') + apAsSong(info);
+  setText($('tInfo'), (apF === 'arr' ? 'ARRANGE · ' : 'SONG STRIP · ') + apAsSong(info));
   // Beside Phrase, ▶ opens the block as on the Song screen (the nav wrapper), so the Song screen's words stand.
   apHint(((t => keys || patNavOn ? t : songHintOld(t))((keys ? HINTK : HINT)[sectsOn ? 'song' : 'songP'])).replace(/(SHIFT|Shift|Ctrl|Alt)\+(▶|→) open( phrase)?/, m => apHost === 'phrase' ? m : (keys ? 'Alt+→' : 'SHIFT+▶') + ' back to ' + VNAME[apHost])
     + (arrBack && arrBack.kind === 'side' ? ' · Alt+A or Esc: back to exactly where you were' : '') + (apHost !== 'phrase' ? ' · Esc or a ' + (coarse ? 'tap' : 'click') + ' on the screen: back to ' + VNAME[apHost] : apPin ? ' · PINNED: the phrase stays' : ' · the phrase follows the song cursor'));
