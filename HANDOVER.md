@@ -3994,14 +3994,12 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
-<<<<<<< HEAD
-**MEGAfm (21 Dec):** when convenient (owner said maybe a few days), send a SysEx bank dump from the MEGAfm; the owner also plans to buy MEGAfm preset packs to test the .syx importer with.
-=======
 **Build 929 (30 Dec), three answers wanted:**
 - **The Mixer, PR #1099:** merge this layout (the mastering on one row, shorter strips on the unfolded phone), or have a separate full-height MASTER strip instead?
 - **`api.alive`:** it makes the same kind of closure as review fix 2 (now fixed), and is called every audio block. Fix it too?
 - **The save bug (29 Dec, 21:52):** was it the Android app or Chrome, and how was the song opened (File › Open, "Open with", the songs list)?
->>>>>>> origin/beta
+
+**MEGAfm (21 Dec):** when convenient (owner said maybe a few days), send a SysEx bank dump from the MEGAfm; the owner also plans to buy MEGAfm preset packs to test the .syx importer with.
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
