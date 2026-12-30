@@ -759,7 +759,7 @@
   "id": "T166",
   "file": "index.html",
   "old": "moves a semitone, and you hear",
-  "new": "moves a semitone and you hear"
+  "new": "moves the selection (else the cursor\u2019s note) a semitone and you hear"
  },
  {
   "id": "T181",

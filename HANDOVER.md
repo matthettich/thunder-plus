@@ -6,6 +6,7 @@ Keep this file up to date at the end of a work session.
 
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 926 (926 = code audit Waves 3 and 4; 925 = Wave 2; 924 = Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
+- **30 Dec: beta = build 929** (the answers of 29 Dec evening: phone FX / INST / MOD / PROJ back to 921, SEMI under the cursor, 8ths follow LPB, phone SAVE, Arrange and Phrase fixes). See "Build 929". **Waiting on the owner:** the Mixer PR #1099, `api.alive`, and two questions about the save bug ("Owner's to-do").
 - **29 Dec, afternoon: build 928 holds the four answers** (phone FX option B, true 8th swing, the Mixer's SPECTRUM column, the Knob → Reset test). Native: one PR with the swing port, M2 (…chains Send / Receive sidechain, tapped Resample) and the `collectRetired` wiring. See "Build 928". **Waiting on the owner:** which of the second review's fixes 2 and 3 he wants (see "Second review (Fable, 29 Dec 2026)"), whether SWING NOTE should follow LPB, and whether he wants a double-tap value reset on the FX screen.
 - **29 Dec, 09:19: the owner answered the four open questions** (folded FX: option B; …waves stays free-running; 8ths = a true 8th-note swing; the computer Mixer gets its spectrum back as a collapsed column). See "Owner's answers (29 Dec 2026, 09:19)" below. Same message: Fable does the second review of the audit's audio-thread fixes (builds 925, 926 and the native sync), findings first, fixes only on his word; then build native M2, the `collectRetired` wiring and the four answers. beta = build 927; native has the sync of 29 Dec.
 - **28 Dec, 22:14: Wave 2 (playback) is build 925; he switched the lead to Opus for Waves 3 and 4 ("We can have a fable check the work tomorrow"); "Continue on the punchlist from these findings until we're done". A check-in is set for just after his usage reset (2:50).** Open: `audit/n1` #1081, `audit/n2`, `audit/n3` (native); the Passport top-bar fix (branch `passport-tempo`, agent running); the folded FX look (mockups sent, his pick pending); the new Mixer everywhere (unfolded falls back over 16 tracks, portrait, half-open Flex, Flat grip).
@@ -91,24 +92,58 @@ His words: "we should make everything in the native app work through the native 
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
+## Owner's answers (29 Dec 2026, 21:31 to 21:42): the three open questions of build 928 and the second review, and seven new asks
+
+Picked on a question card (his prompt's answers were blank) and written in chat. Build each on its own branch by sub agents, every diff read by the lead; web files on `beta` only, `native` gets them by merging `beta`.
+
+- **Double-tap reset on the FX screen: no.** CLR / Delete is enough; nothing to build.
+- **Second review, fixes 2 and 3: both.** 2 = the closure made every step in song mode (`core/seq-core.js` S1 block, makeSeq, `make-core.mjs`, the native pin). 3 = the guard in native `MidiSched::releaseAll`.
+- **SWING NOTE = 8ths follows LPB:** it swings real 8th notes whatever the LPB (928 counted steps, so at LPB 8 it swung the 16ths). Web makeSeq and native `seq.cpp`, the tests, the help line, the pin.
+- **New, phone FX (his words):** "Let's make the new fx gui work like the old one, so pressing the back arrow goes back to the list of effects with the current active effect selected." Read as: back from an open slot's controls shows the plain list (no slot expanded) with that slot selected; ▶ or a tap opens it in place again.
+- **New, Phrase (his words):** "If you shrink phrase enough that the pattern and phrase selectors drop down a row, hide them instead of dropping."
+- **New, Arrange (21:34):** "If we zoom on the arrange window, let's keep the currently selected pattern in view."
+- **New, SEMI keys (21:37):** "If semi+/- are pressed, whatever is under the cursor should transpose, without needing a selection."
+- **New, phone FX (21:39):** "Let's make the add effect button only a '+'."
+- **New, Mixer on the unfolded Fold (21:41, 21:42, with a screenshot):** "I like the new schema, but let's make the mastering stuff fit on one line below and we can space things out a little so it's not so cramped at the top. Make a suggestion if you think something else would be better." Then: "I think the problem is how cramped the bottom feels. The top could probably use space but it's ok."
+- **New, Arrange (21:42):** "If you have a bus but it's slightly off screen in arrange, the bus lines still show."
+- **New (21:48 to 21:54):** make the INST name at the top (with ‹ ›) slightly smaller; a mockup of the new style on MOD; then: "I think I'd like to revert the pages, other than the mixer to the old layout … I like the new mixer … everything else was ok", "I do think it looks more pro, but it needs work to make everything look consistent." On a question card: **revert FX, INST, MOD and PROJ on phones only; the Mixer stays new.** He asked for pictures of each old layout (before 901, before 922, now) before choosing how far back. So the FX back-to-the-list and "+" work, the smaller INST name and the MOD mockup are dropped.
+- **Decided (22:10), after screenshots of 901 and 921 (the phone screens are the same in both, apart from 915's folded SAVE key):** revert the phone FX, INST, MOD and PROJ to build 921; the Mixer (922, 927, 928) and the computer stay as they are. Also: "make the inst name and arrows smaller. Make the line weight for the outlines on the arrows and inst name match, lighter weight." Branch `phone-pages-revert`.
+- **New, a bug (21:52):** "When I chose save on a file I am working on on mobile, I somehow saved it as a new file with the same name as before." Being looked into.
+
+## Build 929 (30 Dec 2026): the owner's answers of 29 Dec, evening
+
+Merged into `beta` since 928 (see "Owner's answers (29 Dec 2026, 21:31 to 21:42)"), each on its own branch with the diff read by the lead. Page only except #1095.
+
+- **#1092:** the owner's answers, written down.
+- **#1095, SWING NOTE 8ths follows LPB** (and second review fix 2, no closure per step in song mode). Real 8th notes at any LPB; at LPB 4 identical to 928; a song on 8ths at another LPB (new songs are LPB 8) sounds different. CORE_REV gg5dpz. **For review (audio thread):** `makeSeq` in `index.html` and `core/seq-core.js`; written by Opus, read by the lead (Opus 5.5); the PR was titled [NEEDS REVIEW].
+- **#1096, SEMI ± with no selection** moves what is under the cursor (Phrase: the cursor's note; Sect: the cursor row's phrase; Song / Arrange as before). The `,` `.`, Alt+, / Alt+. and Alt+F1/F2/F11/F12 keys and the transpose lock now do the same (they moved the whole phrase). Edit ▾ → Transpose still moves the whole phrase.
+- **#1097:** an Arrange zoom keeps the selected block in view (buttons, pinch, Ctrl+wheel, BIGGER CELLS).
+- **#1098, phone SAVE** writes back to the song opened with File › Open (Android app: the shell's picker, needs the next native sync; Chrome: `showOpenFilePicker`); a toast when it can't write back. The cause was read from the code, not reproduced on his phone. Build 929 also moves `thunder-core-client.js` to `?v=62`, which this change needed.
+- **#1100, phones: FX, INST, MOD and PROJ back to build 921** (his choice; the Mixer and the computer unchanged). The INST name and ‹ › are smaller (34 px) with one light 1 px line; "in use" is now a tint. This takes back 928's open-slot-in-place and 922's folded FX / INST.
+- **#1094:** PHRASE | PATTERN hide instead of dropping to a second row in a narrow pane; Arrange bus bars follow a sideways scroll and zoom and draw only for the visible part of the bus.
+- **Not merged, waiting on him:** #1099, Mixer (unfolded phone: a one-line master row, strips at most 58% high; computer: a one-line row).
+- **Native, separate PRs into `native`, not in this build:** #1093 (`MidiSched::releaseAll` on a full outbox, second review fix 3) and #1101 (the 8ths swing port, a `beta` merge and the pin to gg5dpz), **[NEEDS REVIEW]**.
+- **Dropped, superseded by the revert:** the FX back-arrow and "+" button work, the smaller-INST-name-only ask and the MOD mockup.
+- His tests: "Build 929" at the top of "Owner's punch list".
+
 ## Build 928 (29 Dec 2026): the owner's four answers of 29 Dec
 
 Branch `build-928`, one PR into `beta`, made of four branches, each built by a sub agent and its whole diff read by Fable (the lead): `fx-open-slot` (Sonnet), `mixer-spectrum-col` (Sonnet), `waves-knob-reset-test` (Sonnet), `swing-8ths` (Opus). Page only except the swing (makeSeq, `core/seq-core.js`, CORE_REV m6q37j: audio thread, reviewed by Fable).
 
 - **Phone FX, option B** (`body.fxin`: any phone layout's FX screen). The cursor's slot opens under its own row (`.fxblk`, rows `.fxprm`), all 8 slots stay listed, folded and unfolded; no compact list any more (`fxEmpty` gone, `foldList` covers filled slots). The cursor's row numbers (`cs.fx.y`) are unchanged, only the places on screen: `fxRows()` sets `.tail` (where the whole-track rows start), `fxStep` / `fxUpInto` walk in screen order, `fxInFit` scrolls. `fxPaneFit` is the computer's only (its pane and split lists are as before).
   - **Decided without the owner:** up from a slot goes into the slot above on its LAST row (the mirror of down); ▶ on an empty slot does nothing on a phone (it jumped to EQ WINDOW); unfolded gets + ADD EFFECT on the slot row (› ADD TO SLOT is gone there); the open slot's row sticks at the top while a long effect scrolls (replaces the pinned ACTIVE line on phones); folded, the info line shows only while the cursor is on a control; a mouse or pen press on another filled slot moves the cursor on release (touch as before).
-  - **For the owner:** he listed "double-tap reset" among the controls to keep. There is no double-tap value reset on the FX screen in the code (a double EDIT only acts on rows like FORGET); a value is reset with CLR / Delete, which works in the new layout. Ask him whether he wants a double-tap reset added.
+  - **For the owner:** he listed "double-tap reset" among the controls to keep. There is no double-tap value reset on the FX screen in the code (a double EDIT only acts on rows like FORGET); a value is reset with CLR / Delete, which works in the new layout. Asked: he does not want one (29 Dec, 21:31).
   - **The mockups' script (`mock.mjs`) is not in the repo:** this was built from his written description of option B. If it does not match the mockup he picked, ask him for the picture.
   - Not checked: a real Fold and fingers; skins other than the default light one; Flat grip, half open, the master track by eye; pump OPEN, EQ WINDOW and preset stepping were not pressed in the new layout (their rows and actions are unchanged).
-- **SWING NOTE 8ths: a true 8th-note swing.** `swingOf()`: `h = b === 1 ? 2 : Math.ceil(b / 2)` (swingB 1 = 8ths: two steps long, two short; 2 = 16ths and 3 to 7 as before). `swingLines` untouched; steps at a row's end that don't fill a group of four are straight, so m steps last m lines. 1,400 random songs old core against new: settings 2 to 7 identical, 8ths differs. No golden changed. Help line rewritten. **It counts steps:** at LPB 4 two steps are an 8th note; at LPB 8 (new songs) "8ths" swings the 16th notes. Told the owner; he may want it to follow LPB.
+- **SWING NOTE 8ths: a true 8th-note swing.** `swingOf()`: `h = b === 1 ? 2 : Math.ceil(b / 2)` (swingB 1 = 8ths: two steps long, two short; 2 = 16ths and 3 to 7 as before). `swingLines` untouched; steps at a row's end that don't fill a group of four are straight, so m steps last m lines. 1,400 random songs old core against new: settings 2 to 7 identical, 8ths differs. No golden changed. Help line rewritten. **It counts steps:** at LPB 4 two steps are an 8th note; at LPB 8 (new songs) "8ths" swings the 16th notes. Told the owner: he wants it to follow LPB (29 Dec, 21:31).
 - **Computer Mixer: the SPECTRUM column.** `#tMixSpec`, a 30 px strip at the right of the Mixer pane, closed by default, one click opens / closes; state per device in `thunderplus-mixspec-v1`. Open: the existing stage spectrum (`stageSpec`) in a column 30% of the pane (200 to 480 px, leaving the strips 400 px where it can). Closed: nothing drawn, the analyser not read. `mixSpecHere`, `setMixSpec`, `mixSpecSync`, `mixSpecRoom`; hooks in `phRuleSync`, `stageWant`, `stageLayout`, `fit()`. The column ignores the Side picture setting (it has its own switch). Phones: none. Seen only in headless screenshots at 1280 x 720, light skin.
 - **…waves stays free-running (audit M5 dropped).** `tests/waves-knob-reset.test.js` (15 cases) proves the owner's way works: a Knob module into Reset, KN1 00 then FF on different rows. LFO, Clock, Steps and Euclidean restart sample for sample, again on every 00 → FF; a song stop and start restarts none. The Sequencer module's Reset goes to step 1 but keeps its step grid (its design). The plain oscillator has no Reset input. From the code, not tested: keep the Knob's own Value at 0% (STOP hands the knob back to Value; 50% or more would reset). Not covered: the page player's knob path, the other modules with a Reset. **The branch `audit/w4b-m5` was never on GitHub** (it lived in the other session's workspace): nothing to delete.
 - Tests: `fx-open-slot` (12), `mixer-spectrum-col`, `waves-knob-reset` (15), `swing-steps` (13); `folded-lists`, `fx-rows`, `gui-review-922`, `fx-clear-slot`, `fx-drag-pointercancel`, `gui-audit-computer` updated where the decisions changed them. The agents found a browser on the build machine (`TP_BROWSER_TESTS=1` works there).
 - Owner's punch list:
-  - [ ] **Fold, folded**, FX, effects in slots 1 to 3: tap each slot. Pass: its controls open right under it as ruled rows, the other slots stay one line each, and the look is the same on an empty and a filled slot. (928)
-  - [ ] **Fold, folded**, FX with a long effect: hold ▼ to the bottom, then ▲ back. Pass: the cursor goes down and up in the order on screen, is never off screen, and the open slot's name stays at the top. (928)
-  - [ ] **Fold, folded**, FX: drag a value, CLR on it, step a preset, OPEN on a pump effect, EQ WINDOW, add, change and remove an effect, drag a slot to reorder. Pass: each acts on the effect you are looking at. (928)
-  - [ ] **Fold, unfolded**, FX: move between an empty and a filled slot. Pass: all 8 slots stay listed both ways, the filled one opens in place, and the rows are big enough to tap. (928)
+  - ~~**Fold, folded**, FX, effects in slots 1 to 3: tap each slot. Pass: its controls open right under it as ruled rows, the other slots stay one line each, and the look is the same on an empty and a filled slot. (928)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
+  - ~~**Fold, folded**, FX with a long effect: hold ▼ to the bottom, then ▲ back. Pass: the cursor goes down and up in the order on screen, is never off screen, and the open slot's name stays at the top. (928)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
+  - ~~**Fold, folded**, FX: drag a value, CLR on it, step a preset, OPEN on a pump effect, EQ WINDOW, add, change and remove an effect, drag a slot to reorder. Pass: each acts on the effect you are looking at. (928)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
+  - ~~**Fold, unfolded**, FX: move between an empty and a filled slot. Pass: all 8 slots stay listed both ways, the filled one opens in place, and the rows are big enough to tap. (928)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
   - [ ] **Computer or Fold**, Settings › SWING NOTE = 8ths, SWING 66, LPB 4: a 16-step phrase, a hat on every step, a kick on 1, 5, 9, 13, alone and from the Song screen. Pass: hats go long, long, short, short (a shuffle on the 8ths), the kick stays steady, the same alone and in the song. Switch to 16ths: every other hat is late, as before, same tempo. (928)
   - [ ] **Computer**, Mixer: click the SPECTRUM strip at the right, play, click it again. Pass: it starts closed with the strips filling the space; one click shows the moving master spectrum with narrower strips; one click puts them back. Try your usual skins. (928)
   - [ ] **Computer**, Mixer: leave the column open, reload, go to the Mixer, add tracks until they no longer all fit. Pass: the column is still open, the strips never run under it, ◀▶ reaches every track. (928)
@@ -119,8 +154,8 @@ Branch `build-928`, one PR into `beta`, made of four branches, each built by a s
 Asked by the owner (29 Dec, 09:19): findings first, fix only what he approves. **Nothing blocking: all of it stays merged.** Read in full: the makeSeq / `core/seq-core.js` diffs of both builds, `chains-worklet.js` (Resample, `_rsPrep`, `_active`), the `waves-worklet.js` scrub, the output limiter (`sumMake` / `sumRoute`, `master-worklet.js`), native `seq.cpp` (`swingLines`, `judge`, `jumpOf`, counters, `stIn` / `stOut`), …waves `engine.cpp` (the remake queue) and `midisched.cpp` (`releaseAll`). Not covered: the page-side parts of S4 / S9 / S10, and any real phone.
 
 - **1. Native live …waves pads never got a fresh state after a NaN** (`collectRetired` uncalled). Being fixed on his word (the native PR of 29 Dec).
-- **2. `core/seq-core.js`, every step in song mode:** the S1 block's `!tr.some(T => T.on)` makes a closure on the audio thread each step; a plain loop does the same. One line (makeSeq, then `make-core.mjs`, the native pin). **Waits for his word.**
-- **3. Native `MidiSched::releaseAll` while playing:** the walk down `pend_` calls `pendInsert`, which, when the outbox is full, drops and shifts an entry under the walk, so one pending note-on can miss its off (the "may hang" flag is already raised then). A two-line guard. **Waits for his word.**
+- **2. `core/seq-core.js`, every step in song mode:** the S1 block's `!tr.some(T => T.on)` makes a closure on the audio thread each step; a plain loop does the same. One line (makeSeq, then `make-core.mjs`, the native pin). **Approved 29 Dec, 21:31.**
+- **3. Native `MidiSched::releaseAll` while playing:** the walk down `pend_` calls `pendInsert`, which, when the outbox is full, drops and shifts an entry under the walk, so one pending note-on can miss its off (the "may hang" flag is already raised then). A two-line guard. **Approved 29 Dec, 21:31.**
 - **4. The output limiter (A5): keep.** Measured in node: about 7 µs a 128-frame block (0.26% of a block), half of each existing limiter (14 µs: look-ahead and true peak). Estimate for the Fold, not measured: about 1% of the audio budget. Each `thunder-master` node also builds a suppressor, compressor and meters it never runs (memory only).
 - **5. The …waves NaN scrub reads every output sample of every module and voice a block** (as …chains does): correct, its cost on a phone is not measured. Option if it shows in the CPU report: test the last sample of each output only.
 - **6. Resample (M3):** fine. A Resample with a cable into Record keeps about 12 MB a node while the patch is loaded, and gets its next buffers only with the next message (the page's answer to the take sends one); remember for native.
@@ -237,8 +272,8 @@ Owner: "do everything but pair 6" (6 = the folded song strip, 8 tracks at a time
   - [ ] **Computer**, Synth on a drum pad in a window under 800 px tall: the waveform is faint behind Shape; a click on empty Shape space plays the pad. (922)
   - [ ] **Computer**, a laptop-size window: the dogs show where there is room, all labels readable. (922)
   - [ ] **Fold, folded**, Mixer while playing: 16 tracks fill the width; drag a track fader and OUT; bars stay on their columns. (922)
-  - [ ] **Fold, folded**, FX on an empty track: all 8 slots and EQ WINDOW show; a tap anywhere on SLOT 1 opens the list; after a pick the controls show under a compact list. (922)
-  - [ ] **Fold, folded**, INST: move down to the end and swipe back. Pass: whole rows only, the "more below" line names what follows. (922)
+  - ~~**Fold, folded**, FX on an empty track: all 8 slots and EQ WINDOW show; a tap anywhere on SLOT 1 opens the list; after a pick the controls show under a compact list. (922)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
+  - ~~**Fold, folded**, INST: move down to the end and swipe back. Pass: whole rows only, the "more below" line names what follows. (922)~~ Superseded by build 929 (these phone screens are back to 921): not to be tested.
   - [ ] **Fold, unfolded**, Phrase: clearly larger text, 16 rows, PHRASE | PATTERN easy to hit, no column lost when Arrange is dragged wider. (922)
   - [ ] **Fold, unfolded**, Mixer: 16 strips across the pane; a fader drag works while playing. (922)
   - [ ] **Flat grip**: switch Tracker, Synth, Waves, Chains: file, settings, play and CPU do not move. (922)
@@ -3874,6 +3909,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
+**Build 929 (30 Dec), three answers wanted:**
+- **The Mixer, PR #1099:** merge this layout (the mastering on one row, shorter strips on the unfolded phone), or have a separate full-height MASTER strip instead?
+- **`api.alive`:** it makes the same kind of closure as review fix 2 (now fixed), and is called every audio block. Fix it too?
+- **The save bug (29 Dec, 21:52):** was it the Android app or Chrome, and how was the song opened (File › Open, "Open with", the songs list)?
+
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
 **Piano and Partials (build 906, 25 Dec): you said yes, on the web and in the apps.** Left for you: Piano is much louder without the knock, so check the balance in songs that use it. If old songs should keep their balance, say so: Piano's overall level can come down.
@@ -3937,6 +3977,18 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- **Build 929 (30 Dec):**
+  - [ ] **Fold, folded and unfolded**, FX, INST, MOD, PROJ. Pass: they look and work as in build 921; on FX, ▶ opens a slot's controls under the list and ◀ goes back to the list with that slot selected; an empty slot has › ADD TO SLOT. (929)
+  - [ ] **Fold, folded and unfolded**, INST. Pass: the name and ‹ › are smaller, all three with the same thin outline; an instrument in use is tinted. (929)
+  - [ ] **Fold or computer**, Phrase with nothing selected: cursor on one note of a chord, SEMI + then SEMI −. Pass: only that note moves. On Sect, the cursor row's phrase moves. (929)
+  - [ ] **Computer**, Phrase with nothing selected: Alt+, and Alt+. Pass: only the cursor's note moves; Edit ▾ → Transpose still moves the whole phrase. (929)
+  - [ ] **Computer and Fold**, Arrange on a long song: select a block far down, zoom in and out (− ○ +, pinch, Ctrl+wheel). Pass: the block stays in view. (929)
+  - [ ] **Fold, unfolded, Flat grip**: drag Arrange wide beside Phrase. Pass: PHRASE | PATTERN hide instead of dropping to a second row, and come back when there is room. (929)
+  - [ ] **Computer or Fold**, Arrange with a bus: scroll sideways and zoom until part of the bus, then all of it, is off screen. Pass: bus lines show only under the visible tracks. (929)
+  - [ ] **Computer or Fold**, SWING NOTE 8ths, SWING 66, LPB 8: a hat every 4 lines, a kick every 8 lines, alone and from the Song screen. Pass: every off-beat hat is late (a shuffle on the 8ths), the kick stays steady. (929)
+  - [ ] **Fold, Chrome**: open a song with File › Open, change something, SAVE. Pass: no dialog, and still one file of that name. (929)
+  - [ ] **Fold, Android app, after the next native sync**: the same File › Open, change, SAVE. Pass: no dialog, still one file. (929)
 
 - **Build 926, code audit Waves 3 and 4 (29 Dec):**
   - [ ] **Close twice** (desktop app): change something, close, wait 10 s, close or Cmd-Q twice more. Pass: the question stays up; Cancel leaves the app open.

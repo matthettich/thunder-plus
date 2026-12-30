@@ -98,7 +98,7 @@ test('phrase and pattern text size stays fixed on resize and refits when TEXT SI
   const blk = cut('index.html', /let phraseFitBase = null, phraseFitScale = -1;\nfunction fit\(\)\{[\s\S]*?\n\}\n/, 'phrase fit');
   let pvCalls = 0;
   const c = sandbox({ view: 'tracker', tv: 'phrase', fitTries: 0, layoutSig: '', scr: { clientWidth: 824, clientHeight: 560, style: { fontSize: '' } },
-    grid: { clientHeight: 420, style: {}, classList: { remove() {}, add() {} } }, foldSync: () => false, foldList: () => false, pvZoomed: () => false, spActive: () => false, spCols: () => 0, phRuleSync: () => false, phRule: () => null, FITROWS: 18, BASEW: 52, CW: 0.6, mixScale: 100, tScale: 100,
+    grid: { clientHeight: 420, style: {}, classList: { remove() {}, add() {} } }, foldSync: () => false, pvZoomed: () => false, spActive: () => false, spCols: () => 0, phRuleSync: () => false, phRule: () => null, FITROWS: 18, BASEW: 52, CW: 0.6, mixScale: 100, tScale: 100,
     pvActive: () => true, pvFit: fs => { pvCalls++; return Math.min(fs, 12); } });
   vm.runInContext(blk + '\nthis.runFit=fit;', c);
   c.runFit(); const initial = c.scr.style.fontSize;
@@ -112,7 +112,7 @@ test('phrase / pattern size: PHRASE <-> PATTERN and a new font refit (the held s
   const blk = cut('index.html', /let phraseFitBase = null, phraseFitScale = -1;\nfunction fit\(\)\{[\s\S]*?\n\}\n/, 'phrase fit');
   let pv = true, pvCalls = 0;
   const c = sandbox({ view: 'tracker', tv: 'phrase', fitTries: 0, layoutSig: '', scr: { clientWidth: 824, clientHeight: 560, style: { fontSize: '' } },
-    grid: { clientHeight: 420, style: {}, classList: { remove() {}, add() {} } }, foldSync: () => false, foldList: () => false, pvZoomed: () => false, spActive: () => false, spCols: () => 0, phRuleSync: () => false, phRule: () => null, FITROWS: 18, BASEW: 52, CW: 0.6, mixScale: 100, tScale: 100,
+    grid: { clientHeight: 420, style: {}, classList: { remove() {}, add() {} } }, foldSync: () => false, pvZoomed: () => false, spActive: () => false, spCols: () => 0, phRuleSync: () => false, phRule: () => null, FITROWS: 18, BASEW: 52, CW: 0.6, mixScale: 100, tScale: 100,
     pvActive: () => pv, pvFit: fs => { pvCalls++; return Math.min(fs, 9); } });
   vm.runInContext(blk + '\nthis.runFit=fit;', c);
   c.runFit(); const pattern = c.scr.style.fontSize; assert.equal(pattern, '9.00px');
@@ -255,7 +255,7 @@ test('phone file handling: .thunder files open with the installed app, and a sha
   assert.ok(sf && sf.accept.includes('.thunder') && sf.accept.includes('application/octet-stream'), 'manifest: the share target takes .thunder');
   const src = H.read('index.html');
   assert.match(src, /launchQueue\.setConsumer/, 'index.html: file_handlers files are handed to loadProjFile');
-  assert.match(src, /canFS && !isAndroid/, 'index.html: Android skips the File System Access picker (its MIME filter hides .thunder)');
+  assert.match(src, /showOpenFilePicker\(isAndroid \? \{\} : \{types:PJT\}\)/, 'index.html: Android opens with no types filter (the MIME filter hides .thunder) and keeps the handle');
   assert.ok(src.includes("$('projIn').removeAttribute('accept')"), 'index.html: the phone picker has no accept list, so it shows unknown file types');
   assert.match(src, /showSaveFilePicker\(Object\.assign\(\{suggestedName/, 'index.html: Save uses the same type-free picker on Android');
   assert.match(src, /openSharedProject/, 'index.html: a share_target project is read from the cache');

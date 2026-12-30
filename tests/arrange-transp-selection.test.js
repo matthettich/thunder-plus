@@ -6,7 +6,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
-const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\n(?:\/\*[\s\S]*?\*\/\n)?function xposeBlocks\(\)\{[\s\S]*?\n\}\nfunction xposeTitles\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk, quiet\)\{[\s\S]*?\n\}\n/);
+const m = src.match(/function xposeScope\(cur\)\{[\s\S]*?\n\}\n(?:\/\*[\s\S]*?\*\/\n)?function xposeBlocks\(\)\{[\s\S]*?\n\}\nfunction xposeTitles\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, cur, quiet\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find the transpose functions: the code moved, this test needs updating');
 const OFF = 120, MT = 16, NCOL = 4;
 const P = (...rows) => rows.map(r => [...r, -1, -1, -1, -1].slice(0, 4).concat([-1, -1]));
@@ -73,11 +73,11 @@ for (const side of [false, true]) {
   });
 }
 
-test('Arrange beside Phrase with no selection: the buttons still ask for one and change nothing; another screen: unchanged too', () => {
+test('Arrange beside Phrase with no selection: the buttons move the block under the cursor (29 Dec); another screen changes nothing', () => {
   const r = rig({ side: true, cells: [[0, 0, 1]], chains: { 1: chain(10) }, phrases: { 10: P([60]) }, cursor: [0, 0] }); r.click(1);
-  assert.deepEqual(r.log.toast, ['Select rows first (or alt+, / alt+. for the whole block).']); assert.equal(r.notes(10)[0][0], 60); assert.equal(r.log.saves, 0);
+  assert.equal(r.notes(10)[0][0], 61); assert.equal(r.log.saves, 1);
   const o = rig({ tvv: 'mixer', cells: [[0, 0, 1]], chains: { 1: chain(10) }, phrases: { 10: P([60]) }, cursor: [0, 0] }); o.click(1);
-  assert.match(o.log.toast[0], /^Select rows first/); assert.equal(o.notes(10)[0][0], 60);
+  assert.match(o.log.toast[0], /^Transpose works on a phrase/); assert.equal(o.notes(10)[0][0], 60);
 });
 
 test('the buttons’ title says what they will do: the number of selected blocks, in the Arrange context only', () => {
@@ -86,9 +86,9 @@ test('the buttons’ title says what they will do: the number of selected blocks
   const one = rig({ cells: [[0, 0, 1]], chains: { 1: chain(10) }, phrases: { 10: P([60]) }, sel: { x: 0, y: 0 }, cursor: [0, 0] }); one.c.xposeTitles();
   assert.match(one.els.tXposeUp.title, /^Transposes the 1 selected block’s phrases up/);
   const none = rig({ side: true, cells: [[0, 0, 1]], chains: { 1: chain(10) }, phrases: { 10: P([60]) }, cursor: [0, 0] }); none.c.xposeTitles();
-  assert.equal(none.els.tXposeUp.title, 'Transpose the selection up a semitone (Alt+.)');
+  assert.equal(none.els.tXposeUp.title, 'Transpose the selection, else what is under the cursor, up a semitone (Alt+.)');
   const mix = rig({ tvv: 'mixer', cells: [[0, 0, 1]], chains: { 1: chain(10) }, phrases: { 10: P([60]) }, sel: { x: 0, y: 0 }, cursor: [0, 0] }); mix.c.xposeTitles();
-  assert.equal(mix.els.tXposeDn.title, 'Transpose the selection down a semitone (Alt+,)');
+  assert.equal(mix.els.tXposeDn.title, 'Transpose the selection, else what is under the cursor, down a semitone (Alt+,)');
 });
 
 test('wiring: the TRANSP. buttons go through apRun, and draw refreshes their titles', () => {
