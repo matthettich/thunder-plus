@@ -105,6 +105,8 @@ Picked on a question card (his prompt's answers were blank) and written in chat.
 - **New, phone FX (21:39):** "Let's make the add effect button only a '+'."
 - **New, Mixer on the unfolded Fold (21:41, 21:42, with a screenshot):** "I like the new schema, but let's make the mastering stuff fit on one line below and we can space things out a little so it's not so cramped at the top. Make a suggestion if you think something else would be better." Then: "I think the problem is how cramped the bottom feels. The top could probably use space but it's ok."
 - **New, Arrange (21:42):** "If you have a bus but it's slightly off screen in arrange, the bus lines still show."
+- **New (21:48 to 21:54):** make the INST name at the top (with ‹ ›) slightly smaller; a mockup of the new style on MOD; then: "I think I'd like to revert the pages, other than the mixer to the old layout … I like the new mixer … everything else was ok", "I do think it looks more pro, but it needs work to make everything look consistent." On a question card: **revert FX, INST, MOD and PROJ on phones only; the Mixer stays new.** He asked for pictures of each old layout (before 901, before 922, now) before choosing how far back. So the FX back-to-the-list and "+" work, the smaller INST name and the MOD mockup are dropped.
+- **New, a bug (21:52):** "When I chose save on a file I am working on on mobile, I somehow saved it as a new file with the same name as before." Being looked into.
 
 ## Build 928 (29 Dec 2026): the owner's four answers of 29 Dec
 
