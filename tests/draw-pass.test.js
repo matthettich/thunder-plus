@@ -23,7 +23,7 @@ test('frame(): the playhead redraw goes through playTick, one per frame at most,
 // playLite in a sandbox
 function rig(o = {}) {
   const log = [];
-  const c = { performance: { now: () => c.t }, t: 1000, view: 'tracker', apHold: false, apF: null, selA: null, sdrag: null, drag: null, arrFast: false, arrSoon: 0, tv: 'mixer', COARSE: true,
+  const c = { performance: { now: () => c.t }, t: 1000, view: 'tracker', apHold: false, apF: null, apSel: null, selA: null, sdrag: null, drag: null, arrFast: false, arrSoon: 0, tv: 'mixer', COARSE: true,
     posNow: () => [], cs: { a: 1 }, tp: { on: true, pos: [], mode: 'song', bpm: 120, tks: 6 }, cTrack: 0, cPhrase: 0, cSect: 0, patRow: -1, loopPat: false, followMode: 2, scr: { style: { fontSize: '14px' } }, tScale: 100, vpW: 900, vpH: 700, rzOn: false, arrW: 0, sideOn: true, inlOn: true, stage: 'off', arrMode: 1, spOn: false, pvMode: true, pvFx: false, pvFold: true, inMode: 'pad', ntr: () => 8,
     playDraw: false, scrAdd() { log.push('count'); }, apReady: false, apStrip() { log.push('strip'); }, apStripOk: () => false, drawArr() { log.push('arr'); }, playhead: () => null, pvActive: () => false, pvPlayMark() { log.push('pvmark'); }, pvLit: new Set(), litRows(r) { log.push('lit'); }, draw() { log.push('draw'); }, log, ...o };
   vm.createContext(c);
@@ -33,15 +33,24 @@ function rig(o = {}) {
 test('first tick is a full draw and records the baseline; the next on a screen that shows nothing of the playhead draws nothing', () => {
   const c = rig(); c.tick(); assert.deepEqual(c.log, ['draw']); c.t += 60; c.log.length = 0; c.tick(); assert.deepEqual(c.log, ['arr', 'count']);
 });
-test('a moved cursor, a tempo change, a selection or Arrange focus take the full draw; so does a baseline older than PL_BEAT', () => {
+test('a moved cursor, a tempo change, a selection or a change of who has the keys take the full draw; so does a baseline older than PL_BEAT', () => {
   const c = rig(); c.tick(); c.log.length = 0;
   c.t += 60; c.cs.a = 2; c.tick(); assert.deepEqual(c.log, ['draw']); c.log.length = 0;
   c.t += 60; c.tp.bpm = 130; c.tick(); assert.deepEqual(c.log, ['draw']); c.log.length = 0;
   c.t += 60; c.selA = {}; c.tick(); assert.deepEqual(c.log, ['draw']); c.selA = null; c.log.length = 0;
-  c.t += 60; c.apF = 'arr'; c.tick(); assert.deepEqual(c.log, ['draw']); c.apF = null; c.log.length = 0;
+  c.t += 60; c.apF = 'arr'; c.tick(); assert.deepEqual(c.log, ['draw'], 'Arrange took the keys: the stamp changed'); c.apF = null; c.log.length = 0;
   c.t += 60; c.tick(); assert.deepEqual(c.log, ['draw'], 'the stamp changed back: one more full draw'); c.log.length = 0;
   c.t += 60; c.tick(); assert.deepEqual(c.log, ['arr', 'count']); c.log.length = 0;
   c.t += 600; c.tick(); assert.deepEqual(c.log, ['draw'], 'heartbeat');
+});
+test('ARRANGE HAS THE KEYS (30 Dec, Windows: choppy meters, playhead and dogs with the focus in Arrange beside Phrase): the playhead moves in place as with Phrase focused; an Arrange selection takes the full draw', () => {
+  for (const tv of ['phrase', 'mixer']) for (const f of ['arr', 'strip']) {
+    const c = rig({ tv, apF: f, apReady: true }); c.tick(); assert.deepEqual(c.log, ['draw']); c.log.length = 0;
+    for (let i = 0; i < 8; i++){ c.t += 60; c.tick(); }
+    assert.equal(c.log.filter(x => x === 'draw').length, 0, tv + ' / ' + f + ': no full draw for 8 playhead steps (it was every step)');
+    assert.equal(c.log.filter(x => x === 'arr').length, 8, 'Arrange\'s blocks still follow the playhead'); c.log.length = 0;
+    c.t += 60; c.apSel = {}; c.tick(); assert.deepEqual(c.log, ['draw'], 'a song selection in Arrange');
+  }
 });
 test('Song / Arrange (their text carries the playing row) always take the full draw', () => {
   const c = rig({ tv: 'song' }); c.tick(); c.t += 60; c.log.length = 0; c.tick(); assert.deepEqual(c.log, ['draw']);
