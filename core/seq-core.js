@@ -984,7 +984,8 @@ function makeSeq(S, mode, o){
        never looked at: the song wrapped too early, a render ended there and a LOOP stopped. When every track waits, the song goes on at once from the row the last of them stopped on
        (the lowest, if they stopped together on different rows), and on to the next rows while only tracks that ran ahead have a block there (wr: they have played it; a LOOP's rows
        come round again, so there it does not count, as in wake). An entirely empty row still ends the section. Each track starts as after a gap (wake). */
-    if (mode === 'song' && !tr.some(T => T.on)){ let re = -Infinity, y = 256; for (const T of tr) if (T.wr && T.rel > re) re = T.rel; for (const T of tr) if (T.wr && T.rel >= re - 1e-9 && T.wr - 1 < y) y = T.wr - 1;
+    let anyOn = mode !== 'song'; for (let t = 0; t <= MT && !anyOn; t++) anyOn = tr[t].on;   // (a plain loop: tr.some made a closure every step, on the audio thread)
+    if (!anyOn){ let re = -Infinity, y = 256; for (const T of tr) if (T.wr && T.rel > re) re = T.rel; for (const T of tr) if (T.wr && T.rel >= re - 1e-9 && T.wr - 1 < y) y = T.wr - 1;
       for (let go = false, any = true; any && !go && y < 256 && !(loop && (y < loop.y0 || y > loop.y1)); y++){ any = false;
         for (let t = 0; t <= MT; t++){ const T = tr[t]; if (!(t < (S.ntr || 16) || t === MT) || (o.only && !o.only.has(t)) || !(S.song[y] && S.song[y][t] >= 0)) continue;
           any = true; if ((!loop || once) && T.wr && y < T.wr) continue;
