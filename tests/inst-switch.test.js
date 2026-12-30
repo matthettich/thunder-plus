@@ -6,8 +6,9 @@ test('source: switcher markup once, between the title and the sub line; ‹ › 
   assert.equal((src.match(/id="tInstSw"/g) || []).length, 1);
   assert.match(src, /<\/span><span class="instsw" id="tInstSw"[^>]*hidden><button type="button" id="tInstPrev"[^>]*>‹<\/button><button type="button" id="tInstPick"[^>]*><\/button><button type="button" id="tInstNext"[^>]*>›<\/button><\/span><span class="tsub" id="tSub">/);
 });
-test('source: touch targets 40 px, picker reuses the FX picker (fxp.ip) and the in-use marks', () => {
-  assert.match(src, /\.instsw button\{min-width:40px; min-height:40px/);
+test('source: the switcher 34 px high (owner, 29 Dec: smaller, one light line), picker reuses the FX picker (fxp.ip) and the in-use marks', () => {
+  assert.match(src, /\.instsw button\{box-sizing:border-box; min-width:34px; min-height:34px; height:34px;[^}]*border-width:1px\}/);
+  assert.doesNotMatch(src, /#tInstPick[^{\n]*\{[^}]*outline:/, 'no heavier outline on the name');
   assert.match(src, /\.fxpick\.inst \.fpi\{min-height:40px/);
   assert.match(src, /fxp\.ip = null; \$\('fxPick'\)\.classList\.remove\('inst'\)/);
   assert.match(src, /if \(fxp\.ip\)\{ const p = fxp\.ip\.list\[k\]; fxpClose\(\); if \(p\) instSet\(p\.i, true\)/);
@@ -29,8 +30,8 @@ for (const [w, h, fg, dpr, mob] of [[843, 543, '1', 2.625, true], [475, 694, '0'
       const P = B.page; await app(P, 'loadElectro(); 0'); await P.waitForTimeout(1200);
       assert.equal(await P.evaluate(() => document.getElementById('tInstSw').hidden), true, 'hidden off INST');
       await app(P, "cInst = 2; go('inst'); 0"); await P.waitForTimeout(300);
-      const box = id => P.evaluate(i => { const e = document.getElementById(i), r = e.getBoundingClientRect(), s = document.querySelector('.tscr').getBoundingClientRect(); return { w:r.width, h:r.height, l:r.left, r:r.right, sl:s.left, sr:s.right, vis:!!e.offsetParent }; }, id);
-      for (const id of ['tInstPrev', 'tInstPick', 'tInstNext']) { const b = await box(id); assert.ok(b.vis, id + ' visible'); assert.ok(b.w >= 39.5 && b.h >= 39.5, `${id} ${b.w}x${b.h} >= 40`); assert.ok(b.l >= b.sl - 1 && b.r <= b.sr + 1, id + ' inside the screen'); }
+      const box = id => P.evaluate(i => { const e = document.getElementById(i), r = e.getBoundingClientRect(), s = document.querySelector('.tscr').getBoundingClientRect(); return { bw:getComputedStyle(e).borderTopWidth, ol:getComputedStyle(e).outlineStyle, w:r.width, h:r.height, l:r.left, r:r.right, sl:s.left, sr:s.right, vis:!!e.offsetParent }; }, id);
+      for (const id of ['tInstPrev', 'tInstPick', 'tInstNext']) { const b = await box(id); assert.ok(b.vis, id + ' visible'); assert.ok(b.w >= 33.5 && b.h >= 33.5 && b.h <= 34.5, `${id} ${b.w}x${b.h}: 34 px high`); assert.equal(b.bw, '1px', id + ' 1 px line'); assert.ok(b.l >= b.sl - 1 && b.r <= b.sr + 1, id + ' inside the screen'); }
       assert.match(await P.evaluate(() => document.getElementById('tInstPick').textContent), /^02 /);
       await P.click('#tInstNext'); assert.equal(await app(P, 'cInst'), 3); assert.match(await P.evaluate(() => document.getElementById('tInstPick').textContent), /^03 /);
       await P.click('#tInstPrev'); await P.click('#tInstPrev'); assert.equal(await app(P, 'cInst'), 1);

@@ -94,51 +94,23 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .ba
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
 .tscr .tgrid .ln.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 16%, transparent); box-shadow:inset 4px 0 0 var(--fxac, #ff5a1f)} .tscr .tgrid .ln.fxsel span{font-weight:700}
 /* COMPUTER FX SLOT ROWS (build 901, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
-   made on the computer and on a phone (draw; body.fmob folded, body.fxin any phone layout). 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel:not(.fxdrop){box-shadow:none}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.lb{flex:none; width:6.85em; color:var(--ts-ink); font-weight:400}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel>span.lb{font-weight:800}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span:not(.lb){flex:1; min-width:0; overflow:hidden; font-weight:400}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.fxmt{color:color-mix(in srgb, var(--ts-th) 55%, color-mix(in srgb, var(--ts-ink) 70%, var(--fxfar, #000000)))}
+   made on the computer (draw), never on a phone. 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel:not(.fxdrop){box-shadow:none}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.lb{flex:none; width:6.85em; color:var(--ts-ink); font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span.lb{font-weight:800}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span:not(.lb){flex:1; min-width:0; overflow:hidden; font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.fxmt{color:color-mix(in srgb, var(--ts-th) 55%, color-mix(in srgb, var(--ts-ink) 70%, var(--fxfar, #000000)))}
 /* the cursor's tint is lighter than on the old rows: at 16 % the ink fell under 4.5:1 in several coloured skins */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, transparent)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel>span{color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000))}   /* (--fxfar: black on a light skin, white on a dark one) */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, transparent)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span{color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000))}   /* (--fxfar: black on a light skin, white on a dark one) */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
   background:var(--fxac, #ff5a1f); color:var(--fxon, #000000); box-shadow:none; text-shadow:none; font:700 .857em/1 var(--mono); letter-spacing:0; text-transform:none; cursor:pointer}
 /* the pane's split line and the pinned ACTIVE line (opaque, above the stage) stop where the rows do, so the signal chain beside them stays whole (it was cut since before 901) */
-:root body:is(:not(.mob), .fmob) .tscr .tgrid .fxpane, :root body:is(:not(.mob), .fmob) .tscr .tgrid .ln.fxact{max-width:72ch}
-/* FOLDED FX (GUI audit, 28 Dec): the same rows at 28 px (--fmrh, fit), the spans stretched so the whole row takes the tap. With the button shown, the empty-slot hint and the blank lines go. */
-:root:root body.fmob .tscr .tgrid .ln.fxrow{height:var(--fmrh); line-height:var(--fmrh); align-items:stretch; max-width:none; padding:0}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>span.lb{width:7em; padding-left:10px}
-:root:root body.fmob .tscr .tgrid .ln.fxrow.fxsel>span{font-weight:800}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>button.fxadd{position:relative; align-self:center; height:calc(var(--fmrh) - 4px); margin-right:10px; font-size:1em}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>button.fxadd::before{content:''; position:absolute; left:-4px; right:-10px; top:-3px; bottom:-3px}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow){display:flex; height:var(--fmrh); line-height:var(--fmrh)}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow.fxtrk{height:calc(var(--fmrh) - 4px); line-height:calc(var(--fmrh) - 4px)}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fxtrk>span.lb{width:7em; padding-left:10px; white-space:pre; overflow:hidden; flex:none}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow)>span:not(.lb){flex:1}
-body.fmob .tscr[data-v=fx] .tgrid .fxcue:empty{display:none}
-:root:root body.fmob .tscr .tgrid .fxpane, :root:root body.fmob .tscr .tgrid .ln.fxact{max-width:none}
-/* PHONE FX, THE OPEN SLOT IN PLACE (owner, 29 Dec, "option B"). body.fxin: the FX screen of a phone, any layout. The cursor's slot opens under its own row: its controls are ruled rows (.fxprm, set in from
-   the slot names) and every other slot stays one row. .fxblk holds the open slot, so its row stays at the top while a long effect scrolls and leaves with it. .fxfoot: the rows for the whole track. Heights in em
-   (the unfolded phone's own text size); folded, the 28 px rows (--fmrh). */
-:root:root body.fxin .tscr .tgrid .ln.fxrow{align-items:stretch; line-height:2.15em}
-:root:root body.fxin .tscr .tgrid .ln.fxrow>button.fxadd{align-self:center}
-:root:root body.fxin .tscr .tgrid .ln.fxprm{display:flex; align-items:stretch; box-sizing:border-box; height:2.15em; line-height:2.15em; max-width:72ch; padding:0 10px 0 22px; border-bottom:1px solid var(--ts-line)}
-:root:root body.fxin .tscr .tgrid .ln.fxprm>span{white-space:pre}
-:root:root body.fxin .tscr .tgrid .ln.fxprm>span:not(.lb){flex:1; min-width:0; overflow:hidden}
-:root:root body.fxin .tscr .tgrid .ln.fxfoot{padding-left:10px}
-:root:root body.fmob.fxin .tscr .tgrid .ln.fxprm{height:var(--fmrh); line-height:var(--fmrh); max-width:none}
-:root:root body.fxin .tscr .tgrid .fxblk>.ln.fxrow.fxsel:first-child{position:sticky; top:0; z-index:3; background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, var(--ts-bg))}
-body.fxin .tscr .tgrid{padding-top:0}   /* (the open slot's row sticks at the very top, with nothing showing above it) */
-body.fmob .tscr.fxbare{padding-bottom:0}
+:root body:not(.mob) .tscr .tgrid .fxpane, :root body:not(.mob) .tscr .tgrid .ln.fxact{max-width:72ch}
 body.fmob .tscr[data-v=mixer] .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* rows too low for every dB figure */
-body.fmob .tscr.fxbare .tgrid{padding-top:0}
-body.fmob .tscr.fxbare .tgrid .ln:empty:not(.fxcue){display:none}
-body.fmob .tscr.fxbare:not(.fxhelp) #tInfo, body.fmob.nohints .tscr.fxbare:not(.fxhelp) .tinfo{display:none}
 .tscr .tgrid .ln.fxdrag{opacity:.5} .tscr .tgrid .ln.fxdrop{box-shadow:inset 0 -3px 0 var(--fxac, #ff5a1f), inset 0 3px 0 var(--fxac, #ff5a1f)}
 body.edoff #tGrid{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--rec, #d0302a) 70%, transparent)}
 /* EDIT OFF, easier to see (owner, 2 Nov: "make something look different when you push escape and turn off edit"): on the
@@ -1221,9 +1193,10 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .thd{display:flex; justify-content:space-between; gap:12px; font-weight:700; line-height:1.3; flex:none}
 /* INST SWITCHER (owner, 16 Dec: an easy way to change the current instrument): ‹ name › on the INST title line; touch targets 40 px */
 .instsw{display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0} .instsw[hidden]{display:none}
-.instsw button{min-width:40px; min-height:40px; padding:0 8px; font-weight:700}
+/* (owner, 29 Dec: "make the inst name and arrows smaller", one lighter line for all three) 34 px high, the buttons' own 1 px border on the name too; IN USE is a tint (dotted: only in phrases), not a heavier line */
+.instsw button{box-sizing:border-box; min-width:34px; min-height:34px; height:34px; padding:0 6px; font-size:.9em; font-weight:700; border-width:1px}
 .instsw #tInstPick{flex:0 1 16em; min-width:0; max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
-.instsw #tInstPick.uOn, .instsw #tInstPick.uOff{outline:2px solid currentColor; outline-offset:-3px} .instsw #tInstPick.uOff{outline-style:dotted}
+.instsw #tInstPick.uOn{background-image:linear-gradient(color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 14%, transparent))} .instsw #tInstPick.uOff{border-style:dotted}
 .fpi.uOn b::after{content:"●"; margin-left:.3em} .fpi.uOff b::after{content:"○"; margin-left:.3em}
 .fxpick.inst .fpi{min-height:40px; align-items:center}
 .tsub{color:var(--ts-th); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -2908,7 +2881,7 @@ body:not(.mob) .tscr .thl.haspv .pvseg{font-size:11px}
    (title, LEN / LPB, PHRASE | PATTERN) keeps its width and the track name takes what is left, cut short with …; thdFit()
    then gives way a step at a time while that isn't enough: f1 the "1/16 song" note goes, f2 PHR | PAT, f3 the track
    name without MONO / POLY, f4 as T02, f5 the track name goes, f6 LEN / LPB (ROWS and LPB are on the top strip too),
-   and f7, last, lets the line wrap rather than overlap. */
+   nopv PHRASE | PATTERN goes, both buttons, rather than drop to a second row (owner, 29 Dec), and f7, last, lets the line wrap rather than overlap. */
 .thd > .thl{flex:0 1 auto; min-width:0}
 .thd > .tsub{flex:1 1 0; min-width:0; text-align:right}
 .tscr .pvseg .lshort, .thd.f2 .pvseg .lfull{display:none} .thd.f2 .pvseg .lshort{display:inline}
@@ -2916,6 +2889,7 @@ body:not(.mob) .tscr .thl.haspv .pvseg{font-size:11px}
 .thd.f3:not(.f4) > .tsub .lmid, .thd.f4 > .tsub .lshort{display:inline}
 .thd.f2, .thd.f2 > .thl{gap:.5em} .tscr .thd.f2 > .phsw{margin-left:.2em}   /* tight: the parts closer together too */
 .thd.f1 .pstail, .thd.f5 > .tsub, .thd.f6 .tpset{display:none}
+.tscr .thd.nopv .pvseg{display:none}   /* owner, 29 Dec: hidden instead of dropping; back as soon as the line has room */
 .thd.f7{flex-wrap:wrap; row-gap:.3em}
 .tscr .thd > .phsw{flex:none; margin-left:.9em}
 .tscr .pvseg button.on,.tscr .pvbar button.on{background:var(--ts-ink); color:var(--ts-bg)}
@@ -4199,7 +4173,7 @@ body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
    not depend on what they hold. LEN / LPB and the track stay on the title line only where they fit (thdFit). */
 .ufzm{display:none}
 body.ufph .tscr .thd{position:relative; z-index:2; height:28px; align-items:center; font-size:13px; gap:6px}
-body.ufph .tscr .thd.f7{height:auto}   /* dragged narrower than the title line: the buttons drop to a second line (the text's size stays, a row or two fewer show) */
+body.ufph .tscr .thd.f7{height:auto}   /* narrower still, PHRASE | PATTERN already gone (nopv): what is left drops to a second line (the text's size stays, a row or two fewer show) */
 body.ufph .tscr .thd.f7 .thl{flex-wrap:wrap; height:auto; row-gap:16px; min-height:28px}
 body.ufph .tscr .thl{flex:1 1 auto; align-items:center; gap:6px; height:28px}
 body.ufph .tscr #tTitle{font-weight:800}
@@ -4296,13 +4270,13 @@ body.ucmx .tscr .mfbar.on{height:6px}
 :root[data-unfold="flatgrip"] body.arrvis.arrleft.ufph .tscr{padding-left:14px}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong):not(.arrleft) .tbody > .tarr .tarrh{left:-12px; width:24px}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tbody > .tarr .tarrh::after{left:9.5px; width:5px; height:56px; margin-top:-28px; border-radius:0; background:var(--ar-ink); opacity:1}
-/* FOLDED MIXER, FX, INST (GUI audit, 28 Dec, owner-approved mockups). body.fmob (fit, draw): the Mobile setup under 600 px, classic and passport. Every rule hangs on it. */
+/* FOLDED MIXER (GUI audit, 28 Dec, owner-approved mockups; the folded FX and INST are back to their build 921 look, owner 29 Dec). body.fmob (fit, draw): the Mobile setup under 600 px, classic and passport. Every rule hangs on it. */
 /* MIXER: the tracks share the full width and the 20 rows share the height. Each row's base is in em (TEXT SIZE scales it); spare height goes mostly to MUT / SOL, and
    meter rows stay under the block glyph's height so a bar has no seams. Flex drops the text's spacer characters, so the groups' gap and the label column are set here. */
 body.fmob .tscr[data-v=mixer] .tgrid{display:flex; flex-direction:column}
-body.fmob .tscr:is([data-v=mixer], [data-v=inst]) .tinfo{margin-top:0; padding-top:1px}
-body.fmob .tscr:is([data-v=mixer], [data-v=inst], .fxbare) .thd{font-size:.92em}   /* the title is not what grew */
-body.fmob .tscr:is([data-v=mixer], [data-v=inst]) #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
+body.fmob .tscr[data-v=mixer] .tinfo{margin-top:0; padding-top:1px}
+body.fmob .tscr[data-v=mixer] .thd{font-size:.92em}   /* the title is not what grew */
+body.fmob .tscr[data-v=mixer] #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln{display:flex; box-sizing:border-box; padding-right:6px; line-height:1; flex-shrink:1}   /* (6 px: the POLY frame stands just right of the last column, and fitCheck keeps 2 px clear) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span{flex:1 1 0; min-width:0; height:auto; display:flex; align-items:center; justify-content:center}
 body.fmob .tscr[data-v=mixer] .tgrid>.ln:not(.mxo)>span.lb:first-child{flex:0 0 2.9em; justify-content:flex-start}
@@ -4323,15 +4297,6 @@ body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm{flex:0 1 auto; height:auto; jus
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm.e{flex:1 1 0}
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm.lb{flex:0 0 auto; min-width:6ch; justify-content:flex-end}
 body.fmob .tscr[data-v=mixer] .tgrid .tgbox b{font-size:1em; line-height:1.15}
-/* INST: ruled rows, label left, value right, a heavy rule between groups, whole rows (instFit) and a line naming what is below */
-body.fmob .tscr[data-v=inst] .tgrid{padding-top:0}
-body.fmob .tscr[data-v=inst] .tgrid .ln:empty{display:none}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow{display:flex; align-items:stretch; box-sizing:border-box; height:var(--fmrh); line-height:calc(var(--fmrh) - 2px); border-bottom:1px solid var(--ts-line)}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmgrp{border-top:2px solid var(--ts-ink); line-height:calc(var(--fmrh) - 4px)}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow>span.lb{flex:1 0 auto; padding-left:2px; white-space:nowrap}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow>span:not(.lb){flex:0 1 auto; align-self:center; display:flex; align-items:center; min-width:0; min-height:20px; margin:0 2px; line-height:1.1; white-space:normal; text-align:right; overflow:hidden; max-height:100%}
-.tscr .mcue{flex:none; box-sizing:border-box; height:20px; padding:3px 2px 0; font:700 11px/14px var(--mono); letter-spacing:.04em; color:var(--ts-th); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.tscr .mcue[hidden]{display:none}
 /* FOLDED PHRASE (24 Dec, design step 9, owner-approved mockup): the plain Phrase view on a phone under 600 px read at about 7 px. body.foldph (phRuleSync: PHRASE view,
    Mobile setup, under 600 px; never Pattern view, unfolded or the computer): 16 rows of about 12 px with the columns across the full width, the song strip as one row, PIN
    on the title line and the key hints behind "?". Title (28 px), strip (28 px) and status (23 px) are fixed, so the room for the rows, and so the text size, does not depend
@@ -4813,7 +4778,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
       <button type="button" class="tlen" id="tLen" title="Song length. LEFT: time from the playhead to the end (or from the cursor, when stopped). Tap to show TO instead: the time up to the playhead.">LEFT 0:00</button>
       <span class="trows" id="tRecBar" role="group" aria-label="Record and metronome"><button type="button" id="tRec" class="rv rec" aria-pressed="false" aria-label="Record" title="REC: a MIDI keyboard, or the computer keys while playing, writes notes into the phrase. Stopped: notes go at the cursor, which moves down on release. Playing: notes land on the step they were played on, in the track under the cursor (F9 or Alt+R)."><small>REC</small><b id="tRecN">OFF</b></button><button type="button" id="tMet" class="rv" aria-pressed="false" aria-label="Metronome" title="Metronome: a click on every beat, higher on the bar. Set when it plays, its level and the count-in in Settings → Editing → Recording (Alt+M)"><small>CLICK</small><b id="tMetN">REC</b></button></span>
       <span class="trows toct" id="tOct" role="group" aria-label="Octave for note entry" hidden><button type="button" id="tOctDn" aria-label="Octave down">−</button><button type="button" id="tOctV" class="rv" aria-label="Octave, tap to reset to 4" title="Octave for typed and keypad notes (− and = on a keyboard). Tap to reset to 4."><small>OCT</small><b id="tOctN">4</b></button><button type="button" id="tOctUp" aria-label="Octave up">+</button></span>
-      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. Pressed while the song plays, it locks to the row your cursor is on and loops it when the song gets there; press it again to cancel. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
+      <span class="trows" id="tSelBar" role="group" aria-label="Loop, and transpose the selection"><button type="button" id="tLoop" class="rv" aria-label="Loop the pattern" title="Loop the pattern: the song repeats the row it is on until you turn it off or move to another row. Pressed while the song plays, it locks to the row your cursor is on and loops it when the song gets there; press it again to cancel. A phrase played on its own always repeats. Alt+L turns it on or off. Ctrl+Space, or the command bar’s ▶↻, turns it on and plays the pattern; press this while that plays to carry on as normal play."><small>LOOP</small><b id="tLoopN">OFF</b></button><button type="button" id="tLoopSel" class="rv" aria-label="Loop the selection" title="Loop the selection: stays on, and PLAY loops the selected rows (Shift+Alt+L)"><small>LOOP SEL</small><b id="tLoopSelN">OFF</b></button><button type="button" id="tXposeDn" class="rv" aria-label="Transpose selection down a semitone" title="Transpose the selection, else what is under the cursor, down a semitone (Alt+,)"><small>TRANSP</small><b>−</b></button><button type="button" id="tXposeUp" class="rv" aria-label="Transpose selection up a semitone" title="Transpose the selection, else what is under the cursor, up a semitone (Alt+.)"><small>TRANSP</small><b>+</b></button></span>
     </div></div>
   <div class="tbody">
     <div class="tscr" id="tScr">
@@ -4933,7 +4898,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>PLAY</dt><dd>play the song · SHIFT+PLAY this screen, which loops the selected rows when LOOP SEL is on</dd>
         <dt>LP. SEL</dt><dd>loop the selection (sticky); PLAY then loops it</dd>
         <dt>ALT + arrows</dt><dd>go to the nearest block that way: up / down the track, left / right along the row (Song and Phrase; PATTERN NAV in Settings)</dd>
-        <dt>SEMI + −</dt><dd>transpose the phrase selection a semitone at once; on the Song / Arrange, the selected blocks (or the one under the cursor): every pattern in them once, even a pattern shared with other blocks</dd>
+        <dt>SEMI + −</dt><dd>transpose the selected notes, else the note under the cursor, a semitone at once; on the Song / Arrange, the selected blocks (or the one under the cursor): every pattern in them once, even a pattern shared with other blocks</dd>
         <dt>GEN</dt><dd>the generators (Acid line, Euclidean fill…) for the phrase</dd>
         <dt>◀ ▶ (FX screen)</dt><dd>open the slot's controls · back to the slot list (a sideways swipe too)</dd>
         <dt>Sticky keys</dt><dd>tap SHIFT or ALT alone and it stays lit for the next button</dd>
@@ -4985,8 +4950,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
         <dt>Alt+L</dt><dd>loop the pattern on/off: the song repeats the row it is on (LOOP, beside PLAY on a computer, in the tab bar on a phone)</dd>
         <dt>Shift+Alt+L</dt><dd>loop the selection on/off (LOOP SEL beside it, on a computer)</dd>
         <dt>TRANSPOSE ▲▼</dt><dd>top bar: arm it, then ▲/▼ transposes the selection (Esc cancels)</dd>
-        <dt>Alt+, Alt+.</dt><dd>transpose the phrase selection down / up a semitone (works on any cell); on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many. A phrase transpose plays the note as it moves (Settings → Editing → Hear notes while transposing, on by default)</dd>
-        <dt>Alt+F1 Alt+F2</dt><dd>Renoise's keys: transpose the selection down / up a semitone (Option on a Mac); Alt+F11 Alt+F12 an octave. The same as Alt+, / Alt+.</dd>
+        <dt>Alt+, Alt+.</dt><dd>transpose the selected notes down / up a semitone, else the note under the cursor; on the Song / Arrange the selected and picked blocks, else the block under the cursor (Shift+Alt for an octave). It edits the patterns themselves, so other blocks playing the same pattern change too: the message says how many. A phrase transpose plays the note as it moves (Settings → Editing → Hear notes while transposing, on by default)</dd>
+        <dt>Alt+F1 Alt+F2</dt><dd>Renoise's keys: transpose the selection (else what is under the cursor) down / up a semitone (Option on a Mac); Alt+F11 Alt+F12 an octave. The same as Alt+, / Alt+.</dd>
         <dt>◀ ▶ on FX</dt><dd>open the slot's controls · back to the slot list</dd>
       </dl>
     </aside>
@@ -5040,7 +5005,7 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
     </div>
     <div class="tinl tinlp" id="tInlPad" hidden aria-label="Instruments and their pads"></div>
     <div class="keys wide">
-      <span class="ksp" aria-hidden="true"></span><button type="button" class="k kw" data-b="solo" id="kSolo" title="Solo this track; tap again to un-solo; tapped twice quickly it clears every solo and mute">SOLO</button><button type="button" class="k kw" data-b="xposeDn" title="Transpose the phrase selection down a semitone (on the Song / Arrange: the selected blocks, or the one under the cursor)">SEMI −</button><button type="button" class="k kw" data-b="xposeUp" title="Transpose the phrase selection up a semitone (on the Song / Arrange: the selected blocks, or the one under the cursor)">SEMI +</button><button type="button" class="k kw" data-b="shift">SHIFT</button><button type="button" class="k kw" data-b="play" id="kPlay">PLAY</button>
+      <span class="ksp" aria-hidden="true"></span><button type="button" class="k kw" data-b="solo" id="kSolo" title="Solo this track; tap again to un-solo; tapped twice quickly it clears every solo and mute">SOLO</button><button type="button" class="k kw" data-b="xposeDn" title="Transpose the selected notes, else the one under the cursor, down a semitone (on the Song / Arrange: the selected blocks, or the one under the cursor)">SEMI −</button><button type="button" class="k kw" data-b="xposeUp" title="Transpose the selected notes, else the one under the cursor, up a semitone (on the Song / Arrange: the selected blocks, or the one under the cursor)">SEMI +</button><button type="button" class="k kw" data-b="shift">SHIFT</button><button type="button" class="k kw" data-b="play" id="kPlay">PLAY</button>
       <button type="button" class="k kw" data-b="save" id="kSave" title="Save project" aria-label="Save project"><svg class="ic ick" aria-hidden="true"><use href="#ic-save"/></svg></button><button type="button" class="k kw" data-b="mute" id="kMute" title="Mute this track; tap again to unmute; tapped twice quickly it clears every solo and mute">MUTE</button><button type="button" class="k kw" data-b="gen" id="kGen" title="Generate: make a pattern for this phrase, such as an Acid line or Euclidean fill…">GEN</button><button type="button" class="k kw" data-b="loop" id="kLoop" title="Loop the pattern: the song repeats the row it is on until you turn it off (Alt+L in KEYS mode)">LOOP</button><button type="button" class="k kw" data-b="opt">ALT</button><button type="button" class="k kw" data-b="edit">EDIT</button>
     </div>
     </div>
@@ -5122,8 +5087,8 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 <p><b>PAD</b> is a d-pad plus SHIFT, PLAY, ALT and EDIT, good with a thumb. <b>KEYS</b> is direct entry: type notes, hex and effects, with an on-screen keypad on touch screens. The keyboard works in both — in PAD mode Z and X stay ALT and EDIT and Alt+arrows page; everything else types as in KEYS. Switch with ⚙ Settings → Screen → Bottom of the screen (or the INPUT row on the Project screen).</p>
 </section>
     <section id="hAll"><h2>Main keys</h2><p>The first six rows work on every page, and so does <kbd>Space</kbd> (play or stop the song; <kbd>Shift</kbd> <kbd>Space</kbd> plays this screen, the selected pad on the Synth page); the rest are the tracker’s.</p><table><tr><td><kbd>?</kbd> or <kbd>F1</kbd></td><td>Open or close this help</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>S</kbd></td><td>Save the project (writes back to the same file where the browser allows)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Ctrl/⌘</kbd> <kbd>S</kbd></td><td>Save As: a new file</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>O</kbd></td><td>Open a project file</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl/⌘</kbd> <kbd>Y</kbd></td><td>Undo / redo, for tracker edits and for sound edits on the Synth page (also <kbd>Shift</kbd> <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd>, or File ▾ → Undo). A paste or cut undoes in one step</td></tr><tr><td><kbd>Alt</kbd> <kbd>1</kbd>–<kbd>7</kbd></td><td>Song, Sect, Phrase, Inst, Mixer, FX, Project · <kbd>Alt</kbd> <kbd>0</kbd> back to the synth</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>arrows</kbd></td><td>◀▶ change screen, along every screen: Song, Sect, Phrase, Inst, Mixer, FX, MOD, Project. ▲▼ step to the pattern above / below on this track on Phrase, Song, Mixer, FX, MOD and Inst (you stay on the screen); on Sect and Project they change screen (▲ Project, ▼ Mixer)</td></tr><tr><td><kbd>F2</kbd> <kbd>F3</kbd> <kbd>F4</kbd></td><td>Phrase, Mixer, Inst</td></tr><tr><td><kbd>F5</kbd> <kbd>F6</kbd> <kbd>F7</kbd> <kbd>F8</kbd></td><td>Play song from the top · play this screen · song from the cursor row · stop (<kbd>F8</kbd> again when stopped: all notes off, for a stuck note on a synth or MIDI port)</td></tr><tr><td><kbd>F9</kbd> or <kbd>Alt</kbd> <kbd>R</kbd></td><td>REC on or off (record from a MIDI keyboard, or the keys as it plays)</td></tr><tr><td><kbd>Alt</kbd> <kbd>M</kbd></td><td>Metronome: while recording, always, off</td></tr></table></section>
-    <section id="hKeys"><h2>Tracker · KEYS mode</h2><h3>From PAD mode</h3><table><tr><td>SHIFT + ◀▶ / ▲▼ (screens)</td><td><kbd>Alt/⌥</kbd> <kbd>arrows</kbd> (▼ from Sect opens the phrase, as SHIFT+▼; on Song and Phrase Alt+▲▼ are the pattern jump)</td></tr><tr><td>SHIFT + ALT (select)</td><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲▼</kbd>: lines · <kbd>Shift</kbd> <kbd>arrows</kbd>: cells</td></tr><tr><td>EDIT</td><td><kbd>Enter</kbd> (on a filled note it picks it up) · <kbd>Shift</kbd> <kbd>Enter</kbd> stamps over it, as EDIT does</td></tr><tr><td>EDIT + arrows</td><td><kbd>Ctrl/⌘</kbd> <kbd>arrows</kbd>: change the value</td></tr><tr><td>FX presets</td><td><kbd>Ctrl/⌘</kbd> <kbd>◀▶</kbd> with the cursor on an effect slot’s › PRESET row (FX screen, the master too): the previous / next preset, the cursor stays; on a parameter row they change that parameter instead (◀▶ by 1, ▲▼ by more); hold to run through them (one undo step); it stops at the first and last. <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>◀▶</kbd> change the row’s value by 1 there</td></tr><tr><td>ALT + arrows</td><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd>: the same moves · <kbd>[</kbd> <kbd>]</kbd> step by number</td></tr><tr><td>ALT · ALT + EDIT</td><td><kbd>Ctrl/⌘</kbd> <kbd>C</kbd> copy · <kbd>Ctrl/⌘</kbd> <kbd>X</kbd> cut · <kbd>Delete</kbd> clear</td></tr><tr><td>SHIFT + ALT</td><td><kbd>Ctrl/⌘</kbd> <kbd>B</kbd>: start a selection</td></tr><tr><td>SHIFT + EDIT</td><td><kbd>Ctrl/⌘</kbd> <kbd>V</kbd>: paste</td></tr><tr><td>PLAY · SHIFT + PLAY</td><td><kbd>Space</kbd> (the song) · <kbd>Shift</kbd> <kbd>Space</kbd> (this screen)</td></tr><tr><td>LOOP · SEMI − +</td><td><kbd>Alt</kbd> <kbd>L</kbd> · <kbd>Alt</kbd> <kbd>,</kbd> <kbd>Alt</kbd> <kbd>.</kbd> (with Shift: an octave)</td></tr><tr><td>CLN · CLN↓ (Song)</td><td><kbd>Ctrl/⌘</kbd> <kbd>Alt</kbd> <kbd>C</kbd> · <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>C</kbd></td></tr><tr><td>Duplicate (as in Renoise)</td><td><kbd>Ctrl/⌘</kbd> <kbd>D</kbd>: on the Song or Arrange the pattern (song row, or the selected rows) again just below, as unique copies; on Phrase, Mixer and FX the track into the next empty track of its kind · <kbd>Ctrl/⌘</kbd> <kbd>Alt</kbd> <kbd>D</kbd> with its notes too</td></tr><tr><td>New phrase</td><td><kbd>Ctrl/⌘</kbd> <kbd>T</kbd> or <kbd>Alt/⌥</kbd> <kbd>T</kbd> (a browser tab keeps Ctrl/⌘+T): a new, empty phrase on the nearest empty track to the right, on this song row (Song, Sect, Phrase)</td></tr><tr><td>Generators</td><td><kbd>Ctrl/⌘</kbd> <kbd>G</kbd>: the GEN menu (Drum pattern, Acid line, Euclidean fill…) under the cursor</td></tr><tr><td>UNDO · REDO</td><td><kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> · <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> (or <kbd>Ctrl/⌘</kbd> <kbd>Y</kbd>)</td></tr><tr><td>The command row</td><td>Edit ▾ in the top bar, a right-click on the screen, or View ▾ → COMMAND BAR (buttons; hover one for its key)</td></tr></table><h3>Moving</h3><table><tr><td><kbd>arrows</kbd></td><td>Move the cursor (drops a line selection)</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>◀</kbd> <kbd>▶</kbd></td><td>Previous / next screen, in tab order (Song → … → Inst → Mixer → FX → Project); <kbd>Alt/⌥</kbd> <kbd>▲▼</kbd> step to the pattern above / below on this track on Phrase, Song, Mixer, FX, MOD and Inst (you stay on the screen; Project is the tab, <kbd>Alt/⌥</kbd> <kbd>8</kbd>, or Alt+◀▶); on Sect and Project they change screen. From Phrase, Alt/⌥+◀ gives Arrange the keys. Option moves, Command edits</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>A</kbd></td><td>Jump to Arrange from any screen, the Synth page too: it takes the keys, the screen beside it (Mixer, FX, a phrase…) stays; with no room beside it the Song screen opens. Again, or <kbd>Esc</kbd>, goes back to exactly where you were (screen, cursor, selection, scroll), however far you moved in Arrange. Opening a block from Arrange ends the way back</td></tr><tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>The next / previous track (in a phrase: that track’s phrase on this song row, as in Renoise). Settings → Editing → Tab key moves → Columns makes them step note → instrument → FX1 → FX2 → FX3 in a phrase instead</td></tr><tr><td><kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Top, bottom, 16 rows up or down</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Home</kbd> <kbd>Ctrl/⌘</kbd> <kbd>End</kbd></td><td>The first / last song row (Song, Arrange, Pattern view); in a phrase, this track’s first / last block on the song</td></tr><tr><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd></td><td>In a phrase: one Song cell up / down on this track (▲▼) or left / right on this row (◀▶), empty cells too (an empty one opens a fresh phrase that goes on the Song with its first note); Arrange scrolls to keep it in view. On the Song: jump to the next block that way, or one cell when there is none. The same from the Mixer and FX screens (the Mixer's master row is ▼ past the VOL faders)</td></tr><tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / next sect, phrase, instrument or FX track, by number</td></tr><tr><td><kbd>◀</kbd> <kbd>▶</kbd> on the FX screen</td><td>Open the slot's controls · back to the slot list</td></tr><tr><td>Mouse wheel</td><td>Scroll the screen a row at a time. Over Arrange it moves the song cursor a row (Arrange scrolls with it; Shift+wheel only scrolls). <kbd>Alt/⌥</kbd>+wheel over a value changes it</td></tr></table><h3>Typing</h3><table><tr><td><kbd>Z</kbd> <kbd>S</kbd> <kbd>X</kbd> … <kbd>;</kbd></td><td>Notes, lower octave (S D G H J are the sharps; the E above is on the upper row, as <kbd>/</kbd> mutes the track); on tracks 9–16, → to N2–N4 to add chord notes. On INST, Mixer and FX they play the instrument instead (INST: the one on screen; elsewhere the current one) through that screen’s track, so you hear its mixer and effects: only Phrase and the Pattern view write notes</td></tr><tr><td><kbd>Q</kbd> <kbd>2</kbd> <kbd>W</kbd> … <kbd>P</kbd></td><td>Notes, upper octave</td></tr><tr><td><kbd>1</kbd> or <kbd>Caps Lock</kbd></td><td>Note off</td></tr><tr><td><kbd>−</kbd> <kbd>=</kbd> or numpad <kbd>/</kbd> <kbd>*</kbd></td><td>Octave down / up</td></tr><tr><td><kbd>0</kbd>–<kbd>9</kbd> <kbd>A</kbd>–<kbd>F</kbd></td><td>Hex values: two digits, or one for an instrument (not on INST, Mixer and FX, where the keys play: there <kbd>Enter</kbd> on a value lets you type it)</td></tr><tr><td>Letters</td><td>Commands in FX columns (press again to cycle through the commands starting with it: R gives RET, REP, RND, RNL, RTG, RES)</td></tr><tr><td><kbd>{</kbd> <kbd>}</kbd></td><td>Edit step down / up: how far the cursor moves after you type</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>arrows</kbd></td><td>Change the value (◀▶ by 1, ▲▼ by more); on the Mixer's FX row, turn a track's effects on (▲▶) or off (▼◀), up to eight</td></tr><tr><td><kbd>Enter</kbd></td><td>Add, open, or run a › row · twice for a new sect or phrase · in a phrase, on a filled note, picks up that note and its instrument as the current ones, so Enter on an empty note adds them (until you've chosen an instrument, new notes take the highest instrument number already in the phrase); on an instrument, volume or effect, picks it up as the current value (shown after NOW on the hint line); on an empty effect cell it writes the current effect, and Enter twice on an effect cell opens the effect list</td></tr></table><h3>Rows</h3><table><tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>Clear the cell under the cursor, or the whole highlighted selection. In a phrase, Backspace then steps down (by the edit step)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Delete</kbd> <kbd>Shift</kbd> <kbd>Backspace</kbd></td><td>Clear the whole row, then step down</td></tr><tr><td><kbd>Insert</kbd> or <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd></td><td>Add a blank row (rows below move down; on the Song, in the cursor’s column)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></td><td>Insert a whole song row (every track; Song and Arrange)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Backspace</kbd></td><td>Remove the row (rows below move up)</td></tr></table><h3>Selecting, copy and paste</h3><table><tr><td><kbd>Shift</kbd> <kbd>arrows</kbd></td><td>Select cells from the cursor in Song, Sect and Phrase: ▲▼ straight up and down, ◀▶ sideways; keep Shift held to grow the block. On a line selection, Shift+▲▼ grows the lines and Shift+◀▶ turns them into a block (on screens with nothing to select they move like plain arrows; Alt/⌥ arrows change screen)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲</kbd> <kbd>▼</kbd></td><td>Select whole lines in Song, Sect and Phrase. The first press takes the cursor’s line, the next ones grow it (in PAD mode too). Elsewhere they change the value, like Ctrl/⌘ arrows</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>A</kbd></td><td>Select the cursor’s column; again the whole track (every line); again, in the Pattern view, the pattern (every track on the song row: transpose and Delete act on all of them)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>B</kbd></td><td>Start a block selection; arrows grow it</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>C</kbd> <kbd>Ctrl/⌘</kbd> <kbd>X</kbd></td><td>Copy / cut the selection</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>V</kbd></td><td>Paste at the cursor row, or over a selection from its top. Lines paste into any phrase</td></tr><tr><td><kbd>Esc</kbd></td><td>Drop the selection; with none, switch EDIT mode (as Renoise): off, the note keys only play the instrument and the phrase can’t be typed into (EDIT OFF shows at the top right of the screen)</td></tr><tr><td>Row numbers</td><td>Tap or click one to select that line; another to grow the selection to it</td></tr></table><h3>Mouse</h3><table><tr><td>Drag</td><td>Select a block, from any cell. Past the top or bottom of the grid it scrolls on</td></tr><tr><td><kbd>Shift</kbd> click</td><td>Select from the cursor to here; Shift-click again to grow or shrink it</td></tr><tr><td>Drag a selection</td><td>Move it. Hold <kbd>Alt/⌥</kbd>, <kbd>Ctrl</kbd> or <kbd>⌘</kbd> as you let go to copy it. One undo step; <kbd>Esc</kbd> while dragging puts it back</td></tr><tr><td><kbd>Alt/⌥</kbd> drag</td><td>Change the value of the cell it starts on (a plain drag selects, from any cell); add <kbd>Ctrl/⌘</kbd> for big steps (an octave, 16), <kbd>Shift</kbd> for a slower drag. On the Song an Alt-drag on a block copies it, as on Arrange, and an Alt-click mutes it (inside a selection: every block in it)</td></tr><tr><td>Wheel</td><td>Move a row per notch; <kbd>Alt/⌥</kbd>+wheel changes the value under the mouse</td></tr><tr><td>Double-click an effect cell</td><td>Open the effect list on it (a click only selects it)</td></tr><tr><td>Right-click</td><td>The Edit commands; on a track number or meter it solos the track (again un-solos). <kbd>Alt/⌥</kbd>-click a track number or a meter mutes it (a plain click picks the track); on the Mixer a click on a meter puts the cursor on that track’s VOL fader</td></tr><tr><td>Double-click a track number</td><td>Name and color the track (or Edit ▾ → Name this track…)</td></tr><tr><td>Pattern view band</td><td>Alt-click mutes the track, right-click solos it, a click opens it</td></tr><tr><td>Arrange</td><td>Alt-click or middle-click mutes a block, or every block in the selection when you click inside it; Ctrl/⌘- or Alt-drag copies (a Ctrl/⌘-click without dragging picks the block); double-click an empty cell for a new phrase</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd></td><td>Mix-paste: only into empty cells</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Alt/⌥</kbd> <kbd>V</kbd></td><td>Insert paste (Song, Arrange), as in Renoise: the copied rows go in below the cursor’s row, and the rows below move down</td></tr></table><h3>Selection tools</h3><table><tr><td><kbd>Ctrl/⌘</kbd> <kbd>I</kbd></td><td>Interpolate the selection</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>,</kbd> <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>.</kbd></td><td>Shrink / Expand (the selection, or the whole phrase)</td></tr><tr><td>Edit ▾ / right-click</td><td>Interpolate (a ramp between the first and last selected rows), Volume… (scale, fade, set), Instrument… (set, swap), Shrink, Expand. The selection, or the whole phrase</td></tr><tr><td>Render to a slot…</td><td>The phrase selection, the phrase, or song rows in Arrange, rendered into a kit slot as its sample (or as a WAV)</td></tr></table><h3>Playing</h3><table><tr><td><kbd>Space</kbd></td><td>Play or stop the song from the cursor row, on every screen (the Synth page too)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Space</kbd></td><td>Play or stop this screen: the phrase (on the Song, the block’s phrase), the sect; on a bus’s phrase or sect (Pattern view too), its song row with every track that feeds it, looping. On the Synth page, the selected pad</td></tr><tr><td><kbd>Ctrl</kbd> <kbd>Space</kbd></td><td>Play just this pattern (the song row, every track), looped: turns LOOP on and plays; again stops and turns LOOP off (⌘ <kbd>Space</kbd> works too if Spotlight isn’t on it)</td></tr><tr><td><kbd>/</kbd> or <kbd>\</kbd></td><td>Mute or unmute the track you’re on (the whole track, as the mixer’s M; <kbd>M</kbd> on the Song mutes one block)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>/</kbd> or <kbd>\</kbd></td><td>Solo the track you’re on (again: un-solo it) · with <kbd>Shift</kbd>, clear every solo</td></tr><tr><td><kbd>Alt</kbd> <kbd>L</kbd></td><td>Loop the pattern (LOOP): the song repeats the row it is on. <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>L</kbd> loops the selection (LOOP SEL): PLAY then loops those rows</td></tr><tr><td><kbd>Alt</kbd> <kbd>,</kbd> <kbd>Alt</kbd> <kbd>.</kbd></td><td>Transpose down / up a semitone: the selection, or with none the whole phrase (Phrase) or the cursor block’s phrases (Song, Arrange)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>,</kbd> <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>.</kbd></td><td>The same, an octave</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>F1</kbd> <kbd>F2</kbd> · <kbd>Alt/⌥</kbd> <kbd>F11</kbd> <kbd>F12</kbd></td><td>Renoise's keys: the same transpose, down / up a semitone · down / up an octave</td></tr><tr><td><kbd>Alt</kbd> <kbd>Enter</kbd> · <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>Enter</kbd></td><td>Play the cursor’s row once: every track on this song row · this track only (Phrase, Pattern view)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>F</kbd> or <kbd>Scroll Lock</kbd></td><td>Follow off / on (back to the last mode: Pattern or On)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>,</kbd></td><td>⚙ Settings (again closes it), in the tracker and on the Synth page</td></tr></table></section>
-    <section id="hPad"><h2>Tracker · PAD mode</h2><table><tr><td>Arrows</td><td>Move</td></tr><tr><td>SHIFT + ◀▶</td><td>Change screen (through every screen in tab order)</td></tr><tr><td>SHIFT + ▲▼</td><td>Phone layout: Arrange (▲). From Song, Arrange or Sect, ▼ opens the block’s phrase (the Pattern view when that is on; an empty block gets a new phrase once you add a note), on a computer too. Otherwise Project (▲). Mixer (▼), from any other screen, and back the same way (M8 style). To select, use SHIFT + ALT or SEL</td></tr><tr><td>EDIT</td><td>Add, or run a › row · in a phrase, on a filled note, instrument, volume or effect, picks it up; on an empty one, drops it (EDIT + arrows changes a note in place) · on an empty Song / Arrange block, makes a new empty pattern (EDIT + arrows then changes its number) · tap twice (within about half a second) for a note off, the effect list on an effect, a unique copy of a song block, or a new sect</td></tr><tr><td>EDIT + arrows</td><td>Change the value (◀▶ by 1, ▲▼ by more)</td></tr><tr><td>EDIT + ◀▶ on a › PRESET row</td><td>The previous / next preset of that FX slot (holds repeat; one undo step)</td></tr><tr><td>ALT + EDIT</td><td>Clear (with a selection: cut)</td></tr><tr><td>ALT + arrows</td><td>Other sect, phrase, instrument or FX track: ▲ ◀ the one before, ▼ ▶ the one after · on the Mixer's FX row, turn a track's effects on (▲▶) or off (▼◀) · in Song, the nearest block that way (PATTERN NAV; off: ◀▶ previous / next block in the track, ▲▼ 16 rows)</td></tr><tr><td>ALT + arrows in Phrase</td><td>Go to the phrase above / below on this track (▲▼) or to the left / right on this row (◀▶), as laid out on the Song grid. A phrase not in the song steps by number. (Settings → Editing → Alt / Option + arrows on Song; off: ▲▼ jump 16 phrases)</td></tr><tr><td>SHIFT + ALT + arrows</td><td>In the Song grid: jump to the next / previous phrase on this row (◀▶), or the same track's phrase above / below (▲▼) — the same in KEYS mode</td></tr><tr><td>SHIFT + ALT</td><td>Start or cancel a selection (SEL on the command row too); arrows grow it, ALT copies, ALT+EDIT cuts</td></tr><tr><td>SHIFT + EDIT</td><td>Paste</td></tr><tr><td>PLAY · SHIFT + PLAY</td><td>Play the song · play this screen, which loops the selected rows when LOOP SEL is on</td><tr><td>LOOP · SEMI +/−</td><td>Loop the selection (sticky) · transpose the phrase selection ±1 semitone at once</td></tr><tr><td>◀ ▶ on the FX screen</td><td>Open a slot's controls · back to the slot list (a sideways swipe does it too)</td></tr><tr><td>EDIT on an FX slot</td><td>A list of every effect (like the FX command list): pick one and its controls open; its own effect, marked NOW, keeps its settings; --- empties the slot</td></tr><tr><td>Row numbers</td><td>Tap to select whole lines, then COPY and PASTE</td></tr></table><p><b>One finger is enough.</b> With <b>Sticky keys</b> on, tap SHIFT or ALT alone and it stays lit for the next button. The <b>command row</b> (Project → COMMANDS) gives every two-key command its own button: change, prev/next, clear, select, copy, cut, paste, play song, and on the SONG screen CLN↓ (clones the block, or the selected blocks, into new numbers on a new row below; the rows below move down) and CLN (clone): the block under the cursor is copied, phrases and all, to the next free number.</p><p>On a computer keyboard in PAD mode the keyboard is not disabled: arrows move, <kbd>Enter</kbd> opens, <kbd>Space</kbd> plays, typing letters and hex edits the cell, and <kbd>Shift</kbd> selects lines (so does <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲▼</kbd>, as in KEYS mode). <kbd>Z</kbd> stays ALT (not a note), <kbd>X</kbd> stays EDIT, and <kbd>Alt</kbd>+arrows page (ALT+arrow) rather than change the value.</p><h3>Touch</h3><p>Tap a cell to move there; tap it again to open or add. To change the cursor’s cell by dragging, rest your finger on it a moment (a short buzz), then drag up or down; a quick swipe scrolls, from anywhere.</p></section>
+    <section id="hKeys"><h2>Tracker · KEYS mode</h2><h3>From PAD mode</h3><table><tr><td>SHIFT + ◀▶ / ▲▼ (screens)</td><td><kbd>Alt/⌥</kbd> <kbd>arrows</kbd> (▼ from Sect opens the phrase, as SHIFT+▼; on Song and Phrase Alt+▲▼ are the pattern jump)</td></tr><tr><td>SHIFT + ALT (select)</td><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲▼</kbd>: lines · <kbd>Shift</kbd> <kbd>arrows</kbd>: cells</td></tr><tr><td>EDIT</td><td><kbd>Enter</kbd> (on a filled note it picks it up) · <kbd>Shift</kbd> <kbd>Enter</kbd> stamps over it, as EDIT does</td></tr><tr><td>EDIT + arrows</td><td><kbd>Ctrl/⌘</kbd> <kbd>arrows</kbd>: change the value</td></tr><tr><td>FX presets</td><td><kbd>Ctrl/⌘</kbd> <kbd>◀▶</kbd> with the cursor on an effect slot’s › PRESET row (FX screen, the master too): the previous / next preset, the cursor stays; on a parameter row they change that parameter instead (◀▶ by 1, ▲▼ by more); hold to run through them (one undo step); it stops at the first and last. <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>◀▶</kbd> change the row’s value by 1 there</td></tr><tr><td>ALT + arrows</td><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd>: the same moves · <kbd>[</kbd> <kbd>]</kbd> step by number</td></tr><tr><td>ALT · ALT + EDIT</td><td><kbd>Ctrl/⌘</kbd> <kbd>C</kbd> copy · <kbd>Ctrl/⌘</kbd> <kbd>X</kbd> cut · <kbd>Delete</kbd> clear</td></tr><tr><td>SHIFT + ALT</td><td><kbd>Ctrl/⌘</kbd> <kbd>B</kbd>: start a selection</td></tr><tr><td>SHIFT + EDIT</td><td><kbd>Ctrl/⌘</kbd> <kbd>V</kbd>: paste</td></tr><tr><td>PLAY · SHIFT + PLAY</td><td><kbd>Space</kbd> (the song) · <kbd>Shift</kbd> <kbd>Space</kbd> (this screen)</td></tr><tr><td>LOOP · SEMI − +</td><td><kbd>Alt</kbd> <kbd>L</kbd> · <kbd>Alt</kbd> <kbd>,</kbd> <kbd>Alt</kbd> <kbd>.</kbd> (with Shift: an octave)</td></tr><tr><td>CLN · CLN↓ (Song)</td><td><kbd>Ctrl/⌘</kbd> <kbd>Alt</kbd> <kbd>C</kbd> · <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>C</kbd></td></tr><tr><td>Duplicate (as in Renoise)</td><td><kbd>Ctrl/⌘</kbd> <kbd>D</kbd>: on the Song or Arrange the pattern (song row, or the selected rows) again just below, as unique copies; on Phrase, Mixer and FX the track into the next empty track of its kind · <kbd>Ctrl/⌘</kbd> <kbd>Alt</kbd> <kbd>D</kbd> with its notes too</td></tr><tr><td>New phrase</td><td><kbd>Ctrl/⌘</kbd> <kbd>T</kbd> or <kbd>Alt/⌥</kbd> <kbd>T</kbd> (a browser tab keeps Ctrl/⌘+T): a new, empty phrase on the nearest empty track to the right, on this song row (Song, Sect, Phrase)</td></tr><tr><td>Generators</td><td><kbd>Ctrl/⌘</kbd> <kbd>G</kbd>: the GEN menu (Drum pattern, Acid line, Euclidean fill…) under the cursor</td></tr><tr><td>UNDO · REDO</td><td><kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> · <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> (or <kbd>Ctrl/⌘</kbd> <kbd>Y</kbd>)</td></tr><tr><td>The command row</td><td>Edit ▾ in the top bar, a right-click on the screen, or View ▾ → COMMAND BAR (buttons; hover one for its key)</td></tr></table><h3>Moving</h3><table><tr><td><kbd>arrows</kbd></td><td>Move the cursor (drops a line selection)</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>◀</kbd> <kbd>▶</kbd></td><td>Previous / next screen, in tab order (Song → … → Inst → Mixer → FX → Project); <kbd>Alt/⌥</kbd> <kbd>▲▼</kbd> step to the pattern above / below on this track on Phrase, Song, Mixer, FX, MOD and Inst (you stay on the screen; Project is the tab, <kbd>Alt/⌥</kbd> <kbd>8</kbd>, or Alt+◀▶); on Sect and Project they change screen. From Phrase, Alt/⌥+◀ gives Arrange the keys. Option moves, Command edits</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>A</kbd></td><td>Jump to Arrange from any screen, the Synth page too: it takes the keys, the screen beside it (Mixer, FX, a phrase…) stays; with no room beside it the Song screen opens. Again, or <kbd>Esc</kbd>, goes back to exactly where you were (screen, cursor, selection, scroll), however far you moved in Arrange. Opening a block from Arrange ends the way back</td></tr><tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>The next / previous track (in a phrase: that track’s phrase on this song row, as in Renoise). Settings → Editing → Tab key moves → Columns makes them step note → instrument → FX1 → FX2 → FX3 in a phrase instead</td></tr><tr><td><kbd>Home</kbd> <kbd>End</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Top, bottom, 16 rows up or down</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Home</kbd> <kbd>Ctrl/⌘</kbd> <kbd>End</kbd></td><td>The first / last song row (Song, Arrange, Pattern view); in a phrase, this track’s first / last block on the song</td></tr><tr><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd></td><td>In a phrase: one Song cell up / down on this track (▲▼) or left / right on this row (◀▶), empty cells too (an empty one opens a fresh phrase that goes on the Song with its first note); Arrange scrolls to keep it in view. On the Song: jump to the next block that way, or one cell when there is none. The same from the Mixer and FX screens (the Mixer's master row is ▼ past the VOL faders)</td></tr><tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Previous / next sect, phrase, instrument or FX track, by number</td></tr><tr><td><kbd>◀</kbd> <kbd>▶</kbd> on the FX screen</td><td>Open the slot's controls · back to the slot list</td></tr><tr><td>Mouse wheel</td><td>Scroll the screen a row at a time. Over Arrange it moves the song cursor a row (Arrange scrolls with it; Shift+wheel only scrolls). <kbd>Alt/⌥</kbd>+wheel over a value changes it</td></tr></table><h3>Typing</h3><table><tr><td><kbd>Z</kbd> <kbd>S</kbd> <kbd>X</kbd> … <kbd>;</kbd></td><td>Notes, lower octave (S D G H J are the sharps; the E above is on the upper row, as <kbd>/</kbd> mutes the track); on tracks 9–16, → to N2–N4 to add chord notes. On INST, Mixer and FX they play the instrument instead (INST: the one on screen; elsewhere the current one) through that screen’s track, so you hear its mixer and effects: only Phrase and the Pattern view write notes</td></tr><tr><td><kbd>Q</kbd> <kbd>2</kbd> <kbd>W</kbd> … <kbd>P</kbd></td><td>Notes, upper octave</td></tr><tr><td><kbd>1</kbd> or <kbd>Caps Lock</kbd></td><td>Note off</td></tr><tr><td><kbd>−</kbd> <kbd>=</kbd> or numpad <kbd>/</kbd> <kbd>*</kbd></td><td>Octave down / up</td></tr><tr><td><kbd>0</kbd>–<kbd>9</kbd> <kbd>A</kbd>–<kbd>F</kbd></td><td>Hex values: two digits, or one for an instrument (not on INST, Mixer and FX, where the keys play: there <kbd>Enter</kbd> on a value lets you type it)</td></tr><tr><td>Letters</td><td>Commands in FX columns (press again to cycle through the commands starting with it: R gives RET, REP, RND, RNL, RTG, RES)</td></tr><tr><td><kbd>{</kbd> <kbd>}</kbd></td><td>Edit step down / up: how far the cursor moves after you type</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>arrows</kbd></td><td>Change the value (◀▶ by 1, ▲▼ by more); on the Mixer's FX row, turn a track's effects on (▲▶) or off (▼◀), up to eight</td></tr><tr><td><kbd>Enter</kbd></td><td>Add, open, or run a › row · twice for a new sect or phrase · in a phrase, on a filled note, picks up that note and its instrument as the current ones, so Enter on an empty note adds them (until you've chosen an instrument, new notes take the highest instrument number already in the phrase); on an instrument, volume or effect, picks it up as the current value (shown after NOW on the hint line); on an empty effect cell it writes the current effect, and Enter twice on an effect cell opens the effect list</td></tr></table><h3>Rows</h3><table><tr><td><kbd>Delete</kbd> <kbd>Backspace</kbd></td><td>Clear the cell under the cursor, or the whole highlighted selection. In a phrase, Backspace then steps down (by the edit step)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Delete</kbd> <kbd>Shift</kbd> <kbd>Backspace</kbd></td><td>Clear the whole row, then step down</td></tr><tr><td><kbd>Insert</kbd> or <kbd>Ctrl/⌘</kbd> <kbd>Enter</kbd></td><td>Add a blank row (rows below move down; on the Song, in the cursor’s column)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>Enter</kbd></td><td>Insert a whole song row (every track; Song and Arrange)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Backspace</kbd></td><td>Remove the row (rows below move up)</td></tr></table><h3>Selecting, copy and paste</h3><table><tr><td><kbd>Shift</kbd> <kbd>arrows</kbd></td><td>Select cells from the cursor in Song, Sect and Phrase: ▲▼ straight up and down, ◀▶ sideways; keep Shift held to grow the block. On a line selection, Shift+▲▼ grows the lines and Shift+◀▶ turns them into a block (on screens with nothing to select they move like plain arrows; Alt/⌥ arrows change screen)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲</kbd> <kbd>▼</kbd></td><td>Select whole lines in Song, Sect and Phrase. The first press takes the cursor’s line, the next ones grow it (in PAD mode too). Elsewhere they change the value, like Ctrl/⌘ arrows</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>A</kbd></td><td>Select the cursor’s column; again the whole track (every line); again, in the Pattern view, the pattern (every track on the song row: transpose and Delete act on all of them)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>B</kbd></td><td>Start a block selection; arrows grow it</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>C</kbd> <kbd>Ctrl/⌘</kbd> <kbd>X</kbd></td><td>Copy / cut the selection</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>V</kbd></td><td>Paste at the cursor row, or over a selection from its top. Lines paste into any phrase</td></tr><tr><td><kbd>Esc</kbd></td><td>Drop the selection; with none, switch EDIT mode (as Renoise): off, the note keys only play the instrument and the phrase can’t be typed into (EDIT OFF shows at the top right of the screen)</td></tr><tr><td>Row numbers</td><td>Tap or click one to select that line; another to grow the selection to it</td></tr></table><h3>Mouse</h3><table><tr><td>Drag</td><td>Select a block, from any cell. Past the top or bottom of the grid it scrolls on</td></tr><tr><td><kbd>Shift</kbd> click</td><td>Select from the cursor to here; Shift-click again to grow or shrink it</td></tr><tr><td>Drag a selection</td><td>Move it. Hold <kbd>Alt/⌥</kbd>, <kbd>Ctrl</kbd> or <kbd>⌘</kbd> as you let go to copy it. One undo step; <kbd>Esc</kbd> while dragging puts it back</td></tr><tr><td><kbd>Alt/⌥</kbd> drag</td><td>Change the value of the cell it starts on (a plain drag selects, from any cell); add <kbd>Ctrl/⌘</kbd> for big steps (an octave, 16), <kbd>Shift</kbd> for a slower drag. On the Song an Alt-drag on a block copies it, as on Arrange, and an Alt-click mutes it (inside a selection: every block in it)</td></tr><tr><td>Wheel</td><td>Move a row per notch; <kbd>Alt/⌥</kbd>+wheel changes the value under the mouse</td></tr><tr><td>Double-click an effect cell</td><td>Open the effect list on it (a click only selects it)</td></tr><tr><td>Right-click</td><td>The Edit commands; on a track number or meter it solos the track (again un-solos). <kbd>Alt/⌥</kbd>-click a track number or a meter mutes it (a plain click picks the track); on the Mixer a click on a meter puts the cursor on that track’s VOL fader</td></tr><tr><td>Double-click a track number</td><td>Name and color the track (or Edit ▾ → Name this track…)</td></tr><tr><td>Pattern view band</td><td>Alt-click mutes the track, right-click solos it, a click opens it</td></tr><tr><td>Arrange</td><td>Alt-click or middle-click mutes a block, or every block in the selection when you click inside it; Ctrl/⌘- or Alt-drag copies (a Ctrl/⌘-click without dragging picks the block); double-click an empty cell for a new phrase</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>V</kbd></td><td>Mix-paste: only into empty cells</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Alt/⌥</kbd> <kbd>V</kbd></td><td>Insert paste (Song, Arrange), as in Renoise: the copied rows go in below the cursor’s row, and the rows below move down</td></tr></table><h3>Selection tools</h3><table><tr><td><kbd>Ctrl/⌘</kbd> <kbd>I</kbd></td><td>Interpolate the selection</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>,</kbd> <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>.</kbd></td><td>Shrink / Expand (the selection, or the whole phrase)</td></tr><tr><td>Edit ▾ / right-click</td><td>Interpolate (a ramp between the first and last selected rows), Volume… (scale, fade, set), Instrument… (set, swap), Shrink, Expand. The selection, or the whole phrase</td></tr><tr><td>Render to a slot…</td><td>The phrase selection, the phrase, or song rows in Arrange, rendered into a kit slot as its sample (or as a WAV)</td></tr></table><h3>Playing</h3><table><tr><td><kbd>Space</kbd></td><td>Play or stop the song from the cursor row, on every screen (the Synth page too)</td></tr><tr><td><kbd>Shift</kbd> <kbd>Space</kbd></td><td>Play or stop this screen: the phrase (on the Song, the block’s phrase), the sect; on a bus’s phrase or sect (Pattern view too), its song row with every track that feeds it, looping. On the Synth page, the selected pad</td></tr><tr><td><kbd>Ctrl</kbd> <kbd>Space</kbd></td><td>Play just this pattern (the song row, every track), looped: turns LOOP on and plays; again stops and turns LOOP off (⌘ <kbd>Space</kbd> works too if Spotlight isn’t on it)</td></tr><tr><td><kbd>/</kbd> or <kbd>\</kbd></td><td>Mute or unmute the track you’re on (the whole track, as the mixer’s M; <kbd>M</kbd> on the Song mutes one block)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>/</kbd> or <kbd>\</kbd></td><td>Solo the track you’re on (again: un-solo it) · with <kbd>Shift</kbd>, clear every solo</td></tr><tr><td><kbd>Alt</kbd> <kbd>L</kbd></td><td>Loop the pattern (LOOP): the song repeats the row it is on. <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>L</kbd> loops the selection (LOOP SEL): PLAY then loops those rows</td></tr><tr><td><kbd>Alt</kbd> <kbd>,</kbd> <kbd>Alt</kbd> <kbd>.</kbd></td><td>Transpose down / up a semitone: the selection, or with none the note under the cursor (Phrase) or the cursor block’s phrases (Song, Arrange); the whole phrase: Edit ▾</td></tr><tr><td><kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>,</kbd> <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>.</kbd></td><td>The same, an octave</td></tr><tr><td><kbd>Alt/⌥</kbd> <kbd>F1</kbd> <kbd>F2</kbd> · <kbd>Alt/⌥</kbd> <kbd>F11</kbd> <kbd>F12</kbd></td><td>Renoise's keys: the same transpose, down / up a semitone · down / up an octave</td></tr><tr><td><kbd>Alt</kbd> <kbd>Enter</kbd> · <kbd>Shift</kbd> <kbd>Alt</kbd> <kbd>Enter</kbd></td><td>Play the cursor’s row once: every track on this song row · this track only (Phrase, Pattern view)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>F</kbd> or <kbd>Scroll Lock</kbd></td><td>Follow off / on (back to the last mode: Pattern or On)</td></tr><tr><td><kbd>Ctrl/⌘</kbd> <kbd>,</kbd></td><td>⚙ Settings (again closes it), in the tracker and on the Synth page</td></tr></table></section>
+    <section id="hPad"><h2>Tracker · PAD mode</h2><table><tr><td>Arrows</td><td>Move</td></tr><tr><td>SHIFT + ◀▶</td><td>Change screen (through every screen in tab order)</td></tr><tr><td>SHIFT + ▲▼</td><td>Phone layout: Arrange (▲). From Song, Arrange or Sect, ▼ opens the block’s phrase (the Pattern view when that is on; an empty block gets a new phrase once you add a note), on a computer too. Otherwise Project (▲). Mixer (▼), from any other screen, and back the same way (M8 style). To select, use SHIFT + ALT or SEL</td></tr><tr><td>EDIT</td><td>Add, or run a › row · in a phrase, on a filled note, instrument, volume or effect, picks it up; on an empty one, drops it (EDIT + arrows changes a note in place) · on an empty Song / Arrange block, makes a new empty pattern (EDIT + arrows then changes its number) · tap twice (within about half a second) for a note off, the effect list on an effect, a unique copy of a song block, or a new sect</td></tr><tr><td>EDIT + arrows</td><td>Change the value (◀▶ by 1, ▲▼ by more)</td></tr><tr><td>EDIT + ◀▶ on a › PRESET row</td><td>The previous / next preset of that FX slot (holds repeat; one undo step)</td></tr><tr><td>ALT + EDIT</td><td>Clear (with a selection: cut)</td></tr><tr><td>ALT + arrows</td><td>Other sect, phrase, instrument or FX track: ▲ ◀ the one before, ▼ ▶ the one after · on the Mixer's FX row, turn a track's effects on (▲▶) or off (▼◀) · in Song, the nearest block that way (PATTERN NAV; off: ◀▶ previous / next block in the track, ▲▼ 16 rows)</td></tr><tr><td>ALT + arrows in Phrase</td><td>Go to the phrase above / below on this track (▲▼) or to the left / right on this row (◀▶), as laid out on the Song grid. A phrase not in the song steps by number. (Settings → Editing → Alt / Option + arrows on Song; off: ▲▼ jump 16 phrases)</td></tr><tr><td>SHIFT + ALT + arrows</td><td>In the Song grid: jump to the next / previous phrase on this row (◀▶), or the same track's phrase above / below (▲▼) — the same in KEYS mode</td></tr><tr><td>SHIFT + ALT</td><td>Start or cancel a selection (SEL on the command row too); arrows grow it, ALT copies, ALT+EDIT cuts</td></tr><tr><td>SHIFT + EDIT</td><td>Paste</td></tr><tr><td>PLAY · SHIFT + PLAY</td><td>Play the song · play this screen, which loops the selected rows when LOOP SEL is on</td><tr><td>LOOP · SEMI +/−</td><td>Loop the selection (sticky) · transpose the selection, else what is under the cursor, ±1 semitone at once</td></tr><tr><td>◀ ▶ on the FX screen</td><td>Open a slot's controls · back to the slot list (a sideways swipe does it too)</td></tr><tr><td>EDIT on an FX slot</td><td>A list of every effect (like the FX command list): pick one and its controls open; its own effect, marked NOW, keeps its settings; --- empties the slot</td></tr><tr><td>Row numbers</td><td>Tap to select whole lines, then COPY and PASTE</td></tr></table><p><b>One finger is enough.</b> With <b>Sticky keys</b> on, tap SHIFT or ALT alone and it stays lit for the next button. The <b>command row</b> (Project → COMMANDS) gives every two-key command its own button: change, prev/next, clear, select, copy, cut, paste, play song, and on the SONG screen CLN↓ (clones the block, or the selected blocks, into new numbers on a new row below; the rows below move down) and CLN (clone): the block under the cursor is copied, phrases and all, to the next free number.</p><p>On a computer keyboard in PAD mode the keyboard is not disabled: arrows move, <kbd>Enter</kbd> opens, <kbd>Space</kbd> plays, typing letters and hex edits the cell, and <kbd>Shift</kbd> selects lines (so does <kbd>Ctrl/⌘</kbd> <kbd>Shift</kbd> <kbd>▲▼</kbd>, as in KEYS mode). <kbd>Z</kbd> stays ALT (not a note), <kbd>X</kbd> stays EDIT, and <kbd>Alt</kbd>+arrows page (ALT+arrow) rather than change the value.</p><h3>Touch</h3><p>Tap a cell to move there; tap it again to open or add. To change the cursor’s cell by dragging, rest your finger on it a moment (a short buzz), then drag up or down; a quick swipe scrolls, from anywhere.</p></section>
     <section id="hFx"><h2>FX column commands</h2>
 <p>Each phrase row has three effect columns: a command and a hex value. The info line at the bottom of the screen explains the one under the cursor.</p>
 <div class="fxg"><div><code>CSL</code>MIDI CC glide: the <code>CCA</code>–<code>CCD</code> commands on the same row move to their value over XY ticks instead of jumping (00: across the step), from the value sent before</div><div><code>DIR</code>play direction for this track from the next row on: 00 forward, 01 backwards, 02 ping-pong, 03 a random row each step (a phrase still lasts as many steps as it has rows)</div><div><code>BYP</code>chains module X (the number on its BYP button; 0 = all) in (Y 0), bypassed (Y 1), or the other way from the patch for Y rows then back</div><div><code>KN1</code>–<code>KN8</code>knob 1–8 of this track’s chains patch (its Knob modules) from here on, 00 lowest – FF highest; stopping the song gives the patch its own Value back</div><div><code>FXO</code>effect slot X (0 = all) off (XY with Y 0), on (Y 1), or on for Y rows then back</div><div><code>FXS</code>pick what FXV moves on this track: slot X (1–8), its parameter Y (1–F, in the FX screen's order)</div><div><code>FXV</code>set that parameter, 00 its lowest – FF its highest (the slot's own value comes back when the song stops)</div><div><code>SCA</code>this track's scale from here on: X the root (0 = C … B), Y the scale (0 off, 1 major, 2 minor, 3 harmonic minor…); KEY FOLLOW instruments</div><div><code>SCG</code>every track's scale from here on, as SCA</div><div><code>CUT</code>low-pass the pad from here on, 00 dark – FF off</div><div><code>FDI</code>fade the note in over XX ticks</div><div><code>TRM</code>tremolo on the note: X cycles a beat, Y depth</div><div><code>APN</code>auto-pan the note: X cycles a beat, Y width</div><div><code>TVL</code>this track's level from here on, 00 silent – FF the mixer's (back at stop)</div><div><code>TPN</code>this track's pan from here on, 80 center (back at stop)</div><div><code>STP</code>stop every note: 00 this track, 01 every track</div><div><code>LPB</code>lines per beat for every track from here on (00 the phrases' own)</div><div><code>PDL</code>the whole song waits XX rows</div><div><code>ONE</code>one note of the row's chord, at random</div><div><code>MPB</code>MIDI pitch bend, 80 center</div><div><code>MAT</code>MIDI channel pressure</div><div><code>RES</code>resonance for CUT</div><div><code>DEC</code>shorten the pad from here on, 00 a click – FF its own length</div><div><code>FLZ</code>Flex pattern from the third bank, 255 chained IDM / glitch punch-ins (two or three FLX / FLY moves in a row, e.g. stutter + crush): 00 off, 01–0F one of each family to try first, then by the first digit 1 bitmangle stutter, 2 pitched juggle, 3 tape roll, 4 half / double time, 5 reverse gate, 6 filter build, 7 grain crush, 8 scratch chop, 9 poly stutter, A warp juggle, B dub echo, C skip crush, D euclid pitch, E swing chop, F double chaos; plays on the same Flex as FLX and FLY, the last one written wins</div><div><code>FLX</code>Flex pattern: 00 off, 01–10, then 11–FF in families by the first digit: 1 roll, 2 stutter, 3 build, 4 reverse, 5 pitch down, 6 pitch up, 7 tape, 8 scratch, 9 gate, A filter, B crush, C fade repeat, D juggle, E groove, F chaos (the second digit picks the variant)</div><div><code>GAT</code>Step gate pattern: 00 custom, 01–0F</div><div><code>RTG</code>FX stutter: the <b>Retrigger effect</b> in a slot repeats every X (1 = 1/4 … 5 = 1/64, 6–8 triplets) for Y rows; 00 stops. It needs that effect in a slot (typing RTG adds it to a free one)</div><div><code>ARP</code>arpeggio: the note, +X, +Y semitones</div><div><code>ARC</code>arpeggio pattern (X) and speed in ticks (Y)</div><div><code>CHA</code>chance the note plays (times the track’s TCH)</div><div><code>PRB</code>chance the command to its left happens (as RND changes it; with none, the note's chance)</div><div><code>MUT</code>play variation XX of the pad's sound (INST › RANGE: how far); RND or RNL after it for a new one each time</div><div><code>GEN</code>play a fresh sound XX of the instrument's GEN TYPE (INST › GEN TYPE, FAMILY, RANGE)</div><div><code>DEL</code>delay the note by XX ticks</div><div><code>GRV</code>groove for this track: X ticks even, Y odd</div><div><code>GGR</code>groove for every track</div><div><code>HOP</code>end the phrase; the next starts at row XX (00–1F; row 00 if that’s past its length)</div><div><code>INS</code>play with instrument XX</div><div><code>KIL</code>stop the note after XX ticks</div><div><code>OFF</code>fade the note out after XX ticks</div><div><code>NTH</code>play on pass Y of every X</div><div><code>RET</code>note repeat: the note itself retriggers every Y ticks, X fades each hit (needs no effect; RTG is the effect stutter)</div><div><code>REP</code>repeat the last command, adding XX</div><div><code>RND</code>randomize the command to the left</div><div><code>RNL</code>RND as a random walk</div><div><code>PSL</code>slide from the last pitch</div><div><code>PBN</code>bend the pitch across the step</div><div><code>PVB</code>vibrato: X speed, Y depth</div><div><code>SED</code>seed chance so it falls the same way every time, in renders too: in the master column the whole song (00: a new roll each time it plays), on a track that track only until its next SED (00: back to the song’s). RND and ARC random repeat too</div><div><code>TCH</code>track chance from here on: every note of the track plays XX/FF of the time, times its own CHA (FF: off; the master column: every track; MOD → CHANCE does the same with an LFO)</div><div><code>SKP</code>what a note skipped by chance or a condition does from here on: 00 the note before rings on, 01 it is stopped</div><div><code>CHD</code>chords and chance from here on: 00 the chord plays or is skipped as one, 01 each note rolls by itself</div><div><code>TPO</code>tempo in BPM</div><div><code>TIC</code>ticks a step from here on (00: the project’s)</div><div><code>TSP</code>transpose the track from here on</div><div><code>VOL</code>volume</div><div><code>PIT</code>pitch in semitones (signed)</div><div><code>FIN</code>fine tune in cents</div><div><code>PLY</code>00 forwards, 01 reversed (a sample or rendered pad plays backwards; a live engine (Bass, Voice, Acid, Machine, pump and …waves synths) swells up from silence and stops dead, like a reversed note: until KIL / OFF on the row, else X1 lasts X lines, 01 four)</div><div><code>STA</code>start point into the sound</div><div><code>PAN</code>pan, 80 is center</div><div><code>WOB</code>bass wobble rate from here on: 01 4 bars, 02 2 bars, 03 1 bar, 04 1/2, 05 1/2T, 06 1/4, 07 1/4T, 08 1/8D, 09 1/8, 0A 1/8T, 0B 1/16, 0C 1/16T, 0D 1/32; 00 the voice’s own</div><div><code>CCA</code>–<code>CCD</code>MIDI CC: 00–7F to the instrument’s CC slot A–D (the CC numbers are on INST)</div><div><code>PGM</code>MIDI program change 00–7F, just before the row’s note</div><div><code>CND</code>a condition, as on the Elektron boxes: Y 0 FILL (plays while FILL is on), 1 !FILL, 2 PRE (this track’s last condition — NTH, CHA or 1ST — came out true), 3 !PRE, 4 NEI (the neighbor’s did: X its track number, 0 = the track to the left), 5 !NEI, 6 1ST (the first pass through this row since PLAY), 7 !1ST</div><div><code>RST</code>reset this track’s pass counters from this row on (NTH, CND 1ST, RUP and RDN), so an NTH on the same row counts this pass as the first; 01: every track’s</div><div><code>RUP</code>ramp up (after the OP-Z and OP-XY): each time this row’s note plays it climbs X more, back to the written note after Y plays (2–F, 0 = 4); on a KEY FOLLOW instrument with a scale (SCA, SCG or the song’s) X counts scale steps, else semitones; each row has its own count</div><div><code>RDN</code>ramp down: as RUP, falling</div><div><code>MUL</code>multiply: Y hits (2–F) evenly across the step whatever the ticks (3 a triplet, 5 a quintuplet); X fades each hit as RET’s X, RTV shapes them; wins over RET on the same row</div><div><code>SWP</code>sweep: this row’s <code>TVL</code>, <code>TPN</code> and <code>FXV</code> glide to their value over XY ticks (00: across the step) from where this track last left them, a point a tick (up to 32); the first value a track gets jumps. For a filter sweep: a filter effect, <code>FXS</code>, <code>FXV</code> and SWP. MIDI CCs have <code>CSL</code></div><div><code>GTO</code>jump: after this row the track goes on from row XX of the same phrase (00–1F); the pass still lasts the phrase’s length (as DIR), then the track moves on as usual</div><div><code>SPK</code>what this row’s NTH, chance and CND decide: 00 the whole row, 01 the note only (the row’s commands always run), 02 the commands only (the note always plays, plain when the condition says no). After the OP-XY’s skip trigger / skip parameter lock and the OP-Z’s trigger and parameter sparks</div><div><code>PUL</code>pulse: the row plays Y times in all (2–F) before this track moves on, the whole row again each time; X 1: a random count 1 to Y (SED repeats it). Only this track waits</div><div><code>HLD</code>hold: as PUL, but the note plays once and rings on; a HOP or GTO on the row happens when the hold ends</div><div><code>NUD</code>nudge ± ticks: 01–7F late, FF–80 early (up to half a step)</div><div><code>RTV</code>the RET note repeats’ level: + rises to the last hit (the first ones softer), − fades, 1/32 a hit</div><div><code>SLC</code>on a sliced sound, play slice XX (00 the first); the note pitches it, C-4 as it is</div><div><code>XFD</code>the crossfader between scene A and scene B (Perform): 00 all A … FF all B</div><div><code>MAC</code>macro X (1–8) to Y (0 lowest – F highest)</div><div><code>LK1</code>–<code>LK4</code>set what this track’s lock 1–4 points at (Perform → Locks) to XX until the next note without it</div><div><code>PRT</code>switch to part XX (Perform → Parts: instruments, mixer and effect values); 00 back to the song’s own. STOP goes back too</div><div><code>RLF</code>restart LFO n (01–08, 00 = every one) of this track from the start of its wave: for LFOs whose MOD TRIG is COMMAND</div><div><code>LD1</code>–<code>LD8</code>set the depth of this track’s LFO 1–8 to 00–FF from here on (over its DEPTH on MOD, until the song stops)</div></div>
@@ -20880,9 +20845,9 @@ function anMuteCheck(NA){
 }
 /* BUS PULSE: the places are measured with the bus bars (arrBoxes, when the layout changes); a note on a feeding track then costs one element and one animation. */
 var anGeo = null, anBusAt = [];
-function anBusGeo(host, a, g, bot){
+function anBusGeo(host, a, bot, vl, vr){
   const th = $('tArrTh'), rectOf = t => { const i = th.querySelector(`i[data-t="${t}"]`), r = i && i.getBoundingClientRect(); return r && r.width ? {i, r} : null; };
-  const inside = x => x >= g.left - 2 && x <= g.right + 2; anGeo = {host, t:new Map()};
+  const inside = x => x >= vl && x <= vr; anGeo = {host, t:new Map()};
   for (const [t, L] of busPlan().targets){ const f = rectOf(t); if (!f) continue; const x0 = f.r.left + f.r.width / 2; if (!inside(x0)) continue;
     const runs = [];
     for (const b of L){ const u = rectOf(b); if (!u) continue; const x1 = x0 < u.r.left ? u.r.left - 1 : u.r.right + 1; if (!inside(x1)) continue;
@@ -33907,10 +33872,8 @@ $('tMixSpec').addEventListener('pointerdown', e => e.stopPropagation());   // a 
 $('tMixSpec').addEventListener('click', e => { e.currentTarget.blur(); setMixSpec(!mixSpecOpen); });   // (blur: Space stays the app's)
 const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
-// FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
+// FOLDED MIXER (GUI audit, 28 Dec): the Mobile setup under 600 px. (Its FX and INST screens are back to their build 921 look, owner 29 Dec.)
 const foldMob = () => view === 'tracker' && isMobile() && !mqUnfolded.matches;
-let fmRH = 0;
-const foldList = () => foldMob() && (tv === 'inst' || tv === 'fx');   // the screens with tall rows (FX: with a slot open too, so the look never changes, owner 29 Dec)
 const foldSync = () => { const on = foldMob(); document.body.classList.toggle('fmob', on); return on; };
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, uc = r === PH_UNFOLDC, B = document.body.classList;
@@ -34849,33 +34812,13 @@ function fxActiveStep(t, d){
 // the screen on the slot lines).
 const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODFX[k] && MODFX[k].name) || String(TFX[k].long).split(':')[0];
 // FX screen: which track, its eight slots, then the settings of the slot the cursor was last on.
-// FX screen, COMPUTER: the slot list is a pane of FXSLOTS rows. All show while the cursor's slot is empty, five lines (TRACK and SLOT 1–4) with its controls open; the rest scroll
-// inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below. A phone has no pane (fxInFit).
+// FX screen: the slot list is a pane of FXSLOTS rows, but only the first five (TRACK and SLOT 1–4) show; the rest scroll
+// inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below.
 let fxPaneTop = 0;
-// FOLDED INST (GUI audit, 28 Dec): the list is cut to whole rows and a line under it names the groups further down; at the end of the list the line empties (it keeps its place).
-let instCueEl = null;
-function instRowsFit(relayout){
-  if (!(fmRH && tv === 'inst' && foldMob())){ if (instCueEl) instCueEl.hidden = true; if (grid.style.maxHeight) grid.style.maxHeight = ''; return; }
-  if (!instCueEl){ instCueEl = el('div', 'mcue'); instCueEl.id = 'tInstMore'; grid.after(instCueEl); grid.addEventListener('scroll', () => { if (fmRH && tv === 'inst') instCue(); }); relayout = true; }
-  if (relayout){
-    grid.style.maxHeight = ''; instCueEl.hidden = true;
-    if (grid.scrollHeight > grid.clientHeight + 1){ instCueEl.hidden = false; grid.style.maxHeight = Math.max(1, Math.floor(grid.clientHeight / fmRH)) * fmRH + 'px'; }
-    const cu = grid.querySelector('.cur'), ln = cu && cu.closest('.ln');   // (the cut can hide the cursor's row: a row of margin, whole rows)
-    if (ln){ const t = ln.offsetTop, h = grid.clientHeight; if (t - fmRH < grid.scrollTop) grid.scrollTop = t - fmRH; else if (t + 2 * fmRH > grid.scrollTop + h) grid.scrollTop = t + 2 * fmRH - h; }
-  }
-  if (relayout) instCue();   // (scrolling has its own listener: no layout reads on a redraw that changed nothing)
-}
-function instCue(){
-  if (!instCueEl || instCueEl.hidden) return;
-  const end = grid.scrollTop + grid.clientHeight, more = end < grid.scrollHeight - 2;
-  const names = more ? [...grid.querySelectorAll('.ln[data-g]')].filter(l => l.offsetTop >= end - 1).map(l => l.dataset.g) : [];
-  setText(instCueEl, more ? ['▼ more below', ...names.slice(0, 3)].join(' · ') : '');
-}
 function fxPaneFit(rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
-  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A && A[cFxS] ? Math.min(4, FXSLOTS) : FXSLOTS;   // (24 Dec, design step 6) all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
-  const slotLn = n => { const q = pane.querySelector('span[data-y="' + n + '"][data-x="0"]'); return q && q.closest('.ln'); };
-  const ln4 = slotLn(last);
+  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
+  const s4 = pane.querySelector('span[data-y="' + (all ? FXSLOTS : Math.min(4, FXSLOTS)) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
   if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
   if (rebuilt) pane.scrollTop = fxPaneTop;
   const cu = pane.querySelector('.cur'), cl = cu && cu.closest('.ln');
@@ -34886,25 +34829,6 @@ function fxPaneCue(){
   const pane = grid.querySelector('.fxpane'), cue = grid.querySelector('.fxcue'); if (!pane || !cue) return;
   const up = pane.scrollTop > 1, down = pane.scrollTop + pane.clientHeight < pane.scrollHeight - 2;
   setText(cue, up && down ? '▲ slots above · ▼ more slots below' : down ? '▼ more slots below · scroll the list' : up ? '▲ slots above' : '');
-}
-// PHONE FX, THE OPEN SLOT IN PLACE (29 Dec): one list, so the grid itself scrolls. On a slot row the whole open slot is brought into view (its top, when it is longer than the screen); on any row the cursor
-// is shown, below the open slot's row when that stays at the top.
-function fxInFit(){
-  const cu = grid.querySelector('.cur'), cl = cu && cu.closest('.ln'); if (!cl) return;
-  const g = grid.getBoundingClientRect(), top = e => e.getBoundingClientRect().top - g.top - grid.clientTop + grid.scrollTop, tall = e => e.getBoundingClientRect().height;   // (rows are not whole px)
-  const h = grid.clientHeight, y = cs.fx.y, blk = grid.querySelector('.fxblk'), head = blk && blk.firstElementChild;
-  let st = grid.scrollTop, ct = top(cl);
-  if (y >= 1 && y <= FXSLOTS){
-    const box = blk || cl, a = top(box);
-    if (a < st) st = Math.max(0, a - tall(cl));   // (the slot above shows too)
-    if (a + tall(box) > st + h) st = Math.min(a, a + tall(box) - h);
-    ct = a;   // (the row itself may be stuck at the top: its place in the list is the block's)
-  }
-  const over = blk && cl !== head && blk.contains(cl) ? tall(head) : 0;
-  if (ct - over < st) st = ct - over;
-  if (ct + tall(cl) > st + h) st = ct + tall(cl) - h;
-  if (st > 0){ for (const l of grid.querySelectorAll('.ln')){ const t = l === head ? top(blk) : top(l); if (t >= st - 1.5){ st = t; break; } } }   // no row cut in half at the top
-  grid.scrollTop = st;
 }
 /* FX PRESETS (owner, 30 Oct): every effect on the FX screen has a › PRESET row: INIT (its defaults), the factory presets
    below and the song's own (› SAVE AS PRESET… keeps the slot's settings under a name, in the song, for that effect type).
@@ -35149,7 +35073,7 @@ function fxRows(){
   const open = cy > FXSLOTS;   // the cursor is down in a slot's controls, not up in the slot list
   const rows = [{l:'TRACK', get:() => cFxT >= MT ? ntr() : cFxT, set:v => cFxT = v >= ntr() ? MT : v, min:0, max:ntr(), big:4, fmt:v => v >= ntr() ? 'MST  master, after every track' : d2(v + 1),
     info:() => 'Which track these effects are on (MST is the master). ALT+◀▶ also changes it'}];
-  const eqRow = {l:'› EQ WINDOW', gap:true, tall:true, act:() => eqWindow(t), info:() => 'Opens this track’s pump EQ in its own window (the curve, analyzers, 24 bands); puts one in the first free slot if the track has none'};
+  const eqRow = {l:'› EQ WINDOW', gap:true, act:() => eqWindow(t), info:() => 'Opens this track’s pump EQ in its own window (the curve, analyzers, 24 bands); puts one in the first free slot if the track has none'};
   const FL = fxtL(t);   // …PUMP: the pump effects only on a bus or the master (a slot that has one shows it anyway)
   const FLk = k => A[k] && !FL.includes(A[k].type) ? FL.concat([A[k].type]) : FL;
   for (let k = 0; k < FXSLOTS; k++) rows.push({l:(A[k] ? (open && k === cFxS ? '▪ ' : '› ') : '') + 'SLOT ' + (k + 1), gap:k === 0, get:() => A[k] ? FLk(k).indexOf(A[k].type) + 1 : 0,
@@ -35157,12 +35081,10 @@ function fxRows(){
     fmt:v => v ? (n => n.padEnd(Math.max(5, n.length + 1)))(tfxDef(FLk(k)[v - 1]).n) + (A[k] && !A[k].on ? 'OFF  ' : '') + fxNameOf(FLk(k)[v - 1]) : '---',
     tap:() => { cFxS = k; fxsOpen(k); },
     info:v => v && !TFX[FLk(k)[v - 1]] ? `Slot ${k + 1}: ${tfxDef(FLk(k)[v - 1]).n}. ${TFX_NEWER} ALT+EDIT removes it` : v ? `Slot ${k + 1} runs ${TFX[FLk(k)[v - 1]].long}. EDIT lists the effects, EDIT+arrows steps through them, ▶ opens its controls, ALT+EDIT removes it` : `Empty. EDIT lists the effects to pick one; EDIT+arrows steps through them. Slots run top to bottom`});
-  // The rows above are followed by the open slot's own, then the whole track's. `tail` on the list says where those start: a phone shows the slot's rows under the slot, the track's after slot 8 (draw, fxStep)
-  const done = () => { const n = rows.length, all = (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, tall:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); all.tail = n; return all; };
   const k = cFxS, f = A[k];
   const addT = () => fxtOk(t, lastFxType) ? lastFxType : 'eq';
-  if (!f){ if (!isMobile()) rows.push({l:'› ADD TO SLOT ' + (k + 1), gap:true, act:() => { A[k] = freshTfx(addT()); fxChanged(t); draw(); }, info:() => `Puts ${TFX[addT()].long} in slot ${k + 1}`}); return done(); }   // (a phone has + ADD EFFECT on the slot's row)
-  if (!TFX[f.type]){ rows.push({l:'NEWER VERSION', gap:true, desc:TFX_NEWER, act:() => toast(TFX_NEWER, 5000), info:() => `Slot ${k + 1}: ${tfxDef(f.type).n}. ${TFX_NEWER}`}); return done(); }
+  if (!f){ rows.push({l:'› ADD TO SLOT ' + (k + 1), gap:true, act:() => { A[k] = freshTfx(addT()); fxChanged(t); draw(); }, info:() => `Puts ${TFX[addT()].long} in slot ${k + 1}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
+  if (!TFX[f.type]){ rows.push({l:'NEWER VERSION', gap:true, desc:TFX_NEWER, act:() => toast(TFX_NEWER, 5000), info:() => `Slot ${k + 1}: ${tfxDef(f.type).n}. ${TFX_NEWER}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
@@ -35187,40 +35109,20 @@ function fxRows(){
     }
     if (PU === 'meter') rows.push({l:'› RESET', act:() => { PumpFX.set(t, k, {reset:(f.pump.reset | 0) + 1}, {live:true, keepPreset:true}); toast('pump METER: loudness reset.'); }, info:() => 'Starts the loudness measurement again (integrated, LRA, maxima)'});
   }
-  return done();
+  return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []);
 }
 // The FX screen is two regions: the slot list (TRACK + SLOT 1–4) and the controls of one slot
 // (ACTIVE + its parameters). ▶ (or a sideways swipe right) opens the slot under the cursor; ◀ (or a
 // swipe left) goes back up to the list. Reaching the controls this way never walks past another slot,
 // which is what used to change the active effect while you scrolled down to the parameters.
-function fxOpen(){ const c = cs.fx; if (!(c.y >= 1 && c.y <= FXSLOTS)) return; const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (isMobile() && !A[c.y - 1]) return;   /* (a phone: an empty slot has nothing under it) */ cFxS = c.y - 1; c.y = FXSLOTS + 1; draw(); }
+function fxOpen(){ const c = cs.fx; if (!(c.y >= 1 && c.y <= FXSLOTS)) return; cFxS = c.y - 1; c.y = FXSLOTS + 1; draw(); }
 function fxExit(){ const c = cs.fx; if (c.y <= FXSLOTS) return; c.y = cFxS + 1; draw(); }
-// Computer: Up/Down stay inside one region, so they can no longer slip from the slot list into the controls. A phone has one list (the open slot in place, 29 Dec): Up/Down walk it as it is on screen.
-const fxInline = () => tv === 'fx' && isMobile();
+// Up/Down stay inside one region, so they can no longer slip from the slot list into the controls.
 function moveFx(dx, dy, h){
   const c = cs.fx;
   if (dx){ if (dx > 0) fxOpen(); else fxExit(); return; }
-  if (isMobile()){ for (let i = Math.abs(dy); i > 0; i--) fxStep(Math.sign(dy)); return draw(); }
   const inList = c.y <= FXSLOTS;
   c.y = clamp(c.y + dy, inList ? 0 : FXSLOTS + 1, inList ? FXSLOTS : h - 1); draw();
-}
-// One row up or down in the order a phone shows them: TRACK, the slots down to the open one, its rows, the slots after it, then the track's rows.
-function fxStep(d){
-  const c = cs.fx, R = rowsOf('fx'), first = FXSLOTS + 1, end = R.tail, y = c.y;   // (rows first to end - 1 are the open slot's, end on the track's)
-  if (d > 0){
-    if (y >= 1 && y <= FXSLOTS) c.y = end > first ? first : y < FXSLOTS ? y + 1 : end;
-    else if (y >= first && y === end - 1) c.y = cFxS < FXSLOTS - 1 ? cFxS + 2 : end;
-    else c.y = Math.min(y + 1, R.length - 1);
-  } else if (y >= 1 && y <= FXSLOTS){ if (y === 1) c.y = 0; else fxUpInto(y - 2); }
-  else if (y === first && end > first) c.y = cFxS + 1;
-  else if (y === end) fxUpInto(FXSLOTS - 1);
-  else c.y = Math.max(0, y - 1);
-}
-// Up into slot k from below: it opens and the cursor takes its last row, the one just above where it was (an empty slot has only its own row).
-function fxUpInto(k){
-  const c = cs.fx, A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; cFxS = k;
-  if (!A[k]){ c.y = k + 1; return; }
-  c.y = FXSLOTS + 1; c.y = rowsOf('fx').tail - 1;
 }
 /* BOTTOM (3 Dec, owner): one choice for what sits at the bottom of the screen, over three stored settings that keep their own keys:
    inMode (INPUT), kpOn (KEYS KEYPAD) and deck.on (BOTTOM PANEL). 0 Pad: inMode 'pad'. 1 Keypad: 'keys' + keypad. 2 Panel: 'keys', no keypad,
@@ -36811,18 +36713,18 @@ function syncLoop(){
 // first note, so you hear where it is; it stays on until the button, Esc, or another arrow turns it off.
 function toggleKeyTrans(){
   xposeArm = !xposeArm; keyVis();
-  toast(xposeArm ? 'Transpose lock on: ▲ or ▼ moves a semitone and you hear the first note. Esc or the button turns it off.' : 'Transpose lock off');
+  toast(xposeArm ? 'Transpose lock on: ▲ or ▼ moves the selection (else the cursor’s note) a semitone and you hear it. Esc or the button turns it off.' : 'Transpose lock off');
 }
 function keyTransArrow(dir){   // dir 'up' | 'down' | other; true when the arrow was used up by the transpose lock
   if (!xposeArm) return false;
-  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true, false, true); xposeHear(); return true; }   // (quiet: the lock plays it itself, once)
+  if (dir === 'up' || dir === 'down'){ transposeSel(dir === 'up' ? 1 : -1, true, true); xposeHear(); return true; }   // (quiet: the lock plays it itself, once)
   xposeArm = false; keyVis(); return false;
 }
 // One note of what was transposed, played short on its instrument (the one on its row, else the phrase's last one before it):
 // with no selection the cursor's note if it is one, else the first. The one before it is let go first, so quick presses don't pile up.
 let xpNote = null, xpOffT = 0;
 function xposeHear(sc){
-  try { sc = sc || xposeScope(); if (!sc) return;
+  try { sc = sc || xposeScope(true); if (!sc) return;
     const play = (P, y, x) => { const row = P[y], n = row && row[x]; if (!(n >= 0 && n < 120)) return false;
       let ii = row[IC]; for (let k = y; ii < 0 && k >= 0; k--) if (P[k] && P[k][IC] >= 0) ii = P[k][IC]; if (ii < 0) ii = defInst();
       clearTimeout(xpOffT); if (xpNote) previewOff(xpNote);
@@ -36863,7 +36765,7 @@ function loopFor(view){
 }
 /* TRACKER KEYS (3 Nov, audit #2; HANDOVER "Proposed tracker keys"): the scope comes from the selection, as in Renoise.
    Transpose (Alt+, / Alt+. a semitone, Shift+Alt+, / . an octave) works on the selection's note columns; with no selection on
-   the whole phrase under the cursor (Phrase) or the cursor block's phrases (Song, Arrange; a Song selection: every block in
+   the note under the cursor (Phrase; owner, 29 Dec; Edit ▾ still takes the whole phrase) or the cursor block's phrases (Song, Arrange; a Song selection: every block in
    it). Ctrl/⌘+A again widens a phrase selection: column → track → pattern (Pattern view: every track on the song row);
    a pattern selection is transposed and cleared on every track, the other commands act on the open track. Notes only (00–77);
    OFF and empty cells stay. */
@@ -36877,7 +36779,7 @@ function patParts(every){
     const p = pvPhraseIn(cid, k); if (p < 0 || seen.has(p) || !S.phrases[p]) continue; seen.add(p); out.push({t, p}); }
   return out;
 }
-function xposeScope(){
+function xposeScope(cur){   // cur (the keys and buttons; owner, 29 Dec): with no selection, only what is under the cursor, not the whole phrase
   if (tv === 'phrase' && !onPset()){
     const wide = !!(selA && selA.v === 'phrase' && (selA.pat || (selA.t0 != null && selA.t0 !== cTrack)));   // every track, or a cross-track selection
     if (masterView() && !wide){ toast('The master phrase has no notes to transpose.'); return null; }
@@ -36893,6 +36795,9 @@ function xposeScope(){
       if (!parts.length){ busSay(); return null; }
       return {parts, where:selA.pat ? 'the pattern' : 'the selection'};
     }
+    if (cur){ const c = cs.phrase;   // the one cell: a note column only (an empty cell or OFF has nothing to move)
+      if (!own.includes(c.x)){ toast('Transpose: put the cursor on a note, or select rows.'); return null; }
+      return {parts:[{p:cPhrase, y0:c.y, y1:c.y, cols:[c.x]}], where:'the cell under the cursor'}; }
     return {parts:[{p:cPhrase, y0:0, y1:plen(cPhrase) - 1, cols:own}], where:'phrase ' + hp(cPhrase)};
   }
   if (tv === 'song'){
@@ -36906,13 +36811,14 @@ function xposeScope(){
     let also = 0; { const out = new Set(); for (let y = 0; y < 256; y++) for (let t = 0; t <= MT; t++){ if (seen.has(y + ':' + t)) continue; const cid = S.song[y] ? S.song[y][t] : -1; if (cid >= 0) for (const q of S.chains[cid] || []) if (by.has(q[0])) out.add(q[0]); } also = out; }
     return {parts:[...by.values()], where:by.size > 1 ? by.size + ' phrases' : 'phrase ' + hp([...by.keys()][0]), song:true, also};
   }
-  if (tv === 'sect' && selA && selA.v === 'sect'){
+  const ss = !!(selA && selA.v === 'sect');
+  if (tv === 'sect' && (ss || cur)){
     // (owner: "transposing a selection with the + / - buttons transposes everything in the selection") the Sect screen's selected rows: the phrase of each, once, as the Song does
     const ch = S.chains[cSect]; if (!Array.isArray(ch)){ toast('No block here to transpose.'); return null; }
     if (busTrack(cTrack)){ busSay(); return null; }
-    const r = selRect(), by = new Map(), cols = isPolyT(cTrack) ? NOTE_COLS : [0];
+    const r = ss ? selRect() : {y0:cs.sect.y, y1:cs.sect.y}, by = new Map(), cols = isPolyT(cTrack) ? NOTE_COLS : [0];
     for (let y = r.y0; y <= Math.min(r.y1, ch.length - 1); y++){ const q = ch[y], p = q ? q[0] : -1; if (p >= 0 && S.phrases[p] && !by.has(p)) by.set(p, {p, y0:0, y1:plen(p) - 1, cols}); }
-    if (!by.size){ toast('No phrase in the selected rows to transpose.'); return null; }
+    if (!by.size){ toast(ss ? 'No phrase in the selected rows to transpose.' : 'No phrase in this row to transpose.'); return null; }
     const also = new Set(), onSong = new Set(); for (let y = 0; y < 256; y++) for (let t = 0; t <= MT; t++){ const c2 = S.song[y] ? S.song[y][t] : -1; if (c2 >= 0) onSong.add(c2); }
     for (const id of onSong){ (S.chains[id] || []).forEach((q, i) => { if (q && by.has(q[0]) && !(id === cSect && i >= r.y0 && i <= r.y1)) also.add(q[0]); }); }
     return {parts:[...by.values()], where:by.size > 1 ? by.size + ' phrases' : 'phrase ' + hp([...by.keys()][0]), song:true, also};
@@ -36930,14 +36836,13 @@ function xposeBlocks(){
 function xposeTitles(){
   const n = xposeBlocks();
   for (const [id, d, w] of [['tXposeDn', 'down', 'Alt+,'], ['tXposeUp', 'up', 'Alt+.']]){ const b = $(id); if (!b) continue;
-    const t = n ? `Transposes the ${n} selected block${n > 1 ? 's\u2019 phrases' : '\u2019s phrases'} ${d} a semitone (${w}). Each phrase moves once; one used by a block outside the selection changes there too.` : `Transpose the selection ${d} a semitone (${w})`;
+    const t = n ? `Transposes the ${n} selected block${n > 1 ? 's\u2019 phrases' : '\u2019s phrases'} ${d} a semitone (${w}). Each phrase moves once; one used by a block outside the selection changes there too.` : `Transpose the selection, else what is under the cursor, ${d} a semitone (${w})`;
     if (b.title === t) continue;   /* (draw() calls this every redraw: write only when it changes) */
     b.title = t; b.setAttribute('aria-label', n ? `Transpose the ${n} selected block${n > 1 ? 's' : ''} ${d} a semitone` : `Transpose selection ${d} a semitone`); }
 }
-function transposeSel(d, needSel, songOk, quiet){
-  // songOk (the pad's SEMI keys, 12 Nov): on the Song / Arrange they work without a selection too, on the block under the cursor
-  if (needSel && !(selA && selA.v === tv) && !(tv === 'song' && (songOk || sxPicks.length))) return toast(`Select rows first (or ${keyHint('alt+,')} / ${keyHint('alt+.')} for the whole ${tv === 'song' ? 'block' : 'phrase'}).`);
-  const sc = xposeScope(); if (!sc) return;
+function transposeSel(d, cur, quiet){
+  // cur (SEMI, TRANSP. and the transpose keys; owner, 29 Dec: "whatever is under the cursor should transpose, without needing a selection"): see xposeScope. Edit ▾ leaves it off (the whole phrase)
+  const sc = xposeScope(cur); if (!sc) return;
   let moved = 0; const per = new Map();
   for (const q of sc.parts){ const P = S.phrases[q.p]; if (!P) continue;
     for (let y = q.y0; y <= Math.min(q.y1, P.length - 1); y++){ const row = P[y]; if (!row) continue;
@@ -37776,8 +37681,8 @@ function press(b, fromKey){
     if (msTap.b === b && now - msTap.t < 350){ const pre = msTap.pre; msTap = {b:'', t:0, pre:0}; return clearSoloMute(pre); }
     msTap = {b, t:now, pre:S.mix.filter(m => m.solo || m.mute).length}; b === 'mute' ? muteKey(true) : soloKey(); return; }
   if (b === 'gen'){ clearTimeout(rep); genMenu(); return; }   // GEN (owner, 6 Nov): the generators, under SEMI + beside LOOP
-  if (b === 'xposeUp'){ transposeSel(1, true, true); clearTimeout(rep); return; }
-  if (b === 'xposeDn'){ transposeSel(-1, true, true); clearTimeout(rep); return; }
+  if (b === 'xposeUp'){ transposeSel(1, true); clearTimeout(rep); return; }
+  if (b === 'xposeDn'){ transposeSel(-1, true); clearTimeout(rep); return; }
   const l = takeLatch();
   dirPress(b, l);
   clearTimeout(rep);
@@ -37982,9 +37887,10 @@ function genItems(full){
 function toolItems(full){
   const ph = tv === 'phrase', phSel = !!(selA && selA.v === 'phrase'), sg = tv === 'song', isMaster = ph && masterView();
   const what = selA && selA.v === tv ? 'the selection' : sg ? 'this song row' : 'this phrase';
+  const xk = h => ph && !phSel ? '' : keyHint(h);   // (no selection in a phrase: this menu moves the whole phrase, the keys only the cursor's note)
   const L = [
-    ...(ph || sg || full ? [{a:'xpu', l:'Transpose up a semitone', k:keyHint('alt+.'), f:() => transposeSel(1), off:!(ph || sg) || isMaster}, {a:'xpd', l:'Transpose down a semitone', k:keyHint('alt+,'), f:() => transposeSel(-1), off:!(ph || sg) || isMaster},
-      {a:'xpou', l:'Transpose up an octave', k:keyHint('shift+alt+.'), f:() => transposeSel(12), off:!(ph || sg) || isMaster}, {a:'xpod', l:'Transpose down an octave', k:keyHint('shift+alt+,'), f:() => transposeSel(-12), off:!(ph || sg) || isMaster}] : []),   // TRACKER KEYS: the selection, else the phrase / the block
+    ...(ph || sg || full ? [{a:'xpu', l:'Transpose up a semitone', k:xk('alt+.'), f:() => transposeSel(1), off:!(ph || sg) || isMaster}, {a:'xpd', l:'Transpose down a semitone', k:xk('alt+,'), f:() => transposeSel(-1), off:!(ph || sg) || isMaster},
+      {a:'xpou', l:'Transpose up an octave', k:xk('shift+alt+.'), f:() => transposeSel(12), off:!(ph || sg) || isMaster}, {a:'xpod', l:'Transpose down an octave', k:xk('shift+alt+,'), f:() => transposeSel(-12), off:!(ph || sg) || isMaster}] : []),   // TRACKER KEYS: the selection, else the phrase / the block
     ...(ph || full ? [
       {a:'interp', l:'Interpolate (ramp the selection)', k:keyHint('mod+I'), f:interpSel, off:!phSel},   // SELECTION TOOLS
       ...(isMaster ? [] : [{a:'volsel', l:'Volume… (scale, fade, set)', k:'', f:volSel, off:!ph}, {a:'instsel', l:'Instrument… (set, swap)', k:'', f:instSel, off:!ph}]),
@@ -38930,7 +38836,7 @@ const scr = $('tScr'), grid = $('tGrid');
    still picks the slot; a drag only starts after the pointer moves 6 px, and its click is swallowed. */
 grid.addEventListener('pointerdown', e => {
   if (tv !== 'fx' || e.button || e.pointerType === 'touch') return;
-  const c0 = e.target.closest && (e.target.closest('[data-y]') || (fxInline() ? foldRowCell(e.target) : null)), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;   // (a phone: a press on the row's own padding is a press on the row, as gridDown reads it; the release below picks the slot)
+  const c0 = e.target.closest && e.target.closest('[data-y]'), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;
   const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (!A || !A[y0 - 1]) return;
   const px = e.clientX, py = e.clientY; let on = false, tgtLn = null, to = -1; const ln0 = c0.closest('.ln');
   const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
@@ -38938,9 +38844,8 @@ grid.addEventListener('pointerdown', e => {
     if (tgtLn && tgtLn !== l) tgtLn.classList.remove('fxdrop'); tgtLn = y >= 1 && y <= FXSLOTS && y !== y0 ? l : null; to = tgtLn ? y - 1 : -1; if (tgtLn) tgtLn.classList.add('fxdrop'); };
   const end = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
   const cancel = ev => { if (ev.pointerId === e.pointerId) end(); };   // the system took the pointer: nothing moves, and no later release drops the slot on a stale row
-  const up = () => { end(); if (!on){ if (fxInline() && cs.fx.y !== y0){ cs.fx.y = y0; draw(); } return; } const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
-    if (to >= 0){ if (fxInline()){ cs.fx.y = y0; cFxS = y0 - 1; }   // (a phone moved no cursor on the press: it goes with the effect dragged, as on the computer)
-      const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
+  const up = () => { end(); if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
+    if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true);
 }, true);
 // + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
@@ -39035,7 +38940,7 @@ function fit(){
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   // the Mixer's strips (GUI audit, 28 Dec): the phone 11 px; a computer the size it had before (the window's height), 11 to 22 px, while every track still fits across. CSS sizes the strips. MIXER SIZE scales either, only as far as every row still shows.
-  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; fmRH = 0; grid.style.maxHeight = '';
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1;
     const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40 - (mixSpecHere() ? parseFloat(getComputedStyle(scr).paddingRight) - 12 : 0)) / (30 + 20 * ntr())), 1, 2);   // (less the spectrum column's room)
     let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 220)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
     set();
@@ -39053,10 +38958,9 @@ function fit(){
   // UNFOLDED TEXT (design step 10): the wider Flat grip column lets the other screens' text grow too, up to 11 px, only as far as their widest line (and INST's rows) allow. [characters, rows]; MIXER has its own size.
   const uc = {inst:[28, 30], fx:[31, 0], mod:[49, 0], project:[44, 0]}[tv];
   if (uc && ufActive()) fs = Math.max(fs, Math.min(11, W / (uc[0] * CW), uc[1] ? (scr.clientHeight - 90) / (uc[1] * 1.3) : 11));
-  // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): their rows come from CSS, not the line count, so the text has a floor: Mixer 11 px, FX and INST 12.
-  const fm = foldSync(), fmList = foldList();
-  if (fm && tv === 'mixer') fs = Math.max(fs, 11); else if (fmList) fs = Math.max(fs, 12);
-  grid.style.maxHeight = ''; fmRH = fmList ? Math.max(28, Math.round(fs * tScale / 100 * 7 / 3)) : 0; if (fmRH) grid.style.setProperty('--fmrh', fmRH + 'px');
+  // FOLDED MIXER (GUI audit, 28 Dec): its rows come from CSS, not the line count, so the text has a floor of 11 px
+  const fm = foldSync();
+  if (fm && tv === 'mixer') fs = Math.max(fs, 11);
   const sc = tv === 'mixer' ? mixScale : tScale, phraseView = tv === 'phrase' && !spc;
   if (phraseView){
     // Held through resizes, but not across PHRASE ↔ PATTERN or a change of font (FIX 26 Oct: keyed on TEXT SIZE alone, the
@@ -39274,13 +39178,9 @@ function draw(){
   arrHostSync();   // TRACK MOVE FOLLOWS IN ARRANGE (7 Dec, owner)
   if (tv === 'phrase' || tv === 'sect' || tv === 'song'){ cFxT = focusT(); }   // FOCUS TRACK: Arrange's cursor while it has the keys
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
-  const FM = foldSync();   // FOLDED MIXER / FX / INST (GUI audit, 28 Dec)
-  if (foldList() !== !!fmRH) fit();   // (their size is their own, and not every way here goes through a fit: the first visit must be the size of the second)
-  const FXR = FM && tv === 'fx'; scr.classList.toggle('fxbare', FXR);   // (folded FX: the ruled list)
-  const FXIN = fxInline(); document.body.classList.toggle('fxin', FXIN);   // (a phone's FX: the open slot in place)
+  const FM = foldSync();   // FOLDED MIXER (GUI audit, 28 Dec)
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
-  scr.classList.toggle('fxhelp', FXR && c.y > FXSLOTS);   // (folded FX: the info line explains a control; on a slot row the button says enough)
   const P = tp.on ? posNow() : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
   let title = VNAME[tv], sub = '', pset = null;
   const sr = selA ? selRect() : null;
@@ -39430,40 +39330,30 @@ function draw(){
     if (tv === 'project') sub = S.name;
     if (tv === 'fx'){ title = 'FX ' + fxWho(cFxT); const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; sub = fxList(A) || 'no effects'; }
     const RR = rowsOf(tv), lw = Math.max(12, ...RR.filter(r => !r.act).map(r => r.l.length + 1));   // labels like PLAY NOTE ON ENTRY ran into their values
-    var fxA = null, fxB = null;   // FX, computer: the slot list (TRACK and the slots) is its own scrolling pane, the controls below it
-    let inSlot = null, inA = 0, inB = 0, inDesc = null;   // FX, phone: the open slot's row, its rows' place in L, and its description
+    var fxA = null, fxB = null;   // FX: the slot list (TRACK and the slots) is its own scrolling pane, the controls below it
     RR.forEach((r, y) => {
       if (tv === 'fx' && y === 0) fxA = L.length;
       // r.desc (the FX screen's ACTIVE row): the effect's description, wrapped, above its controls; not a row of its own,
       // so the cursor never lands on it
-      // (a phone has no blank lines, and the description closes the open slot: its rows come straight under it)
-      if (FXIN && y === FXSLOTS + 1) inA = L.length;
-      if (FXIN && y === RR.tail){ if (inDesc) L.push(inDesc); inB = L.length; }
-      if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; if (FXIN) inDesc = ln; else L.push([], ln); }
-      else if (r.gap && !FXIN) L.push([]);
-      // FOLDED (GUI audit, 28 Dec): the row's classes: INST every row, a group's first one ruled and named (instFit); FX its TRACK row and the buttons under the slots
-      const fmMark = ln => { if (FXIN && (y > FXSLOTS || y === 0 && !FM)){ ln.prm = true; ln.foot = y === 0 || y >= RR.tail; } if (!FM) return; if (tv === 'inst'){ ln.mx = 'fmrow' + (r.gap ? ' fmgrp' : ''); if (r.gap) ln.g = r.l.replace('› ', ''); } else if (tv === 'fx' && y === 0) ln.mx = 'fmrow fxtrk'; else if (r.tall || FXIN && y >= RR.tail) ln.mx = 'fmrow'; };
-      if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); fmMark(L[L.length - 1]); return; }
+      if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; L.push([], ln); }
+      else if (r.gap) L.push([]);
+      if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); return; }
       let val = r.show ? r.show() : r.fmt ? r.fmt(r.get()) : (r.min < 0 ? sgn(r.get()) : hx(r.get()));
       // COMPUTER FX SLOT ROWS: the label is just SLOT n; an empty slot under the cursor says Empty and gets + ADD EFFECT
-      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS, none = fr && !r.get(), add = none && y - 1 === cFxS;
+      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && !isMobile(), none = fr && !r.get(), add = none && y - 1 === cFxS;
       if (add) val = 'Empty';
       L.push([{t:fr ? 'SLOT ' + y : r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v') + (none ? ' fxmt' : ''), x:0, y}]);
       if (add) L[L.length - 1].push(`<button type="button" class="fxadd" tabindex="-1" data-k="${y - 1}">+ ADD EFFECT</button>`);
       if (fr){ L[L.length - 1].fxrow = true; if (y === 1) L[L.length - 1].fxtop = true; }
-      fmMark(L[L.length - 1]);
       // FX: the slot whose controls are shown is highlighted (owner, 2 Nov: "make it clearer what effect you are editing")
-      if (tv === 'fx' && y >= 1 && y <= FXSLOTS && y - 1 === cFxS){ L[L.length - 1].fxsel = true; inSlot = L[L.length - 1]; }
-      if (tv === 'fx' && !FXIN && y === FXSLOTS + 1) L[L.length - 1].fxact = true;   // PINNED (15 Nov): the open slot's ACTIVE line stays at the top of the controls while a long effect scrolls
+      if (tv === 'fx' && y >= 1 && y <= FXSLOTS && y - 1 === cFxS) L[L.length - 1].fxsel = true;
+      if (tv === 'fx' && y === FXSLOTS + 1) L[L.length - 1].fxact = true;   // PINNED (15 Nov): the open slot's ACTIVE line stays at the top of the controls while a long effect scrolls
       if (tv === 'fx' && y === FXSLOTS) fxB = L.length;
     });
-    // FX, phone: the open slot's rows move up under it (the cursor's row numbers stay: only the places on screen change)
-    if (FXIN && inB > inA){ const sub = L.splice(inA, inB - inA), at = L.indexOf(inSlot); L.splice(at + 1, 0, ...sub); L.blk = [at, at + 1 + sub.length]; }
   }
   const spanH = s => typeof s === 'string' ? s : `<span class="${s.cls || ''}"${s.x != null ? ` data-x="${s.x}" data-y="${s.y}"` : ''}${s.r != null ? ` data-r="${s.r}"` : ''}${s.lfo ? ` data-lfo="${esc(s.lfo)}"` : ''}${s.title ? ` title="${esc(s.title)}"` : ''}${s.st ? ` style="${s.st}"` : ''}>${esc(s.t)}</span>`;
-  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + (ln.prm ? ' fxprm' : '') + (ln.foot ? ' fxfoot' : '') + (ln.mx ? ' ' + ln.mx : '') + '"' + (ln.g ? ` data-g="${esc(ln.g)}"` : '') + '>' + ln.map(spanH).join('') + '</div>');
-  if (L.blk){ gl.splice(L.blk[1], 0, '</div>'); gl.splice(L.blk[0], 0, '<div class="fxblk">'); }
-  if (tv === 'fx' && !FXIN && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
+  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + (ln.mx ? ' ' + ln.mx : '') + '">' + ln.map(spanH).join('') + '</div>');
+  if (tv === 'fx' && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
   const gh = gl.join('');
   let rebuilt = gh !== gridHTML, pvKept = false;
   if (rebuilt && tv === 'phrase' && gridLines && gridLines.length === gl.length && !pvLit.size && !gridLit.length && pvActive()){
@@ -39478,7 +39368,7 @@ function draw(){
     const kf = keep && keep.length ? [...keep] : null;
     gridHTML = gh; gridLines = gl; grid.innerHTML = gh; gridLit = []; pvLit.clear(); pvSp.clear(); pvLnEls = null;
     if (kf){ grid.append(...kf); pvKept = true; } }
-  if (tv === 'fx' && !FXIN) fxPaneFit(rebuilt);   // unchanged screens (most redraws while playing) skip the rebuild
+  if (tv === 'fx') fxPaneFit(rebuilt);   // unchanged screens (most redraws while playing) skip the rebuild
   if (!pvKept) pvBusFrame(rebuilt);
   modScSync(rebuilt);   // MOD: the LFO scopes (nothing on any other screen)
   lfoMark();
@@ -39493,7 +39383,7 @@ function draw(){
     // a cursor move, then another when the writes below dirtied it again). After a rebuild it is done once, in the next animation frame, before that frame's own layout (never painted in between).
     if (!rebuilt) grid.scrollTop = 0;
     else if (!gridTopRaf) gridTopRaf = requestAnimationFrame(() => { gridTopRaf = 0; if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0; });
-  } else if (!FXIN){ const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
+  } else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
     if (ln){ const g = grid.getBoundingClientRect(), r = ln.getBoundingClientRect(), m = r.height;
       if (r.top - m < g.top) grid.scrollTop -= g.top - r.top + m;
       else if (r.bottom + m > g.bottom) grid.scrollTop += r.bottom - g.bottom + m; } }
@@ -39541,8 +39431,6 @@ function draw(){
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
   const relayout = rebuilt || lsig !== layoutSig; layoutSig = lsig;
   if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } mixSettle(); }
-  instRowsFit(relayout);   // (first: leaving INST gives the list its full height back, which FX's slots are counted in)
-  if (relayout && FXIN) fxInFit();   // (after the title and info lines above have this screen's height; an idle redraw measures nothing)
   if (ufActive()){ const f = (tv === 'phrase' && pvActive() ? 'p' : 'n'); if (f !== fgPvWas){ fgPvWas = f; requestAnimationFrame(() => arrLayout(false)); } }   // Pattern view <-> the plain phrase: another default split
   if (relayout) fgPhMeasure();
   drawArr(PH);
@@ -40006,7 +39894,7 @@ function thdFit(){
   const sw = $('tStagePs'), sub = $('tSub');
   const sig = [thdW, tv === 'mixer' ? mixScale : tScale, $('tTitle').textContent, psetHTML, sub.textContent, pvSeg.hidden, !!scr.querySelector('.fppin:not([hidden])'), sw.hidden, [...sw.querySelectorAll('button')].map(b => b.hidden ? 0 : 1).join(''), [...scr.querySelector('.thl').children].map(e => e.hidden ? 0 : e.textContent.length).join(',')].join('|');   // (Arrange's FOLLOWS / PINNED tag too)
   if (sig === thdSig) return; thdSig = sig;
-  const F = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']; hd.classList.remove(...F);
+  const F = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'nopv', 'f7']; hd.classList.remove(...F);
   const over = () => hd.scrollWidth > hd.clientWidth + 1, cut = () => !!sub.textContent && sub.scrollWidth > sub.clientWidth + 1;
   const em = parseFloat(getComputedStyle(hd).fontSize) || 14, add = c => hd.classList.add(c);
   if (over() || cut()) add('f1');                     // the "1/16 song" note goes first
@@ -40016,6 +39904,7 @@ function thdFit(){
   if (cut() && short) add('f4');   // then T02
   if (cut() && (short || sub.clientWidth < em * 4.5)) add('f5');   // a track name cut to a few letters says nothing
   if (over()) add('f6');
+  if (over()) add('nopv');   // PHRASE | PATTERN hidden, not wrapped (owner, 29 Dec)
   if (over()) add('f7');
 }
 try { new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w !== thdW){ thdW = w; thdFit(); } }).observe(scr.querySelector('.thd')); } catch(e){}
@@ -43217,13 +43106,14 @@ function arrBoxes(){
   if ((!ms && !buses.length) || !arrEl.offsetWidth){ anGeo = null; if (host) host.hidden = true; arrBoxKey = ''; return; }
   if (!host){ host = el('div', 'agboxes'); host.setAttribute('aria-hidden', 'true'); arrEl.append(host); }
   host.hidden = false;
-  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
+  const key = [ms, buses.map(i => i.dataset.t).join(), anSwOn('bus') ? JSON.stringify([...busPlan().targets]) : '', arrSig.length, arrGrid.clientWidth, arrGrid.clientHeight, arrGrid.scrollLeft, arrZoom, arrEl.clientWidth, arrEl.clientHeight, arrGrid.offsetTop].join(':');
   if (key === arrBoxKey) return; arrBoxKey = key;
   const a = arrEl.getBoundingClientRect(), gp = $('tArrGp').getBoundingClientRect(), g = arrGrid.getBoundingClientRect(), G = {gm:[], gp:[], gx:[]};
   for (const i of $('tArrTh').querySelectorAll('i')) G[i.classList.contains('gx') ? 'gx' : i.classList.contains('gp') ? 'gp' : 'gm'].push(i.getBoundingClientRect());
   const top = gp.top - a.top - 1, bot = g.bottom - a.top + 3; let html = '';
-  // BUS FRAME (3 Nov): from the bus's number down to the bottom of the grid, a pixel outside its column (inside the clip)
-  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width) continue; const l = Math.max(r.left, g.left) - a.left - 2, rr = Math.min(r.right, g.right) - a.left + 2; if (rr - l < 4) continue;
+  // BUS BARS SIDEWAYS (owner, 29 Dec: a bus just off screen kept its lines): only for what shows of the column, right of the row numbers (sticky when zoomed) and left of the grid's edge
+  const rn = arrGrid.querySelector('.rn'), vl = rn ? Math.max(g.left, rn.getBoundingClientRect().right) : g.left, vr = g.left + arrGrid.clientWidth;
+  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width || Math.min(r.right, vr) - Math.max(r.left, vl) < 1) continue;   // (under a pixel is off screen; a whole column 3 to 4 px wide at 1x with 32 tracks still keeps its bars; each bar checks its own place)
     // BUS BARS: from the bottom of the group bar (they meet it) down to the bottom of the grid, in the group bar's colour,
     // each centred in the gap between the bus column and its neighbour (owner, 3 Nov: "it intersects the phrase blocks in
     // an awkward way… center them"), as wide as that gap allows (2 px at most)
@@ -43232,14 +43122,14 @@ function arrBoxes(){
     const t0 = (tr && tr.height ? tr.bottom : gp.bottom) - a.top, b0 = arrBusBot(g) - a.top, tn = +i.dataset.t;
     const nb = d => { const q = $('tArrTh').querySelector(`i[data-t="${tn + d}"]`); const b = q && q.getBoundingClientRect(); return b && b.width ? b : null; };
     const P = nb(-1), N = nb(1), bar = (x0, x1) => { const gap = Math.max(1, x1 - x0), w = Math.min(2, gap), cx = (x0 + x1) / 2;
-      if (cx < g.left - 2 || cx > g.right + 2) return;
+      if (cx < vl || cx > vr) return;
       html += `<div class="agbus" style="left:${(cx - w / 2 - a.left).toFixed(1)}px;top:${t0.toFixed(1)}px;width:${w.toFixed(1)}px;height:${(b0 - t0).toFixed(1)}px${col ? ';--abc:' + col : ''}"></div>`; };
     bar(P ? P.right : r.left - 2, r.left); bar(r.right, N ? N.left : r.right + 2); }
   if (ms) for (const k of ['gm', 'gp', 'gx']){ const L = G[k]; if (!L.length) continue;
     const l = L[0].left - a.left - 4, r = L[L.length - 1].right - a.left + 4;
     html += `<div class="agbox ${k}" style="left:${l.toFixed(1)}px;top:${top.toFixed(1)}px;width:${(r - l).toFixed(1)}px;height:${(bot - top).toFixed(1)}px"></div>`; }
   host.innerHTML = html;
-  if (anSwOn('bus') && buses.length) anBusGeo(host, a, g, arrBusBot(g) - a.top); else anGeo = null;
+  if (anSwOn('bus') && buses.length) anBusGeo(host, a, arrBusBot(g) - a.top, vl, vr); else anGeo = null;
 }
 // ARRANGE and the Song screen show the same rows: the panel's top row is always the Song screen's top row, and
 // scrolling the panel scrolls the Song screen with it (they used to scroll apart, e.g. the panel at row 000, Song at 002).
@@ -43356,7 +43246,7 @@ function arrSize(){
   if (ARR_ZOOM_BTNS){ $('tArrZo').disabled = arrZoom <= arrZMin() + 0.01; $('tArrZf').disabled = Math.abs(arrZoom - 1) < 0.01; $('tArrZi').disabled = arrZoom >= arrZMax() - 0.01; }
   return rh;
 }
-function arrHSync(){ const x = arrGrid.scrollLeft; $('tArrTh').scrollLeft = x; $('tArrGp').scrollLeft = x; if (asongOn()) arrBoxes(); }
+function arrHSync(){ const x = arrGrid.scrollLeft; $('tArrTh').scrollLeft = x; $('tArrGp').scrollLeft = x; arrBoxes(); }   // on every layout: the bus bars follow a sideways scroll (owner, 29 Dec)
 /* THE SELECTED BLOCK STAYS IN VIEW ON A ZOOM (owner, 29 Dec). Selected: the song cursor's block (b.c). arrSelAt: where it sits before the zoom (arrSelPut puts it back there, moved only as far as it takes
    to show it whole; one that was out of view is just brought in). arrSelHold: one place for a whole pinch or wheel zoom, so the small steps don't drift it. */
 let arrSelHold = null;
@@ -44673,8 +44563,6 @@ function altDrag(e, x, y){
 const valCell = (s, x, y) => !!s && !onPset() && (tv === 'mixer' ? y === 0 || y === 1 || (y === 7 && (x === 0 || x === 2))
   : tv === 'mod' ? x >= 1 && y >= 0 : (tv === 'fx' || tv === 'inst' || tv === 'project') && y >= 0 && !(tv === 'fx' && y >= 1 && y <= FXSLOTS) && !s.classList.contains('lb') && !s.classList.contains('act'));   // FX slot rows: a drag moves the effect (FX SCREEN DRAG), never swaps it (2 Nov)
 let mstTapT = 0;   // AUTO MASTER label on the Mixer (owner, 5 Dec): one tap only selects it; a second tap within 450 ms (a double-click) opens it
-// FOLDED FX / INST (GUI audit, 28 Dec): a press on a ruled row beside its text is that row's (not the + ADD EFFECT button, which has its own click)
-const foldRowCell = t => { if (!(fmRH || fxInline()) || t.closest('.fxadd')) return null; const l = t.closest('.fxrow, .fmrow, .fxprm'); if (!l) return null; const q = l.querySelectorAll('[data-x]'); return q[q.length - 1] || null; };
 const gridDown = e => {
   // RIGHT-CLICK (Ctrl+click on a Mac): the cell under the mouse becomes the cursor, unless it is inside the selection
   // (which stays); the contextmenu event that follows opens the commands there (cmdCtx). Nothing is edited or dragged.
@@ -44683,8 +44571,7 @@ const gridDown = e => {
     if (s && y === -1 && x < MT && e.pointerType === 'mouse'){ e.preventDefault(); soloTrack(x); mselNoMenu = true; return; }   // MOUSE SELECT: right-click a track number solos it
     if (s && y >= 0 && !(tv === 'mixer' && y === 7)){
       const c = cs[tv], r = selA && selA.v === tv && GRIDV.has(tv) ? selRect() : null;
-      // (a phone's FX: cmdCtx moves the cursor itself; moving it here would open that slot and shift the rows before the menu event lands)
-      if (!(r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) && !fxInline()){ if (selA && selA.v === tv) selA = null; c.x = x; c.y = y; draw(); }
+      if (!(r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)){ if (selA && selA.v === tv) selA = null; c.x = x; c.y = y; draw(); }
     }
     return;
   }
@@ -44704,7 +44591,7 @@ const gridDown = e => {
     else { selA = {x:0, y, v:tv, line:true}; c.y = y; }
     draw(); return;
   }
-  const s = e.target.closest('[data-x]') || foldRowCell(e.target); if (!s) return;
+  const s = e.target.closest('[data-x]'); if (!s) return;
   const x = +s.dataset.x, y = +s.dataset.y, c = cs[tv];
   // TRACK NUMBERS (owner, 3 Nov): with a mouse a click mutes the track on every screen (the Song too, as Arrange, the Mixer
   // and the meters do; it only moved the cursor there), a right-click solos it (above). On a touch screen the Song's still
@@ -44730,15 +44617,12 @@ const gridDown = e => {
   if (selA && selA.v === tv && GRIDV.has(tv) && y >= 0){ c.x = x; c.y = y; draw(); return startScroll(e); }
   if (tv === 'mixer' && y === 7){ if (x === 1){ const now = performance.now(), dbl = mstTapT && now - mstTapT < 450 && c.y === 7 && c.mx === 1; c.y = 7; c.mx = 1; draw(); if (dbl){ mstTapT = 0; openMst(); } else mstTapT = now; return; } if (c.mx === 1){ c.mx = x; c.y = 7; draw(); return startScroll(e); } }
   // (the master row's cells are numbered by mx, not track: GAIN STAGING, 27 Oct, added OUT as mx 2)
-  const was = tv === 'mixer' && y === 7 ? c.y === 7 && (c.mx || 0) === x : GRIDV.has(tv) || tv === 'mixer' || tv === 'mod' ? c.x === x && c.y === y : c.y === y
-    || tv === 'fx' && (!!fmRH || fxInline()) && !!(r => r && r.querySelector('.fxadd'))(e.target.closest('.fxrow'));   // PHONE FX: the row with + ADD EFFECT is the button: one tap, wherever the cursor was
+  const was = tv === 'mixer' && y === 7 ? c.y === 7 && (c.mx || 0) === x : GRIDV.has(tv) || tv === 'mixer' || tv === 'mod' ? c.x === x && c.y === y : c.y === y;
   if (e.pointerType === 'mouse' && e.button === 0 && valCell(s, x, y)){   // VALUE MOUSE: the drag changes it from the start
     if (tv === 'mixer' && y === 7){ c.y = 7; c.mx = x; } else { c.x = x; c.y = y; } if (!was) draw();
     drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:true, tap:was, moved:false, sy:c.y, mp:false, hold:false};
     e.preventDefault(); try { grid.setPointerCapture(e.pointerId); } catch(_){} return;
   }
-  // PHONE FX, a mouse or pen on another slot that holds an effect: the cursor moves on release (FX SCREEN DRAG). Moving it now would open that slot and shift the rows under a drag.
-  if (!was && fxInline() && e.pointerType !== 'touch' && y >= 1 && y <= FXSLOTS && (cFxT >= MT ? S.mfx : S.tfx[cFxT])[y - 1]) return;
   if (tv === 'mixer' && y === 7){ c.y = 7; c.mx = x; } else { c.x = x; c.y = y; } if (!was) draw();   // (the master row: by mx, the track cursor stays)
   // A drag that starts on the cursor's own cell changes its value; one that starts anywhere else scrolls.
   if (!was) return startScroll(e);
@@ -44780,7 +44664,6 @@ function scrollRows(n){
     if (c.y < 0) c.y = c.top || 0;
     const h = dims(tv).h; c.y = clamp(c.y + n, 0, h - 1); c.top = clamp((c.top || 0) + n, 0, Math.max(0, h - 1));
   } else if (tv === 'mixer' || onPset()) return;
-  else if (fxInline()) for (let i = Math.abs(n); i > 0; i--) fxStep(Math.sign(n));   // (in screen order)
   else c.y = clamp(c.y + n, 0, dims(tv).h - 1);
   draw();
 }
@@ -44835,7 +44718,7 @@ function scrDragMove(){
     return;
   }
   if (tv === 'mixer') grid.scrollTop = sd.st + dy;
-  else { const rh = tv === 'fx' ? sd.rh || (sd.rh = pvRowPx()) : pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
+  else { const rh = pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
   if ((tv === 'song' || tv === 'mixer') && winTrk < ntr()){
     const cw3 = (parseFloat(scr.style.fontSize) || 14) * CW * 3, n = Math.trunc(dx / cw3);
     if (n !== (sd.tn || 0)){ const d = n - (sd.tn || 0), c = cs[tv]; sd.tn = n;
@@ -44942,7 +44825,6 @@ scr.addEventListener('wheel', e => {
   const c = cs[tv]; let lo = 0, hi = dims(tv).h - 1;
   // FX SCREEN (owner, 2 Nov): the wheel stays in the section the cursor is in, the slot list (rows 0–8) or the effect's
   // values (below); a click moves between them.
-  if (fxInline()){ for (let i = Math.abs(n); i > 0; i--) fxStep(Math.sign(n)); return draw(); }   // (a phone's FX is one list: screen order)
   // WHEEL REACHES THE SLOT LIST (15 Nov, owner: with a long effect the wheel stopped at its first row): past the top of the controls it steps onto the open slot's row
   // (what ◀ does), and past the last slot it steps onto the controls (of the slot that is open: the active effect never changes by scrolling).
   let ny;
@@ -44990,7 +44872,7 @@ function globalKeys(e){
   if (e.altKey && !mod && e.shiftKey && e.code === 'KeyF'){ if (!e.repeat){ fillKey.t = performance.now(); fillKey.was = perfLive.fill; perfFill(true); fillKey.down = true; if (!fillKey.was) toast('FILL', 700); } return true; }
   if (e.altKey && !mod && e.shiftKey && e.code === 'KeyL'){ if (!e.repeat) toggleLoop(); return true; }
   // TRACKER KEYS (3 Nov, audit #2; HANDOVER "Proposed tracker keys"). e.code: Shift and Alt change e.key.
-  if (e.altKey && !mod && e.shiftKey && (e.code === 'Comma' || e.code === 'Period')){ transposeSel(e.code === 'Period' ? 12 : -12); return true; }   // an octave
+  if (e.altKey && !mod && e.shiftKey && (e.code === 'Comma' || e.code === 'Period')){ transposeSel(e.code === 'Period' ? 12 : -12, true); return true; }   // an octave
   if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyI'){ if (!e.repeat) interpSel(); return true; }   // Renoise's Interpolate
   if (mod && !e.altKey && e.shiftKey && (e.code === 'Comma' || e.code === 'Period')){ if (!e.repeat) stretchSel(e.code === 'Period'); return true; }   // Shrink / Expand
   if (mod && !e.altKey && e.shiftKey && e.code === 'KeyF' || (!mod && !e.altKey && e.key === 'ScrollLock')){ if (!e.repeat) followKey(); return true; }   // Ableton's key
@@ -45000,10 +44882,10 @@ function globalKeys(e){
     return true; }
   if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyG'){ if (!e.repeat) playheadKey(); return true; }   // STOP CURSOR: the cursor onto the playhead   // the row under the cursor: every track · Shift: this track
   /* RENOISE'S SELECTION TRANSPOSE (609, owner): Alt/Option+F1 / F2 a semitone down / up, Alt/Option+F11 / F12 an octave down / up; the same transposeSel as Alt+, / Alt+. */
-  if (e.altKey && !mod && !e.shiftKey && /^F(1|2|11|12)$/.test(e.key)){ if (!e.repeat) transposeSel(e.key === 'F1' ? -1 : e.key === 'F2' ? 1 : e.key === 'F11' ? -12 : 12); e.preventDefault(); return true; }
+  if (e.altKey && !mod && !e.shiftKey && /^F(1|2|11|12)$/.test(e.key)){ if (!e.repeat) transposeSel(e.key === 'F1' ? -1 : e.key === 'F2' ? 1 : e.key === 'F11' ? -12 : 12, true); e.preventDefault(); return true; }
   if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyL' || e.code === 'Comma' || e.code === 'Period')){
     if (e.repeat && e.code === 'KeyL') return true;
-    if (e.code === 'KeyL') toggleLoopPat(); else transposeSel(e.code === 'Period' ? 1 : -1);
+    if (e.code === 'KeyL') toggleLoopPat(); else transposeSel(e.code === 'Period' ? 1 : -1, true);
     return true;
   }
   // REC: F9 or Alt+R arms recording; Alt+M steps the metronome (off, while recording, always).
@@ -45116,7 +44998,7 @@ $('tRowsDn').addEventListener('click', () => setRows(plen(rowsId()) - 1));
 $('tLoop').addEventListener('click', () => toggleLoopPat());
 $('tLoopSel').addEventListener('click', () => toggleLoop());
 /* (14 Nov, owner: TRANSP. on a selection of blocks with Arrange in focus) apRun turns the keys into the Song screen's while Arrange holds them beside Phrase, so the button acts on Arrange's selection there (selected + picked blocks, each pattern once) as on the Song screen */
-$('tXposeDn').addEventListener('click', () => apRun(transposeSel, [-1, true]));   // (the buttons keep needing a selection: a stray tap shouldn't move a whole phrase)
+$('tXposeDn').addEventListener('click', () => apRun(transposeSel, [-1, true]));   // (no selection: only what is under the cursor, so a stray tap can't move a whole phrase)
 $('tXposeUp').addEventListener('click', () => apRun(transposeSel, [1, true]));
 // The strip under the tabs is one line. On a screen too narrow for all of it (the Fold's cover screen in PAD mode:
 // TRANSP + fell off the edge), hide what has a twin elsewhere; measured, so it only happens when it doesn't fit.
@@ -47218,7 +47100,7 @@ function pvApplyRH(){   // fit(): the Pattern view's size when it is zoomed; set
   for (; r > PV_RH_MIN; r--){ set(r); if (grid.clientHeight >= need(r) - 0.01) break; }
   set(r); pvFitShort = grid.clientHeight < need(r) - 0.01;
 }
-const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : fmRH && (tv === 'fx' || tv === 'inst') ? fmRH : fxInline() ? (parseFloat(scr.style.fontSize) || 14) * 2.15 : fpRH && tv === 'phrase' ? fpRH : (parseFloat(scr.style.fontSize) || 14) * 1.3;
+const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : fpRH && tv === 'phrase' ? fpRH : (parseFloat(scr.style.fontSize) || 14) * 1.3;
 function pvZoomSet(fitOn, rh, say){
   pvFitOn = !!fitOn; pvRH = fitOn ? 0 : rh; pvSave(); phraseFitScale = -1; fit(); draw();
   if (say) toast(pvFitOn ? (pvFitShort ? pvRows + ' rows don\u2019t fit \u00b7 showing ' + pvVR() : 'Fit ' + pvRows + ' rows \u00b7 ' + pvRHnow + ' px rows') : pvRH ? 'Pattern text \u00b7 ' + pvRH + ' px rows' : 'Pattern text \u00b7 automatic');
