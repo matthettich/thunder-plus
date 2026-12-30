@@ -11015,7 +11015,7 @@ let ctx = null, master = null;
    Settings > Audio > Sequencer > Native core (test). NCON is true only after that file's hello handshake succeeded, so with the switch off every NCON line is skipped. */
 const NC = () => window.__thunderClient, NCON = () => !!(window.__thunderClient && window.__thunderClient.on);
 const loadClient = () => { if (window.__thunderClient) return; const s = document.createElement('script');
-  s.src = 'thunder-core-client.js?v=61';   // bump with the ?v= in sw.js OPTIONAL when the file changes
+  s.src = 'thunder-core-client.js?v=62';   // bump with the ?v= in sw.js OPTIONAL when the file changes
   s.onload = () => { try { window.__thunderClient.attach(Object.assign({S:() => S, kit:() => kit, aset, toast, tpLog, now:() => performance.now(), prerender:() => prerender(), build:() => BUILD, nativeWanted:() => ncWantNative(), nativeChanged:() => { nativeWhyShow(); pgTurn(); }}, ncSongHost())); nativeWhyShow(); } catch(e){ tpLog('native core client: attach failed', e); } };
   s.onerror = () => { tpLog('native core client: thunder-core-client.js did not load'); try { pbLog('native engine: thunder-core-client.js did not load'); nativeWhyShow(); } catch(e){} };
   document.head.appendChild(s); };
@@ -30748,7 +30748,7 @@ let liveURL = null; const liveLoad = new WeakMap(), bassOK = new WeakSet(), live
 // …PUMP SYNTHS live: their worklet, loaded with the others; psSent: the contexts whose audio thread has the wasm's bytes
 const PSYN_WK = 'pump/synth/pump-synth-worklet.js?v=20', psOK = new WeakSet(), psSent = new WeakSet();
 // CHIP LIVE (build 852): the chip engines' worklet, loaded with the others (thunder-chiplive)
-const CL_WK = 'chiplive/chip-live-worklet.js?v=928', clOK = new WeakSet();
+const CL_WK = 'chiplive/chip-live-worklet.js?v=929', clOK = new WeakSet();
 // …WAVES LIVE: the waves worklet in the tracker's own context (thunder-wlive); wlSent: the contexts that have the wasm
 const WAVES_WK = 'waves/waves-worklet.js?v=61', wlOK = new WeakSet(), wlSent = new WeakSet();
 /* BATTERY (8 Nov, Fold): a bookkeeping timer that only does something in one situation (playing, the screen visible, one
@@ -33923,7 +33923,7 @@ let mixScale = (() => { try { const v = parseInt(localStorage.getItem(MSK), 10);
 // BUILD (owner, 25 Oct): so "which build is this?" has an answer without the console. It is the service-worker cache number,
 // and a test fails if the two disagree (sw.js: CACHE = 'thunderplus-vNNN'). The desktop app also shows its packaged version,
 // which the updater bridge reports, so a test build is identifiable by both the web build and the app release.
-const BUILD = 928;
+const BUILD = 929;
 const buildStamp = () => (deskUpd && deskUpd.version ? 'v' + deskUpd.version + ' · ' : '') + 'build ' + BUILD + (location.pathname.includes('/beta/') ? ' · beta' : '');
 // A row number as it is shown: n digits in decimal (3 for the 256 song rows), hex otherwise.
 const rS = (y, n = 2) => stepDec ? String(y).padStart(n, '0') : hx(y, n === 1 ? 1 : 2);
@@ -45902,6 +45902,11 @@ $('welcomeAgain').addEventListener('click', () => { hideHelp(); welcome(true); }
    (thunderplus-seen-build). A first run sets it quietly (the welcome comes first). Help's header has What's new to see it
    again. Add a line to CHANGES with every build that changes something you'd notice: [build, date, [lines]], newest first. */
 const CHANGES = [
+  [929, '30 Dec', ['Phone: the FX, INST, MOD and PROJ screens are back to how they were in build 921 (FX: ▶ opens the slot’s controls under the list, ◀ goes back). The Mixer and the computer are unchanged. The INST name and ‹ › are smaller, with one thin line',
+    'SEMI − / + with nothing selected moves what is under the cursor: in Phrase that note only, in Sect the row’s phrase. The transpose keys (, . and Alt+, Alt+.) now do the same instead of the whole phrase; Edit ▾ → Transpose still moves the whole phrase',
+    'SWING NOTE 8ths swings real 8th notes at any lines per beat. At 4 nothing changes; a song on 8ths at another setting (new songs use 8) sounds different',
+    'Phone: SAVE writes back to the song you opened with File › Open (in Chrome now, in the Android app after its next update), and says so when it has to save a new file instead',
+    'Arrange keeps the selected block in view when you zoom, and bus lines no longer show for tracks scrolled off screen. In a narrow Phrase pane PHRASE | PATTERN hides instead of dropping to a second row']],
   [928, '29 Dec', ['Phone FX screen: the slot under the cursor opens in place, its controls as ruled rows under it, and all 8 slots stay listed (folded and unfolded); up and down walk the list as it shows', 'SWING NOTE 8ths is a true 8th-note swing at 4 lines a beat: two steps long, two short (it played like 16ths). 16ths and the other settings are unchanged; a song set to 8ths sounds different', 'Computer Mixer: the master spectrum is back as a SPECTRUM column at the right, closed until you click it; it stays as you left it']],
   [927, '29 Dec', ['Mixer: one look everywhere (the strips fill the screen) on the unfolded phone in every position, Flat grip and computers, also with more than 16 tracks; narrow screens show a window of tracks (◀ ▶ moves it), as the folded Mixer does. The master spectrum no longer shows on the computer Mixer']],
   [926, '29 Dec', ['Desktop app: closing again while “Save changes?” is up no longer throws your work away (only a page that has stopped answering is closed); an update’s Restart now asks to save first; a cancelled page change keeps the save question; a beta version is never offered to a stable install',
