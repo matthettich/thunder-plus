@@ -32,7 +32,9 @@ function oneRow(a, what){
 }
 const centre = (t, s) => t.page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, r.height]; }, s);
 const OPEN = "PumpUI.windows().length > 0 || !$('mstWin').hidden";
-const cell = mx => `.tgrid span[data-x="${mx}"][data-y="7"]`;
+const cell = mx => `.tgrid span${mx === 1 ? '.mstc' : '.v'}[data-x="${mx}"][data-y="7"]`;   // the value (AUTO MASTER's name is a cell too)
+// the name above a value: its centre and its right-hand end (" MASTER" is drawn by CSS, inside the same box)
+const label = (t, mx) => t.page.evaluate(s => { const e = document.querySelector(s).previousElementSibling, r = e.getBoundingClientRect(); return [[r.x + r.width / 2, r.y + r.height / 2], [r.right - 3, r.y + r.height / 2]]; }, cell(mx));
 async function drag(t, touch, x, y, dx, dy){
   if (!touch){ await t.page.mouse.move(x, y); await t.page.mouse.down(); await t.page.mouse.move(x + dx, y + dy, {steps:6}); await t.page.mouse.up(); }
   else { const cd = await t.ctx.newCDPSession(t.page), send = (type, i) => cd.send('Input.dispatchTouchEvent', {type, touchPoints:type === 'touchEnd' ? [] : [{x:x + dx * i / 6, y:y + dy * i / 6}]});
@@ -42,7 +44,7 @@ async function drag(t, touch, x, y, dx, dy){
 async function edits(t, touch, what){
   const press = async (x, y) => { if (touch) await t.page.touchscreen.tap(x, y); else await t.page.mouse.click(x, y); await t.wait(700); };
   // a tap on a control's name is the control too (both lines of the pair)
-  for (const mx of [0, 1, 2]){ const [x, y, h] = await centre(t, cell(mx)); await t.ev('cs.mixer.y = 1; draw(); 0'); await t.wait(700); await press(x, y - h); assert.deepEqual(await t.ev('[cs.mixer.y, cs.mixer.mx]'), [7, mx], `name of ${mx} ${what}`); }
+  for (const mx of [0, 1, 2]) for (const i of [0, 1]){ await t.ev('cs.mixer.y = 1; draw(); 0'); await t.wait(700); const [x, y] = (await label(t, mx))[i]; await press(x, y); assert.deepEqual(await t.ev('[cs.mixer.y, cs.mixer.mx]'), [7, mx], `name of ${mx}, ${i ? 'right end' : 'centre'} ${what}`); }
   await t.ev('S.master = 128; S.mout = 200; draw(); 0'); await t.wait();
   let x, y;
   if (!touch){ [x, y] = await centre(t, cell(0)); await drag(t, touch, x, y, 0, -60); assert.ok((await t.ev('S.master')) > 128, 'MASTER drags ' + what);
@@ -64,8 +66,9 @@ for (const [what, w, h, storage, mobile, dpr] of LAYOUTS)
       const a = await read(t); oneRow(a, what);
       if (mobile) assert.ok(a.meters <= 0.6 && a.meters >= 0.4, 'shorter strips on the unfolded phone ' + a.meters);
       else assert.ok(a.meters > 0.6, 'the computer keeps its tall strips ' + a.meters);
-      await t.ev(`rt && (rt.mpk = [1, 1]); draw(); paintMeters(); 0`); await t.wait();
-      oneRow(await read(t), what + ', a clip');
+      // (the engine made here if no press has yet; the peak held, so the meter loop cannot decay it before it is read)
+      await t.ev(`rtInit(); rt.mpk = [1, 1]; rt.mpt = [Infinity, Infinity]; draw(); paintMeters(); 0`); await t.wait();
+      const c = await read(t); assert.match(c.peak, /CLIP/, what + ': CLIP is shown'); oneRow(c, what + ', a clip');
       await edits(t, !!mobile, what); t.ok();
     } finally { await t.close(); }
   });
