@@ -2908,7 +2908,7 @@ body:not(.mob) .tscr .thl.haspv .pvseg{font-size:11px}
    (title, LEN / LPB, PHRASE | PATTERN) keeps its width and the track name takes what is left, cut short with …; thdFit()
    then gives way a step at a time while that isn't enough: f1 the "1/16 song" note goes, f2 PHR | PAT, f3 the track
    name without MONO / POLY, f4 as T02, f5 the track name goes, f6 LEN / LPB (ROWS and LPB are on the top strip too),
-   and f7, last, lets the line wrap rather than overlap. */
+   nopv PHRASE | PATTERN goes, both buttons, rather than drop to a second row (owner, 29 Dec), and f7, last, lets the line wrap rather than overlap. */
 .thd > .thl{flex:0 1 auto; min-width:0}
 .thd > .tsub{flex:1 1 0; min-width:0; text-align:right}
 .tscr .pvseg .lshort, .thd.f2 .pvseg .lfull{display:none} .thd.f2 .pvseg .lshort{display:inline}
@@ -2916,6 +2916,7 @@ body:not(.mob) .tscr .thl.haspv .pvseg{font-size:11px}
 .thd.f3:not(.f4) > .tsub .lmid, .thd.f4 > .tsub .lshort{display:inline}
 .thd.f2, .thd.f2 > .thl{gap:.5em} .tscr .thd.f2 > .phsw{margin-left:.2em}   /* tight: the parts closer together too */
 .thd.f1 .pstail, .thd.f5 > .tsub, .thd.f6 .tpset{display:none}
+.tscr .thd.nopv .pvseg{display:none}   /* owner, 29 Dec: hidden instead of dropping; back as soon as the line has room */
 .thd.f7{flex-wrap:wrap; row-gap:.3em}
 .tscr .thd > .phsw{flex:none; margin-left:.9em}
 .tscr .pvseg button.on,.tscr .pvbar button.on{background:var(--ts-ink); color:var(--ts-bg)}
@@ -4199,7 +4200,7 @@ body.apfs #apStrip .apsr b.c{background:#9a63ff; color:#fff}
    not depend on what they hold. LEN / LPB and the track stay on the title line only where they fit (thdFit). */
 .ufzm{display:none}
 body.ufph .tscr .thd{position:relative; z-index:2; height:28px; align-items:center; font-size:13px; gap:6px}
-body.ufph .tscr .thd.f7{height:auto}   /* dragged narrower than the title line: the buttons drop to a second line (the text's size stays, a row or two fewer show) */
+body.ufph .tscr .thd.f7{height:auto}   /* narrower still, PHRASE | PATTERN already gone (nopv): what is left drops to a second line (the text's size stays, a row or two fewer show) */
 body.ufph .tscr .thd.f7 .thl{flex-wrap:wrap; height:auto; row-gap:16px; min-height:28px}
 body.ufph .tscr .thl{flex:1 1 auto; align-items:center; gap:6px; height:28px}
 body.ufph .tscr #tTitle{font-weight:800}
@@ -39968,7 +39969,7 @@ function thdFit(){
   const sw = $('tStagePs'), sub = $('tSub');
   const sig = [thdW, tv === 'mixer' ? mixScale : tScale, $('tTitle').textContent, psetHTML, sub.textContent, pvSeg.hidden, !!scr.querySelector('.fppin:not([hidden])'), sw.hidden, [...sw.querySelectorAll('button')].map(b => b.hidden ? 0 : 1).join(''), [...scr.querySelector('.thl').children].map(e => e.hidden ? 0 : e.textContent.length).join(',')].join('|');   // (Arrange's FOLLOWS / PINNED tag too)
   if (sig === thdSig) return; thdSig = sig;
-  const F = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']; hd.classList.remove(...F);
+  const F = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'nopv', 'f7']; hd.classList.remove(...F);
   const over = () => hd.scrollWidth > hd.clientWidth + 1, cut = () => !!sub.textContent && sub.scrollWidth > sub.clientWidth + 1;
   const em = parseFloat(getComputedStyle(hd).fontSize) || 14, add = c => hd.classList.add(c);
   if (over() || cut()) add('f1');                     // the "1/16 song" note goes first
@@ -39978,6 +39979,7 @@ function thdFit(){
   if (cut() && short) add('f4');   // then T02
   if (cut() && (short || sub.clientWidth < em * 4.5)) add('f5');   // a track name cut to a few letters says nothing
   if (over()) add('f6');
+  if (over()) add('nopv');   // PHRASE | PATTERN hidden, not wrapped (owner, 29 Dec)
   if (over()) add('f7');
 }
 try { new ResizeObserver(es => { const w = Math.round(es[0].contentRect.width); if (w !== thdW){ thdW = w; thdFit(); } }).observe(scr.querySelector('.thd')); } catch(e){}
