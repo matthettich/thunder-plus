@@ -24,11 +24,11 @@ const read = p => p.evaluate(() => window.__seqTest.ev(`(() => { const g = grid.
     bottom:last.bottom - g.top, rowsOver:last.bottom - g.bottom, overlap:th.some((r, i) => i && r.left < th[i - 1].right - 0.5), boxes:tb.length, text:mt.map(e => e.textContent.trim()).join(''),
     off:Math.max(...bars.map((b, i) => { const m = box(mt[i]); return Math.abs((b.left + b.right) - (m.left + m.right)) / 2; })), wide:Math.max(...bars.map((b, i) => b.width - box(mt[i]).width))}; })()`));
 // The strips fill the pane both ways, every track is on screen or in the window, nothing overlaps or runs out.
-function full(a, n, what){
+function full(a, n, what, mob){
   const m = `${what}, ${n} tracks: ${JSON.stringify(a)}`;
   assert.ok(a.cls, 'the strips are up ' + m); assert.ok(a.n === n || a.n < n, m);
   assert.ok(a.right >= a.width - 24 && a.right <= a.width + 0.5 && a.over <= 1, 'filled across ' + m);
-  assert.ok(a.bottom >= a.height - 24 && a.rowsOver <= 1, 'filled down ' + m);
+  assert.ok(a.bottom >= a.height - (mob ? a.height * 0.2 : 24) && a.rowsOver <= 1, 'filled down ' + m);   // (29 Dec: the unfolded phone's strips are capped, so some can be left under the master row)
   assert.ok(!a.overlap && a.boxes >= 1 && a.off < 1 && a.wide <= 0.5 && a.text === '', 'strips ' + m);
 }
 // A fader drag, MUTE and SOLO on the third strip shown, by touch or mouse.
@@ -60,7 +60,7 @@ for (const [what, w, h, storage, mobile, flex] of LAYOUTS){
     try {
       if (flex){ await t.ev("setFlexArr(true); window.tpSetFold({posture:'half', orientation:'horizontal', top:440, bottom:460}); 0"); await t.wait(900); assert.equal(await t.ev('flxActive()'), true); }
       for (const n of [8, 16, 24, 32]){
-        await t.tracks(n); full(await read(t.page), n, what);
+        await t.tracks(n); full(await read(t.page), n, what, !!mobile);
         if (n === 8 || n === 24) await hands(t, !!mobile, `${what}, ${n}`);
         await reach(t, n, `${what}, ${n}`);
       }
