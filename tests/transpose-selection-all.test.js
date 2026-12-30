@@ -5,7 +5,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('vm');
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');   // EDIT: songSet, songEdit and arrInvalidate, from index.html
 const src = H.read('index.html');
-const m = src.match(/function xposeScope\(\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, needSel, songOk, quiet\)\{[\s\S]*?\n\}\n/);
+const m = src.match(/function xposeScope\(cur\)\{[\s\S]*?\n\}\nfunction transposeSel\(d, cur, quiet\)\{[\s\S]*?\n\}\n/);
 assert.ok(m, 'could not find xposeScope / transposeSel: the code moved, this test needs updating');
 const MT = 16, NCOL = 4, BUS = 3;
 const P = (...rows) => rows.map(r => [...r, -1, -1, -1, -1].slice(0, 4).concat([-1, -1]));
@@ -41,7 +41,7 @@ test('Sect screen: a phrase another block on the song plays too changes there as
   const r = rig({ chains: { 1: chain(10), 2: chain(10) }, cells: [[0, 0, 1], [5, 1, 2]], phrases: { 10: P([60]) }, sel: 0, cursorY: 0 }); r.click(2);
   assert.equal(r.notes(10)[0], 62); assert.equal(r.log.toast[0], 'Transposed 1 pattern +2 · 1 is also used elsewhere');
 });
-test('Sect screen: rows with no phrase, or a bus track, change nothing; with no selection the old message stays', () => {
+test('Sect screen: rows with no phrase, or a bus track, change nothing; with no selection and no cursor scope (Edit ▾) the old message stays', () => {
   const e = rig({ chains: { 1: [[-1, 0], [-1, 0]] }, phrases: { 10: P([60]) }, sel: 0, cursorY: 1 }); e.click(1); assert.equal(e.log.saves, 0); assert.match(e.log.toast[0], /No phrase in the selected rows/);
   const b = rig({ chains: { 1: chain(10) }, phrases: { 10: P([60]) }, sel: 0, cursorY: 0, cTrack: BUS }); b.click(1); assert.equal(b.notes(10)[0], 60); assert.equal(b.log.saves, 0); assert.equal(b.log.bus, 1);
   const n = rig({ chains: { 1: chain(10) }, phrases: { 10: P([60]) }, cursorY: 0 }); n.c.transposeSel(1, false); assert.equal(n.notes(10)[0], 60); assert.equal(n.log.toast[0], 'Transpose works on a phrase, or on blocks on the Song.');
@@ -62,8 +62,8 @@ test('Phrase: a pattern selection with the cursor ON a bus track still moves the
   const r = rig({ tv: 'phrase', phrases: ph, sel: 0, cursorY: 1, cTrack: BUS, pat: true, parts: [{ t: 1, p: 11 }] }); r.click(1);
   assert.deepEqual(r.notes(10), [60, 62], 'the bus track’s own phrase'); assert.deepEqual(r.notes(11), [49, 51]); assert.equal(r.log.saves, 1); assert.equal(r.log.bus, 0);
 });
-test('source: the command bar buttons run transposeSel with a selection required (the keys’ path), and the Sect branch is the Sect screen only', () => {
+test('source: the command bar buttons run transposeSel with the cursor scope (the keys’ path), and the Sect branch is the Sect screen only', () => {
   assert.match(src, /\$\('tXposeDn'\)\.addEventListener\('click', \(\) => apRun\(transposeSel, \[-1, true\]\)\)/);
   assert.match(src, /\$\('tXposeUp'\)\.addEventListener\('click', \(\) => apRun\(transposeSel, \[1, true\]\)\)/);
-  assert.match(src, /if \(tv === 'sect' && selA && selA\.v === 'sect'\)\{/);
+  assert.match(src, /const ss = !!\(selA && selA\.v === 'sect'\);\n  if \(tv === 'sect' && \(ss \|\| cur\)\)\{/);
 });
