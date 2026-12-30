@@ -43187,7 +43187,7 @@ function arrBoxes(){
   const top = gp.top - a.top - 1, bot = g.bottom - a.top + 3; let html = '';
   // BUS BARS SIDEWAYS (owner, 29 Dec: a bus just off screen kept its lines): only for what shows of the column, right of the row numbers (sticky when zoomed) and left of the grid's edge
   const rn = arrGrid.querySelector('.rn'), vl = rn ? Math.max(g.left, rn.getBoundingClientRect().right) : g.left, vr = g.left + arrGrid.clientWidth;
-  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width || Math.min(r.right, vr) - Math.max(r.left, vl) <= 0) continue;   // (any overlap: a whole column 3 to 4 px wide at 1x with 32 tracks still keeps its bars; each bar checks its own place)
+  for (const i of buses){ const r = i.getBoundingClientRect(); if (!r.width || Math.min(r.right, vr) - Math.max(r.left, vl) < 1) continue;   // (under a pixel is off screen; a whole column 3 to 4 px wide at 1x with 32 tracks still keeps its bars; each bar checks its own place)
     // BUS BARS: from the bottom of the group bar (they meet it) down to the bottom of the grid, in the group bar's colour,
     // each centred in the gap between the bus column and its neighbour (owner, 3 Nov: "it intersects the phrase blocks in
     // an awkward way… center them"), as wide as that gap allows (2 px at most)
