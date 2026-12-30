@@ -1195,8 +1195,10 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .instsw{display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0} .instsw[hidden]{display:none}
 /* (owner, 29 Dec: "make the inst name and arrows smaller", one lighter line for all three) 34 px high, the buttons' own 1 px border on the name too; IN USE is a tint (dotted: only in phrases), not a heavier line */
 .instsw button{box-sizing:border-box; min-width:34px; min-height:34px; height:34px; padding:0 6px; font-size:.9em; font-weight:700; border-width:1px}
+#tInstSw button{border-color:color-mix(in srgb, currentColor 40%, transparent)}
+.instsw #tInstPick{font-weight:400}   /* (owner, 30 Dec: "make the inst name outline less bold/heavy") all three a 40% line, the name in regular weight; IN USE stays a tint */
 .instsw #tInstPick{flex:0 1 16em; min-width:0; max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
-.instsw #tInstPick.uOn{background-image:linear-gradient(color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 14%, transparent))} .instsw #tInstPick.uOff{border-style:dotted}
+.instsw #tInstPick.uOn{background-image:linear-gradient(color-mix(in srgb, currentColor 8%, transparent), color-mix(in srgb, currentColor 8%, transparent))} .instsw #tInstPick.uOff{border-style:dotted}
 .fpi.uOn b::after{content:"●"; margin-left:.3em} .fpi.uOff b::after{content:"○"; margin-left:.3em}
 .fxpick.inst .fpi{min-height:40px; align-items:center}
 .tsub{color:var(--ts-th); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
