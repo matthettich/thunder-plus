@@ -431,6 +431,16 @@ static void releaseWhilePlaying() {
     CHECK(r.s.liveNoteOn(0, 48, 255, 16, 1.0) >= 0, "C1: the live key is taken");
     r.s.release(1.0, true); r.drain(); r.book(1.0); r.book(1.05); r.book(1.2);
     CHECK(r.count(0x90) == 1 && hung(r.out) == 0, "C1: a live key's note is not left sounding (on %d, hung %d)", r.count(0x90), hung(r.out)); }
+  { Rig r; r.s.start(0, 0.9);   // a FULL outbox: each OFF the release adds drops a controller message from BELOW the walk, which moves the current ON down one place: it must not be walked twice (that drained the outbox, ONs included)
+    const int kN = 16;
+    for (int k = 0; k < kN; k++) r.s.onEvent(Rig::note(k, 0, 40 + k, 2.0 + k * 0.002), nullptr, 120, false, 0.9);
+    for (int k = 0; r.s.pendCount() < kMidiPendCap && k < kMidiPendCap; k++) {   // channel pressure, all due before the first ON
+      SeqEvent c; c.type = SEV_MAT; c.track = 0; c.ii = 0; c.v = k & 127; c.t = 1.0 + k * 0.0001; r.s.onEvent(c, nullptr, 120, false, 0.9); }
+    CHECK(r.s.pendCount() == kMidiPendCap && r.s.stats().pendFull == 0, "C1 full: the outbox is exactly full (%d, %llu drops)", r.s.pendCount(), (unsigned long long)r.s.stats().pendFull);
+    r.s.release(0.96, true); r.drain();
+    for (double now = 0.97; now < 2.2; now += 0.01) r.book(now);
+    CHECK(r.s.stats().pendFull == (uint64_t)kN && r.s.stats().dropCtl == (uint64_t)kN && r.s.stats().ringFull == 0 && r.s.pendCount() == 0, "C1 full: one controller dropped per OFF (%llu, %llu), all else sent (%llu ring drops, %d waiting)", (unsigned long long)r.s.stats().pendFull, (unsigned long long)r.s.stats().dropCtl, (unsigned long long)r.s.stats().ringFull, r.s.pendCount());
+    CHECK(r.count(0x90) == kN && r.count(0x80) == kN && hung(r.out) == 0, "C1 full: every ON gets its OFF (on %d, off %d, hung %d)", r.count(0x90), r.count(0x80), hung(r.out)); }
   std::printf("release while playing: done\n");
 }
 

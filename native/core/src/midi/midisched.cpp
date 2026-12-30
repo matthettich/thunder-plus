@@ -598,7 +598,9 @@ void MidiSched::releaseAll(double now, bool playing, bool stopping) {
       PendMsg m = pend_[i];
       if (m.track == 0xFF || m.len != 3 || (m.b[0] & 0xF0) != 0x90 || !m.b[2]) continue;
       m.at += 0.001; m.ord = ord_++; m.kind = MK_RELEASE; m.b[0] = (uint8_t)(0x80 | (m.b[0] & 15)); m.b[2] = 0;
-      pendInsert(m);   // later than the on, so it lands above i: the walk down is not disturbed
+      const uint32_t o = pend_[i].ord;
+      pendInsert(m);   // later than the on, so it never lands below i. A full outbox drops an entry first: one below i moves the current one down to i - 1, where the walk would meet it again (and again)
+      if (i > 0 && i - 1 < nPend_ && pend_[i - 1].ord == o) i--;   // full outbox: pendInsert dropped an entry below i, which moved this one down (review 29 Dec, fix 3)
     }
     // already on the ring, stamped for later (wire_: that on is the last message queued for the pitch). Looked up afresh each time: pushNote shifts fut_ when it is full.
     for (;;) {
