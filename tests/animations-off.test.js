@@ -6,12 +6,12 @@ const src = H.read('index.html');
 test('source: one saved flag, a Settings row with an info line, and the gates on each decoration', () => {
   assert.match(src, /var animOn = \(\(\) => \{ try \{ return localStorage\.getItem\('thunderplus-anim-v1'\) !== '0'; \}/, 'default ON, saved in localStorage');
   assert.match(src, /\{l:'ANIMATIONS', ck:[^\n]*set:v => setAnim\(!!v\)[^\n]*\n\s*info:\(\) => /);
-  assert.match(src, /const stageKind = \(\) => \{ const k = stageKind0\(\); return animOn \|\|/, 'no dogs when off');
+  assert.match(src, /const stageKind = \(\) => \{ const k = stageKind0\(\); return anSwOn\('dogs'\) \|\|/, 'no dogs when off (master or the dogs\' own switch)');
   assert.match(src, /\|\| !tp\.on \|\| \(!ctx && !tp\.nc\) \|\| !animOn\) return;/, 'the dogs\' beat work does not run');
   assert.match(src, /function dkOk\(\)\{ return animOn && /, 'the drum hits neither');
   assert.match(src, /if \(!anSwOn\('fx'\)\)\{\}[^\n]*\n\s*else if \(isSpringFx\(f\)\)/, 'no effect pictures on the FX bar');
   assert.match(src, /const sig = \(anSwOn\('fx'\) \? 'a' : 'n'\) \+ t/, 'the bar rebuilds when it flips');
-  assert.match(src, /animOn === false \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;\s*\n\s*rbT0 = /, 'the rainbow skin holds still');
+  assert.match(src, /animOn === false \|\| \(anSw && anSw\.rainbow === false\) \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;\s*\n\s*rbT0 = /, 'the rainbow skin holds still');
   assert.match(src, /\{l:'Hide animations', f:\(\) => setAnim\(false, true\)\}/, 'the dogs\' and the card\'s menus');
 });
 test('source: functional displays are not gated (meters, scopes, piano, playhead)', () => {
@@ -42,5 +42,5 @@ test('source: MOD is a named stage screen (dogs), the dogs\' off control is alwa
   assert.match(src, /project:'dogs', mod:'dogs', sect:'preview'/);
   assert.match(src, /\.tstage\.dogk \.stgx\{opacity:\.6\}/);
   assert.match(src, /box\.classList\.toggle\('dogk', dg\)/);
-  assert.match(src, /return animOn \|\| \(k !== 'dogs' && k !== 'drum'\) \? k : tv === 'phrase' \? 'piano' : ''/, 'off: mod (kind dogs) gives nothing');
+  assert.match(src, /return anSwOn\('dogs'\) \|\| \(k !== 'dogs' && k !== 'drum'\) \? k : tv === 'phrase' \? 'piano' : ''/, 'off: mod (kind dogs) gives nothing');
 });
