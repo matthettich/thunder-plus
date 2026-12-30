@@ -203,6 +203,7 @@ struct Seq::Tr {
   int eng = 0 /* 0 none yet, 1 '' (unknown), 2 engC / engO */; double engC[5], engO[7]; bool mut = false;
   // the step components (build 704): fresh() resets these (ramp is the session counters' Cnt::Ramp, reset with nth)
   int ph = -1 /* PUL / HLD repeats left, -1 null */, phv = 0; bool phh = false; int xs = 0, gj = 0;   // phv: this step is a repeat; phh: HLD (the row is not read again); xs: repeats so far this pass (swingLines); gj: GTO jumped this pass
+  int s8l = 0; double s8o = 0, s8d = 0;   // SWING NOTE 8ths (swing8): the LPB of the step before (0 none), its swing offset at its end, and the offset still to make up after an LPB change
   int tvlv = -1, tpnv = -1; int16_t fxvv[16][16];   // SWP: the last TVL / TPN / FXV (slot, param) value, a muted block's too, -1 none
   int16_t fxvh[16][16];   // the last FXV value (slot, param) SENT, -1 none: not in fresh (makeSeq's T.fxvh; CHASE)
   int phc = -1;   // the first read's play decision for the repeats (T.phc: not in fresh)
@@ -223,7 +224,7 @@ void Seq::fresh(Tr& T) {
   T.on = false; T.empty = false; T.row = 0; T.cr = 0; T.step = 0; T.inst = 0; T.rate = 1; T.tsp = 0; T.next = -1; T.hasLast = false; T.lastC = 0; T.lastV = 0;
   std::memset(T.rnlHas, 0, sizeof T.rnlHas); T.rnlNote = 0; T.arcMode = 0; T.arcSpd = 1; T.rel = 0; T.g = 0; T.hasGrv = false; T.dir = 0; T.pp = 1; T.cnt = 0; T.r0 = 0; T.wr = 0;
   T.tch = -1; T.skp = 0; T.chd = 0; T.hasSeed = false; T.seed = 0; T.vn = -1;
-  T.ph = -1; T.phv = 0; T.phh = false; T.xs = 0; T.gj = 0; T.tvlv = -1; T.tpnv = -1; std::memset(T.fxvv, 0xff, sizeof T.fxvv); fxGen_++;
+  T.ph = -1; T.phv = 0; T.phh = false; T.xs = 0; T.s8l = 0; T.s8o = 0; T.s8d = 0; T.gj = 0; T.tvlv = -1; T.tpnv = -1; std::memset(T.fxvv, 0xff, sizeof T.fxvv); fxGen_++;
   trGen_[&T - tr_.get()]++;   // nth: new Map(), ramp: new Map()
 }
 
@@ -614,6 +615,26 @@ double Seq::swingLines(const Tr& T, int t, int n, double sw, int h) const { int 
     if (!m) m = emptyLen(); }
   if (m == 0) return 2 * (1 - sw);   // (a phrase LOOP whose end is just above its start: the JS's % 0 is NaN, which ends here)
   const int i = (((n + k - b + T.xs) % m) + m) % m; return i >= m - m % (2 * h) ? 1 : 2 * ((i + b) % (2 * h) < h ? sw : 1 - sw); }
+// SWING NOTE 8ths (owner, 29 Dec: "Follow LPB"): the first half of every beat long, the second half short, whatever the lines per beat (l: the ones this step is timed with).
+// The place in the row is counted in beats, kB8 parts to one (every LPB 1..16 divides it, so it is exact), by the same rules as swingLines: from the start of the song cell,
+// a LOOP keeps its steps' swing, and what is left at the end that doesn't fill a beat is straight; a step across the middle of a beat is straight too.
+// swOff8: how far behind straight time the swing is, p parts into the row. s8o: that, at the end of the step before. When the LPB changes inside a beat the difference (s8d)
+// is made up over the next steps, each no longer than a long step and no shorter than a short one. All doubles, std::fmod = JS %. Mirrors index.html / core swing8.
+static constexpr double kB8 = 720720;
+static inline double swOff8(double p, double sw) { const double q = std::fmod(p, kB8); return (2 * sw - 1) * (q < kB8 / 2 ? q : kB8 - q); }
+double Seq::swing8(Tr& T, int t, int n, double sw, int l) const { const double u = kB8 / l; double k = 0, b = 0, m = 0;
+  if (mode_ == SeqMode::Phrase) { m = lenOf(o_.phrase); if (hasLoop_ && loopY0_ < m) { b = loopY0_; m = std::min((double)(loopY1_ + 1), m) - b; } b *= u; m *= u; }
+  else { const int cid = sectId(T, t); const bool lp = mode_ == SeqMode::Sect && hasLoop_;
+    for (int q = 0; q < kChainRows; q++) { const int p = chainPhrase(cid, q); if (p < 0) break; const double L = lenOf(p) * kB8 / plpbOf(p); if (q < T.cr) k += L; if (lp && q < loopY0_) b += L; else if (!lp || q <= loopY1_) m += L; }
+    if (!m) m = emptyLen() * u; }
+  if (m == 0) return 1;   // (a phrase LOOP whose end is just above its start: the JS's % 0 gives NaN, which would stop the track; here the step is straight. Not in the web.)
+  const double x = std::fmod(std::fmod((n + T.xs) * u + k - b, m) + m, m), full = m - std::fmod(m, kB8), q = std::fmod(x + b, kB8);
+  const double o0 = x >= full ? 0 : swOff8(x + b, sw) - swOff8(b, sw), o1 = x + u >= full ? 0 : swOff8(x + u + b, sw) - swOff8(b, sw);
+  double w = x >= full ? 1 : x + u <= full && q + u <= kB8 / 2 ? 2 * sw : x + u <= full && q >= kB8 / 2 && q + u <= kB8 ? 2 * (1 - sw) : 1 + (o1 - o0) / u;
+  if (T.s8l && T.s8l != l) T.s8d += T.s8o - o0;
+  T.s8l = l; T.s8o = o1;
+  if (std::fabs(T.s8d) > 1) { const double g = std::max(2 * (1 - sw), std::min(2 * sw, w - T.s8d / u)); T.s8d += (g - w) * u; w = g; } else T.s8d = 0;
+  return w; }
 bool Seq::mutedAt(int t, int y) const {
   if (mode_ != SeqMode::Song) return false;
   if (t < MT) return y >= 0 && y < 256 && t >= 0 ? ((S_.smute[(size_t)y] >> t) & 1) != 0 : false;
@@ -998,7 +1019,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
       else { const int y = jto; for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; fresh(T); T.row = y; T.rel = rel0; T.r0 = rel0;
           if ((t < ntr_ || t == MT) && songCell(y, t) >= 0 && (!o_.hasOnly || ((o_.only >> t) & 1))) { T.on = true; settle(T, t); } }
         chaseChance(y); } } }
-  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7), swH = swB == 1 ? 2 : (swB + 1) / 2;   // swingOf(): 8ths (1) two by two, the others Math.ceil(SWING NOTE / 2)
+  const double t0 = base_ + rel0, sw = (double)ci(S_.swing, 50, 75) / 100; const int swB = ci(S_.swingB ? S_.swingB : 2, 1, 7), swH = swB == 1 ? 0 : (swB + 1) / 2;   // swingOf(): 8ths (1): h 0, real 8th notes whatever the LPB (swing8); the others Math.ceil(SWING NOTE / 2)
   for (int t = 0; t < kSeqTracks; t++) pos[t] = SeqPos();
   if (fxTap_) { uint64_t on = 0; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) on |= 1ull << t;   // (the chase's silent run only)
     if (fxGen_ != tapGen_ || on != tapOn_) { tapGen_ = fxGen_; tapOn_ = on; fxOut(*fxTap_); } }
@@ -1035,7 +1056,8 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     { const int16_t* r = rowOf(T, t, pid); int g; if (cmdV(r, GRV, &g)) { T.hasGrv = g != 0; T.grv[0] = (g >> 4) ? (g >> 4) : tks_; T.grv[1] = (g & 15) ? (g & 15) : tks_; } }
     const double tick = line / tks_; const bool hasGv = T.hasGrv || hasGrv_; const int* gv = T.hasGrv ? T.grv : grv_;
     // (DIR / GTO: the steps played this pass, not the row, so a backwards or random pass swings and lasts as a forward one)
-    const double dur = hasGv ? gv[T.g % 2] * tick : line * swingLines(T, t, (T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step, sw, swH);
+    const int swN = (T.dir || T.gj) && !(hasLoop_ && phrase) ? T.cnt : T.step;
+    const double dur = hasGv ? gv[T.g % 2] * tick : line * (swH ? swingLines(T, t, swN, sw, swH) : swing8(T, t, swN, sw, plpbOf(pid)));
     SeqPos& P = pos[t]; P.valid = true; P.row = T.row; P.cr = T.cr; P.step = T.step; P.sect = cid; P.phrase = pid;
     const bool muted = mutedAt(t, T.row); const int ev0 = c.n;
     const int16_t* r = T.phh && T.phv ? nullptr : rowOf(T, t, pid);   // (HLD: a held row is read once; its repeats leave the note ringing)
@@ -1288,7 +1310,7 @@ int Seq::step(SeqEvent* evs, int cap, SeqStep* out) {
     if (!any && w) { const auto ok = [&](int t) { return (t < ntr_ || t == MT) && (!o_.hasOnly || ((o_.only >> t) & 1)); };
       const auto has = [&](int y) { if (y < 0 || y >= kSongRows) return false; for (int t = 0; t <= MT; t++) if (ok(t) && S_.cell(y, t) >= 0) return true; return false; };
       int y = ci(w - 2, 0, 255); while (y > 0 && has(y - 1)) y--;
-      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
+      for (int t = 0; t <= MT; t++) { Tr& T = tr[t]; T.on = false; T.empty = false; T.wr = 0; T.row = y; T.cr = 0; T.step = 0; T.next = -1; T.cnt = 0; T.g = 0; T.xs = 0; T.s8l = 0; T.s8d = 0; T.rel = re; T.r0 = re; if (ok(t) && S_.cell(y, t) >= 0) { T.on = true; settle(T, t); } } } }
   if (pdl != 0) for (int t = 0; t < kSeqTracks; t++) if (tr[t].on) tr[t].rel += pdl;   // PDL: the whole song waits
   double nx = kInf; for (int t = 0; t < kSeqTracks; t++) if (tr[t].on && tr[t].rel < nx) nx = tr[t].rel;
   // LFOs ALWAYS RUN: a track with no pattern on this song row still moves its LFOs, on the song's beat clock
