@@ -2158,6 +2158,12 @@
     return tc.ask({ t: 'file.open', uri: String(uri) }, 30000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
   };
 
+  /** Open: the shell's own file picker, which keeps a write grant, so a later SAVE writes the file back. Resolves {ok, uri, name, text, mtime, size}, {ok:false, cancelled:true}, or {ok:false, error}. The dialog can stay open a long time. */
+  NC.fileOpenDialog = function () {
+    if (!filesCap() || !tc) return Promise.resolve({ ok: false, error: 'this app has no file access' });
+    return tc.ask({ t: 'file.open', dialog: true }, 600000).then(function (r) { return r || { ok: false, error: 'no answer' }; }, function (e) { return { ok: false, error: 'the app did not answer (' + (e && e.message ? e.message : e) + ')' }; });
+  };
+
   /* ---- build 838: QUICK SAVE. Save in place with no dialog (the shell's file.save: conflict check, backup, size check) and Save as through the system picker (file.saveAs {dialog:true}). Behind hello caps.quickSave (an older app lacks it: the page keeps the download path). ---- */
   NC.quickSaveOn = function () { return filesCap() && !!tc && !!NC.caps && NC.caps.quickSave === true; };
   /** SAVE: the shell writes [text] over the file at [uri]. o: {force, mtime, size} (force = overwrite a changed file; mtime / size = what the page last saw, for a file saved before a relaunch). Resolves {ok, uri, name, mtime, size} or {ok:false, error, changed?, gone?, noSession?, noGrant?}. */

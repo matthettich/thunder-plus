@@ -33162,12 +33162,18 @@ async function quickSaveRun(as){
 // where. Elsewhere (phones) it downloads a copy. Save as always asks. True when it saved.
 async function saveProj(as){
   if (saving) return false; saving = true;
+  // SAVE THAT CANNOT WRITE BACK (owner, 29 Dec: SAVE made a new file with the same name): the name of the file the song has, read before anything renames or forgets it
+  const had = as ? '' : projFile ? projFile.name : projLoose && projLoose.s === S.name ? projLoose.f : '';
+  const movedMsg = n => toast('Saved ' + n + ' where you chose. Thunder couldn\u2019t write back to the file you opened, so SAVE writes this one from now on.', 7000);
+  const copyMsg = () => toast('Saved a copy, ' + ((projLoose && projLoose.f) || projName()) + (shellSaves() ? '' : ', to Downloads') + '. Thunder couldn\u2019t write back to \u201c' + had + '\u201d.', 7000);
   try { window.ThunderDl && window.ThunderDl.saveStarting && window.ThunderDl.saveStarting(); } catch(e){ tpLog('the app was not told a save is starting', e); }   // the Android shell raises its render-ahead floor now (before the work below), not when the dialog opens
   try {
     flushSong(); await presetSmpFill();
     if (!await smpSaveGate()) return false;
     try { await projPrep(); } catch(e){ smpB64Mode = null; tpLog('could not encode the samples ahead for the save', e); }
-    if (quickCan()){ const q = await quickSaveRun(as); if (q !== null) return q; }
+    const lost = had && !projUri ? had : '';
+    if (lost && quickCan()) toast('Thunder can\u2019t write back to \u201c' + lost + '\u201d from here: choose where to save it.', 6000);
+    if (quickCan()){ const q = await quickSaveRun(as); if (q === true && lost && projUri) movedMsg(projUri.n); if (q !== null) return q; }
     if (DESK){
       if (!as && projPath){ const r = await DESK.save(projPath, projText()); if (r && r.ok){ setDirty(false); projSet(projPath, null); toast('Saved ' + projLabel()); return true; }
         toastErr('Couldn’t save to ' + projLabel() + (r && r.error ? ': ' + r.error : '') + '. Choose where to save it.', 5000); }
@@ -33181,16 +33187,17 @@ async function saveProj(as){
     }
     if (!as && projFile){
       try { if (await fsPerm(projFile, true)){ await writeTo(projFile); setDirty(false); projSet(null, projFile); toast('Saved ' + projFile.name); return true; } }
-      catch(e){ if (e && e.name === 'AbortError') return false; }   // permission gone or file moved: ask for a file instead
+      catch(e){ if (e && e.name === 'AbortError') return false; tpLog('save back to the file', e); }   // permission gone or file moved: ask for a file instead
     }
     if (canFS){
-      try { const h = await window.showSaveFilePicker(Object.assign({suggestedName:projName()}, isAndroid ? {} : {types:PJT})); adoptFileName(h.name); await writeTo(h); setDirty(false); projSet(null, h); toast('Saved ' + h.name); return true; }
+      if (had) toast('Thunder can\u2019t write to \u201c' + had + '\u201d from here: choose where to save it.', 6000);
+      try { const h = await window.showSaveFilePicker(Object.assign({suggestedName:projName()}, isAndroid ? {} : {types:PJT})); adoptFileName(h.name); await writeTo(h); setDirty(false); projSet(null, h); if (had) movedMsg(h.name); else toast('Saved ' + h.name); return true; }
       // FIX (sweep, 4 Nov): when the picker itself fails (not Cancel), the song still gets saved, as a download
       catch(e){ if (e && e.name === 'AbortError') return false; toastErr('Couldn’t save there (' + ((e && e.message) || e) + '). Saved to Downloads instead.', 6000);
         if (!await deliverProj()) return false; setDirty(false); return true; }
     }
     if (as){ const n = await askText({title:'Save project as', body:'The song is renamed and saved to your downloads.'}, S.name, 40, 'Save'); if (n == null) return false; S.name = n.trim().slice(0, 40) || 'Song'; saveSong(); draw(); msMeta(); }
-    if (!await deliverProj()) return false; setDirty(false); return true;
+    if (!await deliverProj()) return false; setDirty(false); if (had) copyMsg(); return true;
   } catch(e){ tpLog('save', e); toastErr('Couldn’t save: ' + ((e && e.message) || e), 8000); return false;   // (E3: it used to go unseen; still unsaved)
   } finally { saving = false; smpB64Mode = null; }
 }
@@ -33233,10 +33240,23 @@ function shellPickedName(f){
 async function openProj(){
   if (!await okToLeave('opening another project')) return;
   if (DESK){ const r = await DESK.open(); if (r && r.text != null) loadProjText(r.text, r.name, {path:r.path, file:true}); else if (r && r.error) toastErr('Couldn’t open it: ' + r.error); return; }
-  if (canFS && !isAndroid && typeof window.showOpenFilePicker === 'function'){
-    try { const [h] = await window.showOpenFilePicker({types:PJT}); await loadProjFile(await h.getFile(), h); }
-    catch(e){ if (e && e.name !== 'AbortError') toastErr('Couldn’t open that file.'); }
-    return;
+  // OPEN SO THAT SAVE CAN WRITE BACK (owner, 29 Dec). The Android app: the shell's own picker gives the file's uri with a write grant (the file input below gives the page no way back to the file).
+  if (quickCan()){
+    const C = natC(); let r = null;
+    try { r = await C.fileOpenDialog(); } catch(e){ r = {ok:false, error:String((e && e.message) || e)}; }
+    if (r && r.cancelled) return;
+    if (r && r.ok && typeof r.text === 'string'){
+      const nm = String(r.name || 'song');
+      if (await loadProjText(r.text, nm, {file:true}) && r.uri){ recentAdd({name:nm, uri:String(r.uri)}); projUriSet(r); }
+      return;
+    }
+    // (too big for the shell's message, or no picker there: the plain input still opens it; a new tap is needed for that)
+    tpLog('open with the app\u2019s picker', r && r.error);
+    if (!await askYes({title:'Choose the file again', body:'The app couldn\u2019t open it so that SAVE can write back (' + quickWhy(r) + '). Choose it again to open it; SAVE will then ask where to save.'}, 'Choose file')) return;
+  } else if (canFS && typeof window.showOpenFilePicker === 'function'){
+    // Chrome on Android too, with no `types` there (the filter is MIME-based and hides .thunder): the handle is what lets SAVE write back
+    try { const [h] = await window.showOpenFilePicker(isAndroid ? {} : {types:PJT}); await loadProjFile(await h.getFile(), h); return; }
+    catch(e){ if (e && e.name === 'AbortError') return; if (!isAndroid){ toastErr('Couldn’t open that file.'); return; } tpLog('the file picker did not open', e); }
   }
   // Android's picker filters by MIME type, and a custom .thunder often arrives as application/octet-stream
   // or with no type at all: no accept list at all shows every file and lets loadProjText check it.
@@ -47702,10 +47722,10 @@ clearTimeout(window.__bootT); document.documentElement.classList.remove('booting
    (Android needs the app installed: Settings → App). The file arrives here through launchQueue. Gmail and
    other apps' Share sheets use the manifest's share_target instead: sw.js parks the file in the
    "thunder-share" cache and reopens the app with ?shared=1, and it is picked up below. */
-async function openProjectFile(f){
+async function openProjectFile(f, h){
   if (!f) return false;
   if (!await okToLeave('opening ' + f.name)) return false;
-  return await loadProjFile(f);
+  return await loadProjFile(f, h);
 }
 if ('launchQueue' in window) try {
   launchQueue.setConsumer(async p => {
@@ -47713,7 +47733,7 @@ if ('launchQueue' in window) try {
     const h = list.find(x => x && x.kind === 'file');
     if (!h) return;
     try {
-      await openProjectFile(await h.getFile());
+      await openProjectFile(await h.getFile(), canFS && !DESK && h.createWritable ? h : null);   // the handle: SAVE writes this file back
       if (list.length > 1) toast('Opened ' + h.name + '. Only one project can be open at a time.', 6000);
     } catch(e){ toastErr('Couldn’t open that project: ' + ((e && e.message) || e)); }
   });
