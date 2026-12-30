@@ -8,7 +8,7 @@ const block = src.slice(src.indexOf('/* ARRANGE ANIMATIONS (build 885'), src.ind
 test('source: a saved switch each, a settings row each under Animations, every hook gated by its switch', () => {
   assert.match(block, /localStorage\.getItem\('thunderplus-anim-' \+ k \+ '-v1'\) !== '0'/);
   for (const [l, k] of [['PLAYING BLOCK FILL', 'fill'], ['MUTE SHUTTER', 'mute'], ['BUS PULSE', 'bus'], ['LIVE DOT', 'dot'], ['LOOP FLICK', 'loop'], ['EFFECT PICTURES', 'fx']]) assert.ok(src.includes(`{l:'${l}', ck:`) && src.includes(`anSet('${k}', !!v)`), l);
-  assert.match(src, /\['Animations', \['ANIMATIONS', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES'\]\]/);
+  assert.match(src, /\['Animations', \['ANIMATIONS', 'DANCING DOGS', 'PHRASE PICTURE', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES', 'RAINBOW DRIFT'\]\]/);
   assert.match(src, /if \(anSwOn\('mute'\)\) anMuteCheck\(NA\); else anMu = null;/);
   assert.match(src, /if \(anSwOn\('bus'\) && buses\.length\) anBusGeo\(/);
   assert.match(src, /if \(anSwOn\('dot'\)\) anWaveHit\(/);
