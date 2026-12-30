@@ -69,6 +69,21 @@ for (const [what, w, h, storage, mobile, dpr] of LAYOUTS)
       // (the engine made here if no press has yet; the peak held, so the meter loop cannot decay it before it is read)
       await t.ev(`rtInit(); rt.mpk = [1, 1]; rt.mpt = [Infinity, Infinity]; draw(); paintMeters(); 0`); await t.wait();
       const c = await read(t); assert.match(c.peak, /CLIP/, what + ': CLIP is shown'); oneRow(c, what + ', a clip');
+      // OUT muted puts the meter's OUT bar at its left end: a press anywhere across the OUT value is still the value's
+      await t.ev('S.mout = 0; cs.mixer.y = 1; draw(); 0'); await t.wait(700);
+      assert.deepEqual(await t.page.evaluate(s => { const v = document.querySelector(s), r = v.getBoundingClientRect(), bad = [];
+        for (let x = r.left + 0.5; x < r.right; x += 1) for (const y of [r.top + 2, r.top + r.height / 2, r.bottom - 2]){ const e = document.elementFromPoint(x, y); if (e !== v) bad.push([Math.round(r.right - x), e && e.className]); }
+        return bad.slice(0, 4); }, cell(2)), [], what + ': OUT muted, the value is touchable across its width');
+      // the peak / CLIP at both ends of MIXER SIZE (and the default between)
+      for (const size of [60, 150, 200, 100]){
+        await t.ev(`setMixScale(${size}); rt.mpk = [1, 1]; rt.mpt = [Infinity, Infinity]; draw(); paintMeters(); 0`); await t.wait(900);
+        const p = await t.page.evaluate(() => window.__seqTest.ev(`(() => { const g = grid.getBoundingClientRect(), L = [...grid.querySelectorAll(':scope > .ln')];
+          return [L[17], L[18]].map(l => { const e = l.querySelectorAll('.mm')[4], r = e.getBoundingClientRect(), b = l.getBoundingClientRect();
+            return {text:e.textContent.trim(), w:r.width, inLine:b.right - r.right, inPane:g.left + grid.clientLeft + grid.clientWidth - r.right, below:g.top + grid.clientHeight - r.bottom,
+              seen:document.elementFromPoint(r.right - 2, r.top + r.height / 2) === e}; }); })()`));
+        for (const q of p) assert.ok(q.text === 'CLIP' && q.w > 0 && q.inLine >= -0.5 && q.inPane >= -0.5 && q.below >= 0 && q.seen, what + ': CLIP visible at MIXER SIZE ' + size + ' ' + JSON.stringify(p));
+      }
+      await t.ev('S.mout = 255; draw(); 0'); await t.wait();
       await edits(t, !!mobile, what); t.ok();
     } finally { await t.close(); }
   });

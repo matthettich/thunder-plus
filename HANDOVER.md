@@ -6,6 +6,7 @@ Keep this file up to date at the end of a work session.
 
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 926 (926 = code audit Waves 3 and 4; 925 = Wave 2; 924 = Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
+- **30 Dec: beta = build 931** (computer INST / MOD / PROJ look like FX, smooth animation with Arrange or its dock focused, every animation setting under Screen settings › Animations, a lighter INST header, two Mixer fixes). See "Build 931".
 - **30 Dec: beta = build 930** (the owner's answers of 30 Dec, 08:27: the Mixer's one-line master row, `api.alive` as a plain loop). See "Build 930".
 - **30 Dec: beta = build 929** (the answers of 29 Dec evening: phone FX / INST / MOD / PROJ back to 921, SEMI under the cursor, 8ths follow LPB, phone SAVE, Arrange and Phrase fixes). See "Build 929". His answers of 30 Dec are in build 930.
 - **29 Dec, afternoon: build 928 holds the four answers** (phone FX option B, true 8th swing, the Mixer's SPECTRUM column, the Knob → Reset test). Native: one PR with the swing port, M2 (…chains Send / Receive sidechain, tapped Resample) and the `collectRetired` wiring. See "Build 928". **Waiting on the owner:** which of the second review's fixes 2 and 3 he wants (see "Second review (Fable, 29 Dec 2026)"), whether SWING NOTE should follow LPB, and whether he wants a double-tap value reset on the FX screen.
@@ -110,6 +111,19 @@ Picked on a question card (his prompt's answers were blank) and written in chat.
 - **New (21:48 to 21:54):** make the INST name at the top (with ‹ ›) slightly smaller; a mockup of the new style on MOD; then: "I think I'd like to revert the pages, other than the mixer to the old layout … I like the new mixer … everything else was ok", "I do think it looks more pro, but it needs work to make everything look consistent." On a question card: **revert FX, INST, MOD and PROJ on phones only; the Mixer stays new.** He asked for pictures of each old layout (before 901, before 922, now) before choosing how far back. So the FX back-to-the-list and "+" work, the smaller INST name and the MOD mockup are dropped.
 - **Decided (22:10), after screenshots of 901 and 921 (the phone screens are the same in both, apart from 915's folded SAVE key):** revert the phone FX, INST, MOD and PROJ to build 921; the Mixer (922, 927, 928) and the computer stay as they are. Also: "make the inst name and arrows smaller. Make the line weight for the outlines on the arrows and inst name match, lighter weight." Branch `phone-pages-revert`.
 - **New, a bug (21:52):** "When I chose save on a file I am working on on mobile, I somehow saved it as a new file with the same name as before." Being looked into.
+
+## Build 931 (30 Dec 2026): the owner's asks of 30 Dec, and the #1106 review findings
+
+Merged into `beta` since 930. Page only; no audio-thread code.
+
+- **#1107, computer INST / MOD / PROJ:** rows match the FX screen (FX's row height, a 1 px rule under each row, an ink line over each section's first row, label / value columns, the cursor-row tint; MOD's LFO table keeps its columns). Phones unchanged. The owner OK'd the look (30 Dec, 12:32).
+- **#1108, choppy GUI (his Windows report, 30 Dec 09:28):** with Arrange or its MIX / FX dock holding the keys, the playhead moves in place instead of a full redraw every row, and a redraw no longer writes Phrase's lines and then the Song screen's. Not checked on real Windows.
+- **#1109, Screen settings › Animations:** lists every animation setting. New "Show the dancing dogs" and "Phrase screen picture" (also PROJ rows); Side picture, Song peek, Meter animation quality and Battery saver display are shown there too, and kept in their old groups. The dogs still need about 150 px beside the grid, so not on phones.
+- **#1110, INST header:** the name and ‹ › share a lighter 40% line, the name in regular weight, a fainter in-use tint.
+- **#1111, Mixer (CodeRabbit on #1106):** the OUT bar's touch area stops at the OUT value; the L / R peak / CLIP stays visible at every MIXER SIZE.
+- `thunder-core-client.js` is unchanged since 930 (stays `?v=62`); the sequencer core is unchanged (`cu43lv`).
+- **Native:** #1106 (beta 930 into `native`) merged 30 Dec, 13:28 MT; build 931 goes to `native` next.
+- His tests: "Build 931" at the top of "Owner's punch list".
 
 ## Build 930 (30 Dec 2026): the owner's answers of 30 Dec, 08:27
 
@@ -4072,6 +4086,13 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- **Build 931 (30 Dec):**
+  - [ ] **Windows app, after build 931 reaches `native`**: play a song with Phrase showing, then click into Arrange or the MIX dock. Pass: the meters, playhead and dogs are as smooth as with Phrase focused. (931)
+  - [ ] **Computer**, INST, MOD, PROJ. Pass: the rows look like FX's; scrolling and clicks work as before. (931)
+  - [ ] **Any device**, Screen settings › Animations › Show the dancing dogs, off. Pass: the dogs are gone (Phrase shows the piano), and PROJ shows the same value. (931)
+  - [ ] **Phone and computer**, INST. Pass: the name and ‹ › look lighter. (931)
+  - [ ] **Fold, unfolded**, Mixer. Pass: at MIXER SIZE 200% the peak / CLIP shows; with OUT muted, a tap on OUT's value changes the value. (931)
 
 - **Build 930 (30 Dec):**
   - [ ] **Fold, unfolded**, Mixer. Pass: the master row (MASTER, FX, AUTO MASTER, OUT, L / R) is on one line, the strips are shorter, and a tap on a control's name works like a tap on its value. (930)
