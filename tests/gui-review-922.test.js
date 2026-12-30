@@ -1,4 +1,4 @@
-// BUILD 922, THE REVIEW'S FINDINGS: the bottom panel does not open under a double-click, MIXER SIZE on the unfolded phone never drops tracks, the key help closes with the tracker, and an idle redraw on the folded FX / INST reads no layout for the slot cap or the cue.
+// BUILD 922, THE REVIEW'S FINDINGS: the bottom panel does not open under a double-click, MIXER SIZE on the unfolded phone never drops tracks, and the key help closes with the tracker. (Its folded FX / INST check went with those layouts, owner 29 Dec: tests/fx-open-slot.test.js.)
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
 const HAS = ['/opt/npm-tools/node_modules/playwright/index.mjs', path.join(__dirname, '../node_modules/playwright/index.mjs')].some(f => fs.existsSync(f)), opt = { skip: !HAS && 'no playwright here' };
@@ -20,13 +20,4 @@ test('unfolded Mixer: all 16 tracks at every MIXER SIZE', opt, () => go({ width:
 }));
 test('the key help closes when the tracker is left', opt, () => go({ width: 1440, height: 900, storage: { 'thunderplus-platform-v1': 'desktop' } }, async (p, ev) => {
   await ev("(setView('tracker'), go('mixer'), 1)"); await p.waitForTimeout(400); await p.click('#fpQ'); assert.equal(await ev("$('fpHelp').hidden"), false); await ev("(setView('synth'), setView('tracker'), 1)"); assert.equal(await ev("$('fpHelp').hidden"), true); assert.equal(await ev("$('fpQ').getAttribute('aria-expanded')"), 'false');
-}));
-test('folded FX and INST: an idle redraw does not measure the slots or the cue again; a resize does', opt, () => go({ width: 475, height: 694, ...PH }, async (p, ev) => {
-  const n = async v => { await ev(`(setView('tracker'), go('${v}'), 1)`); await p.waitForTimeout(500); return ev("(() => { let n = 0; const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop'); Object.defineProperty(HTMLElement.prototype, 'offsetTop', {configurable:true, get(){ n++; return d.get.call(this); }}); for (let i = 0; i < 10; i++) draw(); Object.defineProperty(HTMLElement.prototype, 'offsetTop', d); return n; })()"); };
-  assert.equal(await n('inst'), 0, 'inst');
-  // FX (29 Dec, the open slot in place): an idle redraw reads no row's place either, and a lower screen still has the cursor in view
-  await ev("(S.tfx[cFxT][0] = freshTfx('eq'), fxChanged(cFxT), setView('tracker'), go('fx'), cs.fx.y = 14, draw(), 1)"); await p.waitForTimeout(500);
-  assert.equal(await ev("(() => { let n = 0; const P = Element.prototype, r = P.getBoundingClientRect; P.getBoundingClientRect = function(){ if (this.classList.contains('ln')) n++; return r.call(this); }; for (let i = 0; i < 10; i++) draw(); P.getBoundingClientRect = r; return n; })()"), 0, 'fx');
-  await p.setViewportSize({ width: 475, height: 560 }); await p.waitForTimeout(700);
-  assert.equal(await ev("(() => { const g = grid.getBoundingClientRect(), c = grid.querySelector('.cur').closest('.ln').getBoundingClientRect(); return c.top >= g.top - 1 && c.bottom <= g.bottom + 1; })()"), true, 'the cursor is in view');
 }));

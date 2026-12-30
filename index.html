@@ -94,51 +94,23 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .ba
 /* FX SCREEN: the slot being edited, highlighted; a slot dragged to another one */
 .tscr .tgrid .ln.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 16%, transparent); box-shadow:inset 4px 0 0 var(--fxac, #ff5a1f)} .tscr .tgrid .ln.fxsel span{font-weight:700}
 /* COMPUTER FX SLOT ROWS (build 901, the approved mockup): the eight slots as ruled rows, 30 px at 14 px text (all in em, so TEXT SIZE scales them). `.fxrow` is only
-   made on the computer and on a phone (draw; body.fmob folded, body.fxin any phone layout). 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel:not(.fxdrop){box-shadow:none}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.lb{flex:none; width:6.85em; color:var(--ts-ink); font-weight:400}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel>span.lb{font-weight:800}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span:not(.lb){flex:1; min-width:0; overflow:hidden; font-weight:400}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.fxmt{color:color-mix(in srgb, var(--ts-th) 55%, color-mix(in srgb, var(--ts-ink) 70%, var(--fxfar, #000000)))}
+   made on the computer (draw), never on a phone. 72ch is the width the stage starts after (stageRoom), so no row runs under the signal chain. */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow{display:flex; align-items:center; box-sizing:border-box; height:2.15em; max-width:72ch; padding:0 10px; border-bottom:1px solid var(--ts-line)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxtop{border-top:1px solid var(--ts-ink)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel:not(.fxdrop){box-shadow:none}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.lb{flex:none; width:6.85em; color:var(--ts-ink); font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span.lb{font-weight:800}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span:not(.lb){flex:1; min-width:0; overflow:hidden; font-weight:400}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.fxmt{color:color-mix(in srgb, var(--ts-th) 55%, color-mix(in srgb, var(--ts-ink) 70%, var(--fxfar, #000000)))}
 /* the cursor's tint is lighter than on the old rows: at 16 % the ink fell under 4.5:1 in several coloured skins */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, transparent)}
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow.fxsel>span{color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000))}   /* (--fxfar: black on a light skin, white on a dark one) */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
-:root:root body:is(:not(.mob), .fmob, .fxin) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel{background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, transparent)}
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow.fxsel>span{color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000))}   /* (--fxfar: black on a light skin, white on a dark one) */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>span.cur{background:transparent; color:color-mix(in srgb, var(--ts-ink) 75%, var(--fxfar, #000000)); outline:0}   /* the whole row carries the tint */
+:root:root body:not(.mob) .tscr .tgrid .ln.fxrow>button.fxadd{flex:none; box-sizing:border-box; height:2em; min-height:0; min-width:0; margin:0; padding:0 8px; border:1px solid var(--ts-ink); border-radius:0;
   background:var(--fxac, #ff5a1f); color:var(--fxon, #000000); box-shadow:none; text-shadow:none; font:700 .857em/1 var(--mono); letter-spacing:0; text-transform:none; cursor:pointer}
 /* the pane's split line and the pinned ACTIVE line (opaque, above the stage) stop where the rows do, so the signal chain beside them stays whole (it was cut since before 901) */
-:root body:is(:not(.mob), .fmob) .tscr .tgrid .fxpane, :root body:is(:not(.mob), .fmob) .tscr .tgrid .ln.fxact{max-width:72ch}
-/* FOLDED FX (GUI audit, 28 Dec): the same rows at 28 px (--fmrh, fit), the spans stretched so the whole row takes the tap. With the button shown, the empty-slot hint and the blank lines go. */
-:root:root body.fmob .tscr .tgrid .ln.fxrow{height:var(--fmrh); line-height:var(--fmrh); align-items:stretch; max-width:none; padding:0}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>span.lb{width:7em; padding-left:10px}
-:root:root body.fmob .tscr .tgrid .ln.fxrow.fxsel>span{font-weight:800}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>button.fxadd{position:relative; align-self:center; height:calc(var(--fmrh) - 4px); margin-right:10px; font-size:1em}
-:root:root body.fmob .tscr .tgrid .ln.fxrow>button.fxadd::before{content:''; position:absolute; left:-4px; right:-10px; top:-3px; bottom:-3px}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow){display:flex; height:var(--fmrh); line-height:var(--fmrh)}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow.fxtrk{height:calc(var(--fmrh) - 4px); line-height:calc(var(--fmrh) - 4px)}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fxtrk>span.lb{width:7em; padding-left:10px; white-space:pre; overflow:hidden; flex:none}
-body.fmob .tscr[data-v=fx] .tgrid .ln.fmrow:not(.fxrow)>span:not(.lb){flex:1}
-body.fmob .tscr[data-v=fx] .tgrid .fxcue:empty{display:none}
-:root:root body.fmob .tscr .tgrid .fxpane, :root:root body.fmob .tscr .tgrid .ln.fxact{max-width:none}
-/* PHONE FX, THE OPEN SLOT IN PLACE (owner, 29 Dec, "option B"). body.fxin: the FX screen of a phone, any layout. The cursor's slot opens under its own row: its controls are ruled rows (.fxprm, set in from
-   the slot names) and every other slot stays one row. .fxblk holds the open slot, so its row stays at the top while a long effect scrolls and leaves with it. .fxfoot: the rows for the whole track. Heights in em
-   (the unfolded phone's own text size); folded, the 28 px rows (--fmrh). */
-:root:root body.fxin .tscr .tgrid .ln.fxrow{align-items:stretch; line-height:2.15em}
-:root:root body.fxin .tscr .tgrid .ln.fxrow>button.fxadd{align-self:center}
-:root:root body.fxin .tscr .tgrid .ln.fxprm{display:flex; align-items:stretch; box-sizing:border-box; height:2.15em; line-height:2.15em; max-width:72ch; padding:0 10px 0 22px; border-bottom:1px solid var(--ts-line)}
-:root:root body.fxin .tscr .tgrid .ln.fxprm>span{white-space:pre}
-:root:root body.fxin .tscr .tgrid .ln.fxprm>span:not(.lb){flex:1; min-width:0; overflow:hidden}
-:root:root body.fxin .tscr .tgrid .ln.fxfoot{padding-left:10px}
-:root:root body.fmob.fxin .tscr .tgrid .ln.fxprm{height:var(--fmrh); line-height:var(--fmrh); max-width:none}
-:root:root body.fxin .tscr .tgrid .fxblk>.ln.fxrow.fxsel:first-child{position:sticky; top:0; z-index:3; background:color-mix(in srgb, var(--fxac, #ff5a1f) 9%, var(--ts-bg))}
-body.fxin .tscr .tgrid{padding-top:0}   /* (the open slot's row sticks at the very top, with nothing showing above it) */
-body.fmob .tscr.fxbare{padding-bottom:0}
+:root body:not(.mob) .tscr .tgrid .fxpane, :root body:not(.mob) .tscr .tgrid .ln.fxact{max-width:72ch}
 body.fmob .tscr[data-v=mixer] .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* rows too low for every dB figure */
-body.fmob .tscr.fxbare .tgrid{padding-top:0}
-body.fmob .tscr.fxbare .tgrid .ln:empty:not(.fxcue){display:none}
-body.fmob .tscr.fxbare:not(.fxhelp) #tInfo, body.fmob.nohints .tscr.fxbare:not(.fxhelp) .tinfo{display:none}
 .tscr .tgrid .ln.fxdrag{opacity:.5} .tscr .tgrid .ln.fxdrop{box-shadow:inset 0 -3px 0 var(--fxac, #ff5a1f), inset 0 3px 0 var(--fxac, #ff5a1f)}
 body.edoff #tGrid{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--rec, #d0302a) 70%, transparent)}
 /* EDIT OFF, easier to see (owner, 2 Nov: "make something look different when you push escape and turn off edit"): on the
@@ -1221,9 +1193,10 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .thd{display:flex; justify-content:space-between; gap:12px; font-weight:700; line-height:1.3; flex:none}
 /* INST SWITCHER (owner, 16 Dec: an easy way to change the current instrument): ‹ name › on the INST title line; touch targets 40 px */
 .instsw{display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0} .instsw[hidden]{display:none}
-.instsw button{min-width:40px; min-height:40px; padding:0 8px; font-weight:700}
+/* (owner, 29 Dec: "make the inst name and arrows smaller", one lighter line for all three) 34 px high, the buttons' own 1 px border on the name too; IN USE is a tint (dotted: only in phrases), not a heavier line */
+.instsw button{box-sizing:border-box; min-width:34px; min-height:34px; height:34px; padding:0 6px; font-size:.9em; font-weight:700; border-width:1px}
 .instsw #tInstPick{flex:0 1 16em; min-width:0; max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
-.instsw #tInstPick.uOn, .instsw #tInstPick.uOff{outline:2px solid currentColor; outline-offset:-3px} .instsw #tInstPick.uOff{outline-style:dotted}
+.instsw #tInstPick.uOn{background-image:linear-gradient(color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 14%, transparent))} .instsw #tInstPick.uOff{border-style:dotted}
 .fpi.uOn b::after{content:"●"; margin-left:.3em} .fpi.uOff b::after{content:"○"; margin-left:.3em}
 .fxpick.inst .fpi{min-height:40px; align-items:center}
 .tsub{color:var(--ts-th); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -4296,13 +4269,13 @@ body.ucmx .tscr .mfbar.on{height:6px}
 :root[data-unfold="flatgrip"] body.arrvis.arrleft.ufph .tscr{padding-left:14px}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong):not(.arrleft) .tbody > .tarr .tarrh{left:-12px; width:24px}
 :root[data-unfold="flatgrip"] body.arrvis:not(.asong) .tbody > .tarr .tarrh::after{left:9.5px; width:5px; height:56px; margin-top:-28px; border-radius:0; background:var(--ar-ink); opacity:1}
-/* FOLDED MIXER, FX, INST (GUI audit, 28 Dec, owner-approved mockups). body.fmob (fit, draw): the Mobile setup under 600 px, classic and passport. Every rule hangs on it. */
+/* FOLDED MIXER (GUI audit, 28 Dec, owner-approved mockups; the folded FX and INST are back to their build 921 look, owner 29 Dec). body.fmob (fit, draw): the Mobile setup under 600 px, classic and passport. Every rule hangs on it. */
 /* MIXER: the tracks share the full width and the 20 rows share the height. Each row's base is in em (TEXT SIZE scales it); spare height goes mostly to MUT / SOL, and
    meter rows stay under the block glyph's height so a bar has no seams. Flex drops the text's spacer characters, so the groups' gap and the label column are set here. */
 body.fmob .tscr[data-v=mixer] .tgrid{display:flex; flex-direction:column}
-body.fmob .tscr:is([data-v=mixer], [data-v=inst]) .tinfo{margin-top:0; padding-top:1px}
-body.fmob .tscr:is([data-v=mixer], [data-v=inst], .fxbare) .thd{font-size:.92em}   /* the title is not what grew */
-body.fmob .tscr:is([data-v=mixer], [data-v=inst]) #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
+body.fmob .tscr[data-v=mixer] .tinfo{margin-top:0; padding-top:1px}
+body.fmob .tscr[data-v=mixer] .thd{font-size:.92em}   /* the title is not what grew */
+body.fmob .tscr[data-v=mixer] #tHint{height:2.7em}   /* (hints on: a one-line hint would move the rows as the cursor does) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln{display:flex; box-sizing:border-box; padding-right:6px; line-height:1; flex-shrink:1}   /* (6 px: the POLY frame stands just right of the last column, and fitCheck keeps 2 px clear) */
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span{flex:1 1 0; min-width:0; height:auto; display:flex; align-items:center; justify-content:center}
 body.fmob .tscr[data-v=mixer] .tgrid>.ln:not(.mxo)>span.lb:first-child{flex:0 0 2.9em; justify-content:flex-start}
@@ -4323,15 +4296,6 @@ body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm{flex:0 1 auto; height:auto; jus
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm.e{flex:1 1 0}
 body.fmob .tscr[data-v=mixer] .tgrid>.ln>span.mm.lb{flex:0 0 auto; min-width:6ch; justify-content:flex-end}
 body.fmob .tscr[data-v=mixer] .tgrid .tgbox b{font-size:1em; line-height:1.15}
-/* INST: ruled rows, label left, value right, a heavy rule between groups, whole rows (instFit) and a line naming what is below */
-body.fmob .tscr[data-v=inst] .tgrid{padding-top:0}
-body.fmob .tscr[data-v=inst] .tgrid .ln:empty{display:none}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow{display:flex; align-items:stretch; box-sizing:border-box; height:var(--fmrh); line-height:calc(var(--fmrh) - 2px); border-bottom:1px solid var(--ts-line)}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmgrp{border-top:2px solid var(--ts-ink); line-height:calc(var(--fmrh) - 4px)}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow>span.lb{flex:1 0 auto; padding-left:2px; white-space:nowrap}
-body.fmob .tscr[data-v=inst] .tgrid .ln.fmrow>span:not(.lb){flex:0 1 auto; align-self:center; display:flex; align-items:center; min-width:0; min-height:20px; margin:0 2px; line-height:1.1; white-space:normal; text-align:right; overflow:hidden; max-height:100%}
-.tscr .mcue{flex:none; box-sizing:border-box; height:20px; padding:3px 2px 0; font:700 11px/14px var(--mono); letter-spacing:.04em; color:var(--ts-th); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.tscr .mcue[hidden]{display:none}
 /* FOLDED PHRASE (24 Dec, design step 9, owner-approved mockup): the plain Phrase view on a phone under 600 px read at about 7 px. body.foldph (phRuleSync: PHRASE view,
    Mobile setup, under 600 px; never Pattern view, unfolded or the computer): 16 rows of about 12 px with the columns across the full width, the song strip as one row, PIN
    on the title line and the key hints behind "?". Title (28 px), strip (28 px) and status (23 px) are fixed, so the room for the rows, and so the text size, does not depend
@@ -33907,10 +33871,8 @@ $('tMixSpec').addEventListener('pointerdown', e => e.stopPropagation());   // a 
 $('tMixSpec').addEventListener('click', e => { e.currentTarget.blur(); setMixSpec(!mixSpecOpen); });   // (blur: Space stays the app's)
 const ucActive = () => ufHeld() ? ucWas : (ucWas = isMobile() && mqUnfold.matches && !ufActive() && !flxActive());
 let fpRH = 0;   // the rows' height in whole px while a rule applies, else 0
-// FOLDED MIXER / FX / INST (GUI audit, 28 Dec): the Mobile setup under 600 px. fmRH: FX and INST's row height in whole px there, else 0.
+// FOLDED MIXER (GUI audit, 28 Dec): the Mobile setup under 600 px. (Its FX and INST screens are back to their build 921 look, owner 29 Dec.)
 const foldMob = () => view === 'tracker' && isMobile() && !mqUnfolded.matches;
-let fmRH = 0;
-const foldList = () => foldMob() && (tv === 'inst' || tv === 'fx');   // the screens with tall rows (FX: with a slot open too, so the look never changes, owner 29 Dec)
 const foldSync = () => { const on = foldMob(); document.body.classList.toggle('fmob', on); return on; };
 const phRule = () => view === 'tracker' && tv === 'phrase' && !spOn && !pvActive() ? ufActive() ? PH_UNFOLD : ucActive() ? PH_UNFOLDC : isMobile() && !mqUnfolded.matches ? PH_FOLDED : null : null;
 function phRuleSync(){ const r = phRule(), fold = r === PH_FOLDED, uf = r === PH_UNFOLD, uc = r === PH_UNFOLDC, B = document.body.classList;
@@ -34849,33 +34811,13 @@ function fxActiveStep(t, d){
 // the screen on the slot lines).
 const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODFX[k] && MODFX[k].name) || String(TFX[k].long).split(':')[0];
 // FX screen: which track, its eight slots, then the settings of the slot the cursor was last on.
-// FX screen, COMPUTER: the slot list is a pane of FXSLOTS rows. All show while the cursor's slot is empty, five lines (TRACK and SLOT 1–4) with its controls open; the rest scroll
-// inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below. A phone has no pane (fxInFit).
+// FX screen: the slot list is a pane of FXSLOTS rows, but only the first five (TRACK and SLOT 1–4) show; the rest scroll
+// inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below.
 let fxPaneTop = 0;
-// FOLDED INST (GUI audit, 28 Dec): the list is cut to whole rows and a line under it names the groups further down; at the end of the list the line empties (it keeps its place).
-let instCueEl = null;
-function instRowsFit(relayout){
-  if (!(fmRH && tv === 'inst' && foldMob())){ if (instCueEl) instCueEl.hidden = true; if (grid.style.maxHeight) grid.style.maxHeight = ''; return; }
-  if (!instCueEl){ instCueEl = el('div', 'mcue'); instCueEl.id = 'tInstMore'; grid.after(instCueEl); grid.addEventListener('scroll', () => { if (fmRH && tv === 'inst') instCue(); }); relayout = true; }
-  if (relayout){
-    grid.style.maxHeight = ''; instCueEl.hidden = true;
-    if (grid.scrollHeight > grid.clientHeight + 1){ instCueEl.hidden = false; grid.style.maxHeight = Math.max(1, Math.floor(grid.clientHeight / fmRH)) * fmRH + 'px'; }
-    const cu = grid.querySelector('.cur'), ln = cu && cu.closest('.ln');   // (the cut can hide the cursor's row: a row of margin, whole rows)
-    if (ln){ const t = ln.offsetTop, h = grid.clientHeight; if (t - fmRH < grid.scrollTop) grid.scrollTop = t - fmRH; else if (t + 2 * fmRH > grid.scrollTop + h) grid.scrollTop = t + 2 * fmRH - h; }
-  }
-  if (relayout) instCue();   // (scrolling has its own listener: no layout reads on a redraw that changed nothing)
-}
-function instCue(){
-  if (!instCueEl || instCueEl.hidden) return;
-  const end = grid.scrollTop + grid.clientHeight, more = end < grid.scrollHeight - 2;
-  const names = more ? [...grid.querySelectorAll('.ln[data-g]')].filter(l => l.offsetTop >= end - 1).map(l => l.dataset.g) : [];
-  setText(instCueEl, more ? ['▼ more below', ...names.slice(0, 3)].join(' · ') : '');
-}
 function fxPaneFit(rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
-  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A && A[cFxS] ? Math.min(4, FXSLOTS) : FXSLOTS;   // (24 Dec, design step 6) all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
-  const slotLn = n => { const q = pane.querySelector('span[data-y="' + n + '"][data-x="0"]'); return q && q.closest('.ln'); };
-  const ln4 = slotLn(last);
+  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
+  const s4 = pane.querySelector('span[data-y="' + (all ? FXSLOTS : Math.min(4, FXSLOTS)) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
   if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
   if (rebuilt) pane.scrollTop = fxPaneTop;
   const cu = pane.querySelector('.cur'), cl = cu && cu.closest('.ln');
@@ -34886,25 +34828,6 @@ function fxPaneCue(){
   const pane = grid.querySelector('.fxpane'), cue = grid.querySelector('.fxcue'); if (!pane || !cue) return;
   const up = pane.scrollTop > 1, down = pane.scrollTop + pane.clientHeight < pane.scrollHeight - 2;
   setText(cue, up && down ? '▲ slots above · ▼ more slots below' : down ? '▼ more slots below · scroll the list' : up ? '▲ slots above' : '');
-}
-// PHONE FX, THE OPEN SLOT IN PLACE (29 Dec): one list, so the grid itself scrolls. On a slot row the whole open slot is brought into view (its top, when it is longer than the screen); on any row the cursor
-// is shown, below the open slot's row when that stays at the top.
-function fxInFit(){
-  const cu = grid.querySelector('.cur'), cl = cu && cu.closest('.ln'); if (!cl) return;
-  const g = grid.getBoundingClientRect(), top = e => e.getBoundingClientRect().top - g.top - grid.clientTop + grid.scrollTop, tall = e => e.getBoundingClientRect().height;   // (rows are not whole px)
-  const h = grid.clientHeight, y = cs.fx.y, blk = grid.querySelector('.fxblk'), head = blk && blk.firstElementChild;
-  let st = grid.scrollTop, ct = top(cl);
-  if (y >= 1 && y <= FXSLOTS){
-    const box = blk || cl, a = top(box);
-    if (a < st) st = Math.max(0, a - tall(cl));   // (the slot above shows too)
-    if (a + tall(box) > st + h) st = Math.min(a, a + tall(box) - h);
-    ct = a;   // (the row itself may be stuck at the top: its place in the list is the block's)
-  }
-  const over = blk && cl !== head && blk.contains(cl) ? tall(head) : 0;
-  if (ct - over < st) st = ct - over;
-  if (ct + tall(cl) > st + h) st = ct + tall(cl) - h;
-  if (st > 0){ for (const l of grid.querySelectorAll('.ln')){ const t = l === head ? top(blk) : top(l); if (t >= st - 1.5){ st = t; break; } } }   // no row cut in half at the top
-  grid.scrollTop = st;
 }
 /* FX PRESETS (owner, 30 Oct): every effect on the FX screen has a › PRESET row: INIT (its defaults), the factory presets
    below and the song's own (› SAVE AS PRESET… keeps the slot's settings under a name, in the song, for that effect type).
@@ -35149,7 +35072,7 @@ function fxRows(){
   const open = cy > FXSLOTS;   // the cursor is down in a slot's controls, not up in the slot list
   const rows = [{l:'TRACK', get:() => cFxT >= MT ? ntr() : cFxT, set:v => cFxT = v >= ntr() ? MT : v, min:0, max:ntr(), big:4, fmt:v => v >= ntr() ? 'MST  master, after every track' : d2(v + 1),
     info:() => 'Which track these effects are on (MST is the master). ALT+◀▶ also changes it'}];
-  const eqRow = {l:'› EQ WINDOW', gap:true, tall:true, act:() => eqWindow(t), info:() => 'Opens this track’s pump EQ in its own window (the curve, analyzers, 24 bands); puts one in the first free slot if the track has none'};
+  const eqRow = {l:'› EQ WINDOW', gap:true, act:() => eqWindow(t), info:() => 'Opens this track’s pump EQ in its own window (the curve, analyzers, 24 bands); puts one in the first free slot if the track has none'};
   const FL = fxtL(t);   // …PUMP: the pump effects only on a bus or the master (a slot that has one shows it anyway)
   const FLk = k => A[k] && !FL.includes(A[k].type) ? FL.concat([A[k].type]) : FL;
   for (let k = 0; k < FXSLOTS; k++) rows.push({l:(A[k] ? (open && k === cFxS ? '▪ ' : '› ') : '') + 'SLOT ' + (k + 1), gap:k === 0, get:() => A[k] ? FLk(k).indexOf(A[k].type) + 1 : 0,
@@ -35157,12 +35080,10 @@ function fxRows(){
     fmt:v => v ? (n => n.padEnd(Math.max(5, n.length + 1)))(tfxDef(FLk(k)[v - 1]).n) + (A[k] && !A[k].on ? 'OFF  ' : '') + fxNameOf(FLk(k)[v - 1]) : '---',
     tap:() => { cFxS = k; fxsOpen(k); },
     info:v => v && !TFX[FLk(k)[v - 1]] ? `Slot ${k + 1}: ${tfxDef(FLk(k)[v - 1]).n}. ${TFX_NEWER} ALT+EDIT removes it` : v ? `Slot ${k + 1} runs ${TFX[FLk(k)[v - 1]].long}. EDIT lists the effects, EDIT+arrows steps through them, ▶ opens its controls, ALT+EDIT removes it` : `Empty. EDIT lists the effects to pick one; EDIT+arrows steps through them. Slots run top to bottom`});
-  // The rows above are followed by the open slot's own, then the whole track's. `tail` on the list says where those start: a phone shows the slot's rows under the slot, the track's after slot 8 (draw, fxStep)
-  const done = () => { const n = rows.length, all = (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, tall:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); all.tail = n; return all; };
   const k = cFxS, f = A[k];
   const addT = () => fxtOk(t, lastFxType) ? lastFxType : 'eq';
-  if (!f){ if (!isMobile()) rows.push({l:'› ADD TO SLOT ' + (k + 1), gap:true, act:() => { A[k] = freshTfx(addT()); fxChanged(t); draw(); }, info:() => `Puts ${TFX[addT()].long} in slot ${k + 1}`}); return done(); }   // (a phone has + ADD EFFECT on the slot's row)
-  if (!TFX[f.type]){ rows.push({l:'NEWER VERSION', gap:true, desc:TFX_NEWER, act:() => toast(TFX_NEWER, 5000), info:() => `Slot ${k + 1}: ${tfxDef(f.type).n}. ${TFX_NEWER}`}); return done(); }
+  if (!f){ rows.push({l:'› ADD TO SLOT ' + (k + 1), gap:true, act:() => { A[k] = freshTfx(addT()); fxChanged(t); draw(); }, info:() => `Puts ${TFX[addT()].long} in slot ${k + 1}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
+  if (!TFX[f.type]){ rows.push({l:'NEWER VERSION', gap:true, desc:TFX_NEWER, act:() => toast(TFX_NEWER, 5000), info:() => `Slot ${k + 1}: ${tfxDef(f.type).n}. ${TFX_NEWER}`}); return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []); }
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
@@ -35187,40 +35108,20 @@ function fxRows(){
     }
     if (PU === 'meter') rows.push({l:'› RESET', act:() => { PumpFX.set(t, k, {reset:(f.pump.reset | 0) + 1}, {live:true, keepPreset:true}); toast('pump METER: loudness reset.'); }, info:() => 'Starts the loudness measurement again (integrated, LRA, maxima)'});
   }
-  return done();
+  return (t >= MT ? rows.concat([{l:'› MASTERING', gap:true, act:() => openMst(), info:() => 'EQ, resonance suppressor, compressor and limiter on the master bus (auto master ' + (S.mst.on ? 'on' : 'off') + ')'}]) : rows).concat([eqRow], t >= MT ? mstWinRows() : []);
 }
 // The FX screen is two regions: the slot list (TRACK + SLOT 1–4) and the controls of one slot
 // (ACTIVE + its parameters). ▶ (or a sideways swipe right) opens the slot under the cursor; ◀ (or a
 // swipe left) goes back up to the list. Reaching the controls this way never walks past another slot,
 // which is what used to change the active effect while you scrolled down to the parameters.
-function fxOpen(){ const c = cs.fx; if (!(c.y >= 1 && c.y <= FXSLOTS)) return; const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (isMobile() && !A[c.y - 1]) return;   /* (a phone: an empty slot has nothing under it) */ cFxS = c.y - 1; c.y = FXSLOTS + 1; draw(); }
+function fxOpen(){ const c = cs.fx; if (!(c.y >= 1 && c.y <= FXSLOTS)) return; cFxS = c.y - 1; c.y = FXSLOTS + 1; draw(); }
 function fxExit(){ const c = cs.fx; if (c.y <= FXSLOTS) return; c.y = cFxS + 1; draw(); }
-// Computer: Up/Down stay inside one region, so they can no longer slip from the slot list into the controls. A phone has one list (the open slot in place, 29 Dec): Up/Down walk it as it is on screen.
-const fxInline = () => tv === 'fx' && isMobile();
+// Up/Down stay inside one region, so they can no longer slip from the slot list into the controls.
 function moveFx(dx, dy, h){
   const c = cs.fx;
   if (dx){ if (dx > 0) fxOpen(); else fxExit(); return; }
-  if (isMobile()){ for (let i = Math.abs(dy); i > 0; i--) fxStep(Math.sign(dy)); return draw(); }
   const inList = c.y <= FXSLOTS;
   c.y = clamp(c.y + dy, inList ? 0 : FXSLOTS + 1, inList ? FXSLOTS : h - 1); draw();
-}
-// One row up or down in the order a phone shows them: TRACK, the slots down to the open one, its rows, the slots after it, then the track's rows.
-function fxStep(d){
-  const c = cs.fx, R = rowsOf('fx'), first = FXSLOTS + 1, end = R.tail, y = c.y;   // (rows first to end - 1 are the open slot's, end on the track's)
-  if (d > 0){
-    if (y >= 1 && y <= FXSLOTS) c.y = end > first ? first : y < FXSLOTS ? y + 1 : end;
-    else if (y >= first && y === end - 1) c.y = cFxS < FXSLOTS - 1 ? cFxS + 2 : end;
-    else c.y = Math.min(y + 1, R.length - 1);
-  } else if (y >= 1 && y <= FXSLOTS){ if (y === 1) c.y = 0; else fxUpInto(y - 2); }
-  else if (y === first && end > first) c.y = cFxS + 1;
-  else if (y === end) fxUpInto(FXSLOTS - 1);
-  else c.y = Math.max(0, y - 1);
-}
-// Up into slot k from below: it opens and the cursor takes its last row, the one just above where it was (an empty slot has only its own row).
-function fxUpInto(k){
-  const c = cs.fx, A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; cFxS = k;
-  if (!A[k]){ c.y = k + 1; return; }
-  c.y = FXSLOTS + 1; c.y = rowsOf('fx').tail - 1;
 }
 /* BOTTOM (3 Dec, owner): one choice for what sits at the bottom of the screen, over three stored settings that keep their own keys:
    inMode (INPUT), kpOn (KEYS KEYPAD) and deck.on (BOTTOM PANEL). 0 Pad: inMode 'pad'. 1 Keypad: 'keys' + keypad. 2 Panel: 'keys', no keypad,
@@ -38934,7 +38835,7 @@ const scr = $('tScr'), grid = $('tGrid');
    still picks the slot; a drag only starts after the pointer moves 6 px, and its click is swallowed. */
 grid.addEventListener('pointerdown', e => {
   if (tv !== 'fx' || e.button || e.pointerType === 'touch') return;
-  const c0 = e.target.closest && (e.target.closest('[data-y]') || (fxInline() ? foldRowCell(e.target) : null)), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;   // (a phone: a press on the row's own padding is a press on the row, as gridDown reads it; the release below picks the slot)
+  const c0 = e.target.closest && e.target.closest('[data-y]'), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;
   const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (!A || !A[y0 - 1]) return;
   const px = e.clientX, py = e.clientY; let on = false, tgtLn = null, to = -1; const ln0 = c0.closest('.ln');
   const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
@@ -38942,9 +38843,8 @@ grid.addEventListener('pointerdown', e => {
     if (tgtLn && tgtLn !== l) tgtLn.classList.remove('fxdrop'); tgtLn = y >= 1 && y <= FXSLOTS && y !== y0 ? l : null; to = tgtLn ? y - 1 : -1; if (tgtLn) tgtLn.classList.add('fxdrop'); };
   const end = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
   const cancel = ev => { if (ev.pointerId === e.pointerId) end(); };   // the system took the pointer: nothing moves, and no later release drops the slot on a stale row
-  const up = () => { end(); if (!on){ if (fxInline() && cs.fx.y !== y0){ cs.fx.y = y0; draw(); } return; } const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
-    if (to >= 0){ if (fxInline()){ cs.fx.y = y0; cFxS = y0 - 1; }   // (a phone moved no cursor on the press: it goes with the effect dragged, as on the computer)
-      const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
+  const up = () => { end(); if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
+    if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
   addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true);
 }, true);
 // + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
@@ -39039,7 +38939,7 @@ function fit(){
   const W = scr.clientWidth - 24, H = scr.clientHeight - 16; if (W <= 0 || H <= 0) return;
   fitSaw = scr.clientWidth + 'x' + scr.clientHeight;   // (FIRST VISIT SETTLES, setView)
   // the Mixer's strips (GUI audit, 28 Dec): the phone 11 px; a computer the size it had before (the window's height), 11 to 22 px, while every track still fits across. CSS sizes the strips. MIXER SIZE scales either, only as far as every row still shows.
-  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1; fmRH = 0; grid.style.maxHeight = '';
+  if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1;
     const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40 - (mixSpecHere() ? parseFloat(getComputedStyle(scr).paddingRight) - 12 : 0)) / (30 + 20 * ntr())), 1, 2);   // (less the spectrum column's room)
     let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 220)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
     set();
@@ -39057,10 +38957,9 @@ function fit(){
   // UNFOLDED TEXT (design step 10): the wider Flat grip column lets the other screens' text grow too, up to 11 px, only as far as their widest line (and INST's rows) allow. [characters, rows]; MIXER has its own size.
   const uc = {inst:[28, 30], fx:[31, 0], mod:[49, 0], project:[44, 0]}[tv];
   if (uc && ufActive()) fs = Math.max(fs, Math.min(11, W / (uc[0] * CW), uc[1] ? (scr.clientHeight - 90) / (uc[1] * 1.3) : 11));
-  // FOLDED MIXER / FX / INST (GUI audit, 28 Dec): their rows come from CSS, not the line count, so the text has a floor: Mixer 11 px, FX and INST 12.
-  const fm = foldSync(), fmList = foldList();
-  if (fm && tv === 'mixer') fs = Math.max(fs, 11); else if (fmList) fs = Math.max(fs, 12);
-  grid.style.maxHeight = ''; fmRH = fmList ? Math.max(28, Math.round(fs * tScale / 100 * 7 / 3)) : 0; if (fmRH) grid.style.setProperty('--fmrh', fmRH + 'px');
+  // FOLDED MIXER (GUI audit, 28 Dec): its rows come from CSS, not the line count, so the text has a floor of 11 px
+  const fm = foldSync();
+  if (fm && tv === 'mixer') fs = Math.max(fs, 11);
   const sc = tv === 'mixer' ? mixScale : tScale, phraseView = tv === 'phrase' && !spc;
   if (phraseView){
     // Held through resizes, but not across PHRASE ↔ PATTERN or a change of font (FIX 26 Oct: keyed on TEXT SIZE alone, the
@@ -39278,13 +39177,9 @@ function draw(){
   arrHostSync();   // TRACK MOVE FOLLOWS IN ARRANGE (7 Dec, owner)
   if (tv === 'phrase' || tv === 'sect' || tv === 'song'){ cFxT = focusT(); }   // FOCUS TRACK: Arrange's cursor while it has the keys
   scr.dataset.v = tv; grid.classList.toggle('grp', tv === 'song' || tv === 'mixer');   // room above the grid for the MONO / POLY labels
-  const FM = foldSync();   // FOLDED MIXER / FX / INST (GUI audit, 28 Dec)
-  if (foldList() !== !!fmRH) fit();   // (their size is their own, and not every way here goes through a fit: the first visit must be the size of the second)
-  const FXR = FM && tv === 'fx'; scr.classList.toggle('fxbare', FXR);   // (folded FX: the ruled list)
-  const FXIN = fxInline(); document.body.classList.toggle('fxin', FXIN);   // (a phone's FX: the open slot in place)
+  const FM = foldSync();   // FOLDED MIXER (GUI audit, 28 Dec)
   const c = cs[tv], dm = dims(tv);
   if (onPset()) c.x = clamp(c.x, 0, 1); else { if (!(tv === 'song' && c.x === MT)) c.x = clamp(c.x, 0, dm.w - 1); c.y = clamp(c.y, 0, dm.h - 1); }
-  scr.classList.toggle('fxhelp', FXR && c.y > FXSLOTS);   // (folded FX: the info line explains a control; on a slot row the button says enough)
   const P = tp.on ? posNow() : tp.paused ? tp.paused.pos : null, PH = playhead(), L = [];   // (RESUME: the stopped spot stays lit)
   let title = VNAME[tv], sub = '', pset = null;
   const sr = selA ? selRect() : null;
@@ -39434,40 +39329,30 @@ function draw(){
     if (tv === 'project') sub = S.name;
     if (tv === 'fx'){ title = 'FX ' + fxWho(cFxT); const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; sub = fxList(A) || 'no effects'; }
     const RR = rowsOf(tv), lw = Math.max(12, ...RR.filter(r => !r.act).map(r => r.l.length + 1));   // labels like PLAY NOTE ON ENTRY ran into their values
-    var fxA = null, fxB = null;   // FX, computer: the slot list (TRACK and the slots) is its own scrolling pane, the controls below it
-    let inSlot = null, inA = 0, inB = 0, inDesc = null;   // FX, phone: the open slot's row, its rows' place in L, and its description
+    var fxA = null, fxB = null;   // FX: the slot list (TRACK and the slots) is its own scrolling pane, the controls below it
     RR.forEach((r, y) => {
       if (tv === 'fx' && y === 0) fxA = L.length;
       // r.desc (the FX screen's ACTIVE row): the effect's description, wrapped, above its controls; not a row of its own,
       // so the cursor never lands on it
-      // (a phone has no blank lines, and the description closes the open slot: its rows come straight under it)
-      if (FXIN && y === FXSLOTS + 1) inA = L.length;
-      if (FXIN && y === RR.tail){ if (inDesc) L.push(inDesc); inB = L.length; }
-      if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; if (FXIN) inDesc = ln; else L.push([], ln); }
-      else if (r.gap && !FXIN) L.push([]);
-      // FOLDED (GUI audit, 28 Dec): the row's classes: INST every row, a group's first one ruled and named (instFit); FX its TRACK row and the buttons under the slots
-      const fmMark = ln => { if (FXIN && (y > FXSLOTS || y === 0 && !FM)){ ln.prm = true; ln.foot = y === 0 || y >= RR.tail; } if (!FM) return; if (tv === 'inst'){ ln.mx = 'fmrow' + (r.gap ? ' fmgrp' : ''); if (r.gap) ln.g = r.l.replace('› ', ''); } else if (tv === 'fx' && y === 0) ln.mx = 'fmrow fxtrk'; else if (r.tall || FXIN && y >= RR.tail) ln.mx = 'fmrow'; };
-      if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); fmMark(L[L.length - 1]); return; }
+      if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; L.push([], ln); }
+      else if (r.gap) L.push([]);
+      if (r.act){ L.push([{t:r.l, cls:cc(0, y, 'act'), x:0, y}]); return; }
       let val = r.show ? r.show() : r.fmt ? r.fmt(r.get()) : (r.min < 0 ? sgn(r.get()) : hx(r.get()));
       // COMPUTER FX SLOT ROWS: the label is just SLOT n; an empty slot under the cursor says Empty and gets + ADD EFFECT
-      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS, none = fr && !r.get(), add = none && y - 1 === cFxS;
+      const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && !isMobile(), none = fr && !r.get(), add = none && y - 1 === cFxS;
       if (add) val = 'Empty';
       L.push([{t:fr ? 'SLOT ' + y : r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v') + (none ? ' fxmt' : ''), x:0, y}]);
       if (add) L[L.length - 1].push(`<button type="button" class="fxadd" tabindex="-1" data-k="${y - 1}">+ ADD EFFECT</button>`);
       if (fr){ L[L.length - 1].fxrow = true; if (y === 1) L[L.length - 1].fxtop = true; }
-      fmMark(L[L.length - 1]);
       // FX: the slot whose controls are shown is highlighted (owner, 2 Nov: "make it clearer what effect you are editing")
-      if (tv === 'fx' && y >= 1 && y <= FXSLOTS && y - 1 === cFxS){ L[L.length - 1].fxsel = true; inSlot = L[L.length - 1]; }
-      if (tv === 'fx' && !FXIN && y === FXSLOTS + 1) L[L.length - 1].fxact = true;   // PINNED (15 Nov): the open slot's ACTIVE line stays at the top of the controls while a long effect scrolls
+      if (tv === 'fx' && y >= 1 && y <= FXSLOTS && y - 1 === cFxS) L[L.length - 1].fxsel = true;
+      if (tv === 'fx' && y === FXSLOTS + 1) L[L.length - 1].fxact = true;   // PINNED (15 Nov): the open slot's ACTIVE line stays at the top of the controls while a long effect scrolls
       if (tv === 'fx' && y === FXSLOTS) fxB = L.length;
     });
-    // FX, phone: the open slot's rows move up under it (the cursor's row numbers stay: only the places on screen change)
-    if (FXIN && inB > inA){ const sub = L.splice(inA, inB - inA), at = L.indexOf(inSlot); L.splice(at + 1, 0, ...sub); L.blk = [at, at + 1 + sub.length]; }
   }
   const spanH = s => typeof s === 'string' ? s : `<span class="${s.cls || ''}"${s.x != null ? ` data-x="${s.x}" data-y="${s.y}"` : ''}${s.r != null ? ` data-r="${s.r}"` : ''}${s.lfo ? ` data-lfo="${esc(s.lfo)}"` : ''}${s.title ? ` title="${esc(s.title)}"` : ''}${s.st ? ` style="${s.st}"` : ''}>${esc(s.t)}</span>`;
-  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + (ln.prm ? ' fxprm' : '') + (ln.foot ? ' fxfoot' : '') + (ln.mx ? ' ' + ln.mx : '') + '"' + (ln.g ? ` data-g="${esc(ln.g)}"` : '') + '>' + ln.map(spanH).join('') + '</div>');
-  if (L.blk){ gl.splice(L.blk[1], 0, '</div>'); gl.splice(L.blk[0], 0, '<div class="fxblk">'); }
-  if (tv === 'fx' && !FXIN && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
+  const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + (ln.mx ? ' ' + ln.mx : '') + '">' + ln.map(spanH).join('') + '</div>');
+  if (tv === 'fx' && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
   const gh = gl.join('');
   let rebuilt = gh !== gridHTML, pvKept = false;
   if (rebuilt && tv === 'phrase' && gridLines && gridLines.length === gl.length && !pvLit.size && !gridLit.length && pvActive()){
@@ -39482,7 +39367,7 @@ function draw(){
     const kf = keep && keep.length ? [...keep] : null;
     gridHTML = gh; gridLines = gl; grid.innerHTML = gh; gridLit = []; pvLit.clear(); pvSp.clear(); pvLnEls = null;
     if (kf){ grid.append(...kf); pvKept = true; } }
-  if (tv === 'fx' && !FXIN) fxPaneFit(rebuilt);   // unchanged screens (most redraws while playing) skip the rebuild
+  if (tv === 'fx') fxPaneFit(rebuilt);   // unchanged screens (most redraws while playing) skip the rebuild
   if (!pvKept) pvBusFrame(rebuilt);
   modScSync(rebuilt);   // MOD: the LFO scopes (nothing on any other screen)
   lfoMark();
@@ -39497,7 +39382,7 @@ function draw(){
     // a cursor move, then another when the writes below dirtied it again). After a rebuild it is done once, in the next animation frame, before that frame's own layout (never painted in between).
     if (!rebuilt) grid.scrollTop = 0;
     else if (!gridTopRaf) gridTopRaf = requestAnimationFrame(() => { gridTopRaf = 0; if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0; });
-  } else if (!FXIN){ const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
+  } else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
     if (ln){ const g = grid.getBoundingClientRect(), r = ln.getBoundingClientRect(), m = r.height;
       if (r.top - m < g.top) grid.scrollTop -= g.top - r.top + m;
       else if (r.bottom + m > g.bottom) grid.scrollTop += r.bottom - g.bottom + m; } }
@@ -39545,8 +39430,6 @@ function draw(){
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
   const relayout = rebuilt || lsig !== layoutSig; layoutSig = lsig;
   if (relayout){ groupBoxes(); if (fitCheck()){ draw(); return; } mixSettle(); }
-  instRowsFit(relayout);   // (first: leaving INST gives the list its full height back, which FX's slots are counted in)
-  if (relayout && FXIN) fxInFit();   // (after the title and info lines above have this screen's height; an idle redraw measures nothing)
   if (ufActive()){ const f = (tv === 'phrase' && pvActive() ? 'p' : 'n'); if (f !== fgPvWas){ fgPvWas = f; requestAnimationFrame(() => arrLayout(false)); } }   // Pattern view <-> the plain phrase: another default split
   if (relayout) fgPhMeasure();
   drawArr(PH);
@@ -44677,8 +44560,6 @@ function altDrag(e, x, y){
 const valCell = (s, x, y) => !!s && !onPset() && (tv === 'mixer' ? y === 0 || y === 1 || (y === 7 && (x === 0 || x === 2))
   : tv === 'mod' ? x >= 1 && y >= 0 : (tv === 'fx' || tv === 'inst' || tv === 'project') && y >= 0 && !(tv === 'fx' && y >= 1 && y <= FXSLOTS) && !s.classList.contains('lb') && !s.classList.contains('act'));   // FX slot rows: a drag moves the effect (FX SCREEN DRAG), never swaps it (2 Nov)
 let mstTapT = 0;   // AUTO MASTER label on the Mixer (owner, 5 Dec): one tap only selects it; a second tap within 450 ms (a double-click) opens it
-// FOLDED FX / INST (GUI audit, 28 Dec): a press on a ruled row beside its text is that row's (not the + ADD EFFECT button, which has its own click)
-const foldRowCell = t => { if (!(fmRH || fxInline()) || t.closest('.fxadd')) return null; const l = t.closest('.fxrow, .fmrow, .fxprm'); if (!l) return null; const q = l.querySelectorAll('[data-x]'); return q[q.length - 1] || null; };
 const gridDown = e => {
   // RIGHT-CLICK (Ctrl+click on a Mac): the cell under the mouse becomes the cursor, unless it is inside the selection
   // (which stays); the contextmenu event that follows opens the commands there (cmdCtx). Nothing is edited or dragged.
@@ -44687,8 +44568,7 @@ const gridDown = e => {
     if (s && y === -1 && x < MT && e.pointerType === 'mouse'){ e.preventDefault(); soloTrack(x); mselNoMenu = true; return; }   // MOUSE SELECT: right-click a track number solos it
     if (s && y >= 0 && !(tv === 'mixer' && y === 7)){
       const c = cs[tv], r = selA && selA.v === tv && GRIDV.has(tv) ? selRect() : null;
-      // (a phone's FX: cmdCtx moves the cursor itself; moving it here would open that slot and shift the rows before the menu event lands)
-      if (!(r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) && !fxInline()){ if (selA && selA.v === tv) selA = null; c.x = x; c.y = y; draw(); }
+      if (!(r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1)){ if (selA && selA.v === tv) selA = null; c.x = x; c.y = y; draw(); }
     }
     return;
   }
@@ -44708,7 +44588,7 @@ const gridDown = e => {
     else { selA = {x:0, y, v:tv, line:true}; c.y = y; }
     draw(); return;
   }
-  const s = e.target.closest('[data-x]') || foldRowCell(e.target); if (!s) return;
+  const s = e.target.closest('[data-x]'); if (!s) return;
   const x = +s.dataset.x, y = +s.dataset.y, c = cs[tv];
   // TRACK NUMBERS (owner, 3 Nov): with a mouse a click mutes the track on every screen (the Song too, as Arrange, the Mixer
   // and the meters do; it only moved the cursor there), a right-click solos it (above). On a touch screen the Song's still
@@ -44734,15 +44614,12 @@ const gridDown = e => {
   if (selA && selA.v === tv && GRIDV.has(tv) && y >= 0){ c.x = x; c.y = y; draw(); return startScroll(e); }
   if (tv === 'mixer' && y === 7){ if (x === 1){ const now = performance.now(), dbl = mstTapT && now - mstTapT < 450 && c.y === 7 && c.mx === 1; c.y = 7; c.mx = 1; draw(); if (dbl){ mstTapT = 0; openMst(); } else mstTapT = now; return; } if (c.mx === 1){ c.mx = x; c.y = 7; draw(); return startScroll(e); } }
   // (the master row's cells are numbered by mx, not track: GAIN STAGING, 27 Oct, added OUT as mx 2)
-  const was = tv === 'mixer' && y === 7 ? c.y === 7 && (c.mx || 0) === x : GRIDV.has(tv) || tv === 'mixer' || tv === 'mod' ? c.x === x && c.y === y : c.y === y
-    || tv === 'fx' && (!!fmRH || fxInline()) && !!(r => r && r.querySelector('.fxadd'))(e.target.closest('.fxrow'));   // PHONE FX: the row with + ADD EFFECT is the button: one tap, wherever the cursor was
+  const was = tv === 'mixer' && y === 7 ? c.y === 7 && (c.mx || 0) === x : GRIDV.has(tv) || tv === 'mixer' || tv === 'mod' ? c.x === x && c.y === y : c.y === y;
   if (e.pointerType === 'mouse' && e.button === 0 && valCell(s, x, y)){   // VALUE MOUSE: the drag changes it from the start
     if (tv === 'mixer' && y === 7){ c.y = 7; c.mx = x; } else { c.x = x; c.y = y; } if (!was) draw();
     drag = {id:e.pointerId, y0:e.clientY, lastY:e.clientY, acc:0, edit:true, tap:was, moved:false, sy:c.y, mp:false, hold:false};
     e.preventDefault(); try { grid.setPointerCapture(e.pointerId); } catch(_){} return;
   }
-  // PHONE FX, a mouse or pen on another slot that holds an effect: the cursor moves on release (FX SCREEN DRAG). Moving it now would open that slot and shift the rows under a drag.
-  if (!was && fxInline() && e.pointerType !== 'touch' && y >= 1 && y <= FXSLOTS && (cFxT >= MT ? S.mfx : S.tfx[cFxT])[y - 1]) return;
   if (tv === 'mixer' && y === 7){ c.y = 7; c.mx = x; } else { c.x = x; c.y = y; } if (!was) draw();   // (the master row: by mx, the track cursor stays)
   // A drag that starts on the cursor's own cell changes its value; one that starts anywhere else scrolls.
   if (!was) return startScroll(e);
@@ -44784,7 +44661,6 @@ function scrollRows(n){
     if (c.y < 0) c.y = c.top || 0;
     const h = dims(tv).h; c.y = clamp(c.y + n, 0, h - 1); c.top = clamp((c.top || 0) + n, 0, Math.max(0, h - 1));
   } else if (tv === 'mixer' || onPset()) return;
-  else if (fxInline()) for (let i = Math.abs(n); i > 0; i--) fxStep(Math.sign(n));   // (in screen order)
   else c.y = clamp(c.y + n, 0, dims(tv).h - 1);
   draw();
 }
@@ -44839,7 +44715,7 @@ function scrDragMove(){
     return;
   }
   if (tv === 'mixer') grid.scrollTop = sd.st + dy;
-  else { const rh = tv === 'fx' ? sd.rh || (sd.rh = pvRowPx()) : pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
+  else { const rh = pvRowPx(), n = Math.trunc(dy / rh); if (n !== sd.n){ const d = n - sd.n; sd.n = n; scrollRows(d); } }
   if ((tv === 'song' || tv === 'mixer') && winTrk < ntr()){
     const cw3 = (parseFloat(scr.style.fontSize) || 14) * CW * 3, n = Math.trunc(dx / cw3);
     if (n !== (sd.tn || 0)){ const d = n - (sd.tn || 0), c = cs[tv]; sd.tn = n;
@@ -44946,7 +44822,6 @@ scr.addEventListener('wheel', e => {
   const c = cs[tv]; let lo = 0, hi = dims(tv).h - 1;
   // FX SCREEN (owner, 2 Nov): the wheel stays in the section the cursor is in, the slot list (rows 0–8) or the effect's
   // values (below); a click moves between them.
-  if (fxInline()){ for (let i = Math.abs(n); i > 0; i--) fxStep(Math.sign(n)); return draw(); }   // (a phone's FX is one list: screen order)
   // WHEEL REACHES THE SLOT LIST (15 Nov, owner: with a long effect the wheel stopped at its first row): past the top of the controls it steps onto the open slot's row
   // (what ◀ does), and past the last slot it steps onto the controls (of the slot that is open: the active effect never changes by scrolling).
   let ny;
@@ -47222,7 +47097,7 @@ function pvApplyRH(){   // fit(): the Pattern view's size when it is zoomed; set
   for (; r > PV_RH_MIN; r--){ set(r); if (grid.clientHeight >= need(r) - 0.01) break; }
   set(r); pvFitShort = grid.clientHeight < need(r) - 0.01;
 }
-const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : fmRH && (tv === 'fx' || tv === 'inst') ? fmRH : fxInline() ? (parseFloat(scr.style.fontSize) || 14) * 2.15 : fpRH && tv === 'phrase' ? fpRH : (parseFloat(scr.style.fontSize) || 14) * 1.3;
+const pvRowPx = () => grid.classList.contains('pvrh') ? pvRHnow : fpRH && tv === 'phrase' ? fpRH : (parseFloat(scr.style.fontSize) || 14) * 1.3;
 function pvZoomSet(fitOn, rh, say){
   pvFitOn = !!fitOn; pvRH = fitOn ? 0 : rh; pvSave(); phraseFitScale = -1; fit(); draw();
   if (say) toast(pvFitOn ? (pvFitShort ? pvRows + ' rows don\u2019t fit \u00b7 showing ' + pvVR() : 'Fit ' + pvRows + ' rows \u00b7 ' + pvRHnow + ' px rows') : pvRH ? 'Pattern text \u00b7 ' + pvRH + ' px rows' : 'Pattern text \u00b7 automatic');
