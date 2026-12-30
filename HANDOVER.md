@@ -91,7 +91,7 @@ His words: "we should make everything in the native app work through the native 
 - **Not proven.** Whether System EQ also ran on 24 Dec is not known. Before hunting for this in the app again, quit System EQ and try. Repair and a diagnostic for System EQ: https://github.com/matthettich/pump/pull/30.
 - Pad taps, keys and recorder playback write no line in the playback report (only the Synth page's Play does), and it does not name the output device. Worth adding if the silence returns with System EQ closed.
 
-## Owner's answers (29 Dec 2026, 21:31): the three open questions of build 928 and the second review, and two new asks
+## Owner's answers (29 Dec 2026, 21:31 to 21:42): the three open questions of build 928 and the second review, and seven new asks
 
 Picked on a question card (his prompt's answers were blank) and written in chat. Build each on its own branch by sub agents, every diff read by the lead; web files on `beta` only, `native` gets them by merging `beta`.
 
@@ -100,6 +100,11 @@ Picked on a question card (his prompt's answers were blank) and written in chat.
 - **SWING NOTE = 8ths follows LPB:** it swings real 8th notes whatever the LPB (928 counted steps, so at LPB 8 it swung the 16ths). Web makeSeq and native `seq.cpp`, the tests, the help line, the pin.
 - **New, phone FX (his words):** "Let's make the new fx gui work like the old one, so pressing the back arrow goes back to the list of effects with the current active effect selected." Read as: back from an open slot's controls shows the plain list (no slot expanded) with that slot selected; ▶ or a tap opens it in place again.
 - **New, Phrase (his words):** "If you shrink phrase enough that the pattern and phrase selectors drop down a row, hide them instead of dropping."
+- **New, Arrange (21:34):** "If we zoom on the arrange window, let's keep the currently selected pattern in view."
+- **New, SEMI keys (21:37):** "If semi+/- are pressed, whatever is under the cursor should transpose, without needing a selection."
+- **New, phone FX (21:39):** "Let's make the add effect button only a '+'."
+- **New, Mixer on the unfolded Fold (21:41, 21:42, with a screenshot):** "I like the new schema, but let's make the mastering stuff fit on one line below and we can space things out a little so it's not so cramped at the top. Make a suggestion if you think something else would be better." Then: "I think the problem is how cramped the bottom feels. The top could probably use space but it's ok."
+- **New, Arrange (21:42):** "If you have a bus but it's slightly off screen in arrange, the bus lines still show."
 
 ## Build 928 (29 Dec 2026): the owner's four answers of 29 Dec
 
