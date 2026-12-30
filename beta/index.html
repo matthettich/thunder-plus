@@ -1311,7 +1311,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 /* GAIN STAGING (27 Oct): the master OUT bar stands across the L / R meter (its height is set inline) and drags sideways */
 .mfbar.mobar{width:3px; cursor:ew-resize} .mfbar.mobar.on, .mfbar.mobar:hover{width:4px}
 .mfbar.mobar::before{left:-6px; right:-6px; top:0; bottom:0}
-@media (pointer:coarse){ .mfbar.mobar::before{left:-19px; right:-19px} }
+@media (pointer:coarse){ .mfbar.mobar::before{left:calc(-1 * var(--mol, 19px)); right:-19px} }   /* --mol (mixOutBar): on the strips the reach stops at the OUT value */
 /* the TRIM row's light: what the track sends in runs hot (above −6 dB) or near full scale (above −1 dB) */
 .tscr .trm.tlh{box-shadow:inset 0 -3px var(--ts-hot)} .tscr .trm.tlc{box-shadow:inset 0 -3px var(--ts-clip)}   /* (not .ih / .ic: .ic is the icon class, its size and baseline made the TRIM number jump when it lit; owner, 27 Nov) */
 .tscr .m1{color:var(--ts-ok)} .tscr .m2{color:var(--ts-hot)} .tscr .m3{color:var(--ts-clip)}
@@ -39550,15 +39550,26 @@ function draw(){
 // for the meter cells' widths. Measured when the text size, skin or fonts change.
 let chwKey = '';
 function chwSet(){
-  const fm = document.body.classList.contains('fmob'), wide = typeof mxStrips !== 'undefined' && mxStrips, lr = wide && masterEls.length ? masterEls[0].closest('.ln').clientWidth : 0, k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : wide ? '|s' + grid.clientWidth + ':' + lr : ''); if (k === chwKey) return;
+  const fm = document.body.classList.contains('fmob'), wide = typeof mxStrips !== 'undefined' && mxStrips,
+    // (the strips' master row and its L / R lines: MASTER..OUT, L, R)
+    rows = wide && masterEls.length === 10 ? [masterEls[0].closest('.ln').previousElementSibling, masterEls[0].closest('.ln'), masterEls[5].closest('.ln')] : null,
+    k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : wide ? '|s' + grid.clientWidth + ':' + (rows ? rows[0].textContent.length : 0) : ''); if (k === chwKey && (!rows || rows[0]._fit === k)) return;
+  if (rows) rows.forEach(r => { r.style.fontSize = ''; r.style.removeProperty('--chw'); });
   const ln = grid.querySelector(':scope > .ln'); if (!ln) return;
   const s = document.createElement('span'); s.textContent = '0000000000'; s.style.cssText = 'flex:none'; ln.append(s);
   const w = s.getBoundingClientRect().width / 10; s.remove();
   if (w > 0){ grid.style.setProperty('--chw', w.toFixed(3) + 'px'); chwKey = k;
+    // The peak / CLIP shows at every MIXER SIZE: the meter's cells give way first, down to four; where even those do not fit beside the
+    // master row (a narrow pane at a large size), the text of these three lines alone shrinks until they do. Still one row.
+    let lr = 0, mw = w;
+    if (rows){ const cg = getComputedStyle(grid), room = grid.clientWidth - parseFloat(cg.paddingLeft) - parseFloat(cg.paddingRight), need = rows[0].scrollWidth + 11.1 * w + 3;
+      if (need > room){ const f = (room - 3) / (need - 3), fs = (parseFloat(getComputedStyle(rows[0]).fontSize) * f).toFixed(2) + 'px'; mw = w * f;
+        rows.forEach(r => r.style.fontSize = fs); rows[1].style.setProperty('--chw', mw.toFixed(3) + 'px'); rows[2].style.setProperty('--chw', mw.toFixed(3) + 'px'); }
+      lr = rows[1].clientWidth; rows[0]._fit = k; }
     // (the folded line: the 2.9em label, the cells, six characters of peak, 4 px at the end)
     // (the strips' L / R lines, beside the master row: a 1.6-character label, the cells, half a space and five of peak)
     mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 8 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w))
-      : wide ? Math.max(6, Math.floor((lr - 2 - 7.1 * w) / w)) : MW; }
+      : wide ? Math.max(4, Math.floor((lr - 2 - 7.1 * mw) / mw)) : MW; }
 }
 try { document.fonts.addEventListener('loadingdone', () => { chwKey = ''; if (tv === 'mixer') chwSet(); }); } catch(e){}
 /* MIXER FADERS (owner, 24 Oct): a little bar over each track's meter at its fader level, on the meter's own scale (the
@@ -39634,12 +39645,14 @@ function mixOutBar(){
   const b = host.firstChild, g = grid.getBoundingClientRect(), ox = grid.scrollLeft - g.left - grid.clientLeft, oy = grid.scrollTop - g.top - grid.clientTop;
   const lnL = masterEls[0].closest('.ln'), lnR = masterEls[5].closest('.ln'); if (!lnL || !lnR) return;
   const a = masterEls[0].getBoundingClientRect(), tL = lnL.getBoundingClientRect(), bR = lnR.getBoundingClientRect();
-  const cw = parseFloat(grid.style.getPropertyValue('--chw')) || parseFloat(getComputedStyle(lnL).fontSize) * 0.6;
+  const cw = parseFloat(getComputedStyle(lnL).getPropertyValue('--chw')) || parseFloat(getComputedStyle(lnL).fontSize) * 0.6;
   const y0 = typeof mxStrips !== 'undefined' && mxStrips ? a.top : tL.top;   // (the strips: from the meter itself, not over the rule above its line)
   const y1 = typeof mxStrips !== 'undefined' && mxStrips ? masterEls[5].getBoundingClientRect().bottom : bR.bottom;
   const x0 = a.left + ox, w = mmW * cw, mo = S.mout == null ? 255 : S.mout, x = moX(outDb(mo), x0, w);
   Object.assign(b.style, {left:(x - 1.5).toFixed(1) + 'px', top:(y0 + oy).toFixed(1) + 'px', height:(y1 - y0).toFixed(1) + 'px'});
   b.dataset.x0 = x0; b.dataset.w = w;
+  const ov = typeof mxStrips !== 'undefined' && mxStrips && grid.querySelector('span.v[data-x="2"][data-y="7"]');   // the bar's touch area never lies over the OUT value
+  if (ov) b.style.setProperty('--mol', clamp(x - 1.5 - (ov.getBoundingClientRect().right + ox + 0.4 * cw), 0, 19).toFixed(1) + 'px'); else b.style.removeProperty('--mol');
   b.title = 'Master OUT · ' + hx(mo) + ' · ' + dB(curve(mo)) + ' · the master fader, after the limiter · drag to change, double-click to type, Alt-click for 0 dB';
   b.classList.toggle('on', !!moDrag);
 }
