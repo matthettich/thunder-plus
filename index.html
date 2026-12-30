@@ -4268,8 +4268,8 @@ body.ucmx.mob .tscr{padding-top:3px; padding-right:4px; padding-bottom:3px}
 :root:not([data-unfold="flatgrip"]) body.ucmx.mob .tscr .tinfo{height:16px; box-sizing:border-box; overflow:hidden; margin:0; padding:1px 0 0}
 :root:not([data-unfold="flatgrip"]) body.ucmx.mob .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
 body.ucmx.mob.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
-body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(12px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
-body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:max(calc(20px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16))); --mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 11 * var(--mxv) - 3px) / 8))}
+body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(15px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
+body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:max(calc(20px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16))); --mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 11.05 * var(--mxv) - 2px) / 8))}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span.lb{flex:none; width:var(--mxlb)}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt){flex:none; box-sizing:border-box; width:calc(var(--mxw) - 2px); margin:0 1px; text-align:center}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt).gp:is(.gm + .gp){margin-left:10px}
@@ -4277,12 +4277,25 @@ body.ucmx .tscr .tgrid .ln:nth-child(n+9):nth-child(-n+16){height:var(--mxr)}
 body.ucmx .tscr .tgrid .ln > span.mt{position:relative; width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); overflow:hidden; clip-path:none}
 body.ucmx .tscr .tgrid span.mt::before{content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(70%, calc(40px * var(--mxs, 1))); height:calc(var(--lv, 0) * 100%); background:currentColor}   /* the level (paintMeters): a bar, not block characters, as tall and wide as the strip is */
 body.ucmx .tscr .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42 only where every line's figure would overprint */
-body.ucmx .tscr .tgrid .ln:nth-child(17){column-gap:2ch; margin-top:2px; white-space:pre}   /* MASTER on a line of its own, the L / R meters under it the full width */
-body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19){width:max-content}
-body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19) > span.mm.lb{width:auto; margin-left:1ch}
-body.ucmx .tscr .tgrid .ln > span.mm:is(.m1, .m2, .m3){height:var(--mxv); clip-path:inset(1px 0)}   /* (the block characters are taller than the row: unclipped they ran into MASTER's line) */
-@container ucmx (max-width:500px){ body.ucmx .tscr .tgrid .ln{--mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 12 * var(--mxv) - 3px) / 8))} body.ucmx .tscr .tgrid .ln:nth-child(17){flex-wrap:wrap; align-content:flex-start; column-gap:1ch; height:calc(2 * var(--mxv))}
-  body.ucmx .tscr .tgrid .ln:nth-child(17)::after{content:''; order:1; flex-basis:100%} body.ucmx .tscr .tgrid .ln:nth-child(17) > span:nth-child(n+4){order:2} }   /* a narrow pane: AUTO MASTER and OUT on a second line */
+/* THE MASTER ROW (owner, 29 Dec: the mastering on one line, not cramped): under a rule, MASTER, FX, AUTO MASTER and OUT as name over value, floated left, and L / R stacked in what is left beside them */
+body.ucmx .tscr .tgrid .ln:is(:nth-child(17), :nth-child(18)){box-sizing:content-box; margin-top:calc(var(--mxv) * .25); border-top:1px solid color-mix(in srgb, currentColor 30%, transparent); padding-top:calc(var(--mxv) * .4)}
+body.ucmx .tscr .tgrid .ln:nth-child(17){float:left; display:grid; grid-template-rows:repeat(2, var(--mxv)); grid-auto-flow:column; grid-auto-columns:max-content; column-gap:.8ch; height:calc(2 * var(--mxv)); padding-right:1ch; white-space:pre}
+body.ucmx .tscr .tgrid .ln:nth-child(17) > span{justify-self:start}
+body.ucmx .tscr .tgrid .ln:nth-child(17) > span.v{justify-self:stretch}   /* the whole column is MASTER / OUT to the finger (Arrange's drag bar reaches 10 px into the first) */
+body.ucmx .tscr .tgrid .ln:nth-child(17) > span[data-x]{position:relative}
+body.ucmx .tscr .tgrid .ln:nth-child(17) > span[data-x]::before{content:''; position:absolute; left:-.4ch; right:-.4ch; top:calc(-1 * var(--mxv)); bottom:-3px}   /* a tap on the name is the control too */
+body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19){min-width:0; overflow:hidden}
+body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19) > span.lb:not(.mm){width:1.6ch}
+body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19) > span.mm.lb{width:auto; margin-left:.5ch}
+@container ucmx (max-width:399px){ body.ucmx .tscr .tgrid .ln > span.mxfx{max-width:7ch; overflow:hidden; text-overflow:ellipsis} }   /* (a long effect name must not take the meter's room) */
+@container ucmx (min-width:400px){ body.ucmx .tscr .tgrid .ln:nth-child(17){column-gap:2ch} body.ucmx .tscr .tgrid .ln > span.mxa::after{content:' MASTER'} }
+/* SHORTER STRIPS on the unfolded phone (owner, 29 Dec: "I'm wondering if the mixer itself is too tall"): the meters take 58% of the pane at most (7.25cqh a line); what that frees (--mxl) goes to the master row, taller (--mxb) and further off the strips, and any more is left under it */
+body.ucmx.mob .tscr .tgrid .ln{--mxr:max(calc(8px * var(--mxs, 1)), min(7.25cqh, calc((100cqh - 11.05 * var(--mxv) - 2px) / 8))); --mxl:calc(100cqh - 8 * var(--mxv) - 8 * var(--mxr)); --mxb:clamp(var(--mxv), calc((var(--mxl) - 1.8 * var(--mxv)) / 2), calc(1.5 * var(--mxv)))}
+body.ucmx.mob .tscr .tgrid .ln:is(:nth-child(17), :nth-child(18)){margin-top:clamp(calc(.25 * var(--mxv)), calc((var(--mxl) - 2 * var(--mxb)) * .3), calc(.8 * var(--mxv))); padding-top:clamp(calc(.4 * var(--mxv)), calc((var(--mxl) - 2 * var(--mxb)) * .3), calc(.8 * var(--mxv)))}
+body.ucmx.mob .tscr .tgrid .ln:nth-child(17){grid-template-rows:repeat(2, var(--mxb)); line-height:var(--mxb); height:calc(2 * var(--mxb))}
+body.ucmx.mob .tscr .tgrid .ln:nth-child(17) > span[data-x]::before{top:calc(-1 * var(--mxb))}
+body.ucmx.mob .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19){height:var(--mxb); line-height:var(--mxb); align-items:center}
+body.ucmx .tscr .tgrid .ln > span.mm:is(.m1, .m2, .m3){line-height:var(--mxv); height:var(--mxv); clip-path:inset(1px 0)}   /* (the block characters are taller than the row: unclipped they ran into MASTER's line) */
 body.ucmx .tscr .tgbox b{font-size:calc(11px * var(--mxs, 1)); line-height:calc(12px * var(--mxs, 1)); letter-spacing:0}
 body.ucmx .tscr .mfbar:not(.mobar){height:6px; border-radius:0; margin-top:-1.5px}
 body.ucmx .tscr .mfbar.on{height:6px}
@@ -39372,9 +39385,15 @@ function draw(){
     // The row is hex only, with two-space gaps (the dB are in the tips and the info line): with OUT and the dB labels it was
     // the Mixer's widest line, and on a phone the fit shrank every line's text to make room for it (review, 27 Oct).
     const mxc = c.y === 7 ? c.mx || 0 : -1, mo = S.mout == null ? 255 : S.mout;
-    L.push([{t:'MASTER ', cls:'lb'}, {t:hx(S.master), cls:'v' + (mxc === 0 ? ' cur' : ''), x:0, y:7, title:'MASTER ' + dB(curve(S.master)) + ': the drive into the limiter'}, '  ', {t:mn ? 'FX ' + fxShort(S.mfx) : 'FX --', cls:mn ? 'cf' : 'e', title:mn ? 'Master FX: ' + fxList(S.mfx) : ''}, '  ',
-      {t:'AUTO MASTER ' + (mstOn() ? 'ON' : 'OFF'), cls:'mstc' + (mstOn() ? ' on' : '') + (mxc === 1 ? ' cur' : ''), x:1, y:7}, '  ',
-      {t:'OUT ', cls:'lb', title:'Master OUT: the master fader, after the limiter (FF = 0 dB, no boost). Its bar is on the meter below'}, {t:hx(mo), cls:'v' + (mxc === 2 ? ' cur' : ''), x:2, y:7, lfo:'vol:' + MT, title:'OUT ' + dB(curve(mo))}]);
+    const mas = {t:hx(S.master), cls:'v' + (mxc === 0 ? ' cur' : ''), x:0, y:7, title:'MASTER ' + dB(curve(S.master)) + ': the drive into the limiter'};
+    const fxs = (pre, none) => ({t:mn ? pre + fxShort(S.mfx) : none, cls:mn ? 'cf' : 'e', title:mn ? 'Master FX: ' + fxList(S.mfx) : ''});
+    const mstc = 'mstc' + (mstOn() ? ' on' : '') + (mxc === 1 ? ' cur' : '');
+    const outL = {t:'OUT ', cls:'lb', title:'Master OUT: the master fader, after the limiter (FF = 0 dB, no boost). Its bar is on the meter beside it'};
+    const outV = {t:hx(mo), cls:'v' + (mxc === 2 ? ' cur' : ''), x:2, y:7, lfo:'vol:' + MT, title:'OUT ' + dB(curve(mo))};
+    // ONE ROW (owner, 29 Dec: "fit on one line below"): on the strips each control is a name over its value, in pairs (CSS lays them out column by column), with L / R beside them
+    if (ucm) L.push([{t:'MASTER', cls:'lb'}, mas, {t:'FX', cls:'lb'}, {...fxs('', '--'), t:mn ? fxShort(S.mfx).replace(' +', '+') : '--', cls:'mxfx ' + (mn ? 'cf' : 'e')}, {t:'AUTO', cls:'lb mxa', title:'AUTO MASTER'}, {t:mstOn() ? 'ON' : 'OFF', cls:mstc, x:1, y:7, title:'AUTO MASTER'}, outL, outV]);
+    else L.push([{t:'MASTER ', cls:'lb'}, mas, '  ', fxs('FX ', 'FX --'), '  ',
+      {t:'AUTO MASTER ' + (mstOn() ? 'ON' : 'OFF'), cls:mstc, x:1, y:7}, '  ', outL, outV]);
     for (const ch of ['L', 'R']) L.push([{t:ch + '   ', cls:'lb'}, {t:'', cls:'mm m1'}, {t:'', cls:'mm m2'}, {t:'', cls:'mm m3'}, {t:'', cls:'mm e'}, ' ', {t:'', cls:'mm lb'}]);
     grid.classList.toggle('mxn', FM && mixN > 18);   // (FOLDED MIXER: narrow columns give their meter cells less side space)
     if (FM) L.forEach((ln, i) => { ln.mx = i === 0 ? 'mxh' : i < 3 ? 'mxv' : i < 5 ? 'mxms' : i < 8 ? 'mxc' : i < 8 + MH ? 'mxm' : i === 8 + MH ? 'mxo' : 'mxlr'; });
@@ -39565,15 +39584,15 @@ function draw(){
 // for the meter cells' widths. Measured when the text size, skin or fonts change.
 let chwKey = '';
 function chwSet(){
-  const fm = document.body.classList.contains('fmob'), wide = typeof mxStrips !== 'undefined' && mxStrips, k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : wide ? '|s' + grid.clientWidth : ''); if (k === chwKey) return;
+  const fm = document.body.classList.contains('fmob'), wide = typeof mxStrips !== 'undefined' && mxStrips, lr = wide && masterEls.length ? masterEls[0].closest('.ln').clientWidth : 0, k = scr.style.fontSize + '|' + skin + '|' + tScale + (fm ? '|f' + innerWidth : wide ? '|s' + grid.clientWidth + ':' + lr : ''); if (k === chwKey) return;
   const ln = grid.querySelector(':scope > .ln'); if (!ln) return;
   const s = document.createElement('span'); s.textContent = '0000000000'; s.style.cssText = 'flex:none'; ln.append(s);
   const w = s.getBoundingClientRect().width / 10; s.remove();
   if (w > 0){ grid.style.setProperty('--chw', w.toFixed(3) + 'px'); chwKey = k;
     // (the folded line: the 2.9em label, the cells, six characters of peak, 4 px at the end)
-    // (the strips' L / R lines: the 30px-a-size label, the cells, ten characters of peak and CLIP)
+    // (the strips' L / R lines, beside the master row: a 1.6-character label, the cells, half a space and five of peak)
     mmW = fm ? Math.max(12, Math.floor((grid.clientWidth - 8 - 2.9 * parseFloat(getComputedStyle(grid).fontSize) - 6 * w) / w))
-      : wide ? Math.max(12, Math.floor((grid.clientWidth - 4 - 30 * (parseFloat(grid.style.getPropertyValue('--mxs')) || 1) - 11 * w) / w)) : MW; }
+      : wide ? Math.max(6, Math.floor((lr - 2 - 7.1 * w) / w)) : MW; }
 }
 try { document.fonts.addEventListener('loadingdone', () => { chwKey = ''; if (tv === 'mixer') chwSet(); }); } catch(e){}
 /* MIXER FADERS (owner, 24 Oct): a little bar over each track's meter at its fader level, on the meter's own scale (the
@@ -39650,8 +39669,10 @@ function mixOutBar(){
   const lnL = masterEls[0].closest('.ln'), lnR = masterEls[5].closest('.ln'); if (!lnL || !lnR) return;
   const a = masterEls[0].getBoundingClientRect(), tL = lnL.getBoundingClientRect(), bR = lnR.getBoundingClientRect();
   const cw = parseFloat(grid.style.getPropertyValue('--chw')) || parseFloat(getComputedStyle(lnL).fontSize) * 0.6;
+  const y0 = typeof mxStrips !== 'undefined' && mxStrips ? a.top : tL.top;   // (the strips: from the meter itself, not over the rule above its line)
+  const y1 = typeof mxStrips !== 'undefined' && mxStrips ? masterEls[5].getBoundingClientRect().bottom : bR.bottom;
   const x0 = a.left + ox, w = mmW * cw, mo = S.mout == null ? 255 : S.mout, x = moX(outDb(mo), x0, w);
-  Object.assign(b.style, {left:(x - 1.5).toFixed(1) + 'px', top:(tL.top + oy).toFixed(1) + 'px', height:(bR.bottom - tL.top).toFixed(1) + 'px'});
+  Object.assign(b.style, {left:(x - 1.5).toFixed(1) + 'px', top:(y0 + oy).toFixed(1) + 'px', height:(y1 - y0).toFixed(1) + 'px'});
   b.dataset.x0 = x0; b.dataset.w = w;
   b.title = 'Master OUT · ' + hx(mo) + ' · ' + dB(curve(mo)) + ' · the master fader, after the limiter · drag to change, double-click to type, Alt-click for 0 dB';
   b.classList.toggle('on', !!moDrag);
@@ -39741,7 +39762,7 @@ function paintMeters(){
         const e = masterEls[base + z]; if (e.textContent !== t){ e.textContent = t; e.style.width = 'calc(' + t.length + ' * var(--chw, 1ch))'; } });   // as wide as its cells (see .mt)
       { const e3 = masterEls[base + 3], t3 = '·'.repeat(Math.max(0, mmW - Math.ceil(f))); if (e3.textContent !== t3) e3.textContent = t3; }
       const pk = rt && rt.mpk && !hold ? rt.mpk[s] : 0;
-      { const e4 = masterEls[base + 4], t4 = pk > 0.00002 ? (20 * Math.log10(pk)).toFixed(1).padStart(5) + (pk >= 0.999 ? ' CLIP' : '') : '  −∞'; if (e4.textContent !== t4) e4.textContent = t4; }
+      { const e4 = masterEls[base + 4], t4 = pk > 0.00002 ? wide && pk >= 0.999 ? ' CLIP' : (20 * Math.log10(pk)).toFixed(1).padStart(5) + (pk >= 0.999 ? ' CLIP' : '') : '  −∞'; if (e4.textContent !== t4) e4.textContent = t4; }
     });
   }
   if (typeof fgdReady !== 'undefined' && fgdReady && fgdLv) fgdLevel(bs, hold, lv);   // ARRANGE DOCK: MIX shows the same levels
