@@ -26,7 +26,6 @@ for (const [name, o] of [['computer 1440x900', { width: 1440, height: 900 }], ['
       for (const t of [6, 32]) {
         const setup = async () => { await app(B.page, `(() => { const t = ${t}, A = t >= NT ? S.mfx : S.tfx[t]; A[0] = freshTfx('retrig'); A[1] = freshTfx('comp'); A[2] = freshTfx('eq'); go('fx'); cFxT = t; cFxS = 2; cs.fx.y = 3; draw(); return 1; })()`); await B.page.waitForTimeout(300); };
         await setup();
-        await app(B.page, 'grid.scrollTop = 0, 1');   // (a phone's open slot can have slot 1 scrolled off the top)
         const pos = await B.page.evaluate(() => { const s = [...document.querySelectorAll('#tGrid .lb[data-x][data-y="1"]')].find(e => e.offsetWidth); if (!s) return null; const r = s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
         assert.ok(pos, 'slot 1 row on screen');
         await B.page.mouse.click(pos[0], pos[1], { button: 'right' }); await B.page.waitForTimeout(250);
