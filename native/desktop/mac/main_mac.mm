@@ -191,6 +191,9 @@ static tpd::ShellCore* g_dropCore = nullptr;
 @interface TPDWebView : WKWebView
 @end
 @implementation TPDWebView
+// First open (owner, 30 Dec): an unsigned app opened from a download starts behind the system's "Open" dialog, so its window is not key. Without this the first click on the page (the welcome's
+// "Got it") only makes the window key and never reaches the page. With it the click does both, as in a DAW.
+- (BOOL)acceptsFirstMouse:(NSEvent*)e { return YES; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
   @try {
     if (g_dropCore) {

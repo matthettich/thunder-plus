@@ -142,6 +142,9 @@ if(THUNDER_BUILD_DESKTOP_TESTS)
   add_dependencies(test_desktop_desktop_api test_desktop_render_session)   # n1/native-render: built with desktop_api, so the Mac / Windows jobs (which build test targets by name) run it too
   # N1 dry_presets: a dry note against the same factory pad in a song (fixtures made from index.html by tools/dry-presets-dump.mjs). Linux only: it needs node and compares the core with itself.
   find_program(NODE_EXE node)
+  if(NODE_EXE)   # the Mac shell's WKWebView shims (js/wk_shims.js): shim 2, the first worklet module never registers while its context runs (owner's first-open freeze, 30 Dec). Plain node, any OS.
+    add_test(NAME desktop_wk_shims COMMAND ${NODE_EXE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_wk_shims.mjs)
+  endif()
   if(NODE_EXE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_desktop_dry_presets tests/test_dry_presets.cpp)
     target_link_libraries(test_desktop_dry_presets PRIVATE thunder_desktop_shared)
