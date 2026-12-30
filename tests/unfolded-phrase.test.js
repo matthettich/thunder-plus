@@ -120,8 +120,8 @@ test('a saved Arrange width wins and survives a reload; dragging leaves the text
     await t.p.mouse.click(x, y); await t.p.waitForTimeout(100); await t.p.mouse.click(x, y); await t.wait(1200);
     const back = await read(t.p); assert.equal(back.arr, auto.arr); assert.equal(back.fs, auto.fs);
     await drag(200); const max = await read(t.p); assert.equal(max.scr[2] - max.scr[0] <= 172, true, 'the widest Arrange leaves the column about 168 px'); assert.equal(max.fs, auto.fs);
-    const bt = await t.p.evaluate(() => { const c = document.getElementById('tScr').getBoundingClientRect(); return [...document.querySelectorAll('.tscr .thl .ufzm button, .tscr .thl .pvseg button')].map(e => { const b = e.getBoundingClientRect(); return e === document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) && b.right <= c.right; }); });
-    assert.deepEqual(bt, [true, true, true, true], 'A\u2212 A+ PHR PAT still on screen');
+    const bt = await t.p.evaluate(() => { const c = document.getElementById('tScr').getBoundingClientRect(); return [...document.querySelectorAll('.tscr .thl .ufzm button, .tscr .thl .pvseg button')].map(e => { const b = e.getBoundingClientRect(); return !e.offsetParent ? 'hidden' : e === document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) && b.right <= c.right; }); });
+    assert.deepEqual(bt, [true, true, 'hidden', 'hidden'], 'A\u2212 A+ still on screen; PHR | PAT hidden rather than on a second row (owner, 29 Dec)');
     assert.deepEqual(t.errors(), []);
   } finally { await t.B.close(); }
 });

@@ -137,6 +137,12 @@ function sparse(j, seed, b, pool, dens = 0.35, sw = 66) {
   for (const y of [0, 9]) S.song[y][2] = S.chains.findIndex(c => c && c[0] && c[0][0] >= 0);   // (the rows the cases start on)
   if (pool) sprinkle(j, seed + 1000, pool, dens);
 }
+// 8ths and LPB (beta #1095): each phrase gets its own LPB (0: the song's) with chance pp, and every LPB command a value from 0-16 (cmd: 1); the song's LPB too
+function lpbMix(j, seed, cmd, pp) {
+  const S = j.song, R = rng(seed), L = [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16], LPBc = FXC.indexOf('LPB'); S.lpb = [2, 3, 4, 5, 8, 12, 16][Math.floor(R() * 7)];
+  S.plpb = S.plpb.map(() => R() < pp ? L[1 + Math.floor(R() * (L.length - 1))] : 0);
+  if (cmd) S.phrases.forEach(ph => { if (Array.isArray(ph)) ph.forEach(r => { if (Array.isArray(r)) for (const k of [6, 8, 10]) if (r[k] === LPBc) r[k + 1] = L[Math.floor(R() * L.length)]; }); });
+}
 const FLOW = ['LPB', 'PUL', 'HLD', 'DIR', 'GTO', 'HOP', 'TPO', 'PDL', 'TIC', 'SED', 'TCH', 'CHA', 'NTH'];
 
 // MOD build 4: the master column's own phrase (its own copies, other columns keep theirs) with LS1-LS3 and LD1 on rows spread over the phrase: the master's LFOs (S.perf.lfo[32]) follow
@@ -247,6 +253,13 @@ const CASES = [
   mk('x-swing8-mid', j => { sparse(j, 253, 1, ['NUD', 'DEL', 'RET', 'GRV', 'KIL', 'OFF'], 0.4); }, { opt: { row: 9, once: false }, max: 1500 }),
   mk('x-swing8-loop', j => { sparse(j, 254, 1, ['PUL', 'HLD', 'DIR'], 0.15); }, { opt: { row: 1, loop: { y0: 1, y1: 6 }, once: false, live: true }, max: 1500 }),
   mk('x-swing8-phrase-loop', j => { sparse(j, 255, 1, null); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 15; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, loop: { y0: 2, y1: 11 } }, max: 300 }),
+  // SWING NOTE 8ths FOLLOW THE LPB (beta #1095, 29 Dec): half a beat long, half short at the song's LPB 2, 3, 4, 5, 8, 12, 16, each phrase its own LPB, LPB commands inside a beat (values 0-16)
+  ...[2, 3, 4, 5, 8, 12, 16].map(l => mk('x-swing8-lpb' + l, j => { sparse(j, 260 + l, 1, ['PUL', 'HLD', 'DIR', 'GTO'], 0.12); j.song.lpb = l; j.song.plpb = j.song.plpb.map(() => 0); }, { opt: { once: false }, max: 1500 })),
+  mk('x-swing8-plpb', j => { sparse(j, 281, 1, null); lpbMix(j, 282, 0, 1); }, { opt: { once: false }, max: 2000 }),
+  mk('x-swing8-lpbcmd', j => { sparse(j, 283, 1, ['LPB', 'LPB', 'LPB', 'PUL', 'HLD', 'TPO'], 0.4); lpbMix(j, 284, 1, 0.5); }, { opt: { once: false }, max: 2500 }),
+  mk('x-swing8-lpbcmd-live', j => { sparse(j, 285, 1, ['LPB', 'LPB', ...FLOW], 0.4, 75); lpbMix(j, 286, 1, 0.5); }, { opt: { once: false, live: true }, max: 2500 }),
+  mk('x-swing8-lpbcmd-sect', j => { sparse(j, 287, 1, ['LPB', 'LPB', 'HLD', 'DIR'], 0.4); lpbMix(j, 288, 1, 0.7); j.song.chains[0] = [[1, 0], [2, 0], [5, 0], [9, 0]]; }, { mode: 'sect', opt: { sect: 0, track: 0, once: false, loop: { y0: 1, y1: 2 } }, max: 400 }),
+  mk('x-swing8-lpbcmd-phrase', j => { sparse(j, 289, 1, ['LPB', 'LPB', 'PUL'], 0.5); lpbMix(j, 290, 1, 0.7); j.song.phrases[9] = j.song.phrases.reduce((a, p) => p && p.filter(r => r[0] >= 0).length > a.filter(r => r[0] >= 0).length ? p : a, []); j.song.plen[9] = 13; }, { mode: 'phrase', opt: { phrase: 9, track: 0, once: false, loop: { y0: 3, y1: 10 } }, max: 400 }),
   // THE BEAT CLOCK ACROSS A TPO (web S5, 28 Dec): the beat events, the LFOs and the FREE clock count each stretch at the tempo its step was timed with
   mk('x-tpo-beat', j => { lfoB2(j, 4, 301, 0.3); sprinkle(j, 302, ['TPO', 'TPO', 'TPO', 'LPB', 'PDL'], 0.4); }, { opt: { once: false }, max: 2000 }),
   mk('x-tpo-free-live', j => { lfoB3(j, 8, 303); sprinkle(j, 304, ['TPO', 'TPO', 'RLF', 'LD1'], 0.5); }, { opt: { once: false, live: true, freeBt: 3.25 }, max: 2000 }),

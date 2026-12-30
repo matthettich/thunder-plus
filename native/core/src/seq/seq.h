@@ -294,6 +294,7 @@ class Seq {
   int emptyLen() const;
   int plpbOf(int id) const;
   double swingLines(const Tr& T, int t, int n, double sw, int h) const;
+  double swing8(Tr& T, int t, int n, double sw, int l) const;   // SWING NOTE 8ths: updates T.s8l / s8o / s8d
   void settle(Tr& T, int t);
   void wake(double rel);
   void chaseChance(int row);
