@@ -20783,15 +20783,18 @@ var animOn = (() => { try { return localStorage.getItem('thunderplus-anim-v1') !
 /* ARRANGE ANIMATIONS (build 885, owner: "that detail feels very professional … make it so we can disable any of them"): one switch each (thunderplus-anim-<name>-v1, ON unless '0'),
    all under ANIMATIONS (animOn, the master). A switch that is off runs none of its code. All motion is Web Animations on transform / opacity, run by the compositor: no frame loop of
    its own, no layout reads while playing, and nothing written on the Tracker, body or root. Nothing in LOW POWER, with reduced motion or while the screen is hidden. */
-var ANK = ['fill', 'mute', 'bus', 'dot', 'loop', 'fx'];
-var anSw = (() => { const o = {}; for (const k of ['fill', 'mute', 'bus', 'dot', 'loop', 'fx']){ try { o[k] = localStorage.getItem('thunderplus-anim-' + k + '-v1') !== '0'; } catch(e){ o[k] = true; } } return o; })();
+var ANK = ['fill', 'mute', 'bus', 'dot', 'loop', 'fx', 'dogs', 'rainbow'];
+var anSw = (() => { const o = {}; for (const k of ['fill', 'mute', 'bus', 'dot', 'loop', 'fx', 'dogs', 'rainbow']){ try { o[k] = localStorage.getItem('thunderplus-anim-' + k + '-v1') !== '0'; } catch(e){ o[k] = true; } } return o; })();
 var anSwOn = k => animOn && anSw[k];   // the switch (and the master)
 var anOffNote = () => animOn ? '' : ' (All animations is off)';
 var anRM = matchMedia('(prefers-reduced-motion: reduce)');
 var anOn = k => anSwOn(k) && !lpOn && !document.hidden && !anRM.matches && typeof Element.prototype.animate === 'function';   // may it move now
 function anSet(k, on){
   anSw[k] = !!on; try { localStorage.setItem('thunderplus-anim-' + k + '-v1', on ? '1' : '0'); } catch(e){ tpLog('animation setting not saved', e); }
-  anRefresh(); draw();
+  anRefresh();
+  if (k === 'dogs') try { stageLayout(); } catch(e){ tpLog('animation dogs', e); }
+  if (k === 'rainbow') try { rbWheel(); } catch(e){ tpLog('animation rainbow', e); }
+  draw();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) anStop(); else try { arrBoxKey = ''; } catch(e){} });
 function anRefresh(){   // a switch changed: what is on screen goes, and what is measured or built once is done again
@@ -20971,14 +20974,14 @@ function setAnim(on, say){
 function rbWheel(){
   const de = document.documentElement;
   clearInterval(rbT); rbT = 0; de.style.removeProperty('filter'); de.style.removeProperty('--rbo');
-  if (skin !== 'rainbowdyn' || animOn === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (skin !== 'rainbowdyn' || animOn === false || (anSw && anSw.rainbow === false) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   rbT0 = performance.now(); if (!document.hidden) rbRun();
 }
 // BATTERY (8 Nov): no timer at all while the app is hidden (it only skipped the write before); the colours carry on from the same
 // place when it comes back, as the phase is read from the clock.
 var rbT0;   // var, no initialiser: rbWheel() may run before this line
 function rbRun(){ const de = document.documentElement; clearInterval(rbT); rbT = setInterval(() => { de.style.setProperty('--rbo', ((performance.now() - rbT0) * 0.018 % 360).toFixed(1) + 'deg'); }, 100); }
-document.addEventListener('visibilitychange', () => { if (skin !== 'rainbowdyn' || animOn === false || !rbT0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return; if (document.hidden){ clearInterval(rbT); rbT = 0; } else if (!rbT) rbRun(); });
+document.addEventListener('visibilitychange', () => { if (skin !== 'rainbowdyn' || animOn === false || (anSw && anSw.rainbow === false) || !rbT0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return; if (document.hidden){ clearInterval(rbT); rbT = 0; } else if (!rbT) rbRun(); });
 // MATRIX TABS (owner, 31 Oct): in the Matrix skins the screen tabs (Tracker … Chains) end where the tracker's tabs below
 // (… PROJECT) do: their buttons share out the difference. Other skins, or a gap too big to be the same row of tabs: as is.
 function alignTabs(){
@@ -35191,12 +35194,17 @@ function projRows(){
       info:() => 'Big screens: the space beside the grid. BY SCREEN: the dogs dance on Song and Project; Sect previews the phrase; Phrase shows a piano lighting the notes playing; Inst its waveform; Mixer the master spectrum (on a computer it is the SPECTRUM column at the Mixer\'s right, opened and closed there); FX the effects chain. DOGS: the dogs everywhere. OFF: empty'},
     {l:'ANIMATIONS', ck:'All animations', get:() => animOn ? 1 : 0, set:v => setAnim(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
       info:() => 'The master switch. OFF: the dancing dogs, the Simple rainbow dynamic skin’s moving colours and every animation below are off, and none of their work runs. Meters, scopes, playheads and the piano stay. You can also right-click (or long press) the dogs or an FX bar effect and choose Hide animations'},
+    {l:'DANCING DOGS', ck:'Show the dancing dogs', get:() => anSw.dogs ? 1 : 0, set:v => anSet('dogs', !!v), min:0, max:1, tog:true, d:1, fmt:onOff,
+      info:() => 'The dogs beside the Song, Project and Phrase screens and under the FX chain. Side picture and Phrase screen picture set where (both start off on phones), and they need free room beside the grid' + anOffNote()},
+    {l:'PHRASE PICTURE', opts:true, get:() => PHS.indexOf(phStage), set:v => setPhStage(PHS[v]), min:0, max:PHS.length - 1, d:PHS.indexOf(phStageDef()), fmt:v => ['DANCE', 'DRUM', 'KEYS', 'HIDE'][v],
+      info:() => 'Beside the phrase (the same as DANCE · DRUM · KEYS · HIDE there): dancing dogs, dogs on a kit and bongos, a piano, or nothing. Needs Side picture on Auto' + (anSwOn('dogs') ? '' : '. The dogs are off, so the piano stands in for them')},
     {l:'PLAYING BLOCK FILL', ck:'Fill the playing blocks', get:() => anSw.fill ? 1 : 0, set:v => anSet('fill', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange and Song: the block that is playing fills from top to bottom with its pattern’s progress' + anOffNote()},
     {l:'MUTE SHUTTER', ck:'Wipe on mute', get:() => anSw.mute ? 1 : 0, set:v => anSet('mute', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Muting or unmuting a block or a track wipes across its cells in Arrange' + anOffNote()},
     {l:'BUS PULSE', ck:'Pulse to the bus', get:() => anSw.bus ? 1 : 0, set:v => anSet('bus', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'When a track that feeds a bus or send plays a note, a small pulse runs from its column to the bus’s line in Arrange' + anOffNote()},
     {l:'LIVE DOT', ck:'Dot on the sounding shape', get:() => anSw.dot ? 1 : 0, set:v => anSet('dot', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Synth page: a dot runs along the pad’s waveform as it sounds. MOD: the dot of a note-triggered LFO starts again on each note' + anOffNote()},
     {l:'LOOP FLICK', ck:'Flick when the loop wraps', get:() => anSw.loop ? 1 : 0, set:v => anSet('loop', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'Arrange: the edges of the looped rows flick each time playback goes back to the top of the loop' + anOffNote()},
     {l:'EFFECT PICTURES', ck:'Moving pictures on effects', get:() => anSw.fx ? 1 : 0, set:v => anSet('fx', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'The animations on the FX bar’s effects and in the Arrange dock' + anOffNote()},
+    {l:'RAINBOW DRIFT', ck:'Moving colours on Simple rainbow dynamic', get:() => anSw.rainbow ? 1 : 0, set:v => anSet('rainbow', !!v), min:0, max:1, tog:true, d:1, fmt:onOff, info:() => 'The Simple rainbow dynamic skin’s colours slowly turn. Off holds them still' + anOffNote()},
     // REC, METRONOME AND COUNT-IN (kept on this device, like the rows above)
     {l:'METRONOME', sec:'Record & play', gap:true, opts:true, get:() => recS.met, set:v => setMet(v), min:0, max:2, d:1, fmt:v => ['OFF', 'WHILE RECORDING', 'ALWAYS'][v],
       info:() => 'A click on every beat, higher on the first of the bar (CLICK on the top strip, Alt+M). WHILE RECORDING: only with REC on'},
@@ -39432,7 +39440,11 @@ function draw(){
     if (E.dataset.t !== sub){ E.dataset.t = sub; E.title = m ? sub + (tv === 'phrase' && !COARSE_PT ? ' · double-click to name the track' : '') : '';
       if (m) E.replaceChildren(el('span', 'lfull', sub), el('span', 'lmid', 'TRACK ' + m[1] + (nm ? ' ' + nm : '')), el('span', 'lshort', nm ? m[1] + ' ' + nm : 'T' + m[1])); else E.textContent = sub; } }
   queueMicrotask(thdFit);   // TITLE LINE FIT (after the switches beside it are set)
-  { const e = $('tInfo'), s = tv === 'phrase' && pvActive() ? pvInfo() : info(); if (e.textContent !== s) e.textContent = s; }   // PATTERN VIEW: the track and phrase first
+  // ARRANGE HAS THE KEYS (30 Dec, owner, Windows: meters, playhead and dogs choppy with the focus in Arrange beside Phrase): apAfterDraw gives the info and hint
+  // lines, the lit tab and the command row the Song screen's (apSongLines); this redraw writes those already (apK), so they no longer flip to Phrase's and back
+  // on every redraw (each flip laid the screen out again, and the hint was fitted twice). (No apOk here: it measures Arrange mid-redraw; apAfterDraw checks it and redraws.)
+  const apK = apReady && !apHold && !!apF;
+  if (!apK){ const e = $('tInfo'), s = tv === 'phrase' && pvActive() ? pvInfo() : info(); if (e.textContent !== s) e.textContent = s; }   // PATTERN VIEW: the track and phrase first
   let hintTxt = (tv === 'song' && !sectsOn) ? (inMode === 'keys' ? HINTK.songP : HINT.songP) : (inMode === 'keys' ? HINTK : HINT)[tv];
   if (tv === 'phrase' && inMode !== 'keys' && !patNavOn) hintTxt = hintTxt.replace('ALT+arrows go to phrase', 'ALT+▲▼ page');
   if (tv === 'song' && inMode !== 'keys' && !patNavOn) hintTxt = songHintOld(hintTxt);   // PATTERN NAV off: the old ALT keys
@@ -39445,7 +39457,7 @@ function draw(){
   if (tv === 'phrase' && busTrack(cTrack)) hintTxt = 'BUS: FX commands only · ' + (hasNotes(S.phrases[cPhrase]) ? 'old notes are silent (Del clears) · ' : '')
     + (inMode === 'keys' ? 'letters pick a command · Shift+Space plays it with its tracks' : 'EDIT on FX picks a command · SHIFT+PLAY plays it with its tracks');   // BUS FX ONLY
   { const h = $('tHint'), txt = (tv === 'phrase' && !masterP ? 'NOW ' + curS() + (inMode === 'keys' ? ' · oct ' + kOct + ' · step ' + kStep : '') + ' · ' : '') + hintTxt;
-    hintFit(h, txt); }
+    if (!apK) hintFit(h, txt); }
   // The fit check comes after the title, info and hint lines have this screen's text (19 Oct): before, it measured with
   // the previous screen's lines, so entering the Mixer left it a few px too big and the first cursor move shrank it.
   const lsig = [tv, gh.length, scr.style.fontSize, tScale, innerWidth, innerHeight, arrW, sideOn, inlOn, stage].join('|');
@@ -39464,8 +39476,8 @@ function draw(){
   drawPat();
   $('tOct').hidden = !km; setText($('tOctN'), kOct); if (patMode !== km){ patMode = km; patFit(); }
   if (km) drawKeypad();
-  document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
-  document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === tv));
+  document.querySelectorAll('#tTabs button').forEach(b => b.classList.toggle('on', b.dataset.v === (apK ? 'song' : tv)));
+  document.querySelectorAll('#tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (apK ? 'song' : tv)));
   if (lpW){ if (tp.on) lpW.seen = true; else if (lpW.seen) lpRestore(); }   // LOOP PLAY ended: LOOP back as it was
   if (lsLock && !loopSel) lsLock = false;   // (LOOP SEL is a state, build 760: STOP leaves it; only turning it off ends the lock)
   $('kPlay').classList.toggle('on', tp.on);
@@ -39494,9 +39506,9 @@ function draw(){
     const pc = {}; i = 0; for (const k of ['up', 'left', 'down', 'right', 'xposeUp', 'xposeDn', 'shift', 'play', 'loop', 'opt', 'edit', 'gen', 'mute', 'solo']) pc[k] = TCV[seq[i++ % seq.length]];
     const g = Object.keys(pc).reverse().find(k => pc[k] === TCV.phrase && k !== 'play'); if (g && pc.play !== TCV.phrase){ pc[g] = pc.play; pc.play = TCV.phrase; }
     for (const k in pc){ const b = $('tPad').querySelector(`.k[data-b=${k}]`); if (b) b.style.setProperty('--sh', pc[k]); } }
-  $('tCmd').querySelectorAll('[data-c="b:-16"],[data-c="b:16"]').forEach(b => b.hidden = onSong);
-  $('tCmd').querySelectorAll('[data-c="b:-1"],[data-c="b:1"],[data-c=prev],[data-c=next]').forEach(b => b.hidden = false);   // Arrange's row hides them (apSongLines)
-  $('tCmd').querySelectorAll('[data-c=uniq],[data-c=clone],[data-c=cldn],[data-c=mpat]').forEach(b => b.hidden = !onSong); $('tCmd').classList.toggle('song', onSong);    // CLN's narrow-screen hiding is in the CSS (.tcmd)
+  $('tCmd').querySelectorAll('[data-c="b:-16"],[data-c="b:16"]').forEach(b => b.hidden = onSong || !!apK);
+  $('tCmd').querySelectorAll('[data-c="b:-1"],[data-c="b:1"],[data-c=prev],[data-c=next]').forEach(b => b.hidden = !!apK);   // Arrange's row hides them (apSongLines)
+  $('tCmd').querySelectorAll('[data-c=uniq],[data-c=clone],[data-c=cldn],[data-c=mpat]').forEach(b => b.hidden = !(onSong || apK)); $('tCmd').classList.toggle('song', onSong || !!apK);    // CLN's narrow-screen hiding is in the CSS (.tcmd)
   const selB = $('tCmd').querySelector('[data-c=sel]'); if (selB) selB.classList.toggle('on', !!selA);
   { const e = $('tState'), h = tp.on ? ico('play') + 'PLAYING ' + VNAME[tp.mode] : rendering ? ico('render') + 'RENDERING' : ico('stop') + 'STOPPED'; if (e._h !== h){ e._h = h; e.innerHTML = h; } }
   setText($('tBpm'), (tp.on ? bpmTxt(tp.bpm) : S.bpm) + ' BPM · ' + (tp.on ? tp.tks : S.ticks || TICKS) + ' TICKS' + (S.swing > 50 ? ' · SWING ' + S.swing + '%' : ''));
@@ -39720,7 +39732,7 @@ const phStageDef = () => smallScr() ? 'hide' : 'keys';
 let phStage = (() => { try { const v = localStorage.getItem(PHSK); return PHS.includes(v) ? v : phStageDef(); } catch(e){ return phStageDef(); } })();
 function setPhStage(v){ phStage = PHS.includes(v) ? v : 'keys'; try { localStorage.setItem(PHSK, phStage); } catch(e){} stageLayout(); }
 const stageKind0 = () => stage === 'dogs' ? 'dogs' : tv === 'song' && SX.peek && asongOn() ? 'peek' /* SONG EXTRAS */ : tv === 'phrase' && masterView() ? 'chain' : tv === 'phrase' ? ({dance:'dogs', drum:'drum', keys:'piano', hide:''})[phStage] : ({song:'dogs', project:'dogs', mod:'dogs', sect:'preview', phrase:'piano', inst:'wave', mixer:'spec', fx:'chain'})[tv] || 'dogs';
-const stageKind = () => { const k = stageKind0(); return animOn || (k !== 'dogs' && k !== 'drum') ? k : tv === 'phrase' ? 'piano' : ''; };   // ANIMATIONS OFF: no dogs (the Phrase screen's piano takes their place)
+const stageKind = () => { const k = stageKind0(); return anSwOn('dogs') || (k !== 'dogs' && k !== 'drum') ? k : tv === 'phrase' ? 'piano' : ''; };   // ANIMATIONS or DANCING DOGS off: no dogs (the Phrase screen's piano takes their place)
 let stgFxDogs = false;   // the dogs under the FX screen's signal chain (stageLayout)
 let stgKindNow = '', stgSig = '', stgReq = '';   // stgReq: what the last layout was asked for
 // It sits in the space to the right of the grid's text, the grid's height, when that space is big enough.
@@ -39777,7 +39789,7 @@ function stageLayout(){
   Object.assign(box.style, {left:left + 'px', top:top + 'px', width:w + 'px', height:h + 'px'});
   const dg = kind === 'dogs' || kind === 'drum';
   // (24 Dec, design step 6) computer, FX screen, no effect's controls open (the cursor's slot is empty): the dogs under the chain, when animations are on and there is height for both
-  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && animOn && h >= 360 && !(A && A[cFxS]) && fxDogsRoom(A, w, h); }
+  { const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; stgFxDogs = kind === 'chain' && tv === 'fx' && !isMobile() && anSwOn('dogs') && h >= 360 && !(A && A[cFxS]) && fxDogsRoom(A, w, h); }
   $('tStageDogs').hidden = !dg && !stgFxDogs; box.classList.toggle('fxd', stgFxDogs); $('tStagePh').hidden = dg || kind === 'peek';
   $('tStagePk').hidden = kind !== 'peek'; box.classList.toggle('peek', kind === 'peek'); box.setAttribute('aria-hidden', String(kind !== 'peek')); sxStageSwitch(kind); sxPkSig = '';   // SONG EXTRAS
   box.classList.toggle('piano', kind === 'piano'); box.classList.toggle('dogk', dg);
@@ -44206,7 +44218,10 @@ const frameIdle = () => !tp.on && !rendering && performance.now() - audioWake > 
    - playTick: when what the screen shows has not changed since the last full redraw the frame made (the cursors, the phrase, the tempo...: plStamp), the
      playhead is moved in place: the playing-row marks (Sect, Phrase, Pattern view's gutter and per-track bands) and Arrange's blocks (drawArr, which has its own
      rate on a touch screen); the Mixer, Inst, FX, MOD and Project show nothing of the playhead, so nothing is drawn for a row. Song and Arrange as the Song screen
-     (their grid text carries the playing row) and every screen with a selection, a drag, Arrange focus or paging in progress take the full redraw as before.
+     (their grid text carries the playing row) and every screen with a selection, a drag or paging in progress take the full redraw as before.
+   - ARRANGE HAS THE KEYS (30 Dec, owner, Windows: meters, playhead and dogs choppy with Phrase showing and the focus in Arrange or its dock): that took the full redraw
+     too, every row (the screen, Arrange, the song lines under it: ~4x the work a second). Now it moves the playhead in place like the rest (who has the keys, apF,
+     is in the stamp already); an Arrange selection (apSel) still takes the full redraw.
    - The window's size is in the stamp (vpW, vpH: a refit draws it), but not while the window is being resized (rzOn): a drag changed it every event and every playhead step drew the whole screen again (build 676).
    - A full redraw still runs when the stamp differs (the cursor or page moved: FOLLOW, an edit that moved it) and at least every PL_BEAT ms, so anything that
      changed without its own redraw is picked up within half a second. Anything the user does draws at once (it never comes through here), and STOP / PLAY draw.
@@ -44223,7 +44238,7 @@ function playTick(){
   else { playDraw = true; try { draw(); } finally { playDraw = false; } plBase = {t:now, sig:plStamp(), sigN:plStamp(true)}; }
 }
 function playLite(now){
-  if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apF || selA || sdrag || drag || arrFast || arrSoon) return false;
+  if (!plBase || now - plBase.t > PL_BEAT || view !== 'tracker' || apHold || apSel || selA || sdrag || drag || arrFast || arrSoon) return false;
   if (!(tv === 'sect' || tv === 'phrase' || tv === 'inst' || tv === 'mixer' || tv === 'fx' || tv === 'mod' || tv === 'project')) return false;
   if (rzOn ? plStamp(true) !== plBase.sigN : plStamp() !== plBase.sig) return false;   // WINDOW RESIZE (build 676): the window's size changing is the refit's to draw (it runs every RZ_GAP ms, and once more at the end), not every playhead step's
   const P = tp.on ? posNow() : null, rows = test => { const q = new Set(); if (P) P.forEach(p => { const r = p && test(p); if (r != null) q.add(r); }); return q; };
@@ -45679,13 +45694,13 @@ function apArrGo(y, t){
 // lines under the screen while the song has the keys, Arrange's footer and the strip.
 function apAfterDraw(){
   if (!apReady || apHold) return;
-  if (apF && !apOk(apF)){ apF = null; apSel = null; }
+  if (apF && !apOk(apF)){ apF = null; apSel = null; draw(); return; }   // (this redraw gave the lines the Song screen's words: apK)
   if (arrBack && !arrBackLive()) arrBack = null;   /* ARRANGE JUMP AND BACK: the keys left Arrange another way (a block opened, a tab): no back */
   if (apF && apFollow()){ draw(); return; }
   const B = document.body.classList, arrOk = apArrOk();
   B.toggle('apf', !!apF); B.toggle('apfa', apF === 'arr'); B.toggle('apfs', apF === 'strip');
   apPinB.hidden = !arrOk; arrEl.classList.toggle('appinv', arrOk); apPinB.classList.toggle('on', apPin); apPinB.setAttribute('aria-pressed', String(apPin));
-  apTagEl.hidden = !apF; if (apF) apTagEl.textContent = apPin ? 'PINNED' : 'FOLLOWS';
+  apTagEl.hidden = !apF; if (apF) setText(apTagEl, apPin ? 'PINNED' : 'FOLLOWS');
   queueMicrotask(thdFit);   // TITLE LINE FIT: the tag takes room on the line
   // The song has the keys: its tab is the lit one (draw() lit PHRASE, the screen underneath).
   if (apF) document.querySelectorAll('#tTabs [data-v], #tMap [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === 'song'));
@@ -45715,7 +45730,7 @@ function hintFit(h, txt){
 // and, in KEYS mode, its keypad (hex).
 function apSongLines(){
   const keys = inMode === 'keys';
-  $('tInfo').textContent = (apF === 'arr' ? 'ARRANGE · ' : 'SONG STRIP · ') + apAsSong(info);
+  setText($('tInfo'), (apF === 'arr' ? 'ARRANGE · ' : 'SONG STRIP · ') + apAsSong(info));
   // Beside Phrase, ▶ opens the block as on the Song screen (the nav wrapper), so the Song screen's words stand.
   apHint(((t => keys || patNavOn ? t : songHintOld(t))((keys ? HINTK : HINT)[sectsOn ? 'song' : 'songP'])).replace(/(SHIFT|Shift|Ctrl|Alt)\+(▶|→) open( phrase)?/, m => apHost === 'phrase' ? m : (keys ? 'Alt+→' : 'SHIFT+▶') + ' back to ' + VNAME[apHost])
     + (arrBack && arrBack.kind === 'side' ? ' · Alt+A or Esc: back to exactly where you were' : '') + (apHost !== 'phrase' ? ' · Esc or a ' + (coarse ? 'tap' : 'click') + ' on the screen: back to ' + VNAME[apHost] : apPin ? ' · PINNED: the phrase stays' : ' · the phrase follows the song cursor'));
@@ -46702,9 +46717,13 @@ const SHEETS = {
     ['Song screen', ['SECT', 'SECTIONS', 'SECTIONS BESIDE PHRASE', 'CLASSIC SONG', 'SONG PEEK']],
     ['Phrase screen', ['SIMPLE PHRASE', 'NEIGHBORS', 'PATTERN VIEW', 'ARRANGE FOCUS', 'SONG STRIP', 'PLAYHEAD OFFSET', 'ROW COLOR IN PATTERN', 'PATTERN TEXT', 'FIT PATTERN ROWS', 'ARRANGE LOOK-AHEAD']],
     ['Look', ['skin', 'SCREEN', 'STEP NUMBERS']],
-    ['Animations', ['ANIMATIONS', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES']],
+    ['Animations', ['ANIMATIONS', 'DANCING DOGS', 'PHRASE PICTURE', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK', 'EFFECT PICTURES', 'RAINBOW DRIFT']],
     ['Hints', ['KEY HINTS', 'MENU HELP', 'POP-UP MESSAGES']]]},
 };
+// ANIMATIONS LISTS EVERY ANIMATION SETTING (owner, 30 Dec): what a sheet's group shows when it is more than the rows at home there.
+// The rows borrowed here keep their own home too (Screen › Panels, Screen › Song screen, App › Battery).
+const SHEET_SHOWN = {'Animations':['ANIMATIONS', 'DANCING DOGS', 'STAGE', 'PHRASE PICTURE', 'SONG PEEK', 'PLAYING BLOCK FILL', 'MUTE SHUTTER', 'BUS PULSE', 'LIVE DOT', 'LOOP FLICK',
+  'EFFECT PICTURES', 'RAINBOW DRIFT', 'METER ANIMATION QUALITY', 'LOW POWER DISPLAY']};
 // The top of the menu (on a computer: View has the first two, Settings the other three).
 const SHEET_QUICK = ['TEXT SIZE', 'SIMPLE PHRASE', 'FOLLOW', 'PHRASE ON STOP', 'ARRANGE ON STOP', 'MONO TRACKS', 'POLY TRACKS'];   // (19 Nov, owner: FOLLOW sits directly above PHRASE ON STOP and ARRANGE ON STOP)
 const QUICK_VIEW = ['TEXT SIZE', 'SIMPLE PHRASE'];
@@ -46731,7 +46750,7 @@ const MENU_NAMES = {
   'LPB':'Lines per beat', 'TICKS':'Ticks per step', 'PATTERN LEN':'New phrase length', '› ALL PHRASES TO':'Set every phrase to {n} rows',
   'LOW POWER DISPLAY':'Battery saver display', 'ARRANGE LOOK-AHEAD':'Arrange page-turn',
   'POP-UP MESSAGES':'Messages', 'MENU HELP':'Show help under settings', 'ANIMATIONS':'All animations',
-  'SCREEN':'Screen colour', 'BOTTOM':'Bottom of the screen', 'BOTTOM BAR':'Bottom panel style',
+  'SCREEN':'Screen colour', 'PHRASE PICTURE':'Phrase screen picture', 'RAINBOW DRIFT':'Rainbow colour drift', 'BOTTOM':'Bottom of the screen', 'BOTTOM BAR':'Bottom panel style',
 };
 // Menu-only value text (key: projRows label, then the value as the tracker shows it).
 const MENU_VALUES = {
@@ -46739,6 +46758,7 @@ const MENU_VALUES = {
   'BOTTOM BAR':{'FX':'Effects', 'CLASSIC':'Classic'},
   'COMMAND BAR':{'OFF':'Off', 'THIN':'One line', 'BIG':'Big'},
   'STAGE':{'BY SCREEN':'Auto', 'DOGS':'Dogs', 'OFF':'Off'},
+  'PHRASE PICTURE':{'DANCE':'Dancing dogs', 'DRUM':'Drumming dogs', 'KEYS':'Piano', 'HIDE':'Nothing'},
   'PHRASE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
   'ARRANGE ON STOP':{'PLAYHEAD':'To playhead', 'STAYS':'Stays'},
   'FOLLOW':{'OFF':'Off', 'PATTERN':'Phrases', 'ON':'Full'},   // (build 730, owner 3 Dec: "Pages" reads as "Phrases")
@@ -46780,17 +46800,19 @@ function setSheet(kind){
   const render = () => {
     const keep = list.scrollTop; list.replaceChildren(); const R = rowsByKey(), f = q.value.trim().toLowerCase();
     if (f){ let n = 0;
+      const seen = new Set();   // a row shown in two groups is found once
       for (const [gn, keys] of K.groups){ if (!Array.isArray(keys)) continue;
-        const hits = keys.map(k => R.get(k)).filter(r => r && gsHit(r, f));   // (the menu name and the tracker's name both find a row)
+        const hits = (SHEET_SHOWN[gn] || keys).map(k => R.get(k)).filter(r => r && gsHit(r, f)).filter(r => !seen.has(r) && seen.add(r));   // (the menu name and the tracker's name both find a row)
         if (!hits.length) continue; const g = el('div', 'ssg'); g.append(el('h3', null, gn)); for (const r of hits) g.append(tsetRow(r)); list.append(g); n += hits.length; }
       if (!n) list.append(el('div', 'pempty', 'Nothing matches “' + q.value.trim() + '”.'));
       return; }
     K.groups.forEach(([gn, keys], gi) => {
       const open = gi === sheetGrp[kind], c = el('button', 'pcat' + (open ? ' open' : '')); c.type = 'button';
-      c.append(document.createTextNode(gn), el('small', null, Array.isArray(keys) ? String(keys.filter(k => R.has(k) || k === 'skin').length) : 'IR 1–4'));
+      const shown = SHEET_SHOWN[gn] || keys;
+      c.append(document.createTextNode(gn), el('small', null, Array.isArray(keys) ? String(shown.filter(k => R.has(k) || k === 'skin').length) : 'IR 1–4'));
       c.setAttribute('aria-expanded', String(open));
       c.addEventListener('click', () => { if (early()) return; sheetGrp[kind] = open ? -1 : gi; render(); const o = list.querySelector('.pcat.open'); if (o) o.scrollIntoView({block:'nearest'}); });
-      list.append(c); if (open) list.append(body(keys, R));
+      list.append(c); if (open) list.append(body(shown, R));
     });
     list.scrollTop = keep;
   };
