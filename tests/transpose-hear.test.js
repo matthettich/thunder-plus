@@ -6,7 +6,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), vm = 
 const H = require('./helpers'), { EDIT } = require('./helpers/song-edit');
 const src = H.read('index.html');
 const cut = re => { const m = src.match(re); assert.ok(m, 'code moved: ' + re); return m[0]; };
-const code = cut(/function xposeScope\(\)\{[\s\S]*?\n\}\n/) + cut(/function transposeSel\(d, needSel, songOk, quiet\)\{[\s\S]*?\n\}\n/) +
+const code = cut(/function xposeScope\(cur\)\{[\s\S]*?\n\}\n/) + cut(/function transposeSel\(d, cur, quiet\)\{[\s\S]*?\n\}\n/) +
   cut(/let xpNote = null[^\n]*\nfunction xposeHear\(sc\)\{[\s\S]*?\n\}\n/) + cut(/function keyTransArrow\(dir\)\{[\s\S]*?\n\}\n/);
 
 function rig({ on = true, sel = null, x = 0, y = 0, rows = [[60], [62], [-1]], poly = false, lock = false, tv = 'phrase' } = {}) {
@@ -22,10 +22,11 @@ function rig({ on = true, sel = null, x = 0, y = 0, rows = [[60], [62], [-1]], p
   return { c, log, P };
 }
 
-test('no selection: the cursor’s note, at its new pitch, once; else the first note moved', () => {
-  const a = rig({ y: 1 }); a.c.go(1); assert.deepEqual(a.log.heard, [63]);
+test('no selection: the cursor’s note, at its new pitch, once (cur, the keys); without cur (Edit ▾) else the first note moved', () => {
+  const a = rig({ y: 1 }); a.c.go(1, true); assert.deepEqual(a.log.heard, [63]);
   const b = rig({ y: 2 }); b.c.go(-1); assert.deepEqual(b.log.heard, [59], 'an empty cell under the cursor');
-  const p = rig({ poly: true, x: 1, rows: [[60, 64]] }); p.c.go(12); assert.deepEqual(p.log.heard, [76], 'poly: the cursor’s note column');
+  const e = rig({ y: 2 }); e.c.go(-1, true); assert.deepEqual(e.log.heard, [], 'cur: an empty cell moves nothing');
+  const p = rig({ poly: true, x: 1, rows: [[60, 64]] }); p.c.go(12, true); assert.deepEqual(p.log.heard, [76], 'poly: the cursor’s note column');
 });
 test('a selection (one cell too): its first note', () => {
   const a = rig({ sel: { x0: 0, x1: 0, y0: 1, y1: 1 } }); a.c.go(1); assert.deepEqual(a.log.heard, [63]);
@@ -34,7 +35,7 @@ test('a selection (one cell too): its first note', () => {
 test('off: silent; nothing to transpose: silent; block transposes on the Song: silent', () => {
   const a = rig({ on: false }); a.c.go(1); assert.equal(a.P[0][0], 61); assert.deepEqual(a.log.heard, []);
   const b = rig({ rows: [[-1]] }); b.c.go(1); assert.deepEqual(b.log.heard, []);
-  const s = rig({ tv: 'song' }); s.c.go(1, false, true); assert.equal(s.P[0][0], 61); assert.deepEqual(s.log.heard, []);
+  const s = rig({ tv: 'song' }); s.c.go(1, true); assert.equal(s.P[0][0], 61); assert.deepEqual(s.log.heard, []);
 });
 test('quick presses let the one before go first', () => {
   const a = rig(); a.c.go(1); a.c.go(1); a.c.go(1); assert.deepEqual(a.log.heard, [61, 62, 63]); assert.equal(a.log.off, 2);
