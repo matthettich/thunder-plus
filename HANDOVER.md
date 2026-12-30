@@ -6,7 +6,8 @@ Keep this file up to date at the end of a work session.
 
 ## PICK UP HERE (28 Dec 2026, N6 session): N1 to N6 are built; N6's second step waits behind a switch; beta = build 926 (926 = code audit Waves 3 and 4; 925 = Wave 2; 924 = Wave 1; 922 = the GUI audit's mockups, pairs 1 to 5 and 7 to 13; 923 = a fix to its Edit menu); native = 921 until its sync; main = 856
 
-- **30 Dec: beta = build 929** (the answers of 29 Dec evening: phone FX / INST / MOD / PROJ back to 921, SEMI under the cursor, 8ths follow LPB, phone SAVE, Arrange and Phrase fixes). See "Build 929". **Waiting on the owner:** the Mixer PR #1099, `api.alive`, and two questions about the save bug ("Owner's to-do").
+- **30 Dec: beta = build 930** (the owner's answers of 30 Dec, 08:27: the Mixer's one-line master row, `api.alive` as a plain loop). See "Build 930".
+- **30 Dec: beta = build 929** (the answers of 29 Dec evening: phone FX / INST / MOD / PROJ back to 921, SEMI under the cursor, 8ths follow LPB, phone SAVE, Arrange and Phrase fixes). See "Build 929". His answers of 30 Dec are in build 930.
 - **29 Dec, afternoon: build 928 holds the four answers** (phone FX option B, true 8th swing, the Mixer's SPECTRUM column, the Knob → Reset test). Native: one PR with the swing port, M2 (…chains Send / Receive sidechain, tapped Resample) and the `collectRetired` wiring. See "Build 928". **Waiting on the owner:** which of the second review's fixes 2 and 3 he wants (see "Second review (Fable, 29 Dec 2026)"), whether SWING NOTE should follow LPB, and whether he wants a double-tap value reset on the FX screen.
 - **29 Dec, 09:19: the owner answered the four open questions** (folded FX: option B; …waves stays free-running; 8ths = a true 8th-note swing; the computer Mixer gets its spectrum back as a collapsed column). See "Owner's answers (29 Dec 2026, 09:19)" below. Same message: Fable does the second review of the audit's audio-thread fixes (builds 925, 926 and the native sync), findings first, fixes only on his word; then build native M2, the `collectRetired` wiring and the four answers. beta = build 927; native has the sync of 29 Dec.
 - **28 Dec, 22:14: Wave 2 (playback) is build 925; he switched the lead to Opus for Waves 3 and 4 ("We can have a fable check the work tomorrow"); "Continue on the punchlist from these findings until we're done". A check-in is set for just after his usage reset (2:50).** Open: `audit/n1` #1081, `audit/n2`, `audit/n3` (native); the Passport top-bar fix (branch `passport-tempo`, agent running); the folded FX look (mockups sent, his pick pending); the new Mixer everywhere (unfolded falls back over 16 tracks, portrait, half-open Flex, Flat grip).
@@ -109,6 +110,16 @@ Picked on a question card (his prompt's answers were blank) and written in chat.
 - **New (21:48 to 21:54):** make the INST name at the top (with ‹ ›) slightly smaller; a mockup of the new style on MOD; then: "I think I'd like to revert the pages, other than the mixer to the old layout … I like the new mixer … everything else was ok", "I do think it looks more pro, but it needs work to make everything look consistent." On a question card: **revert FX, INST, MOD and PROJ on phones only; the Mixer stays new.** He asked for pictures of each old layout (before 901, before 922, now) before choosing how far back. So the FX back-to-the-list and "+" work, the smaller INST name and the MOD mockup are dropped.
 - **Decided (22:10), after screenshots of 901 and 921 (the phone screens are the same in both, apart from 915's folded SAVE key):** revert the phone FX, INST, MOD and PROJ to build 921; the Mixer (922, 927, 928) and the computer stay as they are. Also: "make the inst name and arrows smaller. Make the line weight for the outlines on the arrows and inst name match, lighter weight." Branch `phone-pages-revert`.
 - **New, a bug (21:52):** "When I chose save on a file I am working on on mobile, I somehow saved it as a new file with the same name as before." Being looked into.
+
+## Build 930 (30 Dec 2026): the owner's answers of 30 Dec, 08:27
+
+His answers to the three questions of build 929: merge the Mixer layout, fix `api.alive`, and the save bug was in the native Android app.
+
+- **#1099, Mixer:** on the unfolded phone and the computer MASTER, FX, AUTO MASTER, OUT and the L / R meter are one row at the bottom; on the unfolded phone the strips are at most 58% of the pane, with more room around the master row; folded unchanged; a tap on a control's name works like a tap on its value; a clipping peak reads CLIP. Page only.
+- **#1104, `api.alive`** in the sequencer core is a plain loop (no closure per call; it is called several times every audio block). No sound change. CORE_REV gg5dpz → cu43lv. **Audio thread:** `makeSeq` in `index.html` and `core/seq-core.js`; reviewed by CodeRabbit (no actionable comments) and read by the lead.
+- **The save bug:** fixed by #1098 (build 929: File › Open uses the shell's picker). It reaches the APK when beta 929 is merged into `native` (#1103). Still unconfirmed: whether he opened the song with File › Open.
+- `thunder-core-client.js` is unchanged since 929 (stays `?v=62`).
+- His tests: "Build 930" at the top of "Owner's punch list".
 
 ## Build 929 (30 Dec 2026): the owner's answers of 29 Dec, evening
 
@@ -3909,10 +3920,7 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 
 ### Owner's to-do: what only Matt can do (keep it current; newest state 24 Dec)
 
-**Build 929 (30 Dec), three answers wanted:**
-- **The Mixer, PR #1099:** merge this layout (the mastering on one row, shorter strips on the unfolded phone), or have a separate full-height MASTER strip instead?
-- **`api.alive`:** it makes the same kind of closure as review fix 2 (now fixed), and is called every audio block. Fix it too?
-- **The save bug (29 Dec, 21:52):** was it the Android app or Chrome, and how was the song opened (File › Open, "Open with", the songs list)?
+**Build 929's three questions: answered (30 Dec, 08:27).** The Mixer layout is merged (#1099) and `api.alive` is fixed (#1104), both in build 930. The save bug was in the native Android app: fixed by #1098 (File › Open now uses the shell's picker), which reaches the APK when beta 929 is merged into `native` (#1103). Still unconfirmed: whether you opened the song with File › Open.
 
 **Design build, builds 888 to 899: the four decisions are answered (24 Dec; see PICK UP HERE at the top).** Left for you: the checks under each build in the DESIGN BUILD section.
 
@@ -3977,6 +3985,11 @@ The web app is on pump `main` a4635be (the merge of pump PR #7, BOUNCE, which co
 **Decided 25 Nov (nothing to do):** pad removal fix pushed; on the new engine the effect and chains level meters come first, then the pad flashes / dogs, then the metronome click; hand-played pads and keys stay on the old engine for the first Android beta; the fallback message shows on the first PLAY of each song; Resume restarts the row; no verdict within 5 s = the old engine plays; Claude merges PRs without asking once CI and the lead's review pass.
 
 ### Owner's punch list (owner, 9 Nov: will test these later; keep it current)
+
+- **Build 930 (30 Dec):**
+  - [ ] **Fold, unfolded**, Mixer. Pass: the master row (MASTER, FX, AUTO MASTER, OUT, L / R) is on one line, the strips are shorter, and a tap on a control's name works like a tap on its value. (930)
+  - [ ] **Computer**, Mixer. Pass: the same one-line row. (930)
+  - [ ] **Fold, Android app, after the native merge**: open a song with File › Open, change it, SAVE. Pass: no dialog, and still one file. (930)
 
 - **Build 929 (30 Dec):**
   - [ ] **Fold, folded and unfolded**, FX, INST, MOD, PROJ. Pass: they look and work as in build 921; on FX, ▶ opens a slot's controls under the list and ◀ goes back to the list with that slot selected; an empty slot has › ADD TO SLOT. (929)
