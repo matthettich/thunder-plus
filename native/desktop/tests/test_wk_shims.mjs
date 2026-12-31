@@ -8,11 +8,11 @@ const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
 
 function makeWindow() {
   const log = [];
-  class AudioWorklet { constructor(ac) { this._ac = ac; } addModule(url) { const ac = this._ac; return tick(20).then(() => { log.push({ url, state: ac.state }); if (url === 'bad') throw new Error('bad module'); }); } }
+  class AudioWorklet { constructor(ac) { this._ac = ac; } addModule(url) { const ac = this._ac; return tick(url === 'slow' ? 80 : 20).then(() => { log.push({ url, state: ac.state }); if (url === 'bad') throw new Error('bad module'); }); } }
   class BaseAudioContext {
     constructor() { this.state = 'suspended'; this._w = new AudioWorklet(this); }
     get audioWorklet() { return this._w; }
-    resume() { return tick(5).then(() => { if (this.state !== 'closed') this.state = 'running'; }); }
+    resume() { if (this.hang) return new Promise(() => {}); return tick(5).then(() => { if (this.state !== 'closed') this.state = 'running'; }); }
   }
   class AudioContext extends BaseAudioContext { suspend() { return tick(5).then(() => { if (this.state !== 'closed') this.state = 'suspended'; }); } }
   class OfflineAudioContext extends BaseAudioContext {}
@@ -60,5 +60,19 @@ function makeWindow() {
   const { win, log } = makeWindow(); const oc = new win.OfflineAudioContext();
   await oc.resume(); await oc.audioWorklet.addModule('off');
   ok(log[0].state === 'running', 'an offline context passes straight through');
+}
+{ // two modules settling at different times: no resume until the second has settled
+  const { win, log } = makeWindow(); const ac = new win.AudioContext();
+  const a = ac.audioWorklet.addModule('fast'); const b = ac.audioWorklet.addModule('slow'); const r = ac.resume();
+  await a; await tick(10);
+  ok(ac.state === 'suspended', 'after only the first module settled the context is still suspended');
+  await Promise.all([b, r]);
+  ok(log.length === 2 && log.every(x => x.state === 'suspended'), 'both registered suspended'); ok(ac.state === 'running', 'and the context runs once the second settled');
+}
+{ // WebKit keeps the resume pending: the module promise still settles (within 1.5 s)
+  const { win } = makeWindow(); const ac = new win.AudioContext(); ac.hang = true;
+  const m = ac.audioWorklet.addModule('m'); ac.resume(); const t0 = Date.now();
+  const got = await Promise.race([m.then(() => 'settled'), tick(2500).then(() => 'hung')]);
+  ok(got === 'settled' && Date.now() - t0 < 2200, 'a module promise does not hang on a resume that never settles (' + got + ', ' + (Date.now() - t0) + ' ms)');
 }
 console.log(fails ? fails + ' FAIL' : 'all passed'); process.exit(fails ? 1 : 0);

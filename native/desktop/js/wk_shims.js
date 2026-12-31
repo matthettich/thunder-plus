@@ -52,7 +52,9 @@
       var s = S(ac);
       if (s.settled) return add.apply(this, args);
       if (s.n++ === 0) { if (ac.state === 'running') { s.want = true; s.pre = sus.call(ac).then(null, function () {}); } else s.pre = Promise.resolve(); }
-      var end = function () { return --s.n === 0 ? finish(ac, s).then(null, function () {}) : Promise.resolve(); };
+      /* the last module waits for the held resume, so nothing else registers while the context starts, but never longer than 1.5 s: WebKit can keep a resume pending (an interruption, a playback block),
+         and a module promise must not hang on it (CodeRabbit on #1114) */
+      var end = function () { if (--s.n !== 0) return Promise.resolve(); var f = finish(ac, s).then(null, function () {}); return typeof setTimeout === 'function' ? Promise.race([f, new Promise(function (ok) { setTimeout(ok, 1500); })]) : f; };
       return s.pre.then(function () { return add.apply(self, args); }).then(function (v) { return end().then(function () { return v; }); }, function (e) { return end().then(function () { throw e; }); });
     };
     Object.defineProperty(AC.prototype, 'resume', { configurable: true, enumerable: dR.enumerable, writable: true, value: function () {
