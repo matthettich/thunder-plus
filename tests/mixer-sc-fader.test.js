@@ -1,5 +1,5 @@
 // MIXER, SC AND THE FADERS (owner, 1 Jan: "sidechain setting overlapping with fader"): the fader bar sits on the meter's scale, up to half a line above it (+6 dB), with a 5 px grab
-// each side, so the strips keep that much room between the SC row and the meter. Browser checks opt-in: TP_BROWSER_TESTS=1.
+// each side, so the strips keep that much room between the SC row and the meter. Also: the SPECTRUM button is as wide as the OCT + above it. Browser checks opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
 const src = require('./helpers').read('index.html');
@@ -29,6 +29,10 @@ for (const [what, w, h, storage, mobile] of [['computer 1280x800', 1280, 800, de
         await ev(`setMixScale(${size}); for (let i = 0; i < ntr(); i++) S.mix[i].vol = ${vol}; draw(); 0`); await wait(700);
         const a = await read(t.page), m = `${what}, ${size}%, ${vol}: ${JSON.stringify(a)}`;
         assert.equal(a.bars, 8, m); assert.deepEqual(a.hits, [], m); assert.ok(a.under <= 1, 'every row still shows ' + m);
+      }
+      if (!mobile){
+        const w2 = s => t.page.evaluate(s => document.querySelector(s).getBoundingClientRect().width, s);
+        assert.equal(await w2('#tMixSpec'), await w2('#tOctUp'), 'SPECTRUM is as wide as OCT +');
       }
       assert.equal(t.errors.filter(e => /pageerror/.test(e)).length, 0, t.errors.join('\n'));
     } finally { await t.close(); }

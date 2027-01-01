@@ -3294,11 +3294,11 @@ body.rszing .tstage{visibility:hidden}   /* while the window is being resized (b
 /* MIXER SPECTRUM COLUMN (owner, 29 Dec; computers only, body.mxcol, set by phRuleSync): the master spectrum at the right of the Mixer. Closed (the default), a strip one button wide; open
    (body.mxcolo), a column --mxcw wide left of the strip. The room is the pane's right padding, so the Mixer's strips fit what is left; the spectrum is the stage's own (stageLayout). */
 .mxspec{display:none}
-body.mxcol .tscr{padding-right:36px}
-body.mxcolo .tscr{padding-right:calc(var(--mxcw, 200px) + 46px)}
-body.mxcolo .tscr::before{content:''; position:absolute; top:0; bottom:0; right:calc(var(--mxcw, 200px) + 45px); width:1px; background:var(--ts-line)}
-body.mxcol .mxspec{position:absolute; z-index:3; top:0; right:0; bottom:0; width:30px; min-width:0; min-height:0; margin:0; padding:8px 0; display:flex; flex-direction:column; align-items:center; gap:8px;
-  border:0; border-left:1px solid var(--ts-line); border-radius:0; box-shadow:none; background:var(--ts-bg); color:var(--ts-th); font:600 11px/1 var(--mono); letter-spacing:.08em; cursor:pointer}
+body.mxcol .tscr{padding-right:40px}
+body.mxcolo .tscr{padding-right:calc(var(--mxcw, 200px) + 50px)}
+body.mxcolo .tscr::before{content:''; position:absolute; top:0; bottom:0; right:calc(var(--mxcw, 200px) + 49px); width:1px; background:var(--ts-line)}
+body.mxcol .mxspec{position:absolute; z-index:3; top:0; right:0; bottom:0; width:34px; min-width:0; min-height:0; margin:0; padding:8px 0; display:flex; flex-direction:column; align-items:center; gap:8px;
+  border:0; border-left:1px solid var(--ts-line); border-radius:0; box-shadow:none; background:var(--ts-bg); color:var(--ts-th); font:600 11px/1 var(--mono); letter-spacing:0; cursor:pointer}   /* as wide as the OCT + above it (.trows button), its words spaced as the tab bar's are (owner, 1 Jan) */
 body.mxcol .mxspec:hover{color:var(--ts-ink)}
 body.mxcol .mxspec:focus-visible{outline:2px solid var(--ts-ink); outline-offset:-3px}
 .mxspec span{writing-mode:vertical-rl}
@@ -39805,7 +39805,7 @@ function stageRoom(){
 // The open spectrum column's place: left of its control, the grid's height.
 function mixSpecRoom(){
   const sr = scr.getBoundingClientRect(), gr = grid.getBoundingClientRect(), w = parseFloat(scr.style.getPropertyValue('--mxcw')) || 200;
-  return {right:1, left:sr.width - w - 38, w, top:gr.top - sr.top, h:gr.height, ovf:false};
+  return {right:1, left:sr.width - w - 42, w, top:gr.top - sr.top, h:gr.height, ovf:false};
 }
 /* DANCE / DRUM / KEYS / HIDE (owner, 19 Oct): when there's no room for the dogs beside the phrase (narrower than
    150 px), DANCE and DRUM are hidden and KEYS shows lit (the keys stand in); with no room even for the keys
