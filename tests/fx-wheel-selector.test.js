@@ -20,8 +20,9 @@ test('in a real page (computer 800x500): wheel up from the first control reaches
     const box = await P.locator('#tGrid').boundingBox(); await P.mouse.move(box.x + 100, box.y + box.height - 50);
     for (let i = 0; i < 25; i++){ await P.mouse.wheel(0, 100); await P.waitForTimeout(60); }
     const down = await app(P, `cs.fx.y`); const FS = +(await app(P, `FXSLOTS`)); assert.ok(down > FS + 2, 'moved down in the controls: y=' + down);
-    const pos = await P.evaluate(() => { const a = document.querySelector('#tGrid .ln.fxact'), g = document.querySelector('#tGrid'); return a ? getComputedStyle(a).position + ':' + Math.round(a.getBoundingClientRect().top - g.getBoundingClientRect().top) : null; });
-    assert.match(pos, /^sticky:/); assert.ok(+pos.split(':')[1] < 30, 'pinned near the top: ' + pos);
+    // ACTIVE pins at the top of the controls box (.fxbody, computer), no longer at the top of the whole grid
+    const pos = await P.evaluate(() => { const a = document.querySelector('#tGrid .ln.fxact'), g = document.querySelector('#tGrid .fxbody'); return a ? getComputedStyle(a).position + ':' + Math.round(a.getBoundingClientRect().top - g.getBoundingClientRect().top) : null; });
+    assert.match(pos, /^sticky:/); assert.ok(Math.abs(+pos.split(':')[1]) < 4, 'pinned at the top of the box: ' + pos);
     for (let i = 0; i < 30; i++){ await P.mouse.wheel(0, -100); await P.waitForTimeout(40); }
     const y = +(await app(P, `cs.fx.y`)); assert.ok(y <= FS, 'the cursor reached the slot list, y=' + y);
   } finally { await B.close(); }
