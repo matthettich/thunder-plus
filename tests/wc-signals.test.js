@@ -13,7 +13,7 @@ const rule = (src, sel) => { const i = src.indexOf(sel); assert.ok(i >= 0, sel +
 for (const [ed, src] of Object.entries(ED)) {
   test(ed + ': a gate jack is a diamond (rotated square), also in Compact and for a touch target', () => {
     const j = rule(src, '.jack[data-kind="gate"]{width:15px');
-    assert.match(j, /transform:rotate\(45deg\)/); assert.match(j, /border-radius:2px/);
+    assert.match(j, /transform:rotate\(45deg\)/); assert.match(j, /border-radius:0/);
     assert.match(src, /\.node\.collapsed \.jack\[data-kind="gate"\]\{transform:rotate\(45deg\) scale\(\.85\)\}/);
     assert.match(src, /\.jack\[data-kind="gate"\]::before\{inset:-11px\}/);
     // the audio and control jacks are still the plain round ones: no other rule shapes them by kind

@@ -21075,9 +21075,11 @@ function termFrameCss(){
   const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
   const mx = v('--mx'), mx2 = v('--mx2'), dim = v('--mxdim'), bg = v('--mxbg'), p1 = v('--mxpanel'), p2 = v('--mxpanel2'), on = v('--mxon'), soft = v('--mxsoft'), poly = v('--mxpoly'), glow = v('--mxglowc'), red = v('--mxred');
   return `@font-face{font-family:"Share Tech Mono"; src:url(../fonts/ShareTechMono-400.woff) format("woff"); font-weight:100 900}
+@font-face{font-family:"JetBrains Mono"; src:url(../fonts/JetBrainsMono-400.woff2) format("woff2"); font-weight:400 500}
+@font-face{font-family:"JetBrains Mono"; src:url(../fonts/JetBrainsMono-700.woff2) format("woff2"); font-weight:600 900}
 :root{--bench:${bg}; --panel:${bg}; --panel-2:${p2}; --edge:${mx}; --ink:${mx}; --muted:${mx2}; --track:${p2}; --side:${p1}; --frame:${p1};
   --video:${soft}; --audio:${mx}; --audio-dark:${dim}; --mod:${poly}; --mod-dark:${dim}; --gate:${soft}; --gate-dark:${dim}; --rec:${red}; --selc:color-mix(in srgb, ${mx} 72%, ${bg});
-  --font:${v('--font')}; color-scheme:${v('color-scheme') || 'dark'}}
+  --font:${v('--font')}; --mono:${v('--mono')}; color-scheme:${v('color-scheme') || 'dark'}}
 body{text-shadow:0 0 6px ${glow}}
 body,button,select,input,textarea{font-family:var(--font)!important}
 :is(.tb,.pgroup,.pitem,.pghost,.numsmall,select,.btn,.touchkeys button,button,input[type=text],input[type=number],textarea){background:${bg}!important; color:${mx}; border-color:${mx}!important}
