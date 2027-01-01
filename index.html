@@ -34877,7 +34877,7 @@ function fxValDone(){ if (drag && drag.edit){ fxvT = setTimeout(fxValDone, 250);
 function fxValDrop(){ if (fxvRaf) cancelAnimationFrame(fxvRaf); clearTimeout(fxvT); fxvRaf = fxvT = 0; }
 function fxValPaint(){
   fxvRaf = 0; if (view !== 'tracker' || tv !== 'fx') return draw();
-  const R = fxRows(); gridHTML = null;
+  const R = fxRows(); gridHTML = null; gridLines = null;
   for (let y = 0; y < R.length; y++){ const r = R[y]; if (!r.fxp && !r.act) continue;   // (the act rows too: › PRESET gains its * and › NAME GROUP follows GROUP)
     const e = grid.querySelector('span[data-x="0"][data-y="' + y + '"]:not(.lb)'); if (!e) return draw();
     setText(e, r.act ? r.l : r.fmt(r.get())); }
