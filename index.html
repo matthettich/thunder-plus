@@ -12203,13 +12203,13 @@ const chokeRow = el('div', 'segrow'); chokeRow.append(el('span', null, 'Choke'))
 // project unsaved, as every other edit does; "Save changes?" missed them and the project file kept the old kit.
 const markKit = () => { try { markChange(); } catch(e){} };
 const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); saveKit(); padSum(); });
-$('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
+$('vName').addEventListener('input', e => { const v = V(); v.name = e.target.value; if (v.name.trim()) v.nmU = 1; else delete v.nmU; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('vPlay').addEventListener('click', () => { play(cur); sndProbe(cur); });
 $('vAud').addEventListener('click', () => audSet(!audOn)); audUpd();
 $('wave').addEventListener('pointerdown', () => play(cur));
 $('vRand').addEventListener('click', () => { randVoice(V()); afterVoiceSwap(); playFresh(cur); });
-$('vInit').addEventListener('click', () => { const n = V().name; kit.voices[cur] = mkVoice(n, [{type:'sine'}]); afterVoiceSwap(); });
+$('vInit').addEventListener('click', () => { const {name, nmU} = V(); kit.voices[cur] = mkVoice(name, [{type:'sine'}], {nmU}); afterVoiceSwap(); });
 $('vCopy').addEventListener('click', () => { clipVoice = JSON.stringify(voiceToJSON(V())); toast('Copied pad ' + hx(cur)); });
 $('vPaste').addEventListener('click', () => { if (!clipVoice) return toast('Copy a pad first'); kit.voices[cur] = voiceFromJSON(JSON.parse(clipVoice)); afterVoiceSwap(); toast('Pasted into pad ' + hx(cur)); });
 function afterVoiceSwap(){ changed(cur); refreshAll(); }
@@ -12873,7 +12873,7 @@ function bassPreset(i, quiet){
   const pr = BASS_PRE[i]; if (!pr) return; const v = V(), o = Object.assign({}, pr[1]);
   if ('vDrive' in o){ v.drive = o.vDrive; delete o.vDrive; } else v.drive = 0;
   v.bass = normBass(Object.assign(BassCore.defaults(), o));
-  if (!quiet){ changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
 }
 function bassRandom(){
   const r = Math.random, pick = a => a[Math.floor(r() * a.length)], b = BV();
@@ -12982,7 +12982,7 @@ const blipRows = [];
 const BL = () => { const v = V(); if (!v.blip) v.blip = normBlip(null); return v.blip; };
 function blipPreset(i, quiet){
   const pr = BLIP_PRE[i]; if (!pr) return; V().blip = normBlip(Object.assign(BlipVoice.defaults(), pr[1]));
-  if (!quiet){ changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(V(), pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
 }
 function blipRandom(){
   const r = Math.random, b = BL(), pick = a => a[Math.floor(r() * a.length)];
@@ -13099,7 +13099,7 @@ function voxPreset(i, quiet){
   const pr = VOX_PRE[i]; if (!pr) return; const v = V(), txt = (v.vox && v.vox.txt) || VoxCore.defaults().txt;
   v.vox = normVox(Object.assign(VoxCore.defaults(), i ? VOX_BASE : {}, pr[1], {txt}));
   if (i) v.drive = pr[1].drive || 0;
-  if (!quiet){ changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
 }
 // The lyrics as the engine will sing them: one chip per syllable, numbered, in phonemes.
 function voxSylShow(){
@@ -15346,7 +15346,20 @@ const uniqName = (list, n) => { let k = n, i = 2; while (list.some(p => p.name =
 async function pickDel(list, what){
   return askPick({title:`Delete a ${what} preset`, body:'Tap the one to delete. It is removed from this song only.'}, list.map(p => p.name));
 }
+/* INSTRUMENT NAMES FROM PRESETS: an instrument shows its pad's name, and a Pad preset renames the pad unless the user named it.
+   v.nmU: 1 = typed by the user, 0 = set by a preset, absent (older songs, new pads) = judged by the name: empty, a default or a
+   factory / this song's preset name is automatic, anything else is the user's. */
+let stockNames = null;
+function nameIsAuto(v){
+  if (v.nmU != null) return !v.nmU;
+  const n = (v.name || '').trim();
+  if (!n || /^((Pad|Synth)( \d+)?|(Drums|Synth) T\d+|LXR)$/.test(n)) return true;
+  if (!stockNames){ stockNames = new Set(factoryKit().voices.map(x => x.name)); for (const [, L] of fvp()) for (const it of L) stockNames.add(it[0]).add(it[1]().name); }
+  return stockNames.has(n) || SP().voices.some(p => p.name.slice(0, 24) === n);
+}
+function autoName(v, name){ if (nameIsAuto(v)){ v.name = name; v.nmU = 0; } }   // an Engine preset or SoundFont instrument names its pad, unless the user did
 function applyVoicePreset(v){
+  const old = V(); if (nameIsAuto(old)) v.nmU = 0; else { v.name = old.name; v.nmU = 1; }
   const keepChoke = isSyn(cur) ? 0 : null;
   kit.voices[cur] = v; if (keepChoke !== null) v.choke = v.choke || 0; afterVoiceSwap();
   if (v.layers.some(L => L.sample && !L.sample.data)) resolveSamples();
@@ -15398,7 +15411,7 @@ function applyEnginePreset(p, quiet){
   const c = JSON.parse(JSON.stringify(p.p));
   v[k] = k === 'bass' ? normBass(Object.assign(BassCore.defaults(), c)) : k === 'blip' ? normBlip(Object.assign(BlipVoice.defaults(), c)) : k === 'vox' ? normVox(Object.assign(VoxCore.defaults(), c)) : normX(k, Object.assign(XENG[k].d(), c));
   v.drive = p.drive || 0; if (k === 'bytebeat' && typeof p.bb === 'string') v.bbExpr = p.bb;
-  if (!quiet){ changed(cur); refreshAll(); toast('Engine: ' + p.name); }
+  if (!quiet){ autoName(v, p.name.slice(0, 24)); changed(cur); refreshAll(); toast('Engine: ' + p.name); }
 }
 async function onEnginePreset(val){
   const mine = SP_LIST('engines');
@@ -17172,13 +17185,13 @@ function xPreset(i, quiet){
   v[k] = normX(k, Object.assign(XENG[k].d(), pr[1])); v.drive = (pr[2] && pr[2].drive) || 0;
   if (k === 'bytebeat' && typeof pr[3] === 'string') v.bbExpr = pr[3];   // a Bytebeat preset carries its formula
   if (k === 'resynth' && !v.rsData) v.rsData = ResynthCore.demoRs(48000);   // nothing analysed yet: the built-in plucked string
-  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; if (i > 0) v.name = pr[0]; sfPreparePad(cur).then(() => sfPanel(true)); }
-  if (!quiet){ changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
+  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; sfPreparePad(cur).then(() => sfPanel(true)); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
 }
 function xRandom(){
   const k = V().engine, U = XUI[k], o = XV(), r = Math.random;
   if (k === 'sf'){ const f = SF.fonts.get(V().sfFont || GM_FONT.id); if (!f || !f.presets.length) return; const pr = f.presets[Math.floor(r() * f.presets.length)];
-    o.bank = pr.bank; o.prog = pr.prog; V().name = pr.name.slice(0, 24); changed(cur); refreshAll(); sfPreparePad(cur).then(() => sfPanel(true)); return; }
+    o.bank = pr.bank; o.prog = pr.prog; autoName(V(), pr.name.slice(0, 24)); changed(cur); refreshAll(); sfPreparePad(cur).then(() => sfPanel(true)); return; }
   for (const key in U.rows){ const d = U.rows[key]; if (key === 'oct' || d.noRnd) continue;
     let x = d.c === 'log' ? d.min * Math.pow(d.max / d.min, r()) : d.min + (d.max - d.min) * r(); if (d.c === 'int') x = Math.round(x); o[key] = x; }
   changed(cur); refreshAll();
@@ -17212,7 +17225,7 @@ async function sfPanel(force){
     const cp = sfPreset(font, Math.round(P.bank), Math.round(P.prog)); if (cp) ps.value = cp.bank + ':' + cp.prog; }
   else { ps.append(new Option('Loading the font…', '')); sfLoad(v.sfFont || GM_FONT.id).then(f => { if (f) sfPreparePad(cur).then(() => sfPanel(true)); }); }
   ps.addEventListener('change', () => { const [b, pg] = ps.value.split(':').map(Number); if (!Number.isFinite(pg)) return; const o = XEV(); o.bank = b; o.prog = pg;
-    const pr = font && sfPreset(font, b, pg); if (pr) V().name = pr.name.slice(0, 24);
+    const pr = font && sfPreset(font, b, pg); if (pr) autoName(V(), pr.name.slice(0, 24));
     changed(cur); for (const r of xRows) r.refresh(); sfPreparePad(cur); });
   const ld = el('button', 'sm', 'Load .sf2 / .sf3…'); ld.type = 'button';
   ld.addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sf2,.sf3,audio/x-soundfont';
@@ -34333,12 +34346,12 @@ function trackHolds(Sx, t, noVoice){   // noVoice: for a caller that leaves the 
     if (q.sck != null && sckTrack(q.sck) === t) return true;
     if (mo.type === 'scin' && +q.src === t + 1) return true; }
   try { if (!noVoice && vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
-    const nj = v => { const j = voiceToJSON(v); j.name = ''; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
+    const nj = v => { const j = voiceToJSON(v); j.name = ''; delete j.nmU; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
     if (![false, true].some(po => nj(trackVoiceOf(t, po)) === mine)) return true; } } catch(e){ return true; }
   return false;
 }
 // Is voice v exactly the stock voice a track of that kind starts with (its name aside)?
-function voiceIsStock(v, t, poly){ try { const nj = x => { const j = voiceToJSON(x); j.name = ''; return JSON.stringify(j); }; return nj(v) === nj(trackVoiceOf(t, poly)); } catch(e){ return false; } }
+function voiceIsStock(v, t, poly){ try { const nj = x => { const j = voiceToJSON(x); j.name = ''; delete j.nmU; return JSON.stringify(j); }; return nj(v) === nj(trackVoiceOf(t, poly)); } catch(e){ return false; } }
 // The visible tracks that going to `mono` mono and `poly` poly tracks would hide AND that hold something (for "ask first only if something is in it"): their numbers, from 0.
 function tracksHiddenAll(mono, poly, Sx = S){   /* every visible track the new counts would hide, held or not (the notice names them) */
   const n0 = Sx.ntr || 16, m0 = polyFrom(), out = [];
