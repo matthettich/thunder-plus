@@ -92,7 +92,7 @@ test('index.html: the hook is in preview(), the page keeps MIDI-only / live / ti
   assert.match(PAGE, /const chop = \(I\.slc \| 0\) > 1 \|\| !!I\.sync, ofs = \+I\.ofs > 0, short = isSyn\(I\.pad\) && !hold;\n\s*if \(\(chop \|\| ofs \|\| short\) && !\(C\.noteChopOk && C\.noteChopOk\(\)\)\) return null;/);
   assert.match(PAGE, /const nh = I\.mo === 1 \? null : ncHandNote\([^)]*\);[^\n]*\n\s*if \(nh\)\{ if \(h\) h\.nc = nh; return h; \}/);
   assert.match(PAGE, /if \(h\.nc\)\{ try \{ NC\(\)\.noteOff\(h\.nc\); \} catch\(e\)\{\} return; \}/);
-  assert.match(PAGE, /preview\(ii, n - 12, vol, true, null, true, -1, true\)/); assert.match(PAGE, /preview\(ii, note, -1, true, null, true, -1, true\)/);
+  assert.match(PAGE, /preview\(ii, n - 12, vol, true, null, true, entryTrack\(\), true\)/); assert.match(PAGE, /preview\(ii, note, -1, true, null, true, entryTrack\(\), true\)/);
 });
 test('build 801 or later, cache and client URL agree', () => {
   assert.ok(+(PAGE.match(/const BUILD = (\d+);/) || [])[1] >= 801); assert.ok(+(H.read('sw.js').match(/thunderplus-v(\d+)/) || [])[1] >= 801);
