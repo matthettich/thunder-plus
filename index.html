@@ -2603,8 +2603,8 @@ body.arrleft .tbody > .tarr .tarrh::after{left:4px}
    so it stays put while zoomed), the rows / muted line and + at the right. */
 .tahd .tahl{display:flex; align-items:center; gap:6px; min-width:0} .tahd .tahr{display:flex; align-items:center; justify-content:flex-end; gap:4px; min-width:0; padding-left:4px}
 #tArrSub{flex:0 1 auto; text-align:right; min-width:0; font-weight:400; color:var(--ar-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
-.tahd button{min-height:24px; padding:0 8px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; background:transparent; color:var(--ar-ink); border:1px solid var(--ar-line); border-radius:4px}
-.tahd button.on{background:var(--ar-mu); border-color:var(--ar-mu); color:#fff}
+.tahd button{min-height:24px; padding:0 8px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; background:transparent; color:var(--ar-ink); border:1px solid var(--ar-line); border-radius:0}
+.tahd button.on{background:var(--ar-mu); border-color:var(--ar-mu); color:var(--inv)}
 .tath,.tagrid .ar{display:grid; grid-template-columns:22px var(--arcols, repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))); gap:2px; padding:0 8px}
 .tarr{--tk-mono:#eba3bd; --tk-poly:#86c99a; --tk-mst:#f0bf5e}
 /* The master column (only when Arrange is the Song screen) in the Song screen's MST colour. */
@@ -2614,7 +2614,7 @@ body.arrleft .tbody > .tarr .tarrh::after{left:4px}
 /* MONO / POLY over the track numbers, the same pink and green tabs as the Song screen's group boxes. */
 .tagp{flex:none; display:grid; grid-template-columns:22px var(--arcols, repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))); gap:2px; padding:0 8px; margin-top:2px}
 .tagp b{--tk:var(--tk-mono); min-width:0; font:600 9px/1.5 var(--mono); letter-spacing:.08em; padding:0 5px; background:var(--tk); color:#1b2130;
-  border-radius:3px 3px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 0 var(--tk)}
+  border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 0 var(--tk)}
 .tagp b.gp{--tk:var(--tk-poly); text-align:right}
 .tath i.gm{box-shadow:inset 0 -2px 0 var(--tk-mono)} .tath i.gp{box-shadow:inset 0 -2px 0 var(--tk-poly)}
 /* The mono and poly sections are filled with their tab colours: each empty cell takes its group's colour. */
@@ -2628,7 +2628,7 @@ body.arrsmall .tagp b{padding:0 3px; letter-spacing:.04em}
    corner's width, the two header rows and 4 px of the line above), the glyph 14 px, quiet like − ○ +. It is outside the scrolling
    grid and the zoomed header, so it stays put. */
 .tatop{flex:none; height:0; position:relative; z-index:3}
-#tArr .tatop button{position:absolute; left:0; top:-17px; width:32px; height:36px; min-width:0; min-height:0; padding:0; margin:0; border:0; border-radius:6px; background:transparent; box-shadow:none;
+#tArr .tatop button{position:absolute; left:0; top:-17px; width:32px; height:36px; min-width:0; min-height:0; padding:0; margin:0; border:0; border-radius:0; background:transparent; box-shadow:none;
   color:var(--ar-dim); display:flex; align-items:center; justify-content:center; letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation}
 #tArr .tatop button .ic{width:14px; height:14px; margin:0; vertical-align:baseline; display:block}
 #tArr .tatop button:active{background:var(--ar-line); color:var(--ar-ink); transform:none}
@@ -2692,8 +2692,8 @@ body .tarr.arout .tagrid .rn{font-size:var(--arn, 7px)}
 .tagrid b.p{background:var(--ar-pl); color:var(--ar-pl-ink); box-shadow:none}
 /* OFF-ONLY BLOCKS (owner, 2 Nov): a block that only stops notes: black with a red stop bar across, plainly not a pattern
    that plays and not an empty one */
-.tagrid b.o:not(.p){background:var(--ink, #111) !important; color:#ff5a1f !important; box-shadow:inset 0 0 0 1px #ff5a1f}
-.tagrid b.o:not(.p)::after{content:''; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px; background:#ff5a1f; pointer-events:none}
+.tagrid b.o:not(.p){background:var(--ink, #111) !important; color:var(--fxac, #ff5a1f) !important; box-shadow:inset 0 0 0 1px var(--fxac, #ff5a1f)}
+.tagrid b.o:not(.p)::after{content:''; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px; background:var(--fxac, #ff5a1f); pointer-events:none}
 /* BLOCK COLOURS on every block and in every skin (owner, 3 Nov: "not very many colour selections in the 909 skin … at
    least for blocks that are mostly empty"): a block given a colour (class bc, --ib the colour, --ibi its text) shows it
    over the skin's own fill (the term skins draw blocks in their ink; Rainbow in its hues). Full blocks: filled. Empty
@@ -2728,13 +2728,13 @@ body.nohints #tHint, body.nohints .tafoot{display:none}   /* KEY HINTS off */
    track numbers and MONO / POLY labels follow it (scrollLeft kept in step), the row numbers stay at the left. */
 /* − ○ + are quiet: no box, a small dim glyph on a 24 px target (findable, tapped on purpose). An ID beats the skins'
    button rules. A press shows a soft round highlight. */
-#tArr .tahd .azb{min-width:24px; min-height:24px; width:24px; height:24px; padding:0; border:0; border-radius:50%; background:transparent; box-shadow:none;
-  color:var(--ar-dim); font:400 15px/1 var(--font); letter-spacing:0; flex:none}
+#tArr .tahd .azb{min-width:24px; min-height:24px; width:24px; height:24px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none;
+  color:var(--ar-dim); font:400 var(--fs-4)/1 var(--font); letter-spacing:0; flex:none}
 #tArr .tahd .azb svg{width:11px; height:11px; display:block}
 #tArr .tahd .azb:active:not(:disabled){background:var(--ar-line); color:var(--ar-ink)}
 #tArr .tahd .azb:disabled{opacity:.3; cursor:default}
 /* ○ is the one to find without looking: a wider target (44 × 32, the header keeps its height) and a bigger ring. */
-#tArr .tahd #tArrZf{width:44px; min-width:44px; height:32px; margin:-4px 0; border-radius:16px; justify-self:center}
+#tArr .tahd #tArrZf{width:44px; min-width:44px; height:32px; margin:-4px 0; border-radius:0; justify-self:center}
 #tArr .tahd #tArrZf svg{width:14px; height:14px}
 .tarr.zoomed .tagrid{touch-action:pan-x pan-y}
 .tarr.zoomed .tagrid .ar{width:max-content; min-width:100%; box-sizing:border-box}   /* full width, so the row number can stick */
@@ -2819,7 +2819,7 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 /* Song and Mixer: one box around all the mono tracks and one around all the poly tracks, each with its label. */
 .tgrid{position:relative}
 .tgrid.grp{padding-top:1.15em}
-#tScr .tgtop{position:absolute; z-index:3; display:flex; align-items:center; justify-content:center; padding:0; margin:0; min-width:0; min-height:0; border:0; border-radius:6px; background:transparent; box-shadow:none; color:var(--ts-dim, var(--muted)); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+#tScr .tgtop{position:absolute; z-index:3; display:flex; align-items:center; justify-content:center; padding:0; margin:0; min-width:0; min-height:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--ts-dim, var(--muted)); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
 #tScr .tgtop[hidden]{display:none}
 #tScr .tgtop .ic{width:16px; height:16px; margin:0; vertical-align:baseline; display:block}
 #tScr .tgtop:active{background:color-mix(in srgb, var(--ts-dim, #888) 35%, transparent); color:var(--ts-ink, var(--ink))}
@@ -4159,7 +4159,7 @@ body.apf .tscr .tgrid{opacity:.9; filter:saturate(.3); outline:2px dashed #9a63f
 .aptag[hidden]{display:none}
 /* PIN, in Arrange's header and the strip's: the phrase stays up while the song cursor moves. */
 #tArr .tahd .appin, #apStrip .appin{flex:none; min-height:20px; height:20px; padding:0 7px; font:700 10px/1 var(--mono); letter-spacing:.08em;
-  border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; box-shadow:none}
+  border:1px solid currentColor; border-radius:0; background:transparent; color:inherit; box-shadow:none}
 #tArr .tahd .appin{margin-right:2px}
 #apStrip .appin{height:18px; min-height:18px; min-width:40px; padding:0 9px; font-size:9px; border:0; border-left:1px solid var(--ts-line); border-radius:0}
 #tArr .tahd .appin.on, #apStrip .appin.on{background:#9a63ff; border-color:#9a63ff; color:#fff}
