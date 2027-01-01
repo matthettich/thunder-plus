@@ -893,11 +893,13 @@ void LivePool::runNode(Node& n, int64_t q0, int frames, float* const* inL, float
   const double dt = 1 / sr_, tb0 = (double)q0 / sr_, tb1 = tb0 + frames * dt;
   pruneLanes(n, q0);
   double gc = 0, pc = 0; const bool gok = n.g.constBlk(tb0, tb1, &gc), pok = n.pn.constBlk(tb0, tb1, &pc);
+  const bool mono = n.kind == LiveKind::Acid || n.kind == LiveKind::Mach;   // mono engines (two equal channels): the StereoPanner's mono law, as their renders
   for (int i = 0; i < frames; i++) {
     const double t = tb0 + i * dt, g = gok ? gc : n.g.at(t), p = pok ? pc : n.pn.at(t);
     const double l = (double)sL[i] * g, r = (double)sR[i] * g;
     double a, b;
-    if (p <= 0) { const double x = (p + 1) * kPi / 2; a = l + r * std::cos(x); b = r * std::sin(x); }
+    if (mono) { const double x = (p + 1) * kPi / 4; a = l * std::cos(x); b = l * std::sin(x); }
+    else if (p <= 0) { const double x = (p + 1) * kPi / 2; a = l + r * std::cos(x); b = r * std::sin(x); }
     else { const double x = p * kPi / 2; a = l * std::cos(x); b = r + l * std::sin(x); }
     oL[i] = (float)((double)oL[i] + (double)(float)a);
     if (oR) oR[i] = (float)((double)oR[i] + (double)(float)b); else oL[i] = (float)((double)oL[i] + (double)(float)b);
