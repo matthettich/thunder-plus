@@ -96,3 +96,31 @@ test('real page: pump COMP and the classic compressor keyed by another track duc
     }
   } finally { await B.close(); }
 });
+
+test('real page: picking SC FROM turns SC SOURCE to External, None leaves it, and the info line asks for a key', { skip, timeout: 300000 }, async () => {
+  process.env.PLAYWRIGHT = PW;
+  const m = await import('./sweep/ui-lib.mjs'), B = await m.boot({});
+  try {
+    const r = await m.app(B.page, `(() => {
+      go('fx'); cFxT = 1; S.tfx[1] = freshFxSlots(); S.tfx[1][0] = freshTfx('pcomp'); fxChanged(1); cs.fx.y = FXSLOTS + 2;
+      const f = S.tfx[1][0], row = l => fxRows().find(x => x.l === l), src = () => [f.sck, f.pump.sc_source, f.p_sc_source], out = {};
+      row('SC FROM').set(9); out.fx = src();
+      row('SC FROM').set(0); out.none = src();
+      f.pump.sc_source = 0; f.p_sc_source = 0; row('SC FROM').set(0); out.noneInternal = src();
+      PumpFX.setSck(1, 0, 10); out.api = src();
+      row('SC SOURCE').set(0); row('ATTACK').set(100); out.byHand = src();
+      PumpFX.setSck(1, 0, 0); PumpFX.applyPreset(1, 0, 'Bass: ducked by kick (ext SC)'); out.preset = src();
+      const pre = () => fxRows().find(x => x.l.startsWith('› PRESET')).info();
+      out.ask = [row('SC FROM').info(), pre()];
+      row('SC FROM').set(9); out.picked = [row('SC FROM').info(), pre()];
+      return out; })()`);
+    assert.deepEqual(r.fx, [9, 1, 1]);
+    assert.deepEqual(r.none, [0, 1, 1], 'None leaves External');
+    assert.deepEqual(r.noneInternal, [0, 0, 0], 'None leaves Internal');
+    assert.deepEqual(r.api, [10, 1, 1]);
+    assert.deepEqual(r.byHand, [10, 0, 0], 'Internal picked by hand stays while other rows change');
+    assert.deepEqual(r.preset, [0, 1, 1], 'the preset stores what it stored');
+    for (const s of r.ask) assert.match(s, /pick the key track in SC FROM/i);
+    for (const s of r.picked) assert.doesNotMatch(s, /pick the key track/i);
+  } finally { await B.close(); }
+});
