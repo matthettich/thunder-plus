@@ -21,9 +21,11 @@ for (const [w, h] of [[1280, 800], [1600, 1000]]) test(`${w}x${h}: both boxes ar
   const st = async s => { if (s){ await ev(s + '; draw(); 0'); await wait(); } return JSON.parse(await ev(STATE)); };
   try {
     await ev('loadElectro(); 0'); await B.page.waitForTimeout(1200);
-    // the bottom panel held open (on a fresh empty track it folds to a bar, and the whole screen is then taller)
-    await ev("setView('tracker'); go('fx'); deckFoldSet('open'); S.tfx[0].fill(null); cFxT = 0; cs.fx.y = 1; fxChanged(0); draw(); 0"); await wait();
-    const empty = await st('S.tfx[0].fill(null); fxChanged(0)');
+    // a fresh empty track, nothing held by hand: the bottom panel folds on other screens, never by itself on FX
+    await ev("setView('tracker'); go('mod'); S.tfx[0].fill(null); cFxT = 0; fxChanged(0); deckFoldReset(); draw(); 0"); await wait();
+    assert.equal(await ev('dkMiniOn'), true, 'folded on MOD');
+    const empty = await st("go('fx'); cs.fx.y = 1");
+    assert.deepEqual(await ev("[dkMiniOn, localStorage.getItem('thunderplus-deckfold-v1')]"), [false, null], 'open on FX, nothing saved');
     assert.deepEqual(empty.seen, [1, 2, 3, 4]);
     const many = await ev("Object.keys(TFX).reduce((a, k) => fxtOk(0, k) && TFX[k].ps.length > TFX[a].ps.length ? k : a, 'eq')");
     const states = [['few', "S.tfx[0][0] = freshTfx('comp'); fxChanged(0); cs.fx.y = 1"], ['many', `S.tfx[0][0] = freshTfx('${many}'); fxChanged(0)`],
