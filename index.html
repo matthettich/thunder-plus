@@ -32690,7 +32690,12 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   out.gain.value = curve(S.master);
   // GAIN STAGING (27 Oct): the master OUT fader, last, as live (stems too, as MASTER is, so they still add up to the mix)
   const mo = oc.createGain(); mo.gain.value = curve(S.mout == null ? 255 : S.mout); mo.connect(oc.destination);
-  const wantChn = [...keep].some(t => chainsFeed(t)) && S.chainPatch && S.chainPatch.format === 'chains.patch';
+  // SEND SIDECHAINS (1 Jan): live, every chain node runs, heard or not, so a Sidechain Out on a muted track still keys. A render builds only
+  // the heard tracks' nodes; when something here listens to a Send, the other chain tracks' nodes are built too (their faders stay shut by
+  // applyMix), or a muted key and every stem but the key's own came out without the ducking. (Guarded: the tests load pass() alone.)
+  const listens = typeof slotScks !== 'function' ? [] : [...keep].flatMap(t => slotScks(S.tfx[t])).concat(masterFx ? slotScks(S.mfx) : [], [...keep].some(t => chainsFeed(t)) ? patchScks(S.chainPatch) : []);
+  const senders = listens.length && sckHasSend(listens) ? Array.from({length:NT}, (_, t) => t).filter(t => !keep.has(t) && chainsFeed(t)) : [];
+  const wantChn = (senders.length > 0 || [...keep].some(t => chainsFeed(t))) && S.chainPatch && S.chainPatch.format === 'chains.patch';
   const wantFx = [...keep].some(t => fxAny(S.tfx[t])) || (masterFx && fxAny(S.mfx));
   const ok = wantFx ? await tfxReady(oc) : false;
   if (wantFx && !ok && !NOWK) throw new Error(RENDER_FX_FAIL);   /* the effects' module didn't load into this render: say so, don't write a render without them */
@@ -32717,6 +32722,7 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
     pl.setFx(t, tfxChain(S.tfx[t], sr, S.bpm), ok);
     if (chnOk) pl.routeTrack(t, tfxChain(S.tfx[t], sr, S.bpm), ok);
   }
+  if (chnOk) for (const t of senders) pl.routeTrack(t, [], ok);
   if (chnOk) pl.busSync();
   pl.pdcSync();   // LATENCY COMPENSATION (lat above already counts its T)
   // chains tempo follows the song, like the live engines.
