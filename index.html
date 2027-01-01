@@ -19175,7 +19175,7 @@ function shTypeDrop(on){
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
     const G = shGeo, now = G.handles.find(q => q.id === k.id) || k, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:Array.isArray(G.T) ? G.T.slice() : G.T, x:now.tx != null ? now.tx : now.x, p, moved:false};
     const sg = {...(now.seg || {x0:G.x0, w:G.x1 - G.x0, T:dr.T, ofs:0})};   // the handle's own time axis
-    const edge = sg.end || sg.x0 + sg.w; let grew = -Infinity;
+    const edge = sg.end || sg.x0 + sg.w; let grew = -Infinity, past = 0, push = 0;
     // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
     const v0 = d.y && p[d.y], per = k.id === 'ls' ? G.amp : Math.max(100, G.H), bf = G.baseF, st = v => shapeTo(S, d.y, v, p);
     const yAt = v => now.yOf ? now.yOf(v) - now.yOf(v0) : k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
@@ -19183,11 +19183,15 @@ function shTypeDrop(on){
     // travel stops at the row's ends, as a slider's does: coming back answers at once
     const xAt = v => sg.x0 + Math.sqrt(Math.max(0, sg.ofs + shapeTo(S, d.x, v, p)) / sg.T) * sg.w, D = shRows();
     const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, Math.min(xAt(D[d.x].max), edge) - dr.x) : 0;   // (an envelope's time stays its own side of note off)
-    // Pushed past the end of its axis with the row not at its top: that axis grows a step (never shrinks in a drag), one step at a time
-    const pushX = v => { const t = performance.now();
-      if (d.x && dr.x + v > edge + 2 && xAt(D[d.x].max) > edge + 0.5 && t - grew >= 350){ grew = t; sg.T = shapeStep(sg.T * 1.5, 0);
-        if (Array.isArray(dr.T)) dr.T[sg.x0 > G.x0 ? 1 : 0] = sg.T; else dr.T = sg.T;
-        shAxis = {key:dr.pad + ':' + eng, T:dr.T}; }
+    // Pushed past the end of its axis with the row not at its top: that axis grows a step (never shrinks in a drag), one step at a time. past: how far beyond the end the
+    // pointer is, so that on the way back the handle waits there and is picked up under it; push: how far it has gone outwards since the last step (small moves add up)
+    const pushX = (v, dx) => { if (!d.x || xAt(D[d.x].max) <= edge + 0.5){ past = push = 0; return holdX(v); }
+      const t = performance.now(), cap = edge - dr.x;
+      if (dx < 0){ push = 0; if (past > 0){ past += v - ax; v = cap + Math.min(0, past); past = Math.max(0, past); } }
+      else { const more = Math.max(0, v - cap); past += more; push += more;
+        if (push > 3 && t - grew >= 350){ grew = t; push = 0; sg.T = shapeStep(sg.T * 1.5, 0);
+          if (Array.isArray(dr.T)) dr.T[sg.x0 > G.x0 ? 1 : 0] = sg.T; else dr.T = sg.T;
+          shAxis = {key:dr.pad + ':' + eng, T:dr.T}; } }
       return holdX(v); };
     const holdY = v => { if (!d.y) return 0; const a = yAt(D[d.y].max), b = yAt(D[d.y].min); return clamp(v, Math.min(a, b), Math.max(a, b)); };
     // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
@@ -19195,7 +19199,7 @@ function shTypeDrop(on){
     try { plot.setPointerCapture(e.pointerId); } catch(_){}
     const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || shKey() !== eng) return end(ev);
       const mul = dragMul(ev), dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
-      if (onX) ax = pushX(ax + dx * mul); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = pushX((ev.clientX - sx) * mul); }   // (joining, it takes all of its way: the handle is under the pointer)
+      if (onX) ax = pushX(ax + dx * mul, dx); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = pushX((ev.clientX - sx) * mul, ev.clientX - sx); }   // (joining, it takes all of its way: the handle is under the pointer)
       if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
       if (!onX && !onY) return; dr.moved = true; tap = null;
       // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
