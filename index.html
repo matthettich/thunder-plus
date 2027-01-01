@@ -12203,13 +12203,13 @@ const chokeRow = el('div', 'segrow'); chokeRow.append(el('span', null, 'Choke'))
 // project unsaved, as every other edit does; "Save changes?" missed them and the project file kept the old kit.
 const markKit = () => { try { markChange(); } catch(e){} };
 const updChoke = makeSeg(chokeSeg, [[0,'Off'],[1,'1'],[2,'2'],[3,'3'],[4,'4']], () => V().choke, v => { V().choke = v; markKit(); saveKit(); padSum(); });
-$('vName').addEventListener('input', e => { V().name = e.target.value; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
+$('vName').addEventListener('input', e => { const v = V(); v.name = e.target.value; if (v.name.trim()) v.nmU = 1; else delete v.nmU; markKit(); renderPads(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('kitName').addEventListener('input', e => { kit.name = e.target.value; markKit(); clearTimeout(sTimer); sTimer = setTimeout(saveKit, 900); });
 $('vPlay').addEventListener('click', () => { play(cur); sndProbe(cur); });
 $('vAud').addEventListener('click', () => audSet(!audOn)); audUpd();
 $('wave').addEventListener('pointerdown', () => play(cur));
 $('vRand').addEventListener('click', () => { randVoice(V()); afterVoiceSwap(); playFresh(cur); });
-$('vInit').addEventListener('click', () => { const n = V().name; kit.voices[cur] = mkVoice(n, [{type:'sine'}]); afterVoiceSwap(); });
+$('vInit').addEventListener('click', () => { const {name, nmU} = V(); kit.voices[cur] = mkVoice(name, [{type:'sine'}], {nmU}); afterVoiceSwap(); });
 $('vCopy').addEventListener('click', () => { clipVoice = JSON.stringify(voiceToJSON(V())); toast('Copied pad ' + hx(cur)); });
 $('vPaste').addEventListener('click', () => { if (!clipVoice) return toast('Copy a pad first'); kit.voices[cur] = voiceFromJSON(JSON.parse(clipVoice)); afterVoiceSwap(); toast('Pasted into pad ' + hx(cur)); });
 function afterVoiceSwap(){ changed(cur); refreshAll(); }
@@ -12873,7 +12873,7 @@ function bassPreset(i, quiet){
   const pr = BASS_PRE[i]; if (!pr) return; const v = V(), o = Object.assign({}, pr[1]);
   if ('vDrive' in o){ v.drive = o.vDrive; delete o.vDrive; } else v.drive = 0;
   v.bass = normBass(Object.assign(BassCore.defaults(), o));
-  if (!quiet){ changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
 }
 function bassRandom(){
   const r = Math.random, pick = a => a[Math.floor(r() * a.length)], b = BV();
@@ -12982,7 +12982,7 @@ const blipRows = [];
 const BL = () => { const v = V(); if (!v.blip) v.blip = normBlip(null); return v.blip; };
 function blipPreset(i, quiet){
   const pr = BLIP_PRE[i]; if (!pr) return; V().blip = normBlip(Object.assign(BlipVoice.defaults(), pr[1]));
-  if (!quiet){ changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(V(), pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
 }
 function blipRandom(){
   const r = Math.random, b = BL(), pick = a => a[Math.floor(r() * a.length)];
@@ -13099,7 +13099,7 @@ function voxPreset(i, quiet){
   const pr = VOX_PRE[i]; if (!pr) return; const v = V(), txt = (v.vox && v.vox.txt) || VoxCore.defaults().txt;
   v.vox = normVox(Object.assign(VoxCore.defaults(), i ? VOX_BASE : {}, pr[1], {txt}));
   if (i) v.drive = pr[1].drive || 0;
-  if (!quiet){ changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
 }
 // The lyrics as the engine will sing them: one chip per syllable, numbered, in phonemes.
 function voxSylShow(){
@@ -15346,7 +15346,20 @@ const uniqName = (list, n) => { let k = n, i = 2; while (list.some(p => p.name =
 async function pickDel(list, what){
   return askPick({title:`Delete a ${what} preset`, body:'Tap the one to delete. It is removed from this song only.'}, list.map(p => p.name));
 }
+/* INSTRUMENT NAMES FROM PRESETS: an instrument shows its pad's name, and a Pad preset renames the pad unless the user named it.
+   v.nmU: 1 = typed by the user, 0 = set by a preset, absent (older songs, new pads) = judged by the name: empty, a default or a
+   factory / this song's preset name is automatic, anything else is the user's. */
+let stockNames = null;
+function nameIsAuto(v){
+  if (v.nmU != null) return !v.nmU;
+  const n = (v.name || '').trim();
+  if (!n || /^((Pad|Synth)( \d+)?|(Drums|Synth) T\d+|LXR)$/.test(n)) return true;
+  if (!stockNames){ stockNames = new Set(factoryKit().voices.map(x => x.name)); for (const [, L] of fvp()) for (const it of L) stockNames.add(it[0]).add(it[1]().name); }
+  return stockNames.has(n) || SP().voices.some(p => p.name.slice(0, 24) === n);
+}
+function autoName(v, name){ if (nameIsAuto(v)){ v.name = name; v.nmU = 0; } }   // an Engine preset or SoundFont instrument names its pad, unless the user did
 function applyVoicePreset(v){
+  const old = V(); if (nameIsAuto(old)) v.nmU = 0; else { v.name = old.name; v.nmU = 1; }
   const keepChoke = isSyn(cur) ? 0 : null;
   kit.voices[cur] = v; if (keepChoke !== null) v.choke = v.choke || 0; afterVoiceSwap();
   if (v.layers.some(L => L.sample && !L.sample.data)) resolveSamples();
@@ -15398,7 +15411,7 @@ function applyEnginePreset(p, quiet){
   const c = JSON.parse(JSON.stringify(p.p));
   v[k] = k === 'bass' ? normBass(Object.assign(BassCore.defaults(), c)) : k === 'blip' ? normBlip(Object.assign(BlipVoice.defaults(), c)) : k === 'vox' ? normVox(Object.assign(VoxCore.defaults(), c)) : normX(k, Object.assign(XENG[k].d(), c));
   v.drive = p.drive || 0; if (k === 'bytebeat' && typeof p.bb === 'string') v.bbExpr = p.bb;
-  if (!quiet){ changed(cur); refreshAll(); toast('Engine: ' + p.name); }
+  if (!quiet){ autoName(v, p.name.slice(0, 24)); changed(cur); refreshAll(); toast('Engine: ' + p.name); }
 }
 async function onEnginePreset(val){
   const mine = SP_LIST('engines');
@@ -17172,13 +17185,13 @@ function xPreset(i, quiet){
   v[k] = normX(k, Object.assign(XENG[k].d(), pr[1])); v.drive = (pr[2] && pr[2].drive) || 0;
   if (k === 'bytebeat' && typeof pr[3] === 'string') v.bbExpr = pr[3];   // a Bytebeat preset carries its formula
   if (k === 'resynth' && !v.rsData) v.rsData = ResynthCore.demoRs(48000);   // nothing analysed yet: the built-in plucked string
-  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; if (i > 0) v.name = pr[0]; sfPreparePad(cur).then(() => sfPanel(true)); }
-  if (!quiet){ changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
+  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; sfPreparePad(cur).then(() => sfPanel(true)); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
 }
 function xRandom(){
   const k = V().engine, U = XUI[k], o = XV(), r = Math.random;
   if (k === 'sf'){ const f = SF.fonts.get(V().sfFont || GM_FONT.id); if (!f || !f.presets.length) return; const pr = f.presets[Math.floor(r() * f.presets.length)];
-    o.bank = pr.bank; o.prog = pr.prog; V().name = pr.name.slice(0, 24); changed(cur); refreshAll(); sfPreparePad(cur).then(() => sfPanel(true)); return; }
+    o.bank = pr.bank; o.prog = pr.prog; autoName(V(), pr.name.slice(0, 24)); changed(cur); refreshAll(); sfPreparePad(cur).then(() => sfPanel(true)); return; }
   for (const key in U.rows){ const d = U.rows[key]; if (key === 'oct' || d.noRnd) continue;
     let x = d.c === 'log' ? d.min * Math.pow(d.max / d.min, r()) : d.min + (d.max - d.min) * r(); if (d.c === 'int') x = Math.round(x); o[key] = x; }
   changed(cur); refreshAll();
@@ -17212,7 +17225,7 @@ async function sfPanel(force){
     const cp = sfPreset(font, Math.round(P.bank), Math.round(P.prog)); if (cp) ps.value = cp.bank + ':' + cp.prog; }
   else { ps.append(new Option('Loading the font…', '')); sfLoad(v.sfFont || GM_FONT.id).then(f => { if (f) sfPreparePad(cur).then(() => sfPanel(true)); }); }
   ps.addEventListener('change', () => { const [b, pg] = ps.value.split(':').map(Number); if (!Number.isFinite(pg)) return; const o = XEV(); o.bank = b; o.prog = pg;
-    const pr = font && sfPreset(font, b, pg); if (pr) V().name = pr.name.slice(0, 24);
+    const pr = font && sfPreset(font, b, pg); if (pr) autoName(V(), pr.name.slice(0, 24));
     changed(cur); for (const r of xRows) r.refresh(); sfPreparePad(cur); });
   const ld = el('button', 'sm', 'Load .sf2 / .sf3…'); ld.type = 'button';
   ld.addEventListener('click', () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.sf2,.sf3,audio/x-soundfont';
@@ -21830,7 +21843,8 @@ function rcdTake(t, how, beats, pats){
    input's own latency cancels. Each hit gives how late the gear sounds against Thunder (with the Gear delay already set);
    the median is the correction, the spread the jitter, the slope across the run any drift. A short, loud, percussive patch on
    the gear measures best. The click goes to the master, so it is as late as the engines (master effects included). */
-const MLT = {GAP:0.25, PER:0.6};   // (the click is placed fx = moFxLat() before the engines' time in midiLatRun)
+const MLT = {GAP:0.25, PER:0.6,   // (the click is placed fx = moFxLat() before the engines' time in midiLatRun)
+  NONATIVE:'Measure does not work in this app yet: it cannot send the test note to your gear. Set Output delay by hand in Settings → MIDI.'};
 function mltOnset(x, a, b, sr){   // the first frame in [a, b) above half the window's peak, refined to where it rises above a tenth
   a = Math.max(0, a | 0); b = Math.min(x.length, b | 0); let pk = 0, ip = -1; for (let i = a; i < b; i++){ const v = Math.abs(x[i]); if (v > pk){ pk = v; ip = i; } }
   // ABOVE THE FLOOR (owner's 500R8: Measure read ~200 ms): an input's hum or noise above 0.01 was taken for the click, at the very start
@@ -21841,7 +21855,7 @@ function mltOnset(x, a, b, sr){   // the first frame in [a, b) above half the wi
 async function midiLatRun(p, ch, note, n){
   const say0 = MLT.say, say = t => { try { if (say0) say0(t); } catch(e){} };   // (the panel that started this run: a reopened one isn't told about it, CodeRabbit)
   if (!midiOut(p)) throw new Error('no port');
-  if (natIn()) throw new Error('Measure needs timed input, which the desktop app’s native input does not give yet');   // (PC7: a native take has no timestamps against the song)
+  if (natIn()) throw new Error(MLT.NONATIVE);   // (PC7: the shell has no message that sends a note to the gear at a given time)
   if (!RCD.io && !RCD.stream) say('Opening the input… (the first time can take a few seconds)');
   if (!(await rcdOpen())) throw new Error('no input');
   const sr = ctx.sampleRate, buf = ctx.createBuffer(1, Math.round(sr * 0.004), sr), d = buf.getChannelData(0);
@@ -21888,13 +21902,25 @@ async function midiLatRun(p, ch, note, n){
     const m = mltOnset(x, c + sr * (MLT.GAP - 0.1), c + sr * (MLT.GAP + 0.3), sr); if (m == null) continue;
     out.push({t:tc - t0, ms:((m - c) / sr - MLT.GAP - fx) * 1000}); }
   return out; }
+// MEASURE'S INPUTS (owner: "Measuring output delay thinks it only has two inputs available"): the channel count of the input rcdOpen
+// WILL open, found the way it finds it: the desktop shell's device, else the helper's (a browser pick's name finds it there), else
+// what the browser's input was last seen to give. n: channels, nat: every channel of the device itself, name: the device's.
+async function mltInputs(){
+  if (RCD.io || RCD.stream) return {n:RCD.nch || 2, nat:!!RCD.io, name:RCD.io ? RCD.io.dev.name : ''};
+  const seen = k => (rcdSet.nchs || {})[k], of = d => ({n:d.inputs || seen('io:' + d.inId) || 2, nat:true, name:d.name});
+  const C = natIn();
+  if (C){ if (!(C.devState().devices || []).length) await C.devList(); const d = natInDev(); if (d) return of(d); }
+  else if (IOAPI && aset.inEngine !== 'browser' && await iohReady()){
+    const b = (await rcdInputs()).find(x => x.deviceId === rcdSet.input), d = iohInDev((b && b.label) || ''); if (d) return of(d); }
+  return {n:seen(rcdSet.input || '') || 2, nat:false, name:''};
+}
 function midiLatPanel(){
   const ports = [...Array(NPORT).keys()].filter(q => midiOut(q)); if (!ports.length) return toast('Pick a MIDI device for a port first (Settings → MIDI → Outputs A–D).', 4000);
   const mi = S.insts[cInst], mine = mi && (mi.mo | 0) ? mi : null;
   // NOTE (owner, 7 Nov: "some of my gear only responds to certain notes"): picked here, remembered per port with the channel
   const MK = 'thunderplus-mlt-v1', mem = (() => { try { return JSON.parse(localStorage.getItem(MK) || '{}'); } catch(e){ return {}; } })();
   const memSave = () => { try { localStorage.setItem(MK, JSON.stringify(mem)); } catch(e){} };
-  let p = mine ? portOf(mine) : ports[0], ch = mine ? (mine.mch | 0) & 15 : 0, note = 60, n = 24, busy = false, res = null;
+  let p = mine ? portOf(mine) : ports[0], ch = mine ? (mine.mch | 0) & 15 : 0, note = 60, n = 24, busy = false, res = null, fillI = null;
   const recall = () => { const m = mem[p]; if (m){ if (!mine || portOf(mine) !== p) ch = clamp(m.ch | 0, 0, 15); note = clamp(m.note == null ? 60 : m.note | 0, 0, 127); } };
   recall();
   genPanel('Measure output delay', 'Plays a click through Thunder, then 250 ms later the note below on your gear (pick one it answers, such as a drum’s trigger note), over and over, and listens on the Inputs below. (the input device is the one chosen in Record a sample). The gear must reach those inputs. With the desktop app’s native input that is enough (it knows when each sound was heard); with the browser’s input the click must reach them too (send the mixer’s output, or anything that hears both). A short, loud patch on the gear works best.', ({box, field, msgEl}) => {
@@ -21910,10 +21936,7 @@ function midiLatPanel(){
     // INPUTS (owner, 7 Nov: "Measure needs the ability to change inputs"): the pair or channel that hears the click and the gear,
     // the same setting as Record a sample's Inputs (rcdSet.inCh), listed from the input's channel count
     const iS = el('select'); iS.setAttribute('aria-label', 'Which input pair or channel hears the click and the gear');
-    const fillI = async () => { let n = 2, nat = false, dn = '';
-      if (RCD.io || RCD.stream){ n = RCD.nch || 2; nat = !!RCD.io; dn = RCD.io ? RCD.io.dev.name : ''; }
-      else if (IOAPI && aset.inEngine !== 'browser' && await iohReady()){ const d = iohInDev(''); if (d){ n = (rcdSet.nchs || {})['io:' + d.inId] || d.inputs || 2; nat = true; dn = d.name; } }
-      else n = (rcdSet.nchs || {})[rcdSet.input || ''] || 2;
+    fillI = async () => { const {n, nat, name:dn} = await mltInputs();
       iS.textContent = ''; rcdInOpts(n, nat).forEach(([v, t]) => iS.append(new Option(t, v))); const [k, a] = rcdPick(n); iS.value = k + a;
       iS.disabled = iS.options.length < 2; iS.title = dn ? dn + (nat ? ' (native)' : '') : ''; };
     iS.addEventListener('change', () => { rcdSet.inCh = iS.value; rcdSave(); rcdRoute(); });
@@ -21925,7 +21948,9 @@ function midiLatPanel(){
     const st = el('div', 'askmsg'); st.style.height = '5.6em'; st.style.overflowY = 'auto';   // (fixed, scrolling when a long result wraps: CodeRabbit)
     st.setAttribute('aria-live', 'polite'); st.textContent = 'Press Measure to start.';
     box.append(st); MLT.say = t => { st.textContent = t; }; }, [
-    ['Measure', async () => { if (busy) return; if (tp.on) tStop(); busy = true; MLT.say('Starting…');
+    ['Measure', async () => { if (busy) return;
+      if (natIn() || (midi.access && midi.access.ncore)) return MLT.say(MLT.NONATIVE);   // (before anything is stopped, opened or reset)
+      if (tp.on) tStop(); busy = true; MLT.say('Starting…');
       try { const r = await midiLatRun(p, ch, note, n), ok = r.length;
         if (ok < Math.max(4, n / 3)) { MLT.say(`Only ${ok} of ${n} hits were heard clearly: check that the gear reaches the Inputs picked here, its level, and that the gear is loud and short.` + (RCD.io || IOAPI && aset.inEngine !== 'browser' ? '' : ' With the browser’s input the click must reach the input too.')); busy = false; return; }
         const v = r.map(q => q.ms).sort((a, b) => a - b), med = v[v.length >> 1], q1 = v[Math.floor(v.length * 0.1)], q9 = v[Math.floor(v.length * 0.9)];
@@ -21940,6 +21965,7 @@ function midiLatPanel(){
       // make macOS reconfigure the device and move the output's timing, so the engine is rebuilt here, and the MIDI clock
       // mapping measured again (unless Record a sample is open: it still uses the input)
       if (!RCD.ui){ try { resetAudio(true); amap.off = null; } catch(e){ tpLog('audio engine reset (measure)', e); } }   // (quietly: owner, 8 Nov, the "Audio engine reset" message after Measure was alarming; it's routine here)
+      if (fillI) fillI().catch(e => tpLog('measure inputs', e));   // (an input that could not say its channel count has been open now)
       busy = false; }, 'ok'],
     ['Apply', () => { if (!res) return MLT.say('Measure first.'); midi.lats[res.p] = res.want; const r = $('midiLat' + res.p); if (r) r.value = res.want; saveMidi(); toast(`Output delay for port ${PORTL[res.p]}: ${res.want} ms`); }],
   ]);
@@ -22756,7 +22782,7 @@ function kbInst(){
 function kbOn(n, v, ts){
   const vel = midi.vel ? Math.max(1, v) / 127 : 1, vol = Math.round(vel * 255), ii = kbInst();
   kbOff(n, true);   // the same key again: the old note goes first
-  let h = null; try { h = preview(ii, n - 12, vol, true, null, true, -1, true); } catch(e){}
+  let h = null; try { h = preview(ii, n - 12, vol, true, null, true, entryTrack(), true); } catch(e){}
   if (h) kb.held.set(n, h);
   try { recNote(n - 12, vol, ii, h, ts); } catch(e){ console.warn(e); }   // REC
 }
@@ -32305,7 +32331,7 @@ function recOff(h){
 // The computer keys and the keypad while REC plays along: the note is heard and recorded at the playhead, not the cursor.
 const compHeld = new Map();
 function recKey(note, code){
-  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true, -1, true); } catch(e){}
+  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true, entryTrack(), true); } catch(e){}
   recNote(note, -1, ii, h, performance.now());
   if (code && h){ const o = compHeld.get(code); if (o) previewOff(o); compHeld.set(code, h); } else if (h) setTimeout(() => previewOff(h), 180);
 }
@@ -32525,7 +32551,8 @@ function dryPreview(ii, I, ev, note, poly, when, hold, hand){
     if (when){ if (!run || run.f == null) return null; at = () => { if (!run.go){ run.go = true; const n = C.frameIn(20); if (run.f < n) run.f = n; } return run.f + (when - run.t) * run.sr; }; }
     pvDry = pvDry.filter(h => h.mine() || h.state === 0);
     const like = poly ? null : pvDry[pvDry.length - 1];
-    const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:why => { if (h && h.offT != null && isSyn(I.pad)) return; webNote(webPvWhat(ii, I, when, hold, -1, hand), why);   // (a key let go while it waited: nothing)
+    const m = ev.track != null && ev.track < NT ? S.mix[ev.track] : null, strip = m ? trackGain(m.vol) * trimGain(m.trim == null ? TRIM_0 : m.trim) : 1;   // a note meant for a track: its TRIM and VOL (a dry note has no strip)
+    const h = dryPlay(I.pad, {rate, vel:ev.gain * strip * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:why => { if (h && h.offT != null && isSyn(I.pad)) return; webNote(webPvWhat(ii, I, when, hold, -1, hand), why);   // (a key let go while it waited: nothing)
       if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } pgWake(); rt.pl.play(n); }});
     if (!h) return null;
     h.run = run;
@@ -32548,7 +32575,7 @@ function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track 
     if (h) h.nid = nid; if (I.mo === 1) return h; }
   const nh = I.mo === 1 ? null : ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when);   // NATIVE CORE (build 801): the core plays it; the page's graph does not
   if (nh){ if (h) h.nc = nh; return h; }
-  const dh = I.mo === 1 || tr !== NT ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold, hand);   // N2: no track: the engine's dry note
+  const dh = I.mo === 1 || (tr !== NT && !hand) ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold, hand);   // N2: no track (or a hand-played note its track can't take in the core): the engine's dry note
   if (dh){ if (h) h.nc = dh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
   webNote(webPvWhat(ii, I, when, hold, trk, hand), () => tr !== NT ? webWhyTrack(I, when, !!hold, tr) : webWhyDryPv(I, when, ev.rate));
@@ -34330,12 +34357,12 @@ function trackHolds(Sx, t, noVoice){   // noVoice: for a caller that leaves the 
     if (q.sck != null && sckTrack(q.sck) === t) return true;
     if (mo.type === 'scin' && +q.src === t + 1) return true; }
   try { if (!noVoice && vtrk && typeof kit !== 'undefined' && kit && kit.voices && kit.voices[NPAD + t]){   /* a voice per track: its own once it is not the stock one of either kind */
-    const nj = v => { const j = voiceToJSON(v); j.name = ''; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
+    const nj = v => { const j = voiceToJSON(v); j.name = ''; delete j.nmU; return JSON.stringify(j); }, mine = nj(kit.voices[NPAD + t]);
     if (![false, true].some(po => nj(trackVoiceOf(t, po)) === mine)) return true; } } catch(e){ return true; }
   return false;
 }
 // Is voice v exactly the stock voice a track of that kind starts with (its name aside)?
-function voiceIsStock(v, t, poly){ try { const nj = x => { const j = voiceToJSON(x); j.name = ''; return JSON.stringify(j); }; return nj(v) === nj(trackVoiceOf(t, poly)); } catch(e){ return false; } }
+function voiceIsStock(v, t, poly){ try { const nj = x => { const j = voiceToJSON(x); j.name = ''; delete j.nmU; return JSON.stringify(j); }; return nj(v) === nj(trackVoiceOf(t, poly)); } catch(e){ return false; } }
 // The visible tracks that going to `mono` mono and `poly` poly tracks would hide AND that hold something (for "ask first only if something is in it"): their numbers, from 0.
 function tracksHiddenAll(mono, poly, Sx = S){   /* every visible track the new counts would hide, held or not (the notice names them) */
   const n0 = Sx.ntr || 16, m0 = polyFrom(), out = [];
@@ -34879,6 +34906,22 @@ function fxPaneCue(){
   const up = pane.scrollTop > 1, down = pane.scrollTop + pane.clientHeight < pane.scrollHeight - 2;
   setText(cue, up && down ? '▲ slots above · ▼ more slots below' : down ? '▼ more slots below · scroll the list' : up ? '▲ slots above' : '');
 }
+/* FX SCREEN VALUE GESTURE (owner, Windows: changing an effect's values here stuttered, the FX bar was smooth). Every step of a drag, wheel or held key ran a full draw().
+   A parameter row (fxp) changes only texts, so a step writes those in place, once a frame, and the FX bar's values; draw() runs once when the gesture ends (a drag: when it lets go;
+   wheel and keys: 250 ms after the last step). gridHTML is dropped so that draw rebuilds the grid whatever the values came back to. */
+var fxvRaf = 0, fxvT = 0;
+function fxValSoon(){ if (!fxvRaf) fxvRaf = requestAnimationFrame(fxValPaint); clearTimeout(fxvT); fxvT = setTimeout(fxValDone, 250); }
+function fxValDone(){ if (drag && drag.edit){ fxvT = setTimeout(fxValDone, 250); return; } draw(); }
+function fxValDrop(){ if (fxvRaf) cancelAnimationFrame(fxvRaf); clearTimeout(fxvT); fxvRaf = fxvT = 0; }
+function fxValPaint(){
+  fxvRaf = 0; if (view !== 'tracker' || tv !== 'fx') return draw();
+  const R = fxRows(); gridHTML = null; gridLines = null;
+  for (let y = 0; y < R.length; y++){ const r = R[y]; if (!r.fxp && !r.act) continue;   // (the act rows too: › PRESET gains its * and › NAME GROUP follows GROUP)
+    const e = grid.querySelector('span[data-x="0"][data-y="' + y + '"]:not(.lb)'); if (!e) return draw();
+    setText(e, r.act ? r.l : r.fmt(r.get())); }
+  if (!(apReady && !apHold && apF)) setText($('tInfo'), info());
+  try { if (deckShown() && !dkMiniOn) deckFx(); } catch(e){ tpLog('FX bar follow', e); }
+}
 /* FX PRESETS (owner, 30 Oct): every effect on the FX screen has a › PRESET row: INIT (its defaults), the factory presets
    below and the song's own (› SAVE AS PRESET… keeps the slot's settings under a name, in the song, for that effect type).
    A factory preset sets the values it names and puts the rest at their defaults. Values are the rows' own numbers (00–FF
@@ -35137,7 +35180,7 @@ function fxRows(){
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
-  for (const q of TFX[f.type].ps) rows.push({l:q.l, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (q.k === 'sck') sckPicked(f); if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
+  for (const q of TFX[f.type].ps) rows.push({l:q.l, fxp:true, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (q.k === 'sck') sckPicked(f); if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
     fmt:v => q.names ? q.names[v] : q.band || q.bare ? q.fmt(v, f) : (q.min < 0 ? sgn(v) : q.max > 99 ? hx(v) : d2(v)) + '  ' + q.fmt(v, f),
     info:() => TFX[f.type].long + ' · ' + q.l.toLowerCase() + (PU ? pumpRowInfo(t, k, q) : '')});
   if (f.type === 'stem') rows.push({l:'› NAME GROUP ' + f.grp, act:() => stemNameAsk(f.grp), info:() => 'Names group ' + f.grp + ' for this song (drums, bass…): every STEM of the group shows it'});
@@ -35824,8 +35867,11 @@ function newMidiInst(){
 // instrument or a synth pad sounds as long as you hold it; a tap, a click or the keypad still plays a short note.
 let audKey = null;
 const audHeld = new Map();
+// ENTRY LEVEL (owner, 1 Jan: "instrument entry on phrases is louder than playback"): a note heard while it is entered goes through the cursor's track (TRIM, VOL, chains, FX), as the
+// song plays it; with no track it went past all of them. A muted / not soloed track, the master column and a bus keep the dry preview, so entry is still heard.
+const entryTrack = () => tv === 'phrase' && cTrack >= 0 && cTrack < NT && !busTrack(cTrack) && audible(cTrack) ? cTrack : -1;
 function aud(r){ const ii = r[IC] >= 0 ? r[IC] : defInst(), poly = polyView(), hs = [];
-  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey, -1, true); if (h) hs.push(h); }   // hand: true (19 Dec, owner: EDIT + arrows on the phone were slow to sound): without it ncHandNote had no track and always handed the note to the page's AudioContext (asleep after IDLE SLEEP, a long output latency on Android) even with the native core up; now it sounds through the core on the instrument's first track
+  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey, entryTrack(), true); if (h) hs.push(h); }   // hand: true (19 Dec, owner: EDIT + arrows on the phone were slow to sound): without it ncHandNote had no track and always handed the note to the page's AudioContext (asleep after IDLE SLEEP, a long output latency on Android) even with the native core up; now it sounds through the core on the instrument's first track
   if (audKey && hs.length){ const old = audHeld.get(audKey); if (old) old.forEach(h => previewOff(h)); audHeld.set(audKey, hs); } }
 const audRelease = code => { const hs = audHeld.get(code); if (hs){ audHeld.delete(code); hs.forEach(h => previewOff(h)); } };
 document.addEventListener('keyup', e => audRelease(e.code));
@@ -35882,7 +35928,9 @@ function bump(d, big){
   }
   const r = rowsOf(tv)[c.y]; if (r && r.pstep && !big) return r.pstep(d);   // FX PRESET KEYS: ◀▶ on a › PRESET row steps the presets
   if (!r || !r.get) return;
-  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after(); saveSong(); draw();
+  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after();
+  if (tv === 'fx' && r.fxp) return fxValSoon();   // an effect parameter: set() has saved and sent it (fxChanged); only its texts change (FX SCREEN VALUE GESTURE)
+  saveSong(); draw();
 }
 /* ---------- FX command picker ---------- */
 // EDIT on a phrase FX column opens a list of every command with a short note on what it does.
@@ -39212,6 +39260,7 @@ function draw(){
   if (keyCo){ if (arrFast) keyFast = true; if (!keyRaf) keyRaf = requestAnimationFrame(keyCoDraw); return; }
   if (keyRaf){ cancelAnimationFrame(keyRaf); keyRaf = 0; keyFast = false; }
   if (arrSoon && !arrFast){ cancelAnimationFrame(arrSoon); arrSoon = 0; }   // a full draw this frame already shows the cursor's move
+  if (fxvT) fxValDrop();   // this draw shows an FX value gesture's latest values
   if (!busPlan.m.on){ busPlan.m.on = true; busPlan.m.v = null; const t0 = performance.now(); try { return draw(); } finally { busPlan.m.on = false; busPlan.m.v = null; scrAdd('draw', performance.now() - t0); } }   // (13 Nov) the bus plan is worked out once for the whole redraw, not per cell (busPlan, above)
   if (view !== 'tracker') return;
   document.body.classList.toggle('tvph', tv === 'phrase');   // EDIT OFF looks apply to the Phrase screen
@@ -39808,7 +39857,8 @@ function stageRoom(){
   // scrolls sideways (Pattern view wider than its pane) puts that edge further left the more it is scrolled, so a stage placed beside the text at the end of the scroll
   // was over the text as soon as the cursor moved back (nothing re-places the stage on a scroll). A grid scrolled sideways has no room beside its text: ovf (the grid's scroll event re-places the stage).
   const ovf = !asg && grid.scrollLeft > 1;
-  return {right, left, w:sr.width - left - 14, top:gr.top - sr.top, h:gr.height, ovf};
+  // Classic scrollbars (Windows): Pattern view's sideways bar takes the grid's bottom strip, and the stage stops above it (overlay bars: 0).
+  return {right, left, w:sr.width - left - 14, top:gr.top - sr.top, h:gr.height - (asg ? 0 : grid.offsetHeight - grid.clientHeight), ovf};
 }
 // The open spectrum column's place: left of its control, the grid's height.
 function mixSpecRoom(){
@@ -39850,6 +39900,7 @@ function stageLayout(){
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
+if (window.ResizeObserver){ let was = 0; new ResizeObserver(() => { const b = grid.offsetHeight - grid.clientHeight; if (b !== was){ was = b; stageLayout(); } }).observe(grid); }   // that bar comes or goes with no draw to re-place the stage
 var fgdFunOn = false;   // the ARRANGE DOCK's effect animations (build 840): shown with room
 // Dogs: arms up and dancing while the song plays, a slow breath and a lazy tail when it stops.
 function dogsState(){
@@ -44846,6 +44897,7 @@ const dragEnd = e => {
   if (e.clientY != null) drag.lastY = e.clientY;
   if (gridPend){ cancelAnimationFrame(gridPend); gridPend = 0; gridDragMove(); }
   const d = drag; drag = null;
+  if (d.edit && typeof fxvT !== 'undefined' && fxvT) draw();   // FX SCREEN VALUE GESTURE: the drag is over
   if (tv === 'mixer' && d.edit && !d.moved && e.type === 'pointerup' && e.pointerType === 'mouse'){   /* TYPED ENTRY (15 Nov, owner): a double-click on a Mixer value (TRIM, PAN, MASTER, OUT) types it; Reset: Del, Alt-click */
     const c = cs.mixer, key = c.y === 7 ? 'm' + (c.mx || 0) : c.x + ':' + c.y, now = performance.now(), dbl = mxDbl.key === key && now - mxDbl.t < 400; mxDbl = {key, t:dbl ? 0 : now};
     if (dbl){ keyType(); return; } }

@@ -14,7 +14,7 @@ test('source: the resize marks a burst first, the stage is hidden while it lasts
   assert.match(src, /let vpW = innerWidth, vpH = innerHeight;/);
 });
 test('source: a grid scrolled sideways has no room beside its text (the SIGNAL chain over the master Pattern view), and its scroll re-places the stage', () => {
-  assert.match(src, /const ovf = !asg && grid\.scrollLeft > 1;\n  return \{right, left, w:sr\.width - left - 14, top:gr\.top - sr\.top, h:gr\.height, ovf\};/);
+  assert.match(src, /const ovf = !asg && grid\.scrollLeft > 1;\n  \/\/[^\n]*\n  return \{right, left, w:sr\.width - left - 14, top:gr\.top - sr\.top, h:gr\.height - \(asg \? 0 : grid\.offsetHeight - grid\.clientHeight\), ovf\};/);
   assert.match(src, /h >= 150 && !R\.ovf; box\.hidden = !show;/);
   assert.match(src, /grid\.addEventListener\('scroll', \(\) => \{ const o = grid\.scrollLeft > 1; if \(raf \|\| o === was\) return; was = o; raf = requestAnimationFrame\(\(\) => \{ raf = 0; stageLayout\(\); \}\); \}, \{passive:true\}\);/);
 });

@@ -6,5 +6,5 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 test('aud() previews as a hand-played note', () => {
   const m = src.match(/function aud\(r\)\{[\s\S]*?\n  if \(audKey/);
   assert.ok(m, 'aud found');
-  assert.match(m[0], /preview\(ii, n, r\[VC\], poly, null, !!audKey, -1, true\)/);
+  assert.match(m[0], /preview\(ii, n, r\[VC\], poly, null, !!audKey, entryTrack\(\), true\)/);
 });

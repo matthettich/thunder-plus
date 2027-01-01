@@ -164,6 +164,6 @@ test('two mono previews that wait for the same pad: only the last is left, and S
 });
 test('build 909 pins: preview asks for the dry note after the track\'s, previewOff lets it go, STOP ends the previews', () => {
   assert.ok(PAGE.includes('const BUILD = 909;') || +/const BUILD = (\d+);/.exec(PAGE)[1] > 909);
-  assert.ok(/const nh = I\.mo === 1 \? null : ncHandNote\([^\n]*\n  if \(nh\)[^\n]*\n  const dh = I\.mo === 1 \|\| tr !== NT \? null : dryPreview\(ii, I, ev, note, !!poly, when, !!hold, hand\);/.test(PAGE));
+  assert.ok(/const nh = I\.mo === 1 \? null : ncHandNote\([^\n]*\n  if \(nh\)[^\n]*\n  const dh = I\.mo === 1 \|\| \(tr !== NT && !hand\) \? null : dryPreview\(ii, I, ev, note, !!poly, when, !!hold, hand\);/.test(PAGE));
   assert.ok(/if \(h\.nc && h\.nc\.dry\)\{ if \(h\.nc\.state !== 2\)\{ if \(h\.syn\) h\.nc\.off\(\); return; \} \}/.test(PAGE)); assert.ok(/if \(!handing\) pvDryStop\(\);/.test(PAGE));
 });
