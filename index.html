@@ -2086,6 +2086,9 @@ html body .vright #vRows{order:0!important}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px}
 :root[data-unfold="flatgrip"] body.mob.synv .main .basscard .acts>button::after{content:""; position:absolute; inset:-4px -3px -2px}   /* drawn 28 px (the heading row is 30), about 32 px to the finger: no further down, or a touch on the first slider's end would press Random */
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .acts>button{z-index:2}   /* the finger area lies over the first row, not under it */
+/* the same 4 px clear under the heading buttons without losing a row here: the 30 px heading keeps no margin, the 28 px buttons rise 2 px into the section's own padding */
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .sec>h3{margin-bottom:0}
+:root[data-unfold="flatgrip"] body.mob.synv #main .basscard .sec>.acts{margin-top:-2px}
 :root[data-unfold="flatgrip"] body.mob.synv #main .basscard .row .seg button{height:35px; min-height:35px}   /* switches fit their row, so stacked ones don't overlap (35 px is all the pitch gives) */
 /* a narrow landscape (600-759 px, Waves and Chains shown): Play and Pad ⋯ are icons and everything is closer, so the top bar never overflows */
 @media (max-width:759px){
@@ -2106,9 +2109,9 @@ html body .layercard.basscard.eh-in>header.enghd{display:none!important}
 html body .basscard .acts{display:flex; flex-wrap:nowrap; gap:6px}
 html body .basscard .sec>.acts{float:right; margin:0 0 0 8px}
 html body .basscard .acts>button{box-sizing:border-box; position:relative; height:28px; min-height:28px; margin:0}
-html body .basscard .sec>.acts+h3{min-height:28px; margin:0}
+html body .basscard .sec>.acts+h3{min-height:28px; margin:0 0 6px}   /* 6 px: the first row's focus ring (4 px; 6 px in MIDI learn) stays clear of the buttons */
 html body .basscard.eh-in>.secs{padding-top:0!important; margin-top:-1px}   /* the first sections' hairline lies on the card's own edge (no header between them now) */
-@media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0} html body.mob .basscard .sec>h3{min-height:40px; margin:0} }   /* side-by-side headings stay level */
+@media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0 0 6px} html body.mob .basscard .sec>h3{min-height:40px; margin:0 0 6px} }   /* side-by-side headings stay level */
 @media (max-width:599px){ html body.mob.synv .basscard .sec:has(>.acts){padding-top:2px!important} html body.mob.synv .cardwrap:has(>.basscard.eh-in){padding-top:2px!important} }   /* folded: the rows gained go to the sliders */
 html body .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px; padding:0}
 html body.mob .basscard .acts>button{height:40px; min-height:40px; min-width:40px}
