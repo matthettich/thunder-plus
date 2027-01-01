@@ -5,11 +5,11 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const PW = process.env.PLAYWRIGHT || ['/opt/npm-tools/node_modules/playwright/index.mjs', '/opt/node-tools/node_modules/playwright/index.mjs'].find(f => fs.existsSync(f));
 const skip = !process.env.TP_BROWSER_TESTS || !PW ? 'opt-in: TP_BROWSER_TESTS=1' : false;
 
-for (const [name, width, height, platform] of [['computer', 1600, 1000, 'desktop'], ['folded phone', 416, 900, 'mobile'], ['unfolded phone', 884, 960, 'mobile']]) {
+for (const [name, width, height, platform, more] of [['computer', 1600, 1000, 'desktop'], ['folded phone', 416, 900, 'mobile'], ['unfolded phone', 884, 960, 'mobile'], ['flat grip', 843, 543, 'mobile', { 'thunderplus-unfold-v1': '1' }]]) {
   test(`${name}: engine ? / Random / Init stay clear of the first row and its focus ring`, { skip, timeout: 240000 }, async () => {
     process.env.PLAYWRIGHT = PW;
     const m = await import('./sweep/ui-lib.mjs'), mobile = platform === 'mobile';
-    const B = await m.boot({ width, height, storage: { 'thunderplus-platform-v1': platform }, ...(mobile ? { mobile: true, dpr: 2 } : {}) });
+    const B = await m.boot({ width, height, storage: { 'thunderplus-platform-v1': platform, ...more }, ...(mobile ? { mobile: true, dpr: 2 } : {}) });
     try {
       await m.app(B.page, `setView('synth'); cur = 14; refreshAll(); 0`);
       for (const engine of ['bass', 'blip', 'acid', 'table', 'sf']) {
