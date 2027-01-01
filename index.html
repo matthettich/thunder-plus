@@ -34493,7 +34493,7 @@ document.body.classList.toggle('noside', !sideOn);
 $('tSideX').addEventListener('click', () => { setSide(false); toast('Side panel hidden. Settings → Screen → Show side panel brings it back.'); });
 // INST LIST (Project): every instrument and the pad it plays, so it's easy to see what's where. Off by default.
 // It goes in the side panel; without one (phones, narrow windows, panel hidden) it goes
-// in PAD mode's control area between the arrows and the buttons, when that's wide enough. A tap opens it on INST.
+// in PAD mode's control area between the arrows and the buttons, when that's wide enough. A tap makes it the current instrument and stays on the screen.
 const INLK = 'thunderplus-instlist-v1';
 let inlOn = (() => { try { const v = localStorage.getItem(INLK); if (v === '1' || v === '0') return v === '1'; } catch(e){} return false; })();
 function setInl(on){ inlOn = on; try { localStorage.setItem(INLK, on ? '1' : '0'); } catch(e){} inlSig = ''; draw(); }
@@ -34547,12 +34547,12 @@ function instShown(){
   S.insts.forEach((I, k) => { if (k < 16 || set.has(k)) return; if (I.pad !== k && I.pad !== k % NSLOT){ set.add(k); return; } const a = Object.assign({}, I), b = freshInst(k); delete a.pad; delete b.pad; delete a.kf; delete b.kf; if (JSON.stringify(a) !== JSON.stringify(b)) set.add(k); });
   instShownC = {v:songVer, S, set}; return set;
 }
-for (const id of ['tInlSide', 'tInlPad']) $(id).addEventListener('click', e => {
-  const b = e.target.closest('[data-i]'); if (!b) return;
-  const ii = +b.dataset.i; cInst = ii; go('inst');
-  if (cInst !== ii){ cInst = ii; draw(); }   /* (from Phrase, go('inst') takes the cursor row's instrument: the clicked one wins; CodeRabbit on #173) */
-  inlAudition(ii);
-});
+/* A CLICK STAYS ON THE SCREEN (owner, 1 Jan): it sets the current instrument (instSet, as the INST title's picker does) and plays it; the screen, the
+   cursor and who has the keys (Arrange) stay. The mousedown is cancelled on a row so keyboard focus does not move to the button (the list's scrollbar still drags). */
+for (const id of ['tInlSide', 'tInlPad']){
+  $(id).addEventListener('mousedown', e => { if (e.target.closest('[data-i]')) e.preventDefault(); });
+  $(id).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) instSet(+b.dataset.i, true); });
+}
 /* A click on an instrument in the INST LIST also plays it once: the note keys' own preview on INST (keyPlay: the octave's C, the
    instrument through its first track, normal velocity), so it sounds while the song plays too. */
 function inlAudition(ii){
@@ -35281,7 +35281,7 @@ function projRows(){
     {l:'SONG STRIP', ck:'Show song row strip over the phrase (folded)', get:() => ssOn ? 1 : 0, set:v => setSsOn(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'SHOWN' : 'HIDDEN',
       info:() => 'Folded phones, where Arrange doesn’t fit beside the phrase: the song row being edited, plus the rows above and below, over the phrase. Tap it and the arrows move through the song with the phrase following. Tap the phrase to edit it again.'},
     {l:'INST LIST', ck:'Show instrument list', get:() => inlOn ? 1 : 0, set:v => setInl(!!v), min:0, max:1, tog:true, d:0, fmt:v => v ? 'SHOWN' : 'HIDDEN',
-      info:() => 'Every instrument and the pad it plays (long names are cut short). In the side panel; without it, in PAD mode between the arrows and the buttons when there is room. Tap one to open it on INST'},
+      info:() => 'Every instrument and the pad it plays (long names are cut short). In the side panel; without it, in PAD mode between the arrows and the buttons when there is room. Tap one to make it the current instrument and hear it; the screen stays'},
     {l:'PATTERN VIEW', ck:'Show Pattern view on the Phrase screen', get:() => pvOn ? 1 : 0, set:v => setPv(!!v), min:0, max:1, tog:true, d:1, fmt:v => v ? 'ON' : 'OFF',   // PATTERN VIEW
       info:() => 'ON: the Phrase screen gets PHRASE | PATTERN buttons (the choice stays until you switch). PATTERN shows every track’s phrase for one song row side by side, and the open track is edited in place. Wide screens only (computer, or Fold when unfolded). OFF: no PHRASE | PATTERN buttons.'},
     {l:'POP-UP MESSAGES', ck:'Show messages', get:() => toastsOn ? 1 : 0, set:v => setToastsOn(!!v), min:0, max:1, tog:true, d:1, fmt:onOff,
