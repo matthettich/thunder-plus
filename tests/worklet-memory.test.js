@@ -21,6 +21,9 @@ const EVEN = t => t && t.split(' - (ch ? sr * 0.0007 : 0)').join('');
 old = EVEN(old);
 // (11 Nov, build 563) Vox REL fix: the 'end' segment keeps its voicing. The old build gets that one line too, so the comparison still guards everything else.
 if (old) old = old.replace("case 'end': this.envT = 0; break;", "case 'end': this.envT = 0; t.av = this.k.av; break;");
+// (1 Jan, deliberate) the bass engine is 4 dB quieter (owner, 1 Jan). The old build gets that one term too, so the comparison still guards everything else.
+const QUIET = t => t && t.replace('0.5 / Math.tanh(dr * 0.5) : 1, lv = Math.pow(10, p.level / 20);', '0.5 / Math.tanh(dr * 0.5) : 1, lv = Math.pow(10, (p.level - 4) / 20);');
+old = QUIET(old);
 
 
 function classText(html, name) {
