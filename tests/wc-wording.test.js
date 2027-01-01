@@ -11,7 +11,7 @@ const ROOT_HTML = H.read('index.html');
 const block = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a + ' … ' + b + ' not found'); return src.slice(i, j); };
 const rule = (src, sel) => { const i = src.indexOf(sel); assert.ok(i >= 0, sel + ' not found'); return src.slice(i, src.indexOf('}', i) + 1); };
 const SHARED = src => block(src, '/* ===SHARED EDITOR START===', '/* ===SHARED EDITOR END=== */');
-const SCALE = [11, 12.5, 14, 17, 22];   // U8: five sizes, 11 px the floor
+const SCALE = [11, 22];   // U8, on the app's type scale (style audit W1): literals are the 11 px floor and the help page's title; the rest are --fs-3 / 4 / 5 (12 / 13.5 / 16)
 
 // module label by type, as the source spells it: `type:{ label:'X'`, `type:Object.assign({ label:'X'`, `SHARED_MODULES.type = { label:'X'`
 const labels = src => { const m = new Map(); for (const x of src.matchAll(/(?:^|[\s.,])(\w+)(?::|\s*=)\s*(?:Object\.assign\()?\{\s*label:'([^']+)'/gm)) m.set(x[1], x[2]); return m; };
@@ -21,7 +21,10 @@ const tuples = (src, lab) => [...src.matchAll(/\[\s*'(\w+)'\s*,\s*'([^']*)'\s*\]
 for (const [ed, src] of Object.entries(ED)) {
   test(ed + ' U8: no font size below 11 px, and every size is one of the five (css, help page, canvas text)', () => {
     const sizes = [...src.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map(m => +m[1]);
-    assert.ok(sizes.length > 50);
+    const steps = [...src.matchAll(/font-size:\s*var\(--fs-(\d)\)/g)].map(m => +m[1]);
+    assert.ok(sizes.length + steps.length > 50);
+    for (const n of steps) assert.ok(n >= 3 && n <= 5, '--fs-' + n + ' is under the floor or not on the scale');
+    assert.match(src, /--fs-3:12px; --fs-4:13\.5px; --fs-5:16px;/, 'the same steps as the app');
     for (const s of sizes) assert.ok(SCALE.includes(s), s + ' px is not on the scale ' + SCALE.join(', '));
     const canvas = [...src.matchAll(/\.font = '(?:\d+ )?(\d+(?:\.\d+)?)px/g)].map(m => +m[1]);
     assert.ok(canvas.length >= 4); for (const s of canvas) assert.ok(s >= 11, 'canvas text ' + s + ' px');

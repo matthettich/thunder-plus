@@ -66,6 +66,8 @@ body{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
      the cursor's own variables (below); Minimal and Pastel have no accent of their own (their tracker cursor is ink on paper), so there it is ink. */
   --acc:var(--ink); --acc-on:var(--inv);
   --font:Futura,"Futura PT",Jost,"Century Gothic","Avenir Next",system-ui,sans-serif;
+  /* one floating style (menus, fly-outs, toasts, the mastering window): a 1.5px --line frame and this shadow */
+  --float-sh:5px 5px 0 color-mix(in srgb, var(--ink) 14%, transparent);
   color-scheme:light;
 }
 *{box-sizing:border-box; border-radius:0}
@@ -82,9 +84,9 @@ body{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
 .top #bSet{gap:7px; min-width:40px}
 .top #bSet .setg{width:22px; height:22px; flex:none; display:block}
 /* Menus work like Seeds: File ▾ and Settings ▾ open a dropdown under the button. One open at a time;
-   a tap outside, the button again or Esc closes it. Flat panel, 1px ink border, no shadow, sections ruled off. */
+   a tap outside, the button again or Esc closes it. Flat panel, the floating frame and shadow (--float-sh), sections ruled off. */
 .setwrap{position:relative; display:flex}
-.setmenu{position:absolute; top:calc(100% + 6px); left:0; z-index:120; background:var(--panel); color:var(--ink); border:1px solid var(--ink); box-shadow:none; padding:6px; white-space:normal}
+.setmenu{position:absolute; top:calc(100% + 6px); left:0; z-index:120; background:var(--panel); color:var(--ink); border:1.5px solid var(--line); box-shadow:var(--float-sh); padding:6px; white-space:normal}
 .setmenu[hidden]{display:none}
 /* MENU HELP off: explanations hidden (tooltips instead) */
 body:not(.menuhelp) .gset .tsr .tsi{display:none}
@@ -173,7 +175,7 @@ body.mob .deskmenu{display:none}
 .msub[aria-expanded="true"]{font-weight:600}
 #gedit{width:340px}
 /* EDIT ▾ SUBMENUS (GUI audit, 28 Dec): the box beside the menu, as tall as it needs */
-#gedit > .msubbox.mfly{position:fixed; z-index:61; width:max-content; min-width:268px; max-width:min(430px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow-y:auto; margin:0; padding:4px 0; gap:0; background:var(--panel); border:1.5px solid var(--line); box-shadow:5px 5px 0 color-mix(in srgb, var(--ink) 14%, transparent); align-content:start}
+#gedit > .msubbox.mfly{position:fixed; z-index:61; width:max-content; min-width:268px; max-width:min(430px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow-y:auto; margin:0; padding:4px 0; gap:0; background:var(--panel); border:1.5px solid var(--line); box-shadow:var(--float-sh); align-content:start}
 #gedit > .msubbox.mfly[hidden]{display:none}
 #gedit > .msubbox:not(.mfly) > .mhd{display:none}
 #gedit > .msubbox.mfly > .fitem{padding-left:18px}
@@ -234,7 +236,7 @@ body.mob .gsethead{top:-4px; margin:-4px -4px 0; padding:4px}
    wheel will move (it rested under the pointer) is outlined */
 input[type=range], .row:has(> input[type=range]), .acidr, .acidf:has(input[type=range]){touch-action:pan-y}
 @media (pointer:coarse){ input[type=range]:not(:is(#gset, .rlock) *){pointer-events:none} }
-.sldtip{position:fixed; z-index:140; transform:translate(-50%, calc(-100% - 6px)); padding:2px 7px; border-radius:4px; background:var(--ink, #222); color:var(--panel, #fff); font:600 12px/1.5 var(--font); pointer-events:none; white-space:pre; text-align:center}
+.sldtip{position:fixed; z-index:140; transform:translate(-50%, calc(-100% - 6px)); padding:2px 7px; border-radius:0; background:var(--ink, #222); color:var(--panel, #fff); font:600 12px/1.5 var(--font); pointer-events:none; white-space:pre; text-align:center}
 input[type=range].wheelon, [data-wheel].wheelon{outline:2px solid var(--ink); outline-offset:2px; border-radius:4px}
 :is(#gset,.rlock) input[type=range].unl{outline:2px solid var(--ink); outline-offset:3px; border-radius:4px}
 .gset .tsr output{min-width:70px; font-variant-numeric:tabular-nums; font-size:var(--fs-3)}
@@ -326,17 +328,17 @@ input[type=range].wheelon, [data-wheel].wheelon{outline:2px solid var(--ink); ou
 .gset .band .bar .lbl{margin-left:auto; font-size:var(--fs-2); color:var(--muted); text-align:right}
 .gset .pbody{gap:6px}
 .gset :is(.audrow, .segrow){min-height:32px; gap:8px}
-.gset :is(.audrow > span:first-child, .segrow > span){width:104px; color:var(--muted); font-size:var(--fs-3)}
+.gset :is(.audrow > span:first-child, .segrow > span){width:116px; color:var(--muted); font-size:var(--fs-4)}
 .gset :is(.audrow, .segrow, .btnrow, .mports, .tsr) :is(button:not(.seg button), select, input[type=number], input[type=text]){min-height:30px; font-size:var(--fs-3); padding:0 10px}
 .gset .seg button{min-height:30px; padding:0 12px; font-size:var(--fs-3)}
 .gset .btnrow{gap:6px}
 .gset .audrow select{flex:1 1 160px; max-width:280px}
-.gset .mports{grid-template-columns:104px minmax(0,1fr) auto; gap:6px 8px; margin:2px 0}
+.gset .mports{grid-template-columns:116px minmax(0,1fr) auto; gap:6px 8px; margin:2px 0}
 .gset .mports .mpL{font-weight:600; color:var(--ink)} .gset .mports .mlat input{width:56px; padding:0 6px}
-.gset .tsr .tsl{font-size:var(--fs-3); font-weight:600}
-.gset .tsr{grid-template-columns:104px minmax(0,1fr); padding:6px 0}
-.gset .tsr.act{grid-template-columns:104px minmax(0,1fr)}
-.gset label.cb{font-size:var(--fs-3)}
+.gset .tsr .tsl{font-size:var(--fs-4); font-weight:600}
+.gset .tsr{grid-template-columns:116px minmax(0,1fr); padding:6px 0}
+.gset .tsr.act{grid-template-columns:116px minmax(0,1fr)}
+.gset label.cb{font-size:var(--fs-4)}
 .gset .setbuildL{margin-left:auto; font-variant-numeric:tabular-nums}
 .gset .audrow:has(.mch){flex-wrap:nowrap} .gset .audrow:has(.mch) select:not(.mch){flex:1 1 90px} .gset .audrow select.mch{flex:0 0 120px}
 .gset :is(#audReset, #audReport, #audDefaults){font-size:var(--fs-3)}
@@ -344,8 +346,9 @@ input[type=range].wheelon, [data-wheel].wheelon{outline:2px solid var(--ink); ou
 .gset .sethead{font:700 var(--fs-4)/1.2 var(--font, inherit); letter-spacing:0; text-transform:none; border:0; margin:2px 0 4px; padding:0}
 /* every row's label alike: muted, regular weight (it was bold on some rows, muted on others) */
 .gset .tsr .tsl{font-weight:500; color:var(--muted)} .gset label.cb{font-weight:500}
+@media (pointer:fine){ .gset :is(button, select, input[type=number], input[type=text]){min-height:30px} }   /* 30 px controls in the 40 px settings rows (touch keeps 38+) */
 @media (pointer:coarse){ .gset :is(.audrow, .segrow, .btnrow, .mports, .tsr) :is(button:not(.seg button), select, input[type=number], input[type=text]), .gset .seg button{min-height:38px} }
-@media (max-width:600px){ .gset :is(.audrow > span:first-child, .segrow > span){width:84px} .gset .mports, .gset .tsr, .gset .tsr.act{grid-template-columns:84px minmax(0,1fr) auto} .gset .tsr, .gset .tsr.act{grid-template-columns:84px minmax(0,1fr)} }
+@media (max-width:600px){ .gset :is(.audrow > span:first-child, .segrow > span){width:100px} .gset .mports, .gset .tsr, .gset .tsr.act{grid-template-columns:100px minmax(0,1fr) auto} .gset .tsr, .gset .tsr.act{grid-template-columns:100px minmax(0,1fr)} }
 @media (max-width:480px){ .top #bSet .setx{display:none} }   /* gear only on the cover screen (the tracker too: with the label the bar wrapped to two rows) */
 /* MENU PASS 2 (owner, 2 Nov, later: "a little disorganized … lots of sections with no heading; make it feel really solid").
    Every menu and panel is built from four things, each with one look:
@@ -407,7 +410,7 @@ input[type=range].wheelon, [data-wheel].wheelon{outline:2px solid var(--ink); ou
 .help .hbody{flex:1; overflow-y:auto; padding:6px 16px 40px; outline:none; overscroll-behavior:contain}
 .help .hwrap{max-width:860px; margin:0 auto}
 .help section{padding-top:14px}
-.help h2{font-size:var(--fs-5); font-weight:600; letter-spacing:.06em; text-transform:uppercase; margin:10px 0 6px; padding-bottom:5px; border-bottom:1px solid var(--line)}
+.help h2{font-size:var(--fs-5); font-weight:600; margin:10px 0 6px; padding-bottom:5px; border-bottom:1px solid var(--line)}
 .help h3{font-size:var(--fs-4); font-weight:600; margin:14px 0 4px; letter-spacing:.03em}
 .help p{margin:6px 0; font-size:var(--fs-4); line-height:1.45}
 .help table{width:100%; border-collapse:collapse; font-size:var(--fs-4); margin:4px 0 8px}
@@ -895,7 +898,7 @@ body.mlearn .row.mtarget input[type=range]{outline:3px solid var(--pl); outline-
 .padkey{font-size:var(--fs-2); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0} .padkey[hidden]{display:none}
 
 .toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(110px + env(safe-area-inset-bottom,0px));
-  background:var(--panel); color:var(--ink); border:2px solid var(--ink); box-shadow:4px 4px 0 0 var(--ink); padding:9px 15px; font-size:var(--fs-4); z-index:130; max-width:calc(100% - 32px)}
+  background:var(--panel); color:var(--ink); border:1.5px solid var(--line); box-shadow:var(--float-sh); padding:9px 15px; font-size:var(--fs-4); z-index:130; max-width:calc(100% - 32px)}
 
 @media (max-width:600px){
   .strip{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -994,7 +997,7 @@ body.mlearn .row.mtarget input[type=range]{outline:3px solid var(--pl); outline-
 .mshb::after{content:''; position:absolute; inset:-14px -8px -2px}   /* a finger-sized hit area round the small heading (upwards, so it never covers LFO 1's SHAPE cell below), with no change to the grid's layout */
 .ask .asktitle{font-weight:600; font-size:var(--fs-5); line-height:1.3}
 .ask .askmsg{white-space:pre-wrap; line-height:1.4; font-size:var(--fs-4); color:var(--muted)}
-body.dropping::after{content:''; position:fixed; inset:6px; border:3px dashed var(--ink); border-radius:12px; pointer-events:none; z-index:90; opacity:.5}   /* FILE DROP */
+body.dropping::after{content:''; position:fixed; inset:6px; border:3px dashed var(--ink); border-radius:0; pointer-events:none; z-index:90; opacity:.5}   /* FILE DROP */
 .pad.droptgt{outline:3px dashed var(--ink); outline-offset:2px}
 #bFile.dirty::before{content:'•'; color:var(--rec, #e0564a); font-weight:800; margin-right:4px}
 body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:absolute; top:1px; right:4px; margin:0; line-height:1}   /* on the phone the dot sits on the corner: inline it widened File and squeezed Tracker | Synth (U10) */   /* FILE SAFETY: unsaved changes */
@@ -1039,7 +1042,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .recset .acidf{margin:6px 0}
 .recstate{margin:2px 0 4px; opacity:.75; font-variant-numeric:tabular-nums}
 .recsp{flex:1}
-.rectime{font:600 15px/1 ui-monospace,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; min-width:5.2em; text-align:right; padding:0 6px; white-space:nowrap}
+.rectime{font:600 15px/1 var(--mono); font-variant-numeric:tabular-nums; min-width:5.2em; text-align:right; padding:0 6px; white-space:nowrap}
 .rectime.wait{opacity:.5; font-weight:400}
 .recbar{display:flex; align-items:center; gap:8px; margin:0; padding:7px 8px; border-top:1px solid color-mix(in srgb, var(--line) 35%, transparent)}
 /* THE WINDOW: the FX bar's card (#dkFxBar .dkfc): a line border on the white offset block, a solid title bar with a square */
@@ -1163,7 +1166,7 @@ body.mob #bFile.dirty{position:relative} body.mob #bFile.dirty::before{position:
 .vrow.vact .vprestep{flex:none; width:15em; max-width:100%; min-width:0} .vrow.vact .vprestep .presel{flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}   /* PAD PRESET STEP: the arrows hug the pad presets button. NO SHIFT (build 823, owner: choosing a preset moved the section): the group has a fixed basis (15em) and the name is cut with an ellipsis, so the width never depends on the name (it was `flex:1 1 auto`: the label's own width, which re-flowed the row and the name row beside it) */
 .enggrp.prestep .engpre{max-width:12em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .vengine .enggrp .engbtn{width:var(--engw, 9.5em); padding-inline:6px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}   /* one width for every engine, so ◀ ▶ stay put */
-.updb.storeb{background:#c0392b; color:#fff; white-space:normal; max-width:calc(100vw - 32px); z-index:21}
+.updb.storeb{background:var(--rec); color:#fff; white-space:normal; max-width:calc(100vw - 32px); z-index:21}
 @media (max-width:480px){ .top .tmode .mx{display:inline} .top .tmode,.top .tcpu{padding:0 8px} .top .tcpu{min-width:72px} }
 .top .tcpu{border:1px solid var(--line); min-height:34px; background:var(--panel); padding:0 10px; min-width:58px; overflow:hidden}
 .tcpu .cpuw{display:none}   /* owner, 2 Nov: drop the CPU word, the room goes to the labels */
@@ -2437,7 +2440,7 @@ body.trkv .toast{bottom:calc(var(--k) * 2 + 40px + env(safe-area-inset-bottom,0p
    safe-area inset, over the title bar. Small, one or two lines, tap to dismiss. (After the desktop rule above; the two never match together.) */
 @media (pointer:coarse), (max-width:700px){
   body .toast, body.trkv .toast, body.trkv.cmdv .toast{bottom:auto; top:calc(3px + env(safe-area-inset-top,0px)); width:max-content; max-width:calc(100% - 12px); padding:4px 10px; font-size:var(--fs-3); line-height:1.25;
-    border-width:1.5px; box-shadow:2px 2px 0 0 var(--ink); cursor:pointer; display:flex; align-items:center; gap:8px; overflow:hidden; max-height:calc(2.5em + 10px)}
+    box-shadow:var(--float-sh); cursor:pointer; display:flex; align-items:center; gap:8px; overflow:hidden; max-height:calc(2.5em + 10px)}
   .toast[hidden]{display:none}
   .toast .tact{flex:none; min-height:32px; padding:0 12px; margin:-2px 0 -2px 4px!important; font-size:var(--fs-2)}
 }
@@ -2523,12 +2526,12 @@ body.asong .tagrid .rn, body.asong .tath{font-size:var(--fs-2)}
 .tarr .tagrid b.dt{outline:2px dashed var(--ar-sel); outline-offset:-2px; background-image:linear-gradient(color-mix(in srgb, var(--ar-sel) 40%, transparent), color-mix(in srgb, var(--ar-sel) 40%, transparent)) !important}
 .tagrid.sxdrag, .tagrid.sxdrag b{cursor:grabbing}
 .sxtag{position:fixed; z-index:1000; pointer-events:none; padding:3px 8px; font:600 var(--fs-2)/1.4 var(--mono); background:var(--ink); color:var(--inv); white-space:nowrap}
-.sxtag.err{background:#a3261e; color:#fff}
-.sxmenu{position:fixed; z-index:1001; min-width:240px; max-height:calc(100vh - 8px); overflow-y:auto; padding:5px 0; background:var(--panel); color:var(--ink); border:1.5px solid var(--line); box-shadow:5px 5px 0 color-mix(in srgb, var(--ink) 14%, transparent); display:flex; flex-direction:column}
+.sxtag.err{background:var(--rec); color:#fff}
+.sxmenu{position:fixed; z-index:1001; min-width:240px; max-height:calc(100vh - 8px); overflow-y:auto; padding:5px 0; background:var(--panel); color:var(--ink); border:1.5px solid var(--line); box-shadow:var(--float-sh); display:flex; flex-direction:column}
 .sxmenu .sxmt{font:700 var(--fs-1)/1.6 var(--mono); letter-spacing:.06em; color:var(--muted); padding:2px 12px 4px; white-space:nowrap}
 .swapov{position:fixed; inset:0; z-index:1002; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center}
-.swapdlg{background:var(--panel, Canvas); color:var(--ink, CanvasText); border:2px solid currentColor; padding:14px 16px; min-width:300px; max-width:92vw; font:600 13px/1.3 var(--mono)}
-.swapdlg h3{margin:0 0 8px; font:700 14px var(--mono); letter-spacing:.06em}
+.swapdlg{background:var(--panel, Canvas); color:var(--ink, CanvasText); border:2px solid currentColor; padding:14px 16px; min-width:300px; max-width:92vw; font:600 var(--fs-4)/1.3 var(--mono)}
+.swapdlg h3{margin:0 0 8px; font:600 var(--fs-5)/1.2 var(--font); letter-spacing:0}
 .swapdlg label{display:block; margin:8px 0}
 .swapdlg select{display:block; width:100%; margin-top:3px; font:inherit}
 .swapdlg .swapbtns{display:flex; gap:8px; justify-content:flex-end; margin-top:12px}
@@ -2600,8 +2603,8 @@ body.arrleft .tbody > .tarr .tarrh::after{left:4px}
    so it stays put while zoomed), the rows / muted line and + at the right. */
 .tahd .tahl{display:flex; align-items:center; gap:6px; min-width:0} .tahd .tahr{display:flex; align-items:center; justify-content:flex-end; gap:4px; min-width:0; padding-left:4px}
 #tArrSub{flex:0 1 auto; text-align:right; min-width:0; font-weight:400; color:var(--ar-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:0}
-.tahd button{min-height:24px; padding:0 8px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; background:transparent; color:var(--ar-ink); border:1px solid var(--ar-line); border-radius:4px}
-.tahd button.on{background:var(--ar-mu); border-color:var(--ar-mu); color:#fff}
+.tahd button{min-height:24px; padding:0 8px; font-size:var(--fs-2); font-weight:700; letter-spacing:.04em; background:transparent; color:var(--ar-ink); border:1px solid var(--ar-line); border-radius:0}
+.tahd button.on{background:var(--ar-mu); border-color:var(--ar-mu); color:var(--inv)}
 .tath,.tagrid .ar{display:grid; grid-template-columns:22px var(--arcols, repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))); gap:2px; padding:0 8px}
 .tarr{--tk-mono:#eba3bd; --tk-poly:#86c99a; --tk-mst:#f0bf5e}
 /* The master column (only when Arrange is the Song screen) in the Song screen's MST colour. */
@@ -2611,7 +2614,7 @@ body.arrleft .tbody > .tarr .tarrh::after{left:4px}
 /* MONO / POLY over the track numbers, the same pink and green tabs as the Song screen's group boxes. */
 .tagp{flex:none; display:grid; grid-template-columns:22px var(--arcols, repeat(8,minmax(0,1fr)) 4px repeat(8,minmax(0,1fr))); gap:2px; padding:0 8px; margin-top:2px}
 .tagp b{--tk:var(--tk-mono); min-width:0; font:600 9px/1.5 var(--mono); letter-spacing:.08em; padding:0 5px; background:var(--tk); color:#1b2130;
-  border-radius:3px 3px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 0 var(--tk)}
+  border-radius:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; box-shadow:0 2px 0 var(--tk)}
 .tagp b.gp{--tk:var(--tk-poly); text-align:right}
 .tath i.gm{box-shadow:inset 0 -2px 0 var(--tk-mono)} .tath i.gp{box-shadow:inset 0 -2px 0 var(--tk-poly)}
 /* The mono and poly sections are filled with their tab colours: each empty cell takes its group's colour. */
@@ -2625,7 +2628,7 @@ body.arrsmall .tagp b{padding:0 3px; letter-spacing:.04em}
    corner's width, the two header rows and 4 px of the line above), the glyph 14 px, quiet like − ○ +. It is outside the scrolling
    grid and the zoomed header, so it stays put. */
 .tatop{flex:none; height:0; position:relative; z-index:3}
-#tArr .tatop button{position:absolute; left:0; top:-17px; width:32px; height:36px; min-width:0; min-height:0; padding:0; margin:0; border:0; border-radius:6px; background:transparent; box-shadow:none;
+#tArr .tatop button{position:absolute; left:0; top:-17px; width:32px; height:36px; min-width:0; min-height:0; padding:0; margin:0; border:0; border-radius:0; background:transparent; box-shadow:none;
   color:var(--ar-dim); display:flex; align-items:center; justify-content:center; letter-spacing:0; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation}
 #tArr .tatop button .ic{width:14px; height:14px; margin:0; vertical-align:baseline; display:block}
 #tArr .tatop button:active{background:var(--ar-line); color:var(--ar-ink); transform:none}
@@ -2689,8 +2692,8 @@ body .tarr.arout .tagrid .rn{font-size:var(--arn, 7px)}
 .tagrid b.p{background:var(--ar-pl); color:var(--ar-pl-ink); box-shadow:none}
 /* OFF-ONLY BLOCKS (owner, 2 Nov): a block that only stops notes: black with a red stop bar across, plainly not a pattern
    that plays and not an empty one */
-.tagrid b.o:not(.p){background:var(--ink, #111) !important; color:#ff5a1f !important; box-shadow:inset 0 0 0 1px #ff5a1f}
-.tagrid b.o:not(.p)::after{content:''; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px; background:#ff5a1f; pointer-events:none}
+.tagrid b.o:not(.p){background:var(--ink, #111) !important; color:var(--fxac, #ff5a1f) !important; box-shadow:inset 0 0 0 1px var(--fxac, #ff5a1f)}
+.tagrid b.o:not(.p)::after{content:''; position:absolute; left:3px; right:3px; top:50%; height:2px; margin-top:-1px; background:var(--fxac, #ff5a1f); pointer-events:none}
 /* BLOCK COLOURS on every block and in every skin (owner, 3 Nov: "not very many colour selections in the 909 skin … at
    least for blocks that are mostly empty"): a block given a colour (class bc, --ib the colour, --ibi its text) shows it
    over the skin's own fill (the term skins draw blocks in their ink; Rainbow in its hues). Full blocks: filled. Empty
@@ -2725,13 +2728,13 @@ body.nohints #tHint, body.nohints .tafoot{display:none}   /* KEY HINTS off */
    track numbers and MONO / POLY labels follow it (scrollLeft kept in step), the row numbers stay at the left. */
 /* − ○ + are quiet: no box, a small dim glyph on a 24 px target (findable, tapped on purpose). An ID beats the skins'
    button rules. A press shows a soft round highlight. */
-#tArr .tahd .azb{min-width:24px; min-height:24px; width:24px; height:24px; padding:0; border:0; border-radius:50%; background:transparent; box-shadow:none;
-  color:var(--ar-dim); font:400 15px/1 var(--font); letter-spacing:0; flex:none}
+#tArr .tahd .azb{min-width:24px; min-height:24px; width:24px; height:24px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none;
+  color:var(--ar-dim); font:400 var(--fs-4)/1 var(--font); letter-spacing:0; flex:none}
 #tArr .tahd .azb svg{width:11px; height:11px; display:block}
 #tArr .tahd .azb:active:not(:disabled){background:var(--ar-line); color:var(--ar-ink)}
 #tArr .tahd .azb:disabled{opacity:.3; cursor:default}
 /* ○ is the one to find without looking: a wider target (44 × 32, the header keeps its height) and a bigger ring. */
-#tArr .tahd #tArrZf{width:44px; min-width:44px; height:32px; margin:-4px 0; border-radius:16px; justify-self:center}
+#tArr .tahd #tArrZf{width:44px; min-width:44px; height:32px; margin:-4px 0; border-radius:0; justify-self:center}
 #tArr .tahd #tArrZf svg{width:14px; height:14px}
 .tarr.zoomed .tagrid{touch-action:pan-x pan-y}
 .tarr.zoomed .tagrid .ar{width:max-content; min-width:100%; box-sizing:border-box}   /* full width, so the row number can stick */
@@ -2816,7 +2819,7 @@ body.sdesk .dock:not(.vtrk) .pads .pad:nth-child(17)::before{content:'More pads'
 /* Song and Mixer: one box around all the mono tracks and one around all the poly tracks, each with its label. */
 .tgrid{position:relative}
 .tgrid.grp{padding-top:1.15em}
-#tScr .tgtop{position:absolute; z-index:3; display:flex; align-items:center; justify-content:center; padding:0; margin:0; min-width:0; min-height:0; border:0; border-radius:6px; background:transparent; box-shadow:none; color:var(--ts-dim, var(--muted)); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
+#tScr .tgtop{position:absolute; z-index:3; display:flex; align-items:center; justify-content:center; padding:0; margin:0; min-width:0; min-height:0; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--ts-dim, var(--muted)); cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent}
 #tScr .tgtop[hidden]{display:none}
 #tScr .tgtop .ic{width:16px; height:16px; margin:0; vertical-align:baseline; display:block}
 #tScr .tgtop:active{background:color-mix(in srgb, var(--ts-dim, #888) 35%, transparent); color:var(--ts-ink, var(--ink))}
@@ -3353,7 +3356,7 @@ body.mob .dogs.idle .bob{animation-iteration-count:9} body.mob .dogs.idle .tail{
 /* ---------- mastering window ----------
    A sheet over the app in its own colours: header with the on switch, the chain (EQ → SUPPRESS → COMPRESS → LIMIT,
    each with its switch and how hard it's working) and the readouts; below, the editor of the selected stage. */
-.mstwin{position:fixed; inset:24px; z-index:60; display:flex; flex-direction:column; background:var(--panel); color:var(--ink); border:1px solid var(--ink); box-shadow:6px 6px 0 0 var(--ink)}
+.mstwin{position:fixed; inset:24px; z-index:60; display:flex; flex-direction:column; background:var(--panel); color:var(--ink); border:1.5px solid var(--line); box-shadow:var(--float-sh)}
 .mstwin[hidden]{display:none}
 @media (max-width:700px){ .mstwin{inset:0; box-shadow:none; border:0} }
 body.mob .mstwin{inset:0; box-shadow:none; border:0}   /* (build 883) as the pump windows: REC on the tab line never shows beside CLOSE (openMst sets the top) */
@@ -3771,7 +3774,7 @@ body.mob .mstwin{inset:0; box-shadow:none; border:0}   /* (build 883) as the pum
 :root[data-skinbase="term"] svg:not(.ic){color:var(--mx)} :root[data-skinbase="term"] svg.ic{color:inherit}
 :root[data-skinbase="term"] button.on svg{color:var(--mxon)}
 :root[data-skinbase="term"] .brand .plus{color:var(--mx)} :root[data-skinbase="term"] .brand .plus::before{color:var(--mxdim); -webkit-text-stroke:.05em var(--mxbg)}
-:root[data-skinbase="term"] .setmenu{background:var(--mxbg); border-color:var(--mxline, var(--mx)); box-shadow:0 0 18px -4px var(--mxglowc)}
+:root[data-skinbase="term"] .setmenu{background:var(--mxbg); border-color:var(--mxline, var(--mx)); box-shadow:var(--float-sh), 0 0 18px -4px var(--mxglowc)}
 :root[data-skinbase="term"] .gset .gsec + .gsec, :root[data-skinbase="term"] .gset h3{border-color:var(--mxdim)}
 /* Light Simple skins (owner chose mock-up D, 19 Oct; the inverted dark bar was too heavy): the top bar takes the skin's
    second panel tone, so the app's menus read as their own strip above the SONG / PHRASE… row, and the screen tabs are
@@ -4156,7 +4159,7 @@ body.apf .tscr .tgrid{opacity:.9; filter:saturate(.3); outline:2px dashed #9a63f
 .aptag[hidden]{display:none}
 /* PIN, in Arrange's header and the strip's: the phrase stays up while the song cursor moves. */
 #tArr .tahd .appin, #apStrip .appin{flex:none; min-height:20px; height:20px; padding:0 7px; font:700 10px/1 var(--mono); letter-spacing:.08em;
-  border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; box-shadow:none}
+  border:1px solid currentColor; border-radius:0; background:transparent; color:inherit; box-shadow:none}
 #tArr .tahd .appin{margin-right:2px}
 #apStrip .appin{height:18px; min-height:18px; min-width:40px; padding:0 9px; font-size:9px; border:0; border-left:1px solid var(--ts-line); border-radius:0}
 #tArr .tahd .appin.on, #apStrip .appin.on{background:#9a63ff; border-color:#9a63ff; color:#fff}
@@ -21114,9 +21117,11 @@ function termFrameCss(){
   const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim();
   const mx = v('--mx'), mx2 = v('--mx2'), dim = v('--mxdim'), bg = v('--mxbg'), p1 = v('--mxpanel'), p2 = v('--mxpanel2'), on = v('--mxon'), soft = v('--mxsoft'), poly = v('--mxpoly'), glow = v('--mxglowc'), red = v('--mxred');
   return `@font-face{font-family:"Share Tech Mono"; src:url(../fonts/ShareTechMono-400.woff) format("woff"); font-weight:100 900}
+@font-face{font-family:"JetBrains Mono"; src:url(../fonts/JetBrainsMono-400.woff2) format("woff2"); font-weight:400 500}
+@font-face{font-family:"JetBrains Mono"; src:url(../fonts/JetBrainsMono-700.woff2) format("woff2"); font-weight:600 900}
 :root{--bench:${bg}; --panel:${bg}; --panel-2:${p2}; --edge:${mx}; --ink:${mx}; --muted:${mx2}; --track:${p2}; --side:${p1}; --frame:${p1};
   --video:${soft}; --audio:${mx}; --audio-dark:${dim}; --mod:${poly}; --mod-dark:${dim}; --gate:${soft}; --gate-dark:${dim}; --rec:${red}; --selc:color-mix(in srgb, ${mx} 72%, ${bg});
-  --font:${v('--font')}; color-scheme:${v('color-scheme') || 'dark'}}
+  --font:${v('--font')}; --mono:${v('--mono')}; color-scheme:${v('color-scheme') || 'dark'}}
 body{text-shadow:0 0 6px ${glow}}
 body,button,select,input,textarea{font-family:var(--font)!important}
 :is(.tb,.pgroup,.pitem,.pghost,.numsmall,select,.btn,.touchkeys button,button,input[type=text],input[type=number],textarea){background:${bg}!important; color:${mx}; border-color:${mx}!important}

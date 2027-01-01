@@ -75,7 +75,7 @@ for (const ed of ['chains', 'waves']) {
     assert.match(X.extract('chains/index.html', 'exprSend'), /bridge\.setText\(m\.id, v\)/); assert.match(X.extract('chains/index.html', 'exprSend'), /TW\.mod\(\{ op:'text', id:m\.id, value:v \}\)/);
     assert.match(src, /const typing = e => e\.target && e\.target\.closest && e\.target\.closest\('input:not\(\[type=range\]\):not\(\[type=checkbox\]\), select, textarea, \[contenteditable="true"\]'\);/, 'the editors\' own typing guard names a textarea');
     assert.match(b, /ta\.readOnly = !!playMode/, 'Play locks it');
-    const css = SH.split('\n').filter(l => /\.exbox|\.cs-x/.test(l)).join('\n'); assert.match(css, /monospace/); assert.match(css, /\[aria-invalid="true"\]\{outline:2px solid var\(--rec\)/); assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\(/, 'colours from the skin only');
+    const css = SH.split('\n').filter(l => /\.exbox|\.cs-x/.test(l)).join('\n'); assert.match(css, /font-family:var\(--mono\)/); assert.match(css, /\[aria-invalid="true"\]\{outline:2px solid var\(--rec\)/); assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\(/, 'colours from the skin only');
   });
   test(ed + ': the error line shows only a report that arrives after the hold, and clears on apply', () => {
     const p = X.extract('chains/index.html', 'exprPaint'); assert.match(p, /performance\.now\(\) < S\.hold\) return/); assert.match(p, /S\.err\.hidden = !msg/); assert.match(p, /setAttribute\('aria-invalid', code \? 'true' : 'false'\)/);
