@@ -18569,7 +18569,7 @@ function shapeLayer(S, p, w, h, o){
   // A HELD pad's note is as long as the player holds it (not the Gate): note off is drawn at a fixed place, an example, as on the other engines, with the times before it
   // on their own axis (Th) and the Release on another after it (Tr). A one-shot pad: one axis, note off at its Gate.
   const held = adsr && !!p.held, line = p.lines ? SHAPE_LINES.to(1, p) : 0, room = (k, t) => Math.max(k * t, t + 1.5 * line);   // (bars + lines: always a line and a half more, a drag rounds to lines)
-  const Th = held ? (o.range ? o.range[0] : Math.max(40, room(2.5, s0 + a + d))) : 0, Tr = held ? (o.range ? o.range[1] : Math.max(10, room(3, r))) : 0;
+  const Th = held ? (Array.isArray(o.range) ? o.range[0] : Math.max(40, room(2.5, s0 + a + d))) : 0, Tr = held ? (Array.isArray(o.range) ? o.range[1] : Math.max(10, room(3, r))) : 0;
   const gate = held ? Th - s0 : Math.max(1, num('gate'));
   const lv = t => (t < a ? t / a : sus + (1 - sus) * fall((t - a) / d)), atGate = lv(gate);
   const env = t => (t < 0 ? 0 : adsr ? (t < gate ? lv(t) : atGate * fall((t - gate) / r)) : t < a ? t / a : t < a + hd ? 1 : fall((t - a - hd) / d));
@@ -18606,7 +18606,7 @@ function shapeLayer(S, p, w, h, o){
   if (held && X(Th + r) > off + 20) ticks.push({t:r, x:X(Th + r), label:'+' + (r >= 1000 ? +(r / 1000).toFixed(2) + ' s' : +r.toFixed(r < 10 ? 1 : 0) + ' ms')});
   // (dT, dW: what the live dot runs on; Held: up to note off only)
   const tAt = x => held && x > off ? Th + Tr * ((x - off) / (x1 - off)) ** 2 : Tl * ((x - x0) / (off - x0)) ** 2;   // (x back to ms of the render)
-  return {tAt, T:held ? [Th, Tr] : T, x0, x1, top, base, H, amp, off:adsr ? X(s0 + gate) : undefined, dT:Tl, dW:off - x0, pitch:null, noise:null, ghost, tone, loud:tone, handles, ticks};
+  return {need:held ? [s0 + a + hd + d, r] : far, tAt, T:held ? [Th, Tr] : T, x0, x1, top, base, H, amp, off:adsr ? X(s0 + gate) : undefined, dT:Tl, dW:off - x0, pitch:null, noise:null, ghost, tone, loud:tone, handles, ticks};
 }
 // (bars + lines: the row holds lines, the picture ms)
 const SHAPE_LINES = {to:(v, p) => Math.min(64000, Math.max(0, v) * 60000 / (Math.max(1, p.lpb) * Math.max(1, p.bpm))), from:(t, p) => Math.round(t * Math.max(1, p.bpm) * Math.max(1, p.lpb) / 60000)};
@@ -18845,6 +18845,13 @@ function shapeRange(p, eng, part){ const S = shapeDef(eng || 'tone', p, part); i
   return Math.max(10, (C.lead || 0) + (C.tail || 0) + 10 / 3 * v.dec, 10 / 3 * Math.max(v.bendT, v.nLev > 0 ? v.nDec : 0)); }
 // Where a bend starts, as an offset from the pitch's own height bf: its share of the room above (to +48) or below (to -24), so every amount at every pitch has its own place
 // and none leaves the box; a power under 1 so a few semitones still show. And back again (the drag).
+/* The time axis at rest (Synth page): stepped ranges (ms), so a shorter envelope is drawn shorter instead of the axis closing in on it. need: how long the envelope on that
+   axis is (each picture's own, G.need). A range is kept while need is between a third of it and all of it; else the smallest step with a quarter to spare. */
+const SHAPE_RANGES = [10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
+const shapeStep = (ms, floor) => SHAPE_RANGES.find(r => r >= ms && r >= floor) || Math.max(ms, floor);
+const shapeFit = (prev, need, floor) => (prev > 0 && need <= prev && need >= prev / 3 ? prev : shapeStep(need * 1.25, floor));
+// a whole picture's axis or axes: one number, or [up to note off, after it]
+const shapeFitAll = (prev, need) => (Array.isArray(need) ? [shapeFit(prev && prev[0], need[0], 50), shapeFit(prev && prev[1], need[1], 10)] : shapeFit(Array.isArray(prev) ? 0 : prev, need, 50));
 function shapeBend(st, bf){ const n = Math.min(1, Math.abs(st) / (st < 0 ? 24 : 48)); return Math.sign(st) * Math.pow(n, 0.4) * (st < 0 ? bf : 1 - bf); }
 function shapeBendSt(f, bf){ return Math.sign(f) * Math.pow(Math.min(1, Math.abs(f) / (f < 0 ? bf : 1 - bf)), 2.5) * (f < 0 ? 24 : 48); }
 // An attack / decay / sustain / release picture: the loudness filled in ink, the second envelope as the accent line. Held up to "note off" (an example: a note's length is
@@ -18854,7 +18861,7 @@ function shapeEnv(S, p, w, h, o){
   const A = S.amp, M = S.mod, H0 = S.handles, c01 = v => Math.max(0, Math.min(1, v)), num = key => (isFinite(+p[key]) ? +p[key] : S.d[key]);
   const {a, d, r, ma, md, mr} = shapeTimes(S, p), C = A.curve ? A.curve(p) : null, noRel = !!(A.noRel && A.noRel(p));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top, amp = H * 0.76;
-  const [Th, Tr] = o.range || shapeRange(p, o.eng, o.part), off = x0 + (x1 - x0) * 0.66;
+  const [Th, Tr] = Array.isArray(o.range) ? o.range : shapeRange(p, o.eng, o.part), off = x0 + (x1 - x0) * 0.66;
   const val = key => shapeTo(S, key, num(key), p), unit = id => v => shapeTo(S, H0[id].y, v, p), row = id => u => shapeFrom(S, H0[id].y, u, p);
   const Xh = t => x0 + Math.sqrt(c01(t / Th)) * (off - x0), Xr = t => off + Math.sqrt(c01(t / Tr)) * (x1 - off), peak = A.peak ? c01(val(H0.at.y)) : 1, Y = level => base - level * peak * amp;
   const segH = ofs => ({x0, w:off - x0, T:Th, ofs, end:off}), segR = {x0:off, w:x1 - off, T:Tr, ofs:0, end:x1};
@@ -18920,7 +18927,9 @@ function shapeEnv(S, p, w, h, o){
   if (r > 0 && !A.noRTick && Xr(r) > off + 20) ticks.push({t:r, x:Xr(r), label:'+' + fmt(r, true)});
   // (x back to ms of the render: before note off on the held axis, up to the hold; after it, the release from the hold on)
   const relAt = (x, hold) => { if (x <= off){ const u = (x - x0) / (off - x0), t = Th * u * u; return hold != null && t > hold ? null : t; } const u = (x - off) / (x1 - off); return hold == null ? null : hold + Tr * u * u; };
-  return {relAt, T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
+  // (a time that is to 37 % rather than to the floor, a curve of its own or k 1, is drawn about twice as long)
+  const long = k => (C || k <= 1 ? 2 : 1), need = [Math.max(long(A.k) * (A.from0 ? Math.max(a, d) : a + d), ma + md), Math.max(long(A.kr) * r, mr)];
+  return {need, relAt, T:[Th, Tr], x0, x1, top, base, H, amp, off, dT:Th, dW:off - x0, pitch:line, tone, noise:null, loud:tone, handles, ticks};
 }
 // params, the plot's size, {eng, pad: side margin, range: a frozen time range (ms), noise: keep the noise handle at level 0} -> curves, handles, ticks (px)
 function shapePts(p, w, h, o){
@@ -18930,7 +18939,7 @@ function shapePts(p, w, h, o){
   const C = S.curve ? S.curve(p) : null;
   const {pitch, bend, bendT, dec, lev, nDec, nLev} = shapeRead(S, p), c01 = v => Math.max(0, Math.min(1, v));
   const pad = isFinite(+o.pad) ? +o.pad : 12, x0 = pad, x1 = Math.max(x0 + 1, w - pad), top = 14, base = Math.max(top + 1, h - 18), H = base - top;
-  const T = +o.range > 0 ? +o.range : shapeRange(p, o.eng, o.part);
+  const T = !Array.isArray(o.range) && +o.range > 0 ? +o.range : shapeRange(p, o.eng, o.part);
   const X = t => x0 + Math.sqrt(Math.max(0, t) / T) * (x1 - x0);
   // a few points a curve: the definition's knots (in time constants) and the end of the axis
   const times = (tau, knots) => { const a = knots.map(k => tau * k).filter(t => t < T); a.push(T); return a; };
@@ -18954,7 +18963,8 @@ function shapePts(p, w, h, o){
   }
   const tone = C ? [...new Set([...shapeSteps(48, T), lead + dec, ...(C.knots || [])].filter(t => t < T).concat(T))].sort((a, b) => a - b).map(t => [Math.min(x1, X(t)), toneY(t)]) : line(dec, S.knots, toneY), noise = nLev > 0 ? line(nDec, expK, noiseY) : null;
   const tAt = x => { const u = (x - x0) / (x1 - x0); return T * u * u; };
-  return {tAt, T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
+  const need = Math.max(lead + ((C && C.tail) || 0) + 2 * dec, 2 * bendT, nLev > 0 ? 2 * nDec : 0);   // (dec is to 37 %: about twice that is seen)
+  return {need, tAt, T, x0, x1, top, base, H, amp, baseF, pitch:S.handles.pk ? line(bendT, expK, yP) : null, tone, noise, loud:lev > 0 || !noise ? tone : noise, handles, ticks};
 }
 // The live dot's way along the drawn loudness line, for the stretch of the sound from a to b (seconds into the render; b < a: reversed). Times are spaced evenly across the
 // picture (square-root axis) with the line's own corners added, so the dot never cuts one. null: that stretch is off the picture. at: 0-1 of the time from s0 to s1.
@@ -18980,7 +18990,7 @@ function shapePick(handles, x, y, r, last){
 /* SHAPE MATHS END */
 // Each handle's colour: pink for pitch (or the second envelope), hatched-grey for noise
 const SHAPE_CLS = {ps:'pi', pk:'pi', ls:'', lk:'', nk:'nz', at:'', hd:'', rl:'', ms:'pi', mk:'pi', mr:'pi'};
-var shRaf = 0, shDrag = null, shLast = '', shGeo = null, shRO = null, shPart = [];   // shPart: the part shown, per pad, while the page is open
+var shRaf = 0, shDrag = null, shAxis = null, shLast = '', shGeo = null, shRO = null, shPart = [];   // shPart: the part shown, per pad, while the page is open
 // (src: an engine whose rows and values are not in XUI)
 // (the default engine has no name in a voice; which layer is shown is part of what a drag or a type box belongs to)
 // (where a switch changes which sliders the handles write, their names are part of it too, so a drag or a type box ends there)
@@ -19054,7 +19064,12 @@ function shapeDraw(){
   const w = plot.clientWidth, h = plot.clientHeight, coarse = matchMedia('(pointer:coarse)').matches, p = shParams(), D = shRows();
   const drag = shDrag && shDrag.pad === cur && shDrag.eng === shKey() ? shDrag : null;
   shPickUpd(p);
-  const G = shGeo = shapePts(p, w, h, {eng:shEng(), part:shPart[cur], rows:D, pad:coarse ? 20 : 12, range:drag ? drag.T : 0, noise:!!(drag && drag.id === 'nk')});
+  // the time axis is view state: held still through a drag, else stepped, and changed only when the envelope no longer suits it (shapeFit)
+  const axis = shAxis && shAxis.key === cur + ':' + shKey() ? shAxis.T : 0;
+  const pic = range => shapePts(p, w, h, {eng:shEng(), part:shPart[cur], rows:D, pad:coarse ? 20 : 12, range, noise:!!(drag && drag.id === 'nk')});
+  let G = pic(drag ? drag.T : axis);
+  if (G && !drag){ const T = shapeFitAll(axis, G.need); if (String(T) !== String(G.T)) G = pic(T); shAxis = {key:cur + ':' + shKey(), T}; }
+  shGeo = G;
   if (!G){ shapeNone(S.none, w, h); return; }
   G.key = cur + ':' + shKey();
   shapeDots(shapeSig(G));
@@ -19171,22 +19186,33 @@ function shTypeDrop(on){
     const touch = e.pointerType === 'touch', S = shShape(), eng = shKey(), d = S.handles[k.id], p = shParams();
     if (!touch && resetClick(e)){ if (d.x) shReset(d.x); if (d.y) shReset(d.y); return; }
     if (midi.learn){ const row = shRow(d.x || d.y); midi.target = -1; midi.ccTarget = row.inp.id; renderPads(); ccBadges(); midiStatus(`${rowLabel(row.inp.id)}: turn a knob on the controller.`); }
-    const G = shGeo, now = G.handles.find(q => q.id === k.id) || k, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:G.T, x:now.tx != null ? now.tx : now.x, p, moved:false};
-    const sg = now.seg || {x0:G.x0, w:G.x1 - G.x0, T:dr.T, ofs:0};   // the handle's own time axis
+    const G = shGeo, now = G.handles.find(q => q.id === k.id) || k, dr = shDrag = {id:k.id, pad:cur, eng, pid:e.pointerId, T:Array.isArray(G.T) ? G.T.slice() : G.T, x:now.tx != null ? now.tx : now.x, p, moved:false};
+    const sg = {...(now.seg || {x0:G.x0, w:G.x1 - G.x0, T:dr.T, ofs:0})};   // the handle's own time axis
+    const edge = sg.end || sg.x0 + sg.w; let grew = -Infinity, past = 0, push = 0;
     // How far up or down (px) puts the row at v, and the value dy px away. Pitch: its 20-4000 Hz over 200 px (the picture's own scale is too tight to steer)
     const v0 = d.y && p[d.y], per = k.id === 'ls' ? G.amp : Math.max(100, G.H), bf = G.baseF, st = v => shapeTo(S, d.y, v, p);
     const yAt = v => now.yOf ? now.yOf(v) - now.yOf(v0) : k.id === 'ps' ? (shapeBend(st(v0), bf) - shapeBend(st(v), bf)) * G.H : k.id === 'pk' ? -200 * Math.log(v / v0) / Math.log(200) : (v0 - v) * per;
     const yVal = dy => now.vOf ? now.vOf(now.yOf(v0) + dy) : k.id === 'ps' ? shapeFrom(S, d.y, shapeBendSt(shapeBend(st(v0), bf) - dy / G.H, bf), p) : k.id === 'pk' ? v0 * Math.pow(200, -dy / 200) : v0 - dy / per;
     // travel stops at the row's ends, as a slider's does: coming back answers at once
     const xAt = v => sg.x0 + Math.sqrt(Math.max(0, sg.ofs + shapeTo(S, d.x, v, p)) / sg.T) * sg.w, D = shRows();
-    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, Math.min(xAt(D[d.x].max), sg.end || Infinity) - dr.x) : 0;   // (an envelope's time stays its own side of note off)
+    const holdX = v => d.x ? clamp(v, xAt(D[d.x].min) - dr.x, Math.min(xAt(D[d.x].max), edge) - dr.x) : 0;   // (an envelope's time stays its own side of note off)
+    // Pushed past the end of its axis with the row not at its top: that axis grows a step (never shrinks in a drag), one step at a time. past: how far beyond the end the
+    // pointer is, so that on the way back the handle waits there and is picked up under it; push: how far it has gone outwards since the last step (small moves add up)
+    const pushX = (v, dx) => { if (!d.x || xAt(D[d.x].max) <= edge + 0.5){ past = push = 0; return holdX(v); }
+      const t = performance.now(), cap = edge - dr.x;
+      if (dx < 0){ push = 0; if (past > 0){ past += v - ax; v = cap + Math.min(0, past); past = Math.max(0, past); } }
+      else { const more = Math.max(0, v - cap); past += more; push += more;
+        if (push > 3 && t - grew >= 350){ grew = t; push = 0; sg.T = shapeStep(sg.T * 1.5, 0);
+          if (Array.isArray(dr.T)) dr.T[sg.x0 > G.x0 ? 1 : 0] = sg.T; else dr.T = sg.T;
+          shAxis = {key:dr.pad + ':' + eng, T:dr.T}; } }
+      return holdX(v); };
     const holdY = v => { if (!d.y) return 0; const a = yAt(D[d.y].max), b = yAt(D[d.y].min); return clamp(v, Math.min(a, b), Math.max(a, b)); };
     // each axis joins only once the pointer has gone a few px along it, so a sideways drag doesn't nudge the pitch or the level on the way
     const slop = touch ? 8 : 3; let ax = 0, ay = 0, onX = false, onY = false, lx = e.clientX, ly = e.clientY; const sx = lx, sy = ly;
     try { plot.setPointerCapture(e.pointerId); } catch(_){}
     const mv = ev => { if (ev.pointerId !== dr.pid) return; if (cur !== dr.pad || shKey() !== eng) return end(ev);
       const mul = dragMul(ev), dx = ev.clientX - lx, dy = ev.clientY - ly; lx = ev.clientX; ly = ev.clientY;
-      if (onX) ax = holdX(ax + dx * mul); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = holdX((ev.clientX - sx) * mul); }   // (joining, it takes all of its way: the handle is under the pointer)
+      if (onX) ax = pushX(ax + dx * mul, dx); else if (d.x && Math.abs(ev.clientX - sx) >= slop){ onX = true; ax = pushX((ev.clientX - sx) * mul, ev.clientX - sx); }   // (joining, it takes all of its way: the handle is under the pointer)
       if (onY) ay = holdY(ay + dy * mul); else if (d.y && Math.abs(ev.clientY - sy) >= slop){ onY = true; ay = holdY((ev.clientY - sy) * mul); }
       if (!onX && !onY) return; dr.moved = true; tap = null;
       // sideways: the handle goes where the pointer does, and the time is the one the axis (held still for the drag) has there
@@ -19194,7 +19220,7 @@ function shTypeDrop(on){
       if (onY && ay) shSet(d.y, yVal(ay));
       shapeSoon(); };
     const end = ev => { if (ev.pointerId !== dr.pid) return; plot.removeEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.removeEventListener(t, end); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
-      shDrag = null; shapeSoon();   // the axis takes its new range now
+      shDrag = null; shapeSoon();   // the axis may take a new step now
       // a touch screen's double-tap types, as on the sliders' value boxes
       if (touch && ev.type === 'pointerup' && !dr.moved){ const now = performance.now(); if (tap && tap.id === dr.id && now - tap.t < 450){ tap = null; shType(d.x || d.y, dr.id); } else tap = {id:dr.id, t:now}; } };
     plot.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(t, end);
