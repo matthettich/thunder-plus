@@ -13,7 +13,7 @@ function rig() {
   const a = row(1), b = row(2);
   let down;
   const c = { tv: 'fx', FXSLOTS: 8, MT: 8, cFxT: 0, cFxS: 0, cs: { fx: { y: 1 } }, S: { tfx: [['dly', 'rev']], mfx: [] }, draw() {}, setTimeout() {},
-    fxMove: (...x) => moves.push(x), grid: { addEventListener: (t, f) => { down = f; } }, document: { elementFromPoint: () => b.cell },
+    fxMove: (...x) => moves.push(x), isMobile: () => true, clearInterval() {}, grid: { addEventListener: (t, f) => { down = f; } }, document: { elementFromPoint: () => b.cell },
     addEventListener: (t, f) => { if (!win.has(t)) win.set(t, new Set()); win.get(t).add(f); }, removeEventListener: (t, f) => { if (win.has(t)) win.get(t).delete(f); } };
   vm.createContext(c); vm.runInContext(m[0], c);
   const fire = (t, o = {}) => [...(win.get(t) || [])].forEach(f => f({ pointerId: 1, clientX: 0, clientY: 40, ...o }));

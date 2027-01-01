@@ -28,7 +28,7 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
   try {
     let r = await st();
     assert.equal(r.mini, true); assert.equal(r.body, false); assert.equal(r.bar, 36); assert.ok(r.deck <= 38, 'panel is the bar: ' + r.deck);
-    assert.equal(r.slots, 8, 'all eight slots'); assert.equal(r.dogs, true, 'the dogs'); assert.equal(r.saved, DECK, 'byte for byte');
+    assert.equal(r.slots, 4, 'four slots'); assert.equal(r.dogs, true, 'the dogs'); assert.equal(r.saved, DECK, 'byte for byte');
     const font = r.font;
     // the dogs dance with the song
     await B.page.click('#tSong'); await B.page.waitForTimeout(1000);
@@ -38,8 +38,8 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
     assert.ok(await B.page.locator('#fxPick').count(), 'the effect list opens');
     await B.page.keyboard.press('Escape');
     // a slot set, a paste / undo / load stand-in: the song's state alone decides
-    r = await after("S.tfx[0][2] = freshTfx('eq'); fxChanged(0); draw()"); assert.equal(r.mini, false); assert.equal(r.body, true); assert.equal(r.slots, 8, 'cursor on an empty slot'); assert.equal(r.font, font, 'the text keeps its size');
-    r = await after("cs.fx.y = 3; draw()"); assert.equal(r.slots, 4, 'controls open: four'); assert.equal(r.dogs, false, 'no dogs with controls'); assert.equal(r.y, 3, 'the cursor stays');
+    r = await after("S.tfx[0][2] = freshTfx('eq'); fxChanged(0); draw()"); assert.equal(r.mini, false); assert.equal(r.body, true); assert.equal(r.slots, 4, 'cursor on an empty slot'); assert.equal(r.font, font, 'the text keeps its size');
+    r = await after("cs.fx.y = 3; draw()"); assert.equal(r.slots, 4, 'controls open: four too'); assert.equal(r.dogs, false, 'no dogs with controls'); assert.equal(r.y, 3, 'the cursor stays');
     r = await after("S.tfx[0][2].on = false; draw()"); assert.equal(r.mini, false, 'switched off still counts');
     r = await after("S.tfx[0][2] = {type:'from-a-newer-build', on:true}; draw()"); assert.equal(r.mini, false, 'unknown type counts');
     r = await after("S.tfx[0][2] = null; cs.fx.y = 1; draw()"); assert.equal(r.mini, false, 'stays open: it does not jump about'); assert.equal(r.saved, DECK);
