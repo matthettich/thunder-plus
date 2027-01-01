@@ -38,3 +38,22 @@ for (const [what, w, h, storage, mobile] of [['computer 1280x800', 1280, 800, de
     } finally { await t.close(); }
   });
 }
+// TEXT UNDER THE TITLE (owner, 1 Jan: "text below mixer is cut off on top"): in a pane too short for every row, the grid used to scroll and cut MONO / POLY and the track numbers.
+test('computer, a short pane: MONO / POLY and the track numbers stay whole under the title', {skip, timeout:180000}, async () => {
+  process.env.PLAYWRIGHT = PW; const {boot, app} = await import('./sweep/ui-lib.mjs');
+  const t = await boot({width:1000, height:560, storage:desk});
+  const ev = s => app(t.page, s), wait = ms => t.page.waitForTimeout(ms);
+  try {
+    await ev('loadElectro(); 0'); await wait(1200);
+    await ev(`setTracks(4, 4); setView('tracker'); go('mixer'); keyHints = true; keyHintsApply(); fit(); 0`); await wait(900);
+    // the lines under the grid made tall (long hints, the bottom panel open) until it is 130 px high: less than the rows take
+    await t.page.evaluate(() => { const g = document.querySelector('.tgrid'), i = document.querySelector('.tscr .tinfo'); i.style.minHeight = (i.offsetHeight + g.clientHeight - 130) + 'px'; }); await ev('fit(); draw(); 0'); await wait(900);
+    for (const y of [0, 7, 0, 6]){
+      await ev(`cs.mixer.x = 0; cs.mixer.y = ${y}; cs.mixer.fv = false; draw(); 0`); await wait(700);
+      const a = await t.page.evaluate(() => { const g = document.querySelector('.tgrid'), top = g.getBoundingClientRect().top;
+        return {over:g.scrollHeight - g.clientHeight, cut:[...g.querySelectorAll('.tgbox b, span.th')].map(e => +(top - e.getBoundingClientRect().top).toFixed(1)).filter(v => v > 0.5)}; });
+      assert.ok(a.over > 0, 'the pane is short enough to matter ' + JSON.stringify(a));
+      if (y < 7) assert.deepEqual(a.cut, [], `cursor row ${y}: ${JSON.stringify(a)}`);   // (on the master row itself the grid moves to show it)
+    }
+  } finally { await t.close(); }
+});

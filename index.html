@@ -39441,6 +39441,10 @@ function draw(){
     // a cursor move, then another when the writes below dirtied it again). After a rebuild it is done once, in the next animation frame, before that frame's own layout (never painted in between).
     if (!rebuilt) grid.scrollTop = 0;
     else if (!gridTopRaf) gridTopRaf = requestAnimationFrame(() => { gridTopRaf = 0; if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0; });
+  } else if (tv === 'mixer' && mxStrips){
+    // MIXER STRIPS, a pane too short for all the rows: the track numbers and MONO / POLY stay whole (they were cut off on top, owner 1 Jan); the grid moves only as far as the cursor's own line needs
+    grid.scrollTop = 0; const cur = grid.querySelector('.ln .cur'), ln = cur && cur.closest('.ln');
+    if (ln){ const over = ln.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom; if (over > 0) grid.scrollTop = over; }
   } else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
     if (ln){ const g = grid.getBoundingClientRect(), r = ln.getBoundingClientRect(), m = r.height;
       if (r.top - m < g.top) grid.scrollTop -= g.top - r.top + m;
