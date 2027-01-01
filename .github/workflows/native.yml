@@ -34,7 +34,7 @@ jobs:
         include:
           - { pass: gcc, name: GCC, timeout: 90 }
           - { pass: clang, name: clang, timeout: 90 }
-          - { pass: san, name: sanitizers, timeout: 120 }
+          - { pass: san, name: sanitizers, timeout: 150 }   # (31 Dec: cut at 120 three times on slow runners with 386 of 404 passed)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4   # the goldens' reference JS engine: Node 22 (as tests.yml); another V8 may differ in the last bit of Math.pow
@@ -74,7 +74,7 @@ jobs:
         run: |
           cmake -S native -B build-san -DCMAKE_BUILD_TYPE=Release -DTHUNDER_SANITIZE=ON
           cmake --build build-san -j4   # bounded: an unbounded -j made the runner lose communication / shut down mid-build three times on PR #311 (memory)
-          ctest --test-dir build-san --output-on-failure
+          TP_TEST_LIGHT=1 ctest --test-dir build-san --output-on-failure   # TP_TEST_LIGHT: seq_swing's exhaustive LPB loops take every third LPB under the sanitizers (about a quarter of the time)
       - if: ${{ matrix.pass == 'gcc' }}
         uses: actions/upload-artifact@v4
         with:

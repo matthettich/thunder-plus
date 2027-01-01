@@ -3,6 +3,7 @@
 // The cases and values of the web's tests/swing-steps.test.js; random songs against the page's own sequencer: ctest `seq_extra`, x-swing-*.
 #include "seq_mini.h"
 #include <array>
+#include <cstdlib>
 #include <map>
 #include <tuple>
 using namespace seqmini;
@@ -42,7 +43,9 @@ static void lpb8Cases() {
     near8(beats(66, 4, {{{n}, {}}}, MODES[k], n, {l})[0], rep(pat8(l, 0.66), n), id + " (the phrase's own)");
     for (int left = 1; left < l; left++) { std::vector<double> w = pat8(l, 0.66); for (int i = 0; i < left; i++) w.push_back(1.0 / l); near8(beats(66, l, {{{l + left}, {}}}, MODES[k], 2 * (l + left))[0], rep(w, 2 * (l + left)), id + " + " + std::to_string(left) + " straight"); } }
   for (int l : {1, 2, 4, 8}) { auto a = beats(66, 4, {{{32}, {{7, "LPB", l}}}}, SeqMode::Phrase, 32)[0]; a.erase(a.begin(), a.begin() + std::min<size_t>(8, a.size())); near8(a, rep(pat8(l, 0.66), 24), "LPB " + std::to_string(l) + " from row 8, on a beat"); }
-  for (int l = 1; l <= 16; l++) for (const auto& lens : std::vector<std::vector<int>>{{1}, {5}, {12}, {16}, {32}, {3, 16, 1}, {5, 7}}) for (const auto& pl : std::vector<std::vector<int>>{{}, {3, 8, 5}, {0, 16, 7}}) { int n = 0; for (int v : lens) n += v;
+  // Under the sanitizers (CI sets TP_TEST_LIGHT=1) the two exhaustive loops take every third LPB: the same rule, a third of the time (owner, 31 Dec: the sanitizer job kept hitting its limit).
+  const int LSTEP = std::getenv("TP_TEST_LIGHT") ? 3 : 1;
+  for (int l = 1; l <= 16; l += LSTEP) for (const auto& lens : std::vector<std::vector<int>>{{1}, {5}, {12}, {16}, {32}, {3, 16, 1}, {5, 7}}) for (const auto& pl : std::vector<std::vector<int>>{{}, {3, 8, 5}, {0, 16, 7}}) { int n = 0; for (int v : lens) n += v;
     for (const SeqMode m : {SeqMode::Song, SeqMode::Sect}) check(std::fabs(tot(beats(75, l, {{lens, {}}}, m, n, pl)[0]) - tot(beats(50, l, {{lens, {}}}, m, n, pl)[0])) < 1e-6, "8ths row length, LPB " + std::to_string(l) + ", " + str(std::vector<double>(lens.begin(), lens.end())) + " plpb " + str(std::vector<double>(pl.begin(), pl.end()))); }
   for (int l = 1; l <= 16; l++) for (int y0 = 0; y0 < 6; y0++) for (int n : {1, 3, 4, 7, 10}) check(std::fabs(tot(beats(75, l, {{{16}, {}}}, SeqMode::Phrase, 2 * n, {}, y0, y0 + n - 1)[0]) - 2.0 * n / l) < 1e-6, "8ths loop " + std::to_string(l) + " " + std::to_string(y0) + " " + std::to_string(n));
   { std::vector<double> w = rep(pat8(4, 0.66), 8), b8 = rep(pat8(8, 0.66), 16), b3 = rep(pat8(3, 0.66), 6); w.insert(w.end(), b8.begin(), b8.end()); w.insert(w.end(), b3.begin(), b3.end());
@@ -50,9 +53,9 @@ static void lpb8Cases() {
   { std::vector<double> w = {1.32 / 4}; for (double v : {1.0, 1.32, 1.32, 0.68, 0.68, 0.68, 0.68}) w.push_back(v / 8); for (double v : pat8(8, 0.66)) w.push_back(v);
     near8(beats(66, 4, {{{16}, {{0, "LPB", 8}}}}, SeqMode::Phrase, 16)[0], w, "8ths, LPB 08 on row 0: row 1 gives back the long part already played"); }
   const int FT[] = {1, 2, 3, 4, 5, 6, 8, 12, 16};
-  for (int from : FT) for (int to : FT) for (int y = 0; y < 8; y++) for (int k = 0; k < 3; k++) { const std::vector<B8Trk> kk = {{{32}, {{y, "LPB", to}}}}; const auto a = beats(75, from, kk, MODES[k], 32)[0], b = beats(50, from, kk, MODES[k], 32)[0];
+  for (int fi = 0; fi < 9; fi += LSTEP) for (int ti = (fi % LSTEP); ti < 9; ti += LSTEP) for (int y = 0; y < 8; y++) { const int from = FT[fi], to = FT[ti]; for (int k = 0; k < 3; k++) { const std::vector<B8Trk> kk = {{{32}, {{y, "LPB", to}}}}; const auto a = beats(75, from, kk, MODES[k], 32)[0], b = beats(50, from, kk, MODES[k], 32)[0];
     const std::string id = std::string("8ths LPB change ") + NAME[k] + " " + std::to_string(from) + " to " + std::to_string(to) + " on row " + std::to_string(y);
-    check(a.size() == b.size() && std::fabs(tot(a) - tot(b)) < 1e-6, id + ": the row keeps its length"); for (size_t i = 0; i < a.size() && i < b.size(); i++) check(a[i] >= 0.5 * b[i] - 1e-9 && a[i] <= 1.5 * b[i] + 1e-9, id + ", step " + std::to_string(i)); }
+    check(a.size() == b.size() && std::fabs(tot(a) - tot(b)) < 1e-6, id + ": the row keeps its length"); for (size_t i = 0; i < a.size() && i < b.size(); i++) check(a[i] >= 0.5 * b[i] - 1e-9 && a[i] <= 1.5 * b[i] + 1e-9, id + ", step " + std::to_string(i)); } }
   for (const auto& c : std::vector<std::array<int, 3>>{{4, 16, 13}, {2, 16, 14}, {4, 12, 14}, {3, 16, 14}}) { const std::vector<B8Trk> kk = {{{16}, {{0, "LPB", c[0]}, {c[2], "LPB", c[1]}}}}; const auto a = beats(75, c[0], kk, SeqMode::Phrase, 320)[0], b = beats(50, c[0], kk, SeqMode::Phrase, 320)[0];
     for (int p = 1; p <= 20; p++) check(std::fabs(tot(a, (size_t)p * 16) - tot(b, (size_t)p * 16)) <= 0.25 + 1e-6, "8ths, an LPB change near the end, no drift: " + std::to_string(c[0]) + " " + std::to_string(c[1]) + " " + std::to_string(c[2]) + " pass " + std::to_string(p)); }
   { const auto a = beats(75, 4, {{{32}, {{1, "LPB", 8}}}, {{8, 24}, {}}}, SeqMode::Song, 32), b = beats(50, 4, {{{32}, {{1, "LPB", 8}}}, {{8, 24}, {}}}, SeqMode::Song, 32);
