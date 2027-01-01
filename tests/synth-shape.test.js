@@ -932,6 +932,7 @@ test('843x543 Flat grip: an envelope\'s dot stops at note off; none for a synth 
 test('computer: the axis holds through a drag, grows a step past its end, and steps down only when the envelope is small on it', { skip, timeout: 180000 }, async () => {
   const B = await open(1440, 900, false), P = B.page;
   try {
+    await P.waitForTimeout(3000);
     await B.app("setEngine('bass'); Object.assign(V().bass, {atk:2, dec:300, sus:0.5, rel:80, fenv:0, fdec:20}); changed(cur, true); refreshAll(); 0"); await P.waitForTimeout(1200);
     const T = () => B.app('JSON.stringify(shGeo.T)'), dec = () => B.app('V().bass.dec');
     const press = async () => { const a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); return a; };
