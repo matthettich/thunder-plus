@@ -26027,6 +26027,10 @@ function pumpBytes(f){
   for (const q of P.ps) if (q.tpl){ const p = pumpFx(P.pump).params[pumpIdx[P.pump][pumpSymOf(q, f)]]; if (p) f[q.k] = pumpByte(p, f.pump[p.s]); }
   f._sel = f.sel | 0;
 }
+// SC FROM (1 Jan): picking a source turns pump COMP's SC SOURCE to External in the same edit (Internal would ignore the pick, silently).
+// NONE leaves SC SOURCE as it is. sckUnpicked: External with no source, which compresses nothing (an "ext SC" preset just loaded).
+const sckPicked = f => { if (f && f.sck > 0 && f.pump && 'sc_source' in f.pump){ f.pump.sc_source = 1; f.p_sc_source = 1; } };
+const sckUnpicked = f => !!(f && f.pump && f.pump.sc_source >= 0.5 && !f.sck);
 // After a box was moved: the boxes whose byte no longer matches f.pump write their value into it (a changed BAND
 // first re-reads the band rows instead). Called by fxChanged and before the slot is sent to the worklet.
 function pumpSync(f){
@@ -26151,7 +26155,7 @@ const PumpFX = window.PumpFX = (() => {
     setSel(t, k, band){ const f = slotOf(t, k); if (!f || !TFX[f.type].sel) return; const v = clamp(band | 0, 0, TFX[f.type].sel - 1); if (v === (f.sel | 0)) return;
       f.sel = v; pumpBytes(f); drawSoon(); notify(t, 'sel'); },
     // (stage 2) COMP's External sidechain feed (f.sck: 0 none, 1-8 send n, 9 + t track t), and the names of the choices
-    setSck(t, k, v){ const f = slotOf(t, k); if (!f || !('sck' in f)) return; f.sck = clamp(v | 0, 0, 8 + NT); fxChanged(t); drawSoon(); },
+    setSck(t, k, v){ const f = slotOf(t, k); if (!f || !('sck' in f)) return; f.sck = clamp(v | 0, 0, 8 + NT); sckPicked(f); fxChanged(t); drawSoon(); },
     sckNames:() => PUMP_SCK.slice(0, 9 + NT),
     presets:type => pumpFx(type) ? pumpFx(type).presets.map((p, i) => ({index:i, name:p.n, section:p.sec})) : [],
     // As the plugin's preset menu: every parameter a preset may touch goes to the preset's value or its default.
@@ -26243,7 +26247,8 @@ const PumpFX = window.PumpFX = (() => {
 // …PUMP: after a box moved (fxChanged), its value goes into f.pump before the song is saved or sent.
 // A box's help line: what it is in the plugin, its exact value, and (ACTIVE) the slot's latency.
 function pumpRowInfo(t, k, q){
-  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if (!f || !q.tpl) return q.k === 'sck' ? ': what feeds COMP’s External sidechain (SC SOURCE = External): a send or a track’s own sound' : q.band ? ': which band the rows below change' : '';
+  const A = t >= MT ? S.mfx : S.tfx[t], f = A && A[k]; if ((q.k === 'sck' || q.k === 'p_sc_source') && sckUnpicked(f)) return ': pick the key track in SC FROM';
+  if (!f || !q.tpl) return q.k === 'sck' ? ': what feeds COMP’s External sidechain (SC SOURCE = External): a send or a track’s own sound' : q.band ? ': which band the rows below change' : '';
   const type = TFX[f.type].pump, p = pumpFx(type).params[pumpIdx[type][pumpSymOf(q, f)]];
   return p ? ' (' + p.n + ' = ' + pumpFmt(p, f.pump[p.s]) + ')' : '';
 }
@@ -32743,7 +32748,12 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
   out.gain.value = curve(S.master);
   // GAIN STAGING (27 Oct): the master OUT fader, last, as live (stems too, as MASTER is, so they still add up to the mix)
   const mo = oc.createGain(); mo.gain.value = curve(S.mout == null ? 255 : S.mout); mo.connect(oc.destination);
-  const wantChn = [...keep].some(t => chainsFeed(t)) && S.chainPatch && S.chainPatch.format === 'chains.patch';
+  // SEND SIDECHAINS (1 Jan): live, every chain node runs, heard or not, so a Sidechain Out on a muted track still keys. A render builds only
+  // the heard tracks' nodes; when something here listens to a Send, the other chain tracks' nodes are built too (their faders stay shut by
+  // applyMix), or a muted key and every stem but the key's own came out without the ducking. (Guarded: the tests load pass() alone.)
+  const listens = typeof slotScks !== 'function' ? [] : [...keep].flatMap(t => slotScks(S.tfx[t])).concat(masterFx ? slotScks(S.mfx) : [], [...keep].some(t => chainsFeed(t)) ? patchScks(S.chainPatch) : []);
+  const senders = listens.length && sckHasSend(listens) ? Array.from({length:NT}, (_, t) => t).filter(t => !keep.has(t) && chainsFeed(t)) : [];
+  const wantChn = (senders.length > 0 || [...keep].some(t => chainsFeed(t))) && S.chainPatch && S.chainPatch.format === 'chains.patch';
   const wantFx = [...keep].some(t => fxAny(S.tfx[t])) || (masterFx && fxAny(S.mfx));
   const ok = wantFx ? await tfxReady(oc) : false;
   if (wantFx && !ok && !NOWK) throw new Error(RENDER_FX_FAIL);   /* the effects' module didn't load into this render: say so, don't write a render without them */
@@ -32770,6 +32780,7 @@ async function pass(evs, keep, N, sr, getB, lim, masterFx){
     pl.setFx(t, tfxChain(S.tfx[t], sr, S.bpm), ok);
     if (chnOk) pl.routeTrack(t, tfxChain(S.tfx[t], sr, S.bpm), ok);
   }
+  if (chnOk) for (const t of senders) pl.routeTrack(t, [], ok);
   if (chnOk) pl.busSync();
   pl.pdcSync();   // LATENCY COMPENSATION (lat above already counts its T)
   // chains tempo follows the song, like the live engines.
@@ -35195,7 +35206,7 @@ function fxRows(){
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
-  for (const q of TFX[f.type].ps) rows.push({l:q.l, fxp:true, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
+  for (const q of TFX[f.type].ps) rows.push({l:q.l, fxp:true, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (q.k === 'sck') sckPicked(f); if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
     fmt:v => q.names ? q.names[v] : q.band || q.bare ? q.fmt(v, f) : (q.min < 0 ? sgn(v) : q.max > 99 ? hx(v) : d2(v)) + '  ' + q.fmt(v, f),
     info:() => TFX[f.type].long + ' · ' + q.l.toLowerCase() + (PU ? pumpRowInfo(t, k, q) : '')});
   if (f.type === 'stem') rows.push({l:'› NAME GROUP ' + f.grp, act:() => stemNameAsk(f.grp), info:() => 'Names group ' + f.grp + ' for this song (drums, bass…): every STEM of the group shows it'});
@@ -35204,7 +35215,7 @@ function fxRows(){
     rows.push({l:'› SAVE AS PRESET…', act:() => fxPresetSave(t, k), info:() => 'Keeps this slot’s settings as a preset in the song, for every ' + fxNameOf(f.type) + ' slot'});
   }
   if (PU){
-    rows.push({l:'› PRESET' + (f.pname ? '  ' + f.pname.toUpperCase() + (f.pmod ? ' *' : '') : ''), gap:true, act:() => pumpPresetOpen(t, k), pstep:d => fxPresetStep(t, k, d), info:() => (coarse ? 'EDIT+◀▶' : MODK + '+◀▶') + ' steps through the presets · Pick one of pump ' + pumpFx(PU).name + '’s factory presets (Factory, Sources, Chains)' + (f.pname ? '. Last: ' + f.pname : '')});
+    rows.push({l:'› PRESET' + (f.pname ? '  ' + f.pname.toUpperCase() + (f.pmod ? ' *' : '') : ''), gap:true, act:() => pumpPresetOpen(t, k), pstep:d => fxPresetStep(t, k, d), info:() => (sckUnpicked(f) ? 'Pick the key track in SC FROM · ' : '') + (coarse ? 'EDIT+◀▶' : MODK + '+◀▶') + ' steps through the presets · Pick one of pump ' + pumpFx(PU).name + '’s factory presets (Factory, Sources, Chains)' + (f.pname ? '. Last: ' + f.pname : '')});
     if (!PUMP_CREATIVE.has(PU) || PUMP_WIN.has(PU)) rows.push({l:'› OPEN', act:() => PumpFX.open(t, k), info:() => 'Opens pump ' + pumpFx(PU).name + '’s own window (every control, its displays)' + (pumpLatTxt(t, k) ? ' · ' + pumpLatTxt(t, k) : '')});
     if (PU === 'master'){   // …PUMP MASTER: LEARN (play the song while it listens), as the plugin's LEARN key
       const L = pumpAnaLufs(f.pst && f.pst.analysis);
@@ -41274,11 +41285,12 @@ function deckFx(){
       b.type = 'button'; b.title = tfxDef(f.type).long + (f.on ? '' : ' (off)'); b.addEventListener('click', () => { dkFxSel = k; deckFx(); }); sl.append(b); });
     const f = A[dkFxSel];
     if (!f){ box.append(el('p', 'note', isMaster ? 'No effects on the master. Add them on the FX screen (Mixer → MASTER row → FX).' : 'No effects on this track. Add them on the FX screen (Mixer → FX row).')); return; }
-    const getF = () => FA()[dkFxSel], on = () => { const g = getF(); if (g && g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); };
+    const getF = () => FA()[dkFxSel], edited = () => { const g = getF(); if (g && g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); };
     if (!TFX[f.type]) box.append(el('p', 'note', TFX_NEWER));
     for (const q of tfxDef(f.type).ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
+      const on = q.k === 'sck' ? () => { sckPicked(getF()); edited(); } : edited;   // SC FROM: a pick sets SC SOURCE too
       const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
     if (f.type === 'stem'){ const bar = el('div', 'dkslots dkpump'), nb = el('button', null, 'NAME GROUP'); nb.type = 'button'; nb.title = 'Name this STEM’s group';
       nb.addEventListener('click', () => { const g = getF(); if (g) stemNameAsk(g.grp); }); bar.append(nb); box.append(bar); }
@@ -41333,7 +41345,7 @@ function fbParamRow(ctx, q){
     const show = x => q.names ? (q.names[x] ?? String(x)) : (q.tpl || q.band) ? q.fmt(x, getF()) : q.fmt(x);
     const cur = g => fbCur(q, g, isMaster ? MT : dkTrack());   // FX BAR → COMMAND CELL: what the row shows (the FLX cell under the cursor, else the effect's own)
     const set = x => { const g = getF(); if (!g) return; x = clamp(Math.round(x), q.min, q.max); const cell = q.k === 'pat' && g.type === 'flex' ? flxCellAt(isMaster ? MT : dkTrack()) : null;
-      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (cell) cell.r[cell.m + 1] = x; if (g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
+      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (cell) cell.r[cell.m + 1] = x; if (q.k === 'sck') sckPicked(g); if (g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
     r._fbSet = d => { const g = getF(); if (g) set(cur(g) + d); };
     v.title = q.l + ': drag up or down (Shift: fine, ' + MODK + ': coarse) · rest on it and use the wheel · double-click: slider and typing · Alt-click: default · right-click: menu';
     // ONE RULE (mouse audit, 3 Nov): a drag adds to the value from where it is, Shift a tenth and Ctrl/⌘ held four
