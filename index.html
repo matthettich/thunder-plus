@@ -34882,6 +34882,22 @@ function fxPaneCue(){
   const up = pane.scrollTop > 1, down = pane.scrollTop + pane.clientHeight < pane.scrollHeight - 2;
   setText(cue, up && down ? '▲ slots above · ▼ more slots below' : down ? '▼ more slots below · scroll the list' : up ? '▲ slots above' : '');
 }
+/* FX SCREEN VALUE GESTURE (owner, Windows: changing an effect's values here stuttered, the FX bar was smooth). Every step of a drag, wheel or held key ran a full draw().
+   A parameter row (fxp) changes only texts, so a step writes those in place, once a frame, and the FX bar's values; draw() runs once when the gesture ends (a drag: when it lets go;
+   wheel and keys: 250 ms after the last step). gridHTML is dropped so that draw rebuilds the grid whatever the values came back to. */
+var fxvRaf = 0, fxvT = 0;
+function fxValSoon(){ if (!fxvRaf) fxvRaf = requestAnimationFrame(fxValPaint); clearTimeout(fxvT); fxvT = setTimeout(fxValDone, 250); }
+function fxValDone(){ if (drag && drag.edit){ fxvT = setTimeout(fxValDone, 250); return; } draw(); }
+function fxValDrop(){ if (fxvRaf) cancelAnimationFrame(fxvRaf); clearTimeout(fxvT); fxvRaf = fxvT = 0; }
+function fxValPaint(){
+  fxvRaf = 0; if (view !== 'tracker' || tv !== 'fx') return draw();
+  const R = fxRows(); gridHTML = null; gridLines = null;
+  for (let y = 0; y < R.length; y++){ const r = R[y]; if (!r.fxp && !r.act) continue;   // (the act rows too: › PRESET gains its * and › NAME GROUP follows GROUP)
+    const e = grid.querySelector('span[data-x="0"][data-y="' + y + '"]:not(.lb)'); if (!e) return draw();
+    setText(e, r.act ? r.l : r.fmt(r.get())); }
+  if (!(apReady && !apHold && apF)) setText($('tInfo'), info());
+  try { if (deckShown() && !dkMiniOn) deckFx(); } catch(e){ tpLog('FX bar follow', e); }
+}
 /* FX PRESETS (owner, 30 Oct): every effect on the FX screen has a › PRESET row: INIT (its defaults), the factory presets
    below and the song's own (› SAVE AS PRESET… keeps the slot's settings under a name, in the song, for that effect type).
    A factory preset sets the values it names and puts the rest at their defaults. Values are the rows' own numbers (00–FF
@@ -35140,7 +35156,7 @@ function fxRows(){
   rows.push({l:'ACTIVE', gap:true, desc:TFX[f.type].long, tog:true, get:() => f.on ? 1 : 0, set:v => { f.on = !!v; fxChanged(t); }, min:0, max:1, d:1, fmt:v => onOff(v) + `  slot ${k + 1} ` + TFX[f.type].n,
     info:() => `Slot ${k + 1}: ${TFX[f.type].long}. ` + (TFX[f.type].about ? TFX[f.type].about + ' ' + (pumpLatTxt(t, k) ? pumpLatTxt(t, k)[0].toUpperCase() + pumpLatTxt(t, k).slice(1) + '. ' : '') : '') + 'OFF bypasses it'});
   const PU = TFX[f.type].pump;   // …PUMP: a pump effect's boxes (fmt sees the slot: it shows the exact value), its presets and OPEN
-  for (const q of TFX[f.type].ps) rows.push({l:q.l, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
+  for (const q of TFX[f.type].ps) rows.push({l:q.l, fxp:true, lfo:tgtRowId(t, k, f, q), get:() => f[q.k], set:v => { f[q.k] = v; if (f.pname) f.pmod = 1; fxChanged(t); }, min:q.min, max:q.max, big:q.names ? (q.max > 40 ? 8 : 1) : q.band ? 1 : 16, d:q.d, tog:q.names && q.names.length === 2,
     fmt:v => q.names ? q.names[v] : q.band || q.bare ? q.fmt(v, f) : (q.min < 0 ? sgn(v) : q.max > 99 ? hx(v) : d2(v)) + '  ' + q.fmt(v, f),
     info:() => TFX[f.type].long + ' · ' + q.l.toLowerCase() + (PU ? pumpRowInfo(t, k, q) : '')});
   if (f.type === 'stem') rows.push({l:'› NAME GROUP ' + f.grp, act:() => stemNameAsk(f.grp), info:() => 'Names group ' + f.grp + ' for this song (drums, bass…): every STEM of the group shows it'});
@@ -35888,7 +35904,9 @@ function bump(d, big){
   }
   const r = rowsOf(tv)[c.y]; if (r && r.pstep && !big) return r.pstep(d);   // FX PRESET KEYS: ◀▶ on a › PRESET row steps the presets
   if (!r || !r.get) return;
-  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after(); saveSong(); draw();
+  r.set(clamp(r.get() + d * (big ? (r.big || 1) : (r.step || 1)), r.min, r.max)); if (r.after) r.after();
+  if (tv === 'fx' && r.fxp) return fxValSoon();   // an effect parameter: set() has saved and sent it (fxChanged); only its texts change (FX SCREEN VALUE GESTURE)
+  saveSong(); draw();
 }
 /* ---------- FX command picker ---------- */
 // EDIT on a phrase FX column opens a list of every command with a short note on what it does.
@@ -39218,6 +39236,7 @@ function draw(){
   if (keyCo){ if (arrFast) keyFast = true; if (!keyRaf) keyRaf = requestAnimationFrame(keyCoDraw); return; }
   if (keyRaf){ cancelAnimationFrame(keyRaf); keyRaf = 0; keyFast = false; }
   if (arrSoon && !arrFast){ cancelAnimationFrame(arrSoon); arrSoon = 0; }   // a full draw this frame already shows the cursor's move
+  if (fxvT) fxValDrop();   // this draw shows an FX value gesture's latest values
   if (!busPlan.m.on){ busPlan.m.on = true; busPlan.m.v = null; const t0 = performance.now(); try { return draw(); } finally { busPlan.m.on = false; busPlan.m.v = null; scrAdd('draw', performance.now() - t0); } }   // (13 Nov) the bus plan is worked out once for the whole redraw, not per cell (busPlan, above)
   if (view !== 'tracker') return;
   document.body.classList.toggle('tvph', tv === 'phrase');   // EDIT OFF looks apply to the Phrase screen
@@ -44854,6 +44873,7 @@ const dragEnd = e => {
   if (e.clientY != null) drag.lastY = e.clientY;
   if (gridPend){ cancelAnimationFrame(gridPend); gridPend = 0; gridDragMove(); }
   const d = drag; drag = null;
+  if (d.edit && typeof fxvT !== 'undefined' && fxvT) draw();   // FX SCREEN VALUE GESTURE: the drag is over
   if (tv === 'mixer' && d.edit && !d.moved && e.type === 'pointerup' && e.pointerType === 'mouse'){   /* TYPED ENTRY (15 Nov, owner): a double-click on a Mixer value (TRIM, PAN, MASTER, OUT) types it; Reset: Del, Alt-click */
     const c = cs.mixer, key = c.y === 7 ? 'm' + (c.mx || 0) : c.x + ':' + c.y, now = performance.now(), dbl = mxDbl.key === key && now - mxDbl.t < 400; mxDbl = {key, t:dbl ? 0 : now};
     if (dbl){ keyType(); return; } }
