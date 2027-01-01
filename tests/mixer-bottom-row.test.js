@@ -65,7 +65,7 @@ for (const [what, w, h, storage, mobile, dpr] of LAYOUTS)
     try {
       const a = await read(t); oneRow(a, what);
       if (mobile) assert.ok(a.meters <= 0.6 && a.meters >= 0.4, 'shorter strips on the unfolded phone ' + a.meters);
-      else assert.ok(a.meters > 0.6, 'the computer keeps its tall strips ' + a.meters);
+      else assert.ok(a.meters > 0.57, 'the computer keeps its tall strips ' + a.meters);   // (0.6 until 1 Jan: the faders' room under SC takes half a meter line and 8 px)
       // (the engine made here if no press has yet; the peak held, so the meter loop cannot decay it before it is read)
       await t.ev(`rtInit(); rt.mpk = [1, 1]; rt.mpt = [Infinity, Infinity]; draw(); paintMeters(); 0`); await t.wait();
       const c = await read(t); assert.match(c.peak, /CLIP/, what + ': CLIP is shown'); oneRow(c, what + ', a clip');

@@ -3294,11 +3294,11 @@ body.rszing .tstage{visibility:hidden}   /* while the window is being resized (b
 /* MIXER SPECTRUM COLUMN (owner, 29 Dec; computers only, body.mxcol, set by phRuleSync): the master spectrum at the right of the Mixer. Closed (the default), a strip one button wide; open
    (body.mxcolo), a column --mxcw wide left of the strip. The room is the pane's right padding, so the Mixer's strips fit what is left; the spectrum is the stage's own (stageLayout). */
 .mxspec{display:none}
-body.mxcol .tscr{padding-right:36px}
-body.mxcolo .tscr{padding-right:calc(var(--mxcw, 200px) + 46px)}
-body.mxcolo .tscr::before{content:''; position:absolute; top:0; bottom:0; right:calc(var(--mxcw, 200px) + 45px); width:1px; background:var(--ts-line)}
-body.mxcol .mxspec{position:absolute; z-index:3; top:0; right:0; bottom:0; width:30px; min-width:0; min-height:0; margin:0; padding:8px 0; display:flex; flex-direction:column; align-items:center; gap:8px;
-  border:0; border-left:1px solid var(--ts-line); border-radius:0; box-shadow:none; background:var(--ts-bg); color:var(--ts-th); font:600 11px/1 var(--mono); letter-spacing:.08em; cursor:pointer}
+body.mxcol .tscr{padding-right:40px}
+body.mxcolo .tscr{padding-right:calc(var(--mxcw, 200px) + 50px)}
+body.mxcolo .tscr::before{content:''; position:absolute; top:0; bottom:0; right:calc(var(--mxcw, 200px) + 49px); width:1px; background:var(--ts-line)}
+body.mxcol .mxspec{position:absolute; z-index:3; top:0; right:0; bottom:0; width:34px; min-width:0; min-height:0; margin:0; padding:8px 0; display:flex; flex-direction:column; align-items:center; gap:8px;
+  border:0; border-left:1px solid var(--ts-line); border-radius:0; box-shadow:none; background:var(--ts-bg); color:var(--ts-th); font:600 11px/1 var(--mono); letter-spacing:0; cursor:pointer}   /* as wide as the OCT + above it (.trows button), its words spaced as the tab bar's are (owner, 1 Jan) */
 body.mxcol .mxspec:hover{color:var(--ts-ink)}
 body.mxcol .mxspec:focus-visible{outline:2px solid var(--ts-ink); outline-offset:-3px}
 .mxspec span{writing-mode:vertical-rl}
@@ -4264,11 +4264,14 @@ body.ucmx.mob .tscr{padding-top:3px; padding-right:4px; padding-bottom:3px}
 :root:not([data-unfold="flatgrip"]) body.ucmx.mob .tscr #tInfo{height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; line-height:14px}
 body.ucmx.mob.arrleft .tscr{padding-left:14px}   /* the row labels clear of Arrange's drag bar */
 body.ucmx .tscr .tgrid{container:ucmx / size; padding-top:calc(15px * var(--mxs, 1)); --mxlb:calc(30px * var(--mxs, 1)); --mxv:calc(12px * var(--mxs, 1))}
-body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:max(calc(20px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16))); --mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 11.05 * var(--mxv) - 2px) / 8))}
+body.ucmx .tscr .tgrid .ln{display:flex; height:var(--mxv); line-height:var(--mxv); --mxw:max(calc(20px * var(--mxs, 1)), calc((100cqw - var(--mxlb) - 15px) / var(--mxn, 16))); --mxr:max(calc(8px * var(--mxs, 1)), calc((100cqh - 11.05 * var(--mxv) - 10px) / 8.5))}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span.lb{flex:none; width:var(--mxlb)}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt){flex:none; box-sizing:border-box; width:calc(var(--mxw) - 2px); margin:0 1px; text-align:center}
 body.ucmx .tscr .tgrid .ln:not(:nth-child(17)) > span:is([data-x], .th, .mt).gp:is(.gm + .gp){margin-left:10px}
 body.ucmx .tscr .tgrid .ln:nth-child(n+9):nth-child(-n+16){height:var(--mxr)}
+body.ucmx .tscr .tgrid .ln:nth-child(9){margin-top:calc(var(--mxr) / 2 + 8px)}   /* the faders' own room under SC: half a line of +6 dB headroom, half the bar and its 5 px grab (at FF the bar lay over the FX and SC cells) */
+body.ucmx .tscr .tgrid .ln:nth-child(9) > span.mt{overflow:visible}
+body.ucmx .tscr .tgrid .ln:nth-child(9) > span.mt::after{content:''; position:absolute; left:0; right:0; bottom:100%; height:calc(var(--mxr) / 2 + 8px); background:inherit; pointer-events:none}   /* a bus column's tint runs on through that room */
 body.ucmx .tscr .tgrid .ln > span.mt{position:relative; width:calc(var(--mxw) - 2px); height:var(--mxr); line-height:var(--mxr); overflow:hidden; clip-path:none}
 body.ucmx .tscr .tgrid span.mt::before{content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:min(70%, calc(40px * var(--mxs, 1))); height:calc(var(--lv, 0) * 100%); background:currentColor}   /* the level (paintMeters): a bar, not block characters, as tall and wide as the strip is */
 body.ucmx .tscr .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* 0, -12, -24, -42 only where every line's figure would overprint */
@@ -4285,7 +4288,7 @@ body.ucmx .tscr .tgrid .ln:nth-child(n+18):nth-child(-n+19) > span.mm.lb{width:a
 @container ucmx (max-width:399px){ body.ucmx .tscr .tgrid .ln > span.mxfx{max-width:7ch; overflow:hidden; text-overflow:ellipsis} }   /* (a long effect name must not take the meter's room) */
 @container ucmx (min-width:400px){ body.ucmx .tscr .tgrid .ln:nth-child(17){column-gap:2ch} body.ucmx .tscr .tgrid .ln > span.mxa::after{content:' MASTER'} }
 /* SHORTER STRIPS on the unfolded phone (owner, 29 Dec: "I'm wondering if the mixer itself is too tall"): the meters take 58% of the pane at most (7.25cqh a line); what that frees (--mxl) goes to the master row, taller (--mxb) and further off the strips, and any more is left under it */
-body.ucmx.mob .tscr .tgrid .ln{--mxr:max(calc(8px * var(--mxs, 1)), min(7.25cqh, calc((100cqh - 11.05 * var(--mxv) - 2px) / 8))); --mxl:calc(100cqh - 8 * var(--mxv) - 8 * var(--mxr)); --mxb:clamp(var(--mxv), calc((var(--mxl) - 1.8 * var(--mxv)) / 2), calc(1.5 * var(--mxv)))}
+body.ucmx.mob .tscr .tgrid .ln{--mxr:max(calc(8px * var(--mxs, 1)), min(7.25cqh, calc((100cqh - 11.05 * var(--mxv) - 10px) / 8.5))); --mxl:calc(100cqh - 8 * var(--mxv) - 8.5 * var(--mxr) - 8px); --mxb:clamp(var(--mxv), calc((var(--mxl) - 1.8 * var(--mxv)) / 2), calc(1.5 * var(--mxv)))}
 body.ucmx.mob .tscr .tgrid .ln:is(:nth-child(17), :nth-child(18)){margin-top:clamp(calc(.25 * var(--mxv)), calc((var(--mxl) - 2 * var(--mxb)) * .3), calc(.8 * var(--mxv))); padding-top:clamp(calc(.4 * var(--mxv)), calc((var(--mxl) - 2 * var(--mxb)) * .3), calc(.8 * var(--mxv)))}
 body.ucmx.mob .tscr .tgrid .ln:nth-child(17){grid-template-rows:repeat(2, var(--mxb)); line-height:var(--mxb); height:calc(2 * var(--mxb))}
 body.ucmx.mob .tscr .tgrid .ln:nth-child(17) > span[data-x]::before{top:calc(-1 * var(--mxb))}
@@ -39070,10 +39073,10 @@ function fit(){
   // the Mixer's strips (GUI audit, 28 Dec): the phone 11 px; a computer the size it had before (the window's height), 11 to 22 px, while every track still fits across. CSS sizes the strips. MIXER SIZE scales either, only as far as every row still shows.
   if (typeof mxStrips !== 'undefined' && mxStrips){ phraseFitBase = null; phraseFitScale = -1;
     const auto = isMobile() ? 1 : clamp(Math.min((scr.clientHeight - 16) / 346, (scr.clientWidth - 40 - (mixSpecHere() ? parseFloat(getComputedStyle(scr).paddingRight) - 12 : 0)) / (30 + 20 * ntr())), 1, 2);   // (less the spectrum column's room)
-    let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 38) / 220)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
+    let k = Math.min(auto * mixScale / 100, Math.max(1, (scr.clientHeight - 49) / 224)); const set = () => { scr.style.fontSize = (11 * k).toFixed(2) + 'px'; grid.style.setProperty('--mxs', k.toFixed(3)); };
     set();
-    // by the grid's own height, never its lines: on the way in from another screen they are that screen's still. 220 px a size: the eight value rows, eight meter lines at their least and a narrow pane's four master lines.
-    if (k > 1 && 220 * k + 3 > grid.clientHeight){ k = Math.max(1, (grid.clientHeight - 3) / 220); set(); } return; }
+    // by the grid's own height, never its lines: on the way in from another screen they are that screen's still. 224 px a size, and 11: the eight value rows, the faders' room, eight meter lines at their least and a narrow pane's four master lines.
+    if (k > 1 && 224 * k + 11 > grid.clientHeight){ k = Math.max(1, (grid.clientHeight - 11) / 224); set(); } return; }
   const spc = spActive() ? spCols() : 0, ROWS = tv === 'mixer' ? 20 : spc ? 12 : FITROWS;
   let fs = Math.max(7, Math.min(spc ? 40 : 30, W / ((spc || BASEW) * CW), H / (ROWS * 1.3 + 5.5)));
   if (rule) fs = Math.max(rule.min, Math.min(rule.max, (scr.clientHeight - rule.chrome) / ((rule.rows + 1) * rule.lh), rule.cols ? W / (rule.cols * CW) : rule.max));
@@ -39524,6 +39527,10 @@ function draw(){
     // a cursor move, then another when the writes below dirtied it again). After a rebuild it is done once, in the next animation frame, before that frame's own layout (never painted in between).
     if (!rebuilt) grid.scrollTop = 0;
     else if (!gridTopRaf) gridTopRaf = requestAnimationFrame(() => { gridTopRaf = 0; if (tv === 'song' || tv === 'phrase') grid.scrollTop = 0; });
+  } else if (tv === 'mixer' && mxStrips){
+    // MIXER STRIPS, a pane too short for all the rows: the track numbers and MONO / POLY stay whole (they were cut off on top, owner 1 Jan); the grid moves only as far as the cursor's own line needs
+    grid.scrollTop = 0; const cur = grid.querySelector('.ln .cur'), ln = cur && cur.closest('.ln');
+    if (ln){ const over = ln.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom; if (over > 0) grid.scrollTop = over; }
   } else { const cur = grid.querySelector('.cur'), ln = cur && cur.closest('.ln');
     if (ln){ const g = grid.getBoundingClientRect(), r = ln.getBoundingClientRect(), m = r.height;
       if (r.top - m < g.top) grid.scrollTop -= g.top - r.top + m;
@@ -39889,7 +39896,7 @@ function stageRoom(){
 // The open spectrum column's place: left of its control, the grid's height.
 function mixSpecRoom(){
   const sr = scr.getBoundingClientRect(), gr = grid.getBoundingClientRect(), w = parseFloat(scr.style.getPropertyValue('--mxcw')) || 200;
-  return {right:1, left:sr.width - w - 38, w, top:gr.top - sr.top, h:gr.height, ovf:false};
+  return {right:1, left:sr.width - w - 42, w, top:gr.top - sr.top, h:gr.height, ovf:false};
 }
 /* DANCE / DRUM / KEYS / HIDE (owner, 19 Oct): when there's no room for the dogs beside the phrase (narrower than
    150 px), DANCE and DRUM are hidden and KEYS shows lit (the keys stand in); with no room even for the keys
