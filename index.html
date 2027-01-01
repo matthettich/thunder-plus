@@ -2106,9 +2106,9 @@ html body .layercard.basscard.eh-in>header.enghd{display:none!important}
 html body .basscard .acts{display:flex; flex-wrap:nowrap; gap:6px}
 html body .basscard .sec>.acts{float:right; margin:0 0 0 8px}
 html body .basscard .acts>button{box-sizing:border-box; position:relative; height:28px; min-height:28px; margin:0}
-html body .basscard .sec>.acts+h3{min-height:28px; margin:0}
+html body .basscard .sec>.acts+h3{min-height:28px; margin:0 0 6px}   /* 6 px: the first row's focus ring (4 px; 6 px in MIDI learn) stays clear of the buttons */
 html body .basscard.eh-in>.secs{padding-top:0!important; margin-top:-1px}   /* the first sections' hairline lies on the card's own edge (no header between them now) */
-@media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0} html body.mob .basscard .sec>h3{min-height:40px; margin:0} }   /* side-by-side headings stay level */
+@media (min-width:600px){ html body:not(.mob) .basscard .sec>h3{min-height:28px; margin:0 0 6px} html body.mob .basscard .sec>h3{min-height:40px; margin:0 0 6px} }   /* side-by-side headings stay level */
 @media (max-width:599px){ html body.mob.synv .basscard .sec:has(>.acts){padding-top:2px!important} html body.mob.synv .cardwrap:has(>.basscard.eh-in){padding-top:2px!important} }   /* folded: the rows gained go to the sliders */
 html body .basscard .acts>.aboutbtn:not([hidden]){width:28px; min-width:28px; padding:0}
 html body.mob .basscard .acts>button{height:40px; min-height:40px; min-width:40px}
