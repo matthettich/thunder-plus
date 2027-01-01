@@ -22756,7 +22756,7 @@ function kbInst(){
 function kbOn(n, v, ts){
   const vel = midi.vel ? Math.max(1, v) / 127 : 1, vol = Math.round(vel * 255), ii = kbInst();
   kbOff(n, true);   // the same key again: the old note goes first
-  let h = null; try { h = preview(ii, n - 12, vol, true, null, true, -1, true); } catch(e){}
+  let h = null; try { h = preview(ii, n - 12, vol, true, null, true, entryTrack(), true); } catch(e){}
   if (h) kb.held.set(n, h);
   try { recNote(n - 12, vol, ii, h, ts); } catch(e){ console.warn(e); }   // REC
 }
@@ -32300,7 +32300,7 @@ function recOff(h){
 // The computer keys and the keypad while REC plays along: the note is heard and recorded at the playhead, not the cursor.
 const compHeld = new Map();
 function recKey(note, code){
-  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true, -1, true); } catch(e){}
+  const ii = kbInst(); let h = null; try { h = preview(ii, note, -1, true, null, true, entryTrack(), true); } catch(e){}
   recNote(note, -1, ii, h, performance.now());
   if (code && h){ const o = compHeld.get(code); if (o) previewOff(o); compHeld.set(code, h); } else if (h) setTimeout(() => previewOff(h), 180);
 }
@@ -32520,7 +32520,8 @@ function dryPreview(ii, I, ev, note, poly, when, hold, hand){
     if (when){ if (!run || run.f == null) return null; at = () => { if (!run.go){ run.go = true; const n = C.frameIn(20); if (run.f < n) run.f = n; } return run.f + (when - run.t) * run.sr; }; }
     pvDry = pvDry.filter(h => h.mine() || h.state === 0);
     const like = poly ? null : pvDry[pvDry.length - 1];
-    const h = dryPlay(I.pad, {rate, vel:ev.gain * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:why => { if (h && h.offT != null && isSyn(I.pad)) return; webNote(webPvWhat(ii, I, when, hold, -1, hand), why);   // (a key let go while it waited: nothing)
+    const m = ev.track != null && ev.track < NT ? S.mix[ev.track] : null, strip = m ? trackGain(m.vol) * trimGain(m.trim == null ? TRIM_0 : m.trim) : 1;   // a note meant for a track: its TRIM and VOL (a dry note has no strip)
+    const h = dryPlay(I.pad, {rate, vel:ev.gain * strip * curve(S.master == null ? 255 : S.master) * curve(S.mout == null ? 255 : S.mout), pan:I.pan, rev:!!I.rev, x, at, like, hold, poly:!!poly, live, gate:isSyn(I.pad) && !hold ? 0.45 : 0, fail:why => { if (h && h.offT != null && isSyn(I.pad)) return; webNote(webPvWhat(ii, I, when, hold, -1, hand), why);   // (a key let go while it waited: nothing)
       if (run && run.sh == null) run.sh = Math.max(0, ctx.currentTime + 0.02 - when); const n = Object.assign({}, ev, {t:run ? when + run.sh : ctx.currentTime + 0.005}); if (n.rel != null) n.rel = n.t + 0.45; if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(n, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); } pgWake(); rt.pl.play(n); }});
     if (!h) return null;
     h.run = run;
@@ -32543,7 +32544,7 @@ function preview(ii, note, vol, poly, when, hold, trk, hand){   // trk: a track 
     if (h) h.nid = nid; if (I.mo === 1) return h; }
   const nh = I.mo === 1 ? null : ncHandNote(ii, I, ev, note, vol, poly, hold, trk, hand, when);   // NATIVE CORE (build 801): the core plays it; the page's graph does not
   if (nh){ if (h) h.nc = nh; return h; }
-  const dh = I.mo === 1 || tr !== NT ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold, hand);   // N2: no track: the engine's dry note
+  const dh = I.mo === 1 || (tr !== NT && !hand) ? null : dryPreview(ii, I, ev, note, !!poly, when, !!hold, hand);   // N2: no track (or a hand-played note its track can't take in the core): the engine's dry note
   if (dh){ if (h) h.nc = dh; return h; }
   if ((I.slc | 0) > 1 || I.sync){ const c = ensure(I.pad); applyChop(ev, I, I.pad, note, I.tsp, S.bpm, c.data, c.sr); }
   webNote(webPvWhat(ii, I, when, hold, trk, hand), () => tr !== NT ? webWhyTrack(I, when, !!hold, tr) : webWhyDryPv(I, when, ev.rate));
@@ -35813,8 +35814,11 @@ function newMidiInst(){
 // instrument or a synth pad sounds as long as you hold it; a tap, a click or the keypad still plays a short note.
 let audKey = null;
 const audHeld = new Map();
+// ENTRY LEVEL (owner, 1 Jan: "instrument entry on phrases is louder than playback"): a note heard while it is entered goes through the cursor's track (TRIM, VOL, chains, FX), as the
+// song plays it; with no track it went past all of them. A muted / not soloed track, the master column and a bus keep the dry preview, so entry is still heard.
+const entryTrack = () => tv === 'phrase' && cTrack >= 0 && cTrack < NT && !busTrack(cTrack) && audible(cTrack) ? cTrack : -1;
 function aud(r){ const ii = r[IC] >= 0 ? r[IC] : defInst(), poly = polyView(), hs = [];
-  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey, -1, true); if (h) hs.push(h); }   // hand: true (19 Dec, owner: EDIT + arrows on the phone were slow to sound): without it ncHandNote had no track and always handed the note to the page's AudioContext (asleep after IDLE SLEEP, a long output latency on Android) even with the native core up; now it sounds through the core on the instrument's first track
+  for (const n of poly ? r.slice(0, NCOL) : [r[0]]) if (n >= 0 && n < 120){ const h = preview(ii, n, r[VC], poly, null, !!audKey, entryTrack(), true); if (h) hs.push(h); }   // hand: true (19 Dec, owner: EDIT + arrows on the phone were slow to sound): without it ncHandNote had no track and always handed the note to the page's AudioContext (asleep after IDLE SLEEP, a long output latency on Android) even with the native core up; now it sounds through the core on the instrument's first track
   if (audKey && hs.length){ const old = audHeld.get(audKey); if (old) old.forEach(h => previewOff(h)); audHeld.set(audKey, hs); } }
 const audRelease = code => { const hs = audHeld.get(code); if (hs){ audHeld.delete(code); hs.forEach(h => previewOff(h)); } };
 document.addEventListener('keyup', e => audRelease(e.code));
