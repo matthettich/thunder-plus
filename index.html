@@ -7437,7 +7437,7 @@ class BassCore {
     }
     // sub, envelope, drive, level
     const subA = p.sub * 0.45, subInc = f / Math.pow(2, p.subOct | 0) / sr, de = (e1 - e0) * inv;
-    const dr = p.drive > 0.001 ? 1 + p.drive * p.drive * 12 : 0, dn = dr ? 0.5 / Math.tanh(dr * 0.5) : 1, lv = Math.pow(10, p.level / 20);
+    const dr = p.drive > 0.001 ? 1 + p.drive * p.drive * 12 : 0, dn = dr ? 0.5 / Math.tanh(dr * 0.5) : 1, lv = Math.pow(10, (p.level - 4) / 20);   // -4 dB: level with the other engines (owner, 1 Jan)
     let env = e0, sp = this.subPh;
     for (let i = a; i < b; i++){
       env += de;
@@ -29424,6 +29424,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
   }
   // Bass voices: one live node per track and voice (see bassReady), made when it first plays.
   const bassN = new Map(); let bpmNow = (S && S.bpm) || 120;
+  const panMono = (pn, on) => { try { pn.channelCountMode = on ? 'explicit' : 'clamped-max'; pn.channelCount = on ? 1 : 2; } catch(e){ tpLog('live pan law', e); } };
   function liveDrop(k, b){ try { b.gate.value = 0; b.node.port.postMessage({dispose:true}); b.node.port.onmessage = null; b.node.disconnect(); b.g.disconnect(); b.pn.disconnect(); } catch(e){} liveNodes.delete(b); bassN.delete(k); }
   function bassNode(t, pad, j){
     if (!bassOK.has(ac)){ if (ac === ctx && wkLazy()) wkLiveEnsure(true); return null; }   // phones: a live pad is sounding without its module: load it, play the render now
@@ -29442,6 +29443,8 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
         : lx ? {node, g, pn, pad, kind, rate:P('rate'), gate:P('gate'), trig:P('trig'), leg:P('leg'), acc:P('acc'), n:0, lastOn:-1, cur:null}
         : {node, g, pn, pad, kind, rate:P('rate'), gate:P('gate'), trig:P('trig'), leg:P('leg'), bpm:P('bpm'), wob:P('wob'), n:0, lastOn:-1, cur:null};
       if (b.bpm) b.bpm.value = bpmNow;
+      // ACID and MACHINE are mono: the panner downmixes their two equal channels, so live is as loud as the render at every pan
+      if (kind === 'acid' || kind === 'mach'){ b.mono = true; panMono(pn, true); }
     } catch(e){ return null; }
     bassN.set(key, b); if (live) liveNodes.add(b);
     return b;
@@ -29585,6 +29588,7 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     b.leg.setValueAtTime(leg, t); b.gate.setValueAtTime(1, t); b.trig.setValueAtTime(++b.n, t);
     if (b.revEnd > t){ b.g.gain.cancelScheduledValues(t); b.revEnd = 0; }   // a reversed note before this one: its swell and cut-off stop here
     b.g.gain.setValueAtTime(gain, t); b.pn.pan.setValueAtTime(clamp((ev.pan - 128) / 127, -1, 1), t);
+    if (b.mono) panMono(b.pn, true);   // (back from the core, which had it pass two channels)
     /* PLY ON LIVE ENGINES (build 703, owner 27 Nov: "reverses the envelope for a synth that is happening in real time - so that the synth sounds reversed").
        A live engine has no sample to play backwards, so its note is shaped like one played backwards: it swells up from silence and stops dead at the end.
        The swell lasts until KIL or OFF on the row, else PLY's first digit in lines (PLY 81: 8 lines; PLY 01: 4), rvd from the sequencer. Renders do the same. */
@@ -29933,7 +29937,8 @@ function makePlayer(ac, out, getBuf, live, mo){   // mo: the master OUT gain (af
     if (ev.track < NT && ev.mn != null) pmNotes(ev.track, ev.t, ev);
     // a live engine node the core now plays: its level and pan move into the node's output (the core's), so these sit at 1 and centre
     if (ev.coreLive) for (const key of ev.coreLive){ const b = bassN.get(key); if (!b) continue; const at = Math.max(ev.t, ac.currentTime);
-      try { b.g.gain.cancelScheduledValues(at); b.g.gain.setValueAtTime(1, at); b.pn.pan.cancelScheduledValues(at); b.pn.pan.setValueAtTime(0, at); } catch(e){} }
+      try { b.g.gain.cancelScheduledValues(at); b.g.gain.setValueAtTime(1, at); b.pn.pan.cancelScheduledValues(at); b.pn.pan.setValueAtTime(0, at); } catch(e){}
+      if (b.mono) panMono(b.pn, false); }   // (the pan law is then in the node's output, __tcPost)
     const T = vs[ev.track]; if (!T) return;
     for (let k = T.length - 1; k >= 0; k--) if (!live1(T[k], ev.t)) T.splice(k, 1);
     if (!ev.poly){ for (const v of T) kill(v, ev.t, v.syn ? Math.min(relTc(v), 0.05) : 0.004); T.length = 0; }
@@ -30723,7 +30728,7 @@ class XP_${name} extends AudioWorkletProcessor {
     {name:'oDec', defaultValue:0, minValue:-255, maxValue:255, automationRate:'k-rate'},
     {name:'oSus', defaultValue:0, minValue:-255, maxValue:255, automationRate:'k-rate'},
     {name:'oRel', defaultValue:0, minValue:-255, maxValue:255, automationRate:'k-rate'}]; }
-  constructor(o){ super(); this.c = new ${core}(sampleRate); this.c.set((o.processorOptions || {}).p || {}); this.lt = 0; this.lg = false; this.ms = 0; this.fr = 0; const __op = (o && o.processorOptions) || {}; if (__op.cid){ this.__cid = __op.cid; (globalThis.__tcNodes || (globalThis.__tcNodes = new Map())).set(__op.cid, this); }
+  constructor(o){ super(); this.c = new ${core}(sampleRate); this.c.set((o.processorOptions || {}).p || {}); this.__mono = true; this.lt = 0; this.lg = false; this.ms = 0; this.fr = 0; const __op = (o && o.processorOptions) || {}; if (__op.cid){ this.__cid = __op.cid; (globalThis.__tcNodes || (globalThis.__tcNodes = new Map())).set(__op.cid, this); }
     this.port.onmessage = e => { const d = e.data || {}; if (d.set) this.c.set(d.set); if (d.dispose){ this.dead = true; if (this.__cid && globalThis.__tcNodes && globalThis.__tcNodes.get(this.__cid) === this) globalThis.__tcNodes.delete(this.__cid); } }; }
   /* ENGINE TARGETS (docs/mod/ENGINE-TARGETS-DESIGN.md sections 2-4): twelve k-rate params, read once per quantum. All at their
      defaults: nothing here runs. Otherwise the effective values are swapped into the core's parameter object for this quantum's
@@ -31677,7 +31682,7 @@ function padBlink(e){
 // Phones and tablets (10 Nov): the audio-thread sequencer's module (a second thread) loads only when the owner picked it there
 // (aset.corePick, set in Settings); the saved default 'core' plays on the Page sequencer on such a device.
 function coreWanted(){ return aset.core === 'core' && (!wkLazy() || !!aset.corePick); }   // (a declaration: the Settings row reads it at load)
-const CORE_REV = 'cu43lv';
+const CORE_REV = '6zxvly';
 const CORE_WANT = 7;   // the core's message set this page speaks (core-processor.js CORE_V); an older core is not used
 const CORE_URL = () => 'core/seq-core.js?v=' + BUILD + '-' + CORE_REV;
 const core = {node:null, ready:false, loading:null, gen:0, sent:new Map(), sT:0, tally:new Map(), mir:null};   // mir: what the core's song holds, as JSON per part (coreDiff)   // tally: events by who played them (test hook)

@@ -1270,6 +1270,10 @@ globalThis.__tcOv = (proc, P, n) => {
 globalThis.__tcPost = (proc, o) => {
   const ov = proc.__ov; if (!ov || !ov.post || !o || !o[0]) return; const L = o[0], R = o[1] || null, n = L.length, dt = 1 / sampleRate;
   ov.g.prune(currentTime); ov.pn.prune(currentTime);
+  // A mono engine (acid, machine: proc.__mono) pans as a rendered pad does, the StereoPannerNode's mono law: 3 dB down at the centre.
+  if (proc.__mono && R){
+    for (let i = 0; i < n; i++){ const t = currentTime + i * dt, l = L[i] * ov.g.at(t), a = (ov.pn.at(t) + 1) * Math.PI / 4; L[i] = l * Math.cos(a); R[i] = l * Math.sin(a); }
+    return; }
   const gc = ov.g.constBlk(currentTime, currentTime + n * dt), pc = ov.pn.constBlk(currentTime, currentTime + n * dt);
   // Gain and pan both still for this block, stereo: the same sums with the pan's cos / sin worked out once, not per sample
   if (gc != null && pc != null && R){

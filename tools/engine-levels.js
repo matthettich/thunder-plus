@@ -2,7 +2,7 @@
 // How loud each synth engine is, for calibration: `node tools/engine-levels.js` (ALL=1 for every preset). Measurement only.
 // One note at the pad's own pitch (what the tracker's C-4 plays), held 1 s, full volume, pan centre, pad Level 0 dB.
 // "Heard" = after the pan law both engines of the app use: a two-channel source passes at unity, a mono one is 3 dB down
-// per side. Live engines (Bass, Voice, Acid, Machine) always reach the panner on two channels.
+// per side. Live Bass and Voice reach the panner on two channels; live Acid and Machine are panned as mono, like their renders.
 // peak: dBFS of the louder side. rms: mean of both sides over the first second. mom: loudest 400 ms, K-weighted (LUFS).
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const G = require('./engine-golden');
@@ -33,7 +33,7 @@ function live(k, v) {
   if (k === 'bass') c.bpm = 120;
   if (k === 'vox') c.on(false, 0, false); else c.on(false);
   c.render(L, R, 0, SR, 1); c.off(); c.render(L, R, SR, N, 1);
-  return measure(L, R);
+  return k === 'acid' || k === 'mach' ? heard(L) : measure(L, R);
 }
 const LIVE = { bass: 1, vox: 1, acid: 1, mach: 1 };
 
@@ -53,7 +53,7 @@ function rows() {
     try { const r = { engine, preset, drive: v.drive || 0, ...heard(E.renderVoice(v, SR, null, hold)) };
       if (LIVE[engine]) r.live = live(engine, v); out.push(r); }
     catch (e) { out.push({ engine, preset, error: e.message }); } };
-  const list = (k, n, init, pick) => { add(k, 'Init', init(), 1); for (let i = 0; i < n.length && (all || i < 5); i++) { if (n[i][0] === 'Init') continue; const v = init(); E.setCur(v); pick(i); add(k, n[i][0], v, 1); } };
+  const list = (k, n, init, pick) => { if (process.env.ONLY && !process.env.ONLY.split(',').includes(k)) return; add(k, 'Init', init(), 1); for (let i = 0; i < n.length && (all || i < 5); i++) { if (n[i][0] === 'Init') continue; const v = init(); E.setCur(v); pick(i); add(k, n[i][0], v, 1); } };
   list('bass', E.BASS_PRE, () => Object.assign(fresh('bass'), { bass: E.normBass(null) }), i => E.bassPreset(i, true));
   list('vox', E.VOX_PRE, () => Object.assign(fresh('vox'), { vox: E.normVox(null) }), i => E.voxPreset(i, true));
   list('blip', E.BLIP_PRE, () => Object.assign(fresh('blip'), { blip: E.normBlip(null) }), i => E.blipPreset(i, true));
@@ -61,6 +61,7 @@ function rows() {
     if (k === 'sf' || k === 'wavesl') continue;
     list(k, (E.XUI[k] && E.XUI[k].pre) || [], () => Object.assign(fresh(k), { [k]: E.normX(k, null) }), i => E.xPreset(i, true));
   }
+  if (process.env.ONLY) return out;
   for (const t of ['sine', 'tri', 'saw', 'square']) { const v = E.PD(t, [{ type: t }], {}); v.level = 0; add('layers', t + ' layer', v, 1); }
   try { const P = psyn(), X = P.xeng();
     for (const k of Object.keys(X)) { if (X[k].live) continue; const d = X[k].d(); const r = X[k].r(Object.assign({}, d, { tune: 0, drive: 0, level: 0 }), SR, 1, { len: 2 }, 120);
