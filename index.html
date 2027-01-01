@@ -21830,7 +21830,8 @@ function rcdTake(t, how, beats, pats){
    input's own latency cancels. Each hit gives how late the gear sounds against Thunder (with the Gear delay already set);
    the median is the correction, the spread the jitter, the slope across the run any drift. A short, loud, percussive patch on
    the gear measures best. The click goes to the master, so it is as late as the engines (master effects included). */
-const MLT = {GAP:0.25, PER:0.6};   // (the click is placed fx = moFxLat() before the engines' time in midiLatRun)
+const MLT = {GAP:0.25, PER:0.6,   // (the click is placed fx = moFxLat() before the engines' time in midiLatRun)
+  NONATIVE:'Measure does not work in this app yet: it cannot send the test note to your gear. Set Output delay by hand in Settings → MIDI.'};
 function mltOnset(x, a, b, sr){   // the first frame in [a, b) above half the window's peak, refined to where it rises above a tenth
   a = Math.max(0, a | 0); b = Math.min(x.length, b | 0); let pk = 0, ip = -1; for (let i = a; i < b; i++){ const v = Math.abs(x[i]); if (v > pk){ pk = v; ip = i; } }
   // ABOVE THE FLOOR (owner's 500R8: Measure read ~200 ms): an input's hum or noise above 0.01 was taken for the click, at the very start
@@ -21841,7 +21842,7 @@ function mltOnset(x, a, b, sr){   // the first frame in [a, b) above half the wi
 async function midiLatRun(p, ch, note, n){
   const say0 = MLT.say, say = t => { try { if (say0) say0(t); } catch(e){} };   // (the panel that started this run: a reopened one isn't told about it, CodeRabbit)
   if (!midiOut(p)) throw new Error('no port');
-  if (natIn()) throw new Error('Measure needs timed input, which the desktop app’s native input does not give yet');   // (PC7: a native take has no timestamps against the song)
+  if (natIn()) throw new Error(MLT.NONATIVE);   // (PC7: the shell has no message that sends a note to the gear at a given time)
   if (!RCD.io && !RCD.stream) say('Opening the input… (the first time can take a few seconds)');
   if (!(await rcdOpen())) throw new Error('no input');
   const sr = ctx.sampleRate, buf = ctx.createBuffer(1, Math.round(sr * 0.004), sr), d = buf.getChannelData(0);
@@ -21888,13 +21889,25 @@ async function midiLatRun(p, ch, note, n){
     const m = mltOnset(x, c + sr * (MLT.GAP - 0.1), c + sr * (MLT.GAP + 0.3), sr); if (m == null) continue;
     out.push({t:tc - t0, ms:((m - c) / sr - MLT.GAP - fx) * 1000}); }
   return out; }
+// MEASURE'S INPUTS (owner: "Measuring output delay thinks it only has two inputs available"): the channel count of the input rcdOpen
+// WILL open, found the way it finds it: the desktop shell's device, else the helper's (a browser pick's name finds it there), else
+// what the browser's input was last seen to give. n: channels, nat: every channel of the device itself, name: the device's.
+async function mltInputs(){
+  if (RCD.io || RCD.stream) return {n:RCD.nch || 2, nat:!!RCD.io, name:RCD.io ? RCD.io.dev.name : ''};
+  const seen = k => (rcdSet.nchs || {})[k], of = d => ({n:d.inputs || seen('io:' + d.inId) || 2, nat:true, name:d.name});
+  const C = natIn();
+  if (C){ if (!(C.devState().devices || []).length) await C.devList(); const d = natInDev(); if (d) return of(d); }
+  else if (IOAPI && aset.inEngine !== 'browser' && await iohReady()){
+    const b = (await rcdInputs()).find(x => x.deviceId === rcdSet.input), d = iohInDev((b && b.label) || ''); if (d) return of(d); }
+  return {n:seen(rcdSet.input || '') || 2, nat:false, name:''};
+}
 function midiLatPanel(){
   const ports = [...Array(NPORT).keys()].filter(q => midiOut(q)); if (!ports.length) return toast('Pick a MIDI device for a port first (Settings → MIDI → Outputs A–D).', 4000);
   const mi = S.insts[cInst], mine = mi && (mi.mo | 0) ? mi : null;
   // NOTE (owner, 7 Nov: "some of my gear only responds to certain notes"): picked here, remembered per port with the channel
   const MK = 'thunderplus-mlt-v1', mem = (() => { try { return JSON.parse(localStorage.getItem(MK) || '{}'); } catch(e){ return {}; } })();
   const memSave = () => { try { localStorage.setItem(MK, JSON.stringify(mem)); } catch(e){} };
-  let p = mine ? portOf(mine) : ports[0], ch = mine ? (mine.mch | 0) & 15 : 0, note = 60, n = 24, busy = false, res = null;
+  let p = mine ? portOf(mine) : ports[0], ch = mine ? (mine.mch | 0) & 15 : 0, note = 60, n = 24, busy = false, res = null, fillI = null;
   const recall = () => { const m = mem[p]; if (m){ if (!mine || portOf(mine) !== p) ch = clamp(m.ch | 0, 0, 15); note = clamp(m.note == null ? 60 : m.note | 0, 0, 127); } };
   recall();
   genPanel('Measure output delay', 'Plays a click through Thunder, then 250 ms later the note below on your gear (pick one it answers, such as a drum’s trigger note), over and over, and listens on the Inputs below. (the input device is the one chosen in Record a sample). The gear must reach those inputs. With the desktop app’s native input that is enough (it knows when each sound was heard); with the browser’s input the click must reach them too (send the mixer’s output, or anything that hears both). A short, loud patch on the gear works best.', ({box, field, msgEl}) => {
@@ -21910,10 +21923,7 @@ function midiLatPanel(){
     // INPUTS (owner, 7 Nov: "Measure needs the ability to change inputs"): the pair or channel that hears the click and the gear,
     // the same setting as Record a sample's Inputs (rcdSet.inCh), listed from the input's channel count
     const iS = el('select'); iS.setAttribute('aria-label', 'Which input pair or channel hears the click and the gear');
-    const fillI = async () => { let n = 2, nat = false, dn = '';
-      if (RCD.io || RCD.stream){ n = RCD.nch || 2; nat = !!RCD.io; dn = RCD.io ? RCD.io.dev.name : ''; }
-      else if (IOAPI && aset.inEngine !== 'browser' && await iohReady()){ const d = iohInDev(''); if (d){ n = (rcdSet.nchs || {})['io:' + d.inId] || d.inputs || 2; nat = true; dn = d.name; } }
-      else n = (rcdSet.nchs || {})[rcdSet.input || ''] || 2;
+    fillI = async () => { const {n, nat, name:dn} = await mltInputs();
       iS.textContent = ''; rcdInOpts(n, nat).forEach(([v, t]) => iS.append(new Option(t, v))); const [k, a] = rcdPick(n); iS.value = k + a;
       iS.disabled = iS.options.length < 2; iS.title = dn ? dn + (nat ? ' (native)' : '') : ''; };
     iS.addEventListener('change', () => { rcdSet.inCh = iS.value; rcdSave(); rcdRoute(); });
@@ -21925,7 +21935,9 @@ function midiLatPanel(){
     const st = el('div', 'askmsg'); st.style.height = '5.6em'; st.style.overflowY = 'auto';   // (fixed, scrolling when a long result wraps: CodeRabbit)
     st.setAttribute('aria-live', 'polite'); st.textContent = 'Press Measure to start.';
     box.append(st); MLT.say = t => { st.textContent = t; }; }, [
-    ['Measure', async () => { if (busy) return; if (tp.on) tStop(); busy = true; MLT.say('Starting…');
+    ['Measure', async () => { if (busy) return;
+      if (natIn() || (midi.access && midi.access.ncore)) return MLT.say(MLT.NONATIVE);   // (before anything is stopped, opened or reset)
+      if (tp.on) tStop(); busy = true; MLT.say('Starting…');
       try { const r = await midiLatRun(p, ch, note, n), ok = r.length;
         if (ok < Math.max(4, n / 3)) { MLT.say(`Only ${ok} of ${n} hits were heard clearly: check that the gear reaches the Inputs picked here, its level, and that the gear is loud and short.` + (RCD.io || IOAPI && aset.inEngine !== 'browser' ? '' : ' With the browser’s input the click must reach the input too.')); busy = false; return; }
         const v = r.map(q => q.ms).sort((a, b) => a - b), med = v[v.length >> 1], q1 = v[Math.floor(v.length * 0.1)], q9 = v[Math.floor(v.length * 0.9)];
@@ -21940,6 +21952,7 @@ function midiLatPanel(){
       // make macOS reconfigure the device and move the output's timing, so the engine is rebuilt here, and the MIDI clock
       // mapping measured again (unless Record a sample is open: it still uses the input)
       if (!RCD.ui){ try { resetAudio(true); amap.off = null; } catch(e){ tpLog('audio engine reset (measure)', e); } }   // (quietly: owner, 8 Nov, the "Audio engine reset" message after Measure was alarming; it's routine here)
+      if (fillI) fillI().catch(e => tpLog('measure inputs', e));   // (an input that could not say its channel count has been open now)
       busy = false; }, 'ok'],
     ['Apply', () => { if (!res) return MLT.say('Measure first.'); midi.lats[res.p] = res.want; const r = $('midiLat' + res.p); if (r) r.value = res.want; saveMidi(); toast(`Output delay for port ${PORTL[res.p]}: ${res.want} ms`); }],
   ]);
