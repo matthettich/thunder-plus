@@ -1,4 +1,5 @@
 // DESKTOP FX SCREEN (24 Dec, design step 6): a track with no effects folds the bottom panel to a 36 px bar; it opens with the first effect by any route.
+// The FX screen is the exception (owner, 1 Jan): open there even on an empty track, so the fold rule is checked on MOD (the same focused track).
 // GUI AUDIT (28 Dec): the same bar on every tracker screen; once open it stays until FOLD, another view or another song; FOLD / EXPAND are remembered. Source pins always; real page opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
@@ -27,23 +28,26 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
   const st = async () => JSON.parse(await ev(STATE)), after = async s => { await ev(s + '; 0'); await wait(); return st(); };
   try {
     let r = await st();
-    assert.equal(r.mini, true); assert.equal(r.body, false); assert.equal(r.bar, 36); assert.ok(r.deck <= 38, 'panel is the bar: ' + r.deck);
-    assert.equal(r.slots, 8, 'all eight slots'); assert.equal(r.dogs, true, 'the dogs'); assert.equal(r.saved, DECK, 'byte for byte');
+    assert.equal(r.mini, false, 'open on FX, empty track'); assert.equal(r.body, true);
+    assert.equal(r.slots, 4, 'four slots'); assert.equal(r.dogs, true, 'the dogs'); assert.equal(r.saved, DECK, 'byte for byte');
     const font = r.font;
     // the dogs dance with the song
     await B.page.click('#tSong'); await B.page.waitForTimeout(1000);
     assert.deepEqual(await ev("[!!tp.on, $('tStageDogs').querySelector('.dogs').classList.contains('dance')]"), [true, true]); await ev('tStop(); 0'); await wait();
+    r = await after("go('mod')"); assert.equal(r.mini, true); assert.equal(r.body, false); assert.equal(r.bar, 36); assert.ok(r.deck <= 38, 'panel is the bar: ' + r.deck);
     // + ADD on the bar, then pick from the list
     await B.page.click('#dkmFxAdd'); await wait();
     assert.ok(await B.page.locator('#fxPick').count(), 'the effect list opens');
-    await B.page.keyboard.press('Escape');
+    await B.page.keyboard.press('Escape'); await ev("go('mod'); 0"); await wait();
     // a slot set, a paste / undo / load stand-in: the song's state alone decides
-    r = await after("S.tfx[0][2] = freshTfx('eq'); fxChanged(0); draw()"); assert.equal(r.mini, false); assert.equal(r.body, true); assert.equal(r.slots, 8, 'cursor on an empty slot'); assert.equal(r.font, font, 'the text keeps its size');
-    r = await after("cs.fx.y = 3; draw()"); assert.equal(r.slots, 4, 'controls open: four'); assert.equal(r.dogs, false, 'no dogs with controls'); assert.equal(r.y, 3, 'the cursor stays');
+    r = await after("S.tfx[0][2] = freshTfx('eq'); fxChanged(0); draw()"); assert.equal(r.mini, false); assert.equal(r.body, true); 
+    r = await after("go('fx'); cs.fx.y = 1"); assert.equal(r.slots, 4, 'cursor on an empty slot'); assert.equal(r.font, font, 'the text keeps its size');
+    r = await after("cs.fx.y = 3; draw()"); assert.equal(r.slots, 4, 'controls open: four too'); assert.equal(r.dogs, false, 'no dogs with controls'); assert.equal(r.y, 3, 'the cursor stays');
+    await ev("go('mod'); 0"); await wait();
     r = await after("S.tfx[0][2].on = false; draw()"); assert.equal(r.mini, false, 'switched off still counts');
     r = await after("S.tfx[0][2] = {type:'from-a-newer-build', on:true}; draw()"); assert.equal(r.mini, false, 'unknown type counts');
     r = await after("S.tfx[0][2] = null; cs.fx.y = 1; draw()"); assert.equal(r.mini, false, 'stays open: it does not jump about'); assert.equal(r.saved, DECK);
-    r = await after("setView('synth'); setView('tracker'); go('fx')"); assert.equal(r.mini, true, 'another view: folded again');
+    r = await after("setView('synth'); setView('tracker'); go('mod')"); assert.equal(r.mini, true, 'another view: folded again');
     // undo brings an effect back
     await ev("S.tfx[0][0] = freshTfx('eq'); fxChanged(0); draw(); 0"); await B.page.waitForTimeout(1200);
     r = await after("S.tfx[0][0] = null; fxChanged(0); draw()"); await B.page.waitForTimeout(1200); r = await after("undoStep(-1)"); assert.equal(r.mini, false, 'undo opens it');
@@ -59,10 +63,11 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
       assert.equal(new Set(boxes).size, 1, v); assert.match(boxes[0], /false\]$/, v);
     }
     // EXPAND and FOLD are remembered and win over the rule
-    await ev("go('fx'); cFxT = 0; draw(); 0"); await wait();
+    await ev("go('mod'); cFxT = 0; deckFoldReset(); draw(); 0"); await wait();
     await B.page.click('#dkmOpen'); await wait(); r = await st(); assert.equal(r.mini, false); assert.equal(r.saved, DECK);
     r = await after("cFxT = 1; draw()"); assert.equal(r.mini, false, 'still open on another track');
     await B.page.click('#dkFold'); await wait(); assert.equal((await st()).mini, true);
+    r = await after("go('fx')"); assert.equal(r.mini, true, 'a remembered FOLD holds on FX too');
     assert.equal((await st()).saved, DECK);
     assert.deepEqual((await import('./sweep/ui-lib.mjs')).takeErrors(B.errors), []);
   } finally { await B.close(); }
@@ -70,6 +75,7 @@ test('1440x900: empty track folds to the bar, every route opens it, the last eff
 test('the bar: fader, M and S are the panel\'s own, follow outside changes, keep the keys', opt, async () => {
   const { B, ev, wait } = await open(1024, 768, {});
   try {
+    await ev("go('mod'); 0"); await wait();
     assert.equal(await ev("$('dkMini').hidden"), false);
     assert.ok(await ev("[...$('dkMini').children].every(e => !e.getClientRects().length || e.getBoundingClientRect().right <= innerWidth + .5)"), 'fits 1024');
     await B.page.click('#dkmMute'); await wait(); assert.equal(await ev('S.mix[0].mute'), true);
@@ -106,7 +112,7 @@ test('the dogs give way to a long chain; SOLO · CLEAR on the bar; a duplicated 
     assert.equal(await ev('stgFxDogs'), true);
     await after("for (let k = 0; k < 7; k++) S.tfx[0][k] = freshTfx(k === 3 ? 'compressor' : 'eq'); cs.fx.y = 8; draw()");
     assert.deepEqual(await ev('[stgFxDogs, !$("tStageDogs").hidden]'), [false, false], 'seven effects: the chain gets the height');
-    await after('S.tfx[0].fill(null); cs.fx.y = 1; draw()');
+    await after("S.tfx[0].fill(null); cs.fx.y = 1; go('mod')");
     // another track soloed: the bar says so and clears it, at 1024 too
     await B.page.setViewportSize({ width: 1024, height: 768 }); await after('S.mix[2].solo = true; draw()');
     assert.ok(await ev("!$('dkmSoloClr').hidden && [...$('dkMini').children].every(e => !e.getClientRects().length || e.getBoundingClientRect().right <= innerWidth + .5)"), 'shown, and fits 1024');
