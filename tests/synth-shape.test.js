@@ -7,8 +7,8 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const src = html.slice(html.indexOf('/* SHAPE MATHS BEGIN'), html.indexOf('/* SHAPE MATHS END */'));
 // (the engines' own classes too: some definitions read their tables)
 const classes = html.slice(html.indexOf('class BassCore {'), html.indexOf('const XENG = {'));
-const NAMES = 'shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED';
-const { shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
+const NAMES = 'shapeStep, shapeFit, shapeFitAll, shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED';
+const { shapeStep, shapeFit, shapeFitAll, shapePts, shapePick, shapeRange, shapeBend, shapeBendSt, shapeDotPath, shapeFrom, shapeTimes, shapeDef, SHAPES, SHAPE_BOWED, ...K } = new Function(
   'const stereoTrim = L => L; const songBpm = () => 120;' + classes + src + '; return {' + NAMES + ', ModalCore, PianoCore, TineEPCore, StringsCore, ScannedCore, ResynthCore, WindCore, PartialsCore, BlipVoice, BassCore, VoxCore};')();
 // the …pump synths with a Shape (build 905); their live twins are the same names with an 'l'
 const PUMP = ['pmono', 'ppoly', 'porbit', 'pgloss', 'ptract', 'pfreeze', 'pwob', 'pvector', 'pzip', 'pcoil', 'pmodal'];
@@ -623,6 +623,19 @@ test('905 Layers: extremes stay in the box', () => {
   for (const [x, y] of shapePts({ atk: NaN, dec: 'x' }, 300, 90, { eng: 'layers' }).tone) assert.ok(Number.isFinite(x) && Number.isFinite(y));
 });
 
+test('the axis at rest is stepped: a shorter envelope is drawn shorter until it is under a third of the range', () => {
+  assert.equal(shapeFit(0, 300, 50), 500); assert.equal(shapeFit(0, 450, 50), 1000, 'a quarter to spare'); assert.equal(shapeFit(0, 5, 50), 50);
+  for (const need of [500, 300, 170]) assert.equal(shapeFit(500, need, 50), 500, 'kept: ' + need);
+  assert.equal(shapeFit(500, 166, 50), 250, 'under a third: down'); assert.equal(shapeFit(500, 501, 50), 1000, 'does not fit: up');
+  assert.deepEqual(shapeFitAll(0, [300, 80]), [500, 100]); assert.deepEqual(shapeFitAll([500, 100], [200, 40]), [500, 100]);
+  assert.equal(shapeStep(1000 * 1.5, 0), 2000, 'the next step, pushed past the edge');
+  // an envelope: the same pictures, each saying how long it is; on a held range a shorter Decay draws shorter
+  const p = { atk: 2, dec: 300, sus: 0.5, rel: 80, fenv: 0, fdec: 250, cut: 400 }, pic = (dec, range) => shapePts({ ...p, dec }, 700, 176, { eng: 'bass', range });
+  assert.deepEqual(pic(300).need, [302, 80]);
+  const T = shapeFitAll(0, pic(300).need), at = G => G.handles.find(k => k.id === 'lk').x;
+  assert.deepEqual(T, [500, 100]); assert.deepEqual(shapeFitAll(T, pic(200).need), T); assert.ok(at(pic(200, T)) < at(pic(300, T)) - 30);
+});
+
 /* ---------- the real page ---------- */
 const flat = { 'thunderplus-platform-v1': 'mobile', 'thunderplus-unfold-v1': '1', 'thunderplus-input-v1': 'pad', 'thunderplus-cmd-v1': '1' };
 async function open(w, h, touch, storage) {
@@ -649,7 +662,7 @@ test('computer: drag the decay handle: the handle lands under the pointer, the s
     assert.equal(await B.app('shGeo.T'), T, 'the range holds still during the drag');
     const u = Math.sqrt(p0.tdec / T) + 80 / (x1 - x0); assert.ok(Math.abs(mid.tdec - T * u * u) <= 2, 'the time of the axis there');
     await P.mouse.up(); await P.waitForTimeout(700);
-    assert.ok(await B.app('shGeo.T') > T, 're-ranged on release');
+    assert.equal(await B.app('shGeo.T'), T, 'still fits: the same axis after release');
     assert.match(await P.locator('#r_xtonetdec').evaluate(e => e.closest('.row').querySelector('output').textContent), new RegExp(String(mid.tdec >= 1000 ? (mid.tdec / 1000).toFixed(1) : mid.tdec)));
     assert.equal(await P.locator('#r_xtonetdec').evaluate(e => +e.value), await B.app("Math.round(toPos(XUI.tone.rows.tdec, V().tone.tdec) * 1000)"), 'the slider moved too');
     assert.deepEqual({ ...mid, tdec: 0 }, { ...p0, tdec: 0 }, 'a sideways drag changes nothing else');
@@ -869,6 +882,26 @@ test('843x543 Flat grip: an envelope\'s dot stops at note off; none for a synth 
     assert.ok(await B.app('isSyn(cur)'));
     assert.equal(await B.app('anWaveStop(); anWaveHit(cur, ctx.currentTime, 1, false, {ofs:0}); anDots.length'), 0, 'its length is not known');
     assert.equal(await B.app('anWaveHit(cur, ctx.currentTime, 1); anDots.length'), 1, 'Audition: the render\'s own length');
+    assert.deepEqual(B.errs(), []);
+  } finally { await B.close(); }
+});
+
+test('computer: the axis holds through a drag, grows a step past its end, and steps down only when the envelope is small on it', { skip, timeout: 180000 }, async () => {
+  const B = await open(1440, 900, false), P = B.page;
+  try {
+    await B.app("setEngine('bass'); Object.assign(V().bass, {atk:2, dec:300, sus:0.5, rel:80, fenv:0, fdec:250}); changed(cur, true); refreshAll(); 0"); await P.waitForTimeout(1200);
+    const T = () => B.app('JSON.stringify(shGeo.T)'), dec = () => B.app('V().bass.dec');
+    const press = async () => { const a = await handle(B, 'lk'); await P.mouse.move(a.x, a.y); await P.mouse.down(); return a; };
+    const to = async (x, y) => { await P.mouse.move(x, y, { steps: 5 }); await P.waitForTimeout(450); };
+    const start = await T(); assert.equal(start, '[500,100]');
+    let a = await press(); await to(a.x - 40, a.y);
+    assert.equal(await T(), start, 'held'); assert.ok(await dec() < 300); assert.ok(Math.abs((await handle(B, 'lk')).x - (a.x - 40)) < 3, 'under the pointer');
+    await P.mouse.up(); await P.waitForTimeout(500); assert.equal(await T(), start, 'a little shorter: the same axis, drawn shorter');
+    a = await press(); await to(a.x + 900, a.y);
+    assert.ok(JSON.parse(await T())[0] > 500, 'past the end: grown'); assert.ok(await dec() > 500);
+    await P.mouse.up(); await P.waitForTimeout(500); const long = JSON.parse(await T())[0];
+    await B.app(`shRow('dec').set(${Math.round(long / 2)}); 0`); await P.waitForTimeout(500); assert.equal(JSON.parse(await T())[0], long, 'half: kept');
+    await B.app("shRow('dec').set(40); 0"); await P.waitForTimeout(500); assert.equal(await T(), '[100,100]', 'far under a third: down');
     assert.deepEqual(B.errs(), []);
   } finally { await B.close(); }
 });
