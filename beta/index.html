@@ -129,6 +129,12 @@ body:not(.menuhelp) :is(#pMaster,#pApp,#pKit,#pSkin,#pMidi,#pExport,#pAudio) .ba
 :root:root body:not(.mob) .tscr .tgrid .ln.lrow:not(.lrt)>span.cur{background:transparent; color:var(--rw-ink); outline:0}   /* the whole row carries the tint, as on FX */
 /* the pane's split line and the pinned ACTIVE line (opaque, above the stage) stop where the rows do, so the signal chain beside them stays whole (it was cut since before 901) */
 :root body:not(.mob) .tscr .tgrid .fxpane, :root body:not(.mob) .tscr .tgrid .ln.fxact{max-width:72ch}
+/* COMPUTER FX, FIXED SIZES (owner: "keep the fx selector and the fx parameters at a fixed size, 4 fx visible"): TRACK, then the slot pane exactly four rows tall, then
+   the controls in a box (.fxbody) that takes the rest and scrolls inside itself. No size depends on the slot, the effect or its parameter count. */
+:root body:not(.mob) .tscr .tgrid:has(> .fxbody){display:flex; flex-direction:column}
+:root body:not(.mob) .tscr .tgrid:has(> .fxbody) > *{flex:none}
+:root:root body:not(.mob) .tscr .tgrid .fxpane{box-sizing:content-box; height:calc(4 * var(--rw-h))}
+:root:root body:not(.mob) .tscr .tgrid:has(> .fxbody) > .fxbody{flex:1 1 0; min-height:6em; max-width:72ch; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-gutter:stable}
 body.fmob .tscr[data-v=mixer] .tgrid.mxtight .ln:is(:nth-child(10), :nth-child(12), :nth-child(14), :nth-child(15)) > span.lb{visibility:hidden}   /* rows too low for every dB figure */
 .tscr .tgrid .ln.fxdrag{opacity:.5} .tscr .tgrid .ln.fxdrop{box-shadow:inset 0 -3px 0 var(--fxac, #ff5a1f), inset 0 3px 0 var(--fxac, #ff5a1f)}
 body.edoff #tGrid{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--rec, #d0302a) 70%, transparent)}
@@ -34914,18 +34920,35 @@ function fxActiveStep(t, d){
 // the screen on the slot lines).
 const fxNameOf = k => !TFX[k] ? 'newer version' : (FX[k] && FX[k].name) || (MODFX[k] && MODFX[k].name) || String(TFX[k].long).split(':')[0];
 // FX screen: which track, its eight slots, then the settings of the slot the cursor was last on.
-// FX screen: the slot list is a pane of FXSLOTS rows, but only the first five (TRACK and SLOT 1–4) show; the rest scroll
-// inside it. fxPaneFit sizes the pane, keeps the cursor line visible in it, and says when more slots are above or below.
-let fxPaneTop = 0;
+// FX screen: the slot list is a pane that scrolls inside itself; fxPaneFit keeps its place across redraws, keeps the cursor's slot visible in it, and says when more
+// slots are above or below. Computer: the pane is four slot rows (CSS) and the controls are their own box (.fxbody). Phone: TRACK and SLOT 1–4 are in the pane.
+let fxPaneTop = 0, fxBodyTop = 0, fxBodyKey = '', fxDragOn = false;
 function fxPaneFit(rebuilt){
   const pane = grid.querySelector('.fxpane'); if (!pane) return;
-  const A = cFxT >= MT ? S.mfx : S.tfx[cFxT], all = !isMobile() && !(A && A[cFxS]);   // (24 Dec, design step 6) computer: all the slots while the cursor's slot is empty (a track with no effects too); with its controls open, four
-  const s4 = pane.querySelector('span[data-y="' + (all ? FXSLOTS : Math.min(4, FXSLOTS)) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
-  if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px';
+  const mob = isMobile();
+  if (mob){ const s4 = pane.querySelector('span[data-y="' + Math.min(4, FXSLOTS) + '"][data-x="0"]'), ln4 = s4 && s4.closest('.ln');
+    if (ln4) pane.style.maxHeight = (ln4.offsetTop + ln4.offsetHeight) + 'px'; }
   if (rebuilt) pane.scrollTop = fxPaneTop;
-  const cu = pane.querySelector('.cur'), cl = cu && cu.closest('.ln');
-  if (cl){ const pr = pane.getBoundingClientRect(), r = cl.getBoundingClientRect(); if (r.top < pr.top) pane.scrollTop -= pr.top - r.top; else if (r.bottom > pr.bottom) pane.scrollTop += r.bottom - pr.bottom; }
+  const cu = mob ? pane.querySelector('.cur') : null, cl = mob ? cu && cu.closest('.ln') : !fxDragOn && pane.querySelector('.ln.fxsel');   // (computer: also with the cursor down in the controls)
+  if (cl){ const pr = pane.getBoundingClientRect(), r = cl.getBoundingClientRect(), bot = mob ? pr.bottom : pr.top + pane.clientHeight; if (r.top < pr.top) pane.scrollTop -= pr.top - r.top; else if (r.bottom > bot) pane.scrollTop += r.bottom - bot; }
   fxPaneTop = pane.scrollTop; fxPaneCue();
+  fxBodyFit();
+}
+// The controls box: back to its top for another track, slot or effect and while the cursor is in the slot list; otherwise it keeps its place and follows the cursor.
+function fxBodyFit(){
+  const box = grid.querySelector('.fxbody'); if (!box) return;
+  const c = cs.fx, A = cFxT >= MT ? S.mfx : S.tfx[cFxT], f = A && A[cFxS], key = [cFxT, cFxS, f ? f.type : '', c.y <= FXSLOTS ? c.y : ''].join();
+  if (key !== fxBodyKey){ fxBodyKey = key; fxBodyTop = 0; }
+  box.scrollTop = fxBodyTop;
+  const cu = c.y > FXSLOTS && box.querySelector('.cur'), cl = cu && cu.closest('.ln'); if (!cl){ box.scrollLeft = 0; return; }
+  const b = box.getBoundingClientRect(), r = cl.getBoundingClientRect(), m = r.height;
+  if (c.y === FXSLOTS + 1) box.scrollTop = 0;   // ACTIVE, under the effect's description
+  else if (r.top - m < b.top) box.scrollTop -= b.top - r.top + m;   // (a line of room: the pinned ACTIVE line)
+  else if (r.bottom + m > b.top + box.clientHeight) box.scrollTop += r.bottom + m - b.top - box.clientHeight;
+  fxBodyTop = box.scrollTop;
+  // big text: sideways too, as the grid does for the cursor
+  const q = cu.getBoundingClientRect(), left = q.left - b.left + box.scrollLeft, V = box.clientWidth;
+  box.scrollLeft = Math.max(0, Math.min(left + Math.min(q.width, V * 0.5) + Math.min(q.width, 40) - V, left - 6));
 }
 function fxPaneCue(){
   const pane = grid.querySelector('.fxpane'), cue = grid.querySelector('.fxcue'); if (!pane || !cue) return;
@@ -38966,11 +38989,14 @@ grid.addEventListener('pointerdown', e => {
   if (tv !== 'fx' || e.button || e.pointerType === 'touch') return;
   const c0 = e.target.closest && e.target.closest('[data-y]'), y0 = c0 ? +c0.dataset.y : -1; if (y0 < 1 || y0 > FXSLOTS) return;
   const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; if (!A || !A[y0 - 1]) return;
-  const px = e.clientX, py = e.clientY; let on = false, tgtLn = null, to = -1; const ln0 = c0.closest('.ln');
-  const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = true; if (ln0) ln0.classList.add('fxdrag'); }
+  const px = e.clientX, py = e.clientY; let on = false, tgtLn = null, to = -1, last = null, edge = 0; const ln0 = c0.closest('.ln');
+  // computer: four slots show, so a drag held past the list's top or bottom edge scrolls it a row at a time
+  const roll = isMobile() ? 0 : setInterval(() => { const p = edge && grid.querySelector('.fxpane'); if (!p) return; const t = p.scrollTop; p.scrollTop += edge * (p.clientHeight / 4); if (p.scrollTop !== t) mv(last); }, 220);
+  const mv = ev => { if (!on && Math.hypot(ev.clientX - px, ev.clientY - py) < 6) return; if (!on){ on = fxDragOn = true; if (ln0) ln0.classList.add('fxdrag'); }
+    { const p = !isMobile() && grid.querySelector('.fxpane'), r = p && p.getBoundingClientRect(); last = ev; edge = !r ? 0 : ev.clientY < r.top + 3 ? -1 : ev.clientY > r.bottom - 3 ? 1 : 0; }
     const u = document.elementFromPoint(ev.clientX, ev.clientY), c = u && u.closest && u.closest('#tGrid [data-y]'), y = c ? +c.dataset.y : -1, l = c && c.closest('.ln');
     if (tgtLn && tgtLn !== l) tgtLn.classList.remove('fxdrop'); tgtLn = y >= 1 && y <= FXSLOTS && y !== y0 ? l : null; to = tgtLn ? y - 1 : -1; if (tgtLn) tgtLn.classList.add('fxdrop'); };
-  const end = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
+  const end = () => { clearInterval(roll); fxDragOn = false; removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); if (ln0) ln0.classList.remove('fxdrag'); if (tgtLn) tgtLn.classList.remove('fxdrop'); };
   const cancel = ev => { if (ev.pointerId === e.pointerId) end(); };   // the system took the pointer: nothing moves, and no later release drops the slot on a stale row
   const up = () => { end(); if (!on) return; const sw = ev => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', sw, true); setTimeout(() => removeEventListener('click', sw, true), 0);
     if (to >= 0){ const A2 = cFxT >= MT ? S.mfx : S.tfx[cFxT], last = A2.reduce((m, x, i) => x ? i : m, -1); fxMove(cFxT, y0 - 1, A2[to] ? to : Math.min(to, last)); cs.fx.y = cFxS + 1; draw(); } };
@@ -38979,7 +39005,7 @@ grid.addEventListener('pointerdown', e => {
 // + ADD EFFECT (computer FX slot row): the same list Enter opens on that slot (the row's own tap). The button never takes the focus: the keys stay the grid's.
 grid.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fxadd')) e.preventDefault(); });
 grid.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.fxadd'); if (!b || tv !== 'fx') return; const k = +b.dataset.k; cs.fx.y = k + 1; draw(); rowsOf('fx')[k + 1].tap(); });
-grid.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('fxpane')){ fxPaneTop = e.target.scrollTop; fxPaneCue(); } }, true);
+grid.addEventListener('scroll', e => { const k = e.target.classList; if (!k) return; if (k.contains('fxpane')){ fxPaneTop = e.target.scrollTop; fxPaneCue(); } else if (k.contains('fxbody')) fxBodyTop = e.target.scrollTop; }, true);
 let CW = 0.6, meterEls = [], masterEls = [], trimEls = [], trimLit = '';
 const MH = 8, MW = 36;
 let mmW = MW;   // the L / R meter's cells: MW, or as many as fill the folded phone's full width (chwSet, GUI audit, 28 Dec)
@@ -39467,9 +39493,9 @@ function draw(){
     if (tv === 'fx'){ title = 'FX ' + fxWho(cFxT); const A = cFxT >= MT ? S.mfx : S.tfx[cFxT]; sub = fxList(A) || 'no effects'; }
     const RR = rowsOf(tv), lw = Math.max(12, ...RR.filter(r => !r.act).map(r => r.l.length + 1));   // labels like PLAY NOTE ON ENTRY ran into their values
     const lr = (tv === 'inst' || tv === 'project') && !isMobile();   // COMPUTER INST / PROJECT ROWS (30 Dec): FX's ruled rows (.lrow), the computer only
-    var fxA = null, fxB = null;   // FX: the slot list (TRACK and the slots) is its own scrolling pane, the controls below it
+    var fxA = null, fxB = null;   // FX: the slot list is its own scrolling pane, the controls below it (computer: in their own box)
     RR.forEach((r, y) => {
-      if (tv === 'fx' && y === 0) fxA = L.length;
+      if (tv === 'fx' && y === 0 && isMobile()) fxA = L.length;   // (computer: TRACK stays above the pane, which starts at SLOT 1)
       // r.desc (the FX screen's ACTIVE row): the effect's description, wrapped, above its controls; not a row of its own,
       // so the cursor never lands on it
       if (r.desc){ const ln = [{t:r.desc, cls:'fxdesc'}]; ln.wrap = true; L.push([], ln); }
@@ -39479,6 +39505,7 @@ function draw(){
       // COMPUTER FX SLOT ROWS: the label is just SLOT n; an empty slot under the cursor says Empty and gets + ADD EFFECT
       const fr = tv === 'fx' && y >= 1 && y <= FXSLOTS && !isMobile(), none = fr && !r.get(), add = none && y - 1 === cFxS;
       if (add) val = 'Empty';
+      if (fr && y === 1) fxA = L.length;
       L.push([{t:fr ? 'SLOT ' + y : r.l.padEnd(lw), cls:'lb', x:0, y, lfo:tv === 'fx' && r.lfo ? r.lfo : null}, {t:val, cls:cc(0, y, 'v') + (none ? ' fxmt' : ''), x:0, y}]);
       if (add) L[L.length - 1].push(`<button type="button" class="fxadd" tabindex="-1" data-k="${y - 1}">+ ADD EFFECT</button>`);
       if (fr){ L[L.length - 1].fxrow = true; if (y === 1) L[L.length - 1].fxtop = true; }
@@ -39494,7 +39521,7 @@ function draw(){
     if (grid.style.getPropertyValue('--lrw') !== n) grid.style.setProperty('--lrw', n); }
   const spanH = s => typeof s === 'string' ? s : `<span class="${s.cls || ''}"${s.x != null ? ` data-x="${s.x}" data-y="${s.y}"` : ''}${s.r != null ? ` data-r="${s.r}"` : ''}${s.lfo ? ` data-lfo="${esc(s.lfo)}"` : ''}${s.title ? ` title="${esc(s.title)}"` : ''}${s.st ? ` style="${s.st}"` : ''}>${esc(s.t)}</span>`;
   const gl = L.map(ln => '<div class="ln' + (ln.b4 ? ' b4' : '') + (ln.wrap ? ' wrap' : '') + (ln.fxsel ? ' fxsel' : '') + (ln.fxact ? ' fxact' : '') + (ln.fxrow ? ' fxrow' : '') + (ln.fxtop ? ' fxtop' : '') + (ln.lrow ? ' lrow' + (ln.lrt ? ' lrt' : '') + (ln.lrtop ? ' lrtop' : '') + (ln.lrsel ? ' lrsel' : '') : '') + (ln.lrh ? ' lrh' : '') + (ln.mx ? ' ' + ln.mx : '') + '">' + ln.map(spanH).join('') + '</div>');
-  if (tv === 'fx' && fxA != null && fxB != null){ gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>'); gl.splice(fxA, 0, '<div class="fxpane">'); }
+  if (tv === 'fx' && fxA != null && fxB != null){ const box = !isMobile(); gl.splice(fxB, 0, '</div><div class="ln fxcue"></div>' + (box ? '<div class="fxbody">' : '')); gl.splice(fxA, 0, '<div class="fxpane">'); if (box) gl.push('</div>'); }
   const gh = gl.join('');
   let rebuilt = gh !== gridHTML, pvKept = false;
   if (rebuilt && tv === 'phrase' && gridLines && gridLines.length === gl.length && !pvLit.size && !gridLit.length && pvActive()){
@@ -40757,7 +40784,8 @@ $('dkSolo').addEventListener('click', () => { S.mix.forEach(m => m.solo = false)
 // headers; hidden sections wait as dashed "+" buttons in the first header, and ✕ (and SOLO) in the last.
 /* FOLDED TO A BAR (24 Dec, design step 6; GUI audit, 28 Dec: every tracker screen, computer only). A track with no effects and no LFOs leaves the panel folded to one line. It must not
    jump about as the cursor moves: reaching a track that has some opens it, and it stays open until FOLD, another view or another song (deckFoldReset). FOLD and EXPAND are remembered
-   (DKFK) and win over that rule; an effect added (any route: + ADD, the slot list, paste, undo, a preset) opens it all the same. deck and thunderplus-deck-v1 are not touched. */
+   (DKFK) and win over that rule; an effect added (any route: + ADD, the slot list, paste, undo, a preset) opens it all the same, except on the FX screen. The FX screen never folds it by
+   itself (only a remembered FOLD does). deck and thunderplus-deck-v1 are not touched. */
 const DKFK = 'thunderplus-deckfold-v1';
 var dkPref = (() => { try { const v = localStorage.getItem(DKFK); return v === 'open' || v === 'fold' ? v : ''; } catch(e){ return ''; } })();
 var dkStay = false, dkAdded = false, dkSeen = null, dkMiniOn = false;
@@ -40780,10 +40808,10 @@ function deckMiniWant(){
   const t = focusT(), A = t === MT ? S.mfx : S.tfx[dkTrack()], n = A ? A.filter(Boolean).length : 0;
   if (dkSeen && dkSeen.s === S && dkSeen.t === t && n > dkSeen.n) dkAdded = true;
   dkSeen = {s:S, t, n};
-  if (dkAdded || dkPref === 'open') return false;
+  if (dkAdded || dkPref === 'open') return tv === 'fx' && dkPref === 'fold';   // (FX: a remembered FOLD holds there even after an add, so the box keeps its size)
   if (dkPref === 'fold') return true;
   if (!dkStay && (n || deck.perfOn || dkModList().a.length) && !deckOpenWait()) dkStay = true;   // PERFORM part: turned on by hand, so it is not folded away
-  return !dkStay;
+  return !dkStay && tv !== 'fx';   // FX (owner, 1 Jan): open on an empty track too, so the parameters box never changes size; other screens' fold is untouched
 }
 function deckMiniSet(on){
   if (on === dkMiniOn) return;
