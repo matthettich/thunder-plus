@@ -1,4 +1,4 @@
-// INSTRUMENT NAMES FROM PRESETS: an instrument shows its pad's name. A Pad preset renames the pad unless the user typed the
+// INSTRUMENT NAMES FROM PRESETS: an instrument shows its pad's name. A Pad or Engine preset (not a Layer preset) renames the pad unless the user typed the
 // name (voice.nmU: 1 typed, 0 set by a preset, absent = judged by the name). Browser check opt-in: TP_BROWSER_TESTS=1.
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs');
@@ -33,10 +33,16 @@ test('in a real page: pick, step, type, clear, engine / layer preset, old song, 
     await app(p, `vPreStep(1); 0`); assert.equal(await name(), 'My hit');
     await app(p, `$('vInit').click(); 0`); await pick(0, 1); assert.equal(await name(), 'My hit', 'Init keeps the typed name and its flag');
     await type(''); assert.equal(await app(p, `V().nmU === undefined`), true); await pick(1, 2); assert.equal(await name(), b);
-    // engine and layer presets do not rename
+    // layer presets do not rename
     await app(p, `onLayerPreset('f0:1'); 0`); assert.equal(await name(), b);
-    await app(p, `setEngine('bass'); 0`); await p.waitForTimeout(300); const before = await name();
-    await app(p, `preStep('bass', 1); 0`); assert.equal(await name(), before);
+    // engine presets: ◀ ▶ and a pick from the list rename an automatic name and keep a typed one
+    await app(p, `setEngine('bass'); 0`); await p.waitForTimeout(300); assert.equal(await name(), b, 'choosing an engine does not rename');
+    const eng = () => app(p, `BASS_PRE[preAt.get(preKey('bass'))][0].slice(0, 24)`), listPick = i => app(p, `enginePresetEntries('bass').groups.find(g => g[0] === 'Bass')[1][${i}].apply(); 0`);
+    await app(p, `presetStep(1); 0`); assert.equal(await name(), await eng()); assert.ok((await label()).endsWith(' ' + await eng()));
+    await app(p, `presetStep(1); 0`); assert.equal(await name(), await eng(), 'stepping keeps renaming');
+    await listPick(4); assert.equal(await name(), await eng());
+    await type('My bass'); await app(p, `presetStep(1); 0`); await listPick(2); assert.equal(await name(), 'My bass');
+    await type('');
     // a user's own preset: named after it, and still automatic afterwards
     await app(p, `SP().voices.push({name:'Own one', v:voiceToJSON(V(), 'ref')}); saveSong(); onVoicePreset('u' + (SP().voices.length - 1)); 0`);
     assert.equal(await name(), 'Own one'); await pick(0, 1); assert.equal(await name(), a);
@@ -52,6 +58,11 @@ test('in a real page: pick, step, type, clear, engine / layer preset, old song, 
     await pick(1, 2); await p.waitForTimeout(1500); assert.equal(await name(), b);
     await app(p, `undoStep(-1); 0`); await p.waitForTimeout(800);
     assert.equal(await app(p, `JSON.stringify([V().name, V().layers.map(L => [L.on, L.type, L.dec])])`), was);
+    // an engine preset is one undo step too: sound and name together
+    await app(p, `setEngine('bass'); 0`); await p.waitForTimeout(1500); await type(''); await listPick(3); await p.waitForTimeout(1500);
+    const e0 = await app(p, `JSON.stringify([V().name, V().bass])`); await listPick(5); await p.waitForTimeout(1500);
+    assert.notEqual(await app(p, `JSON.stringify([V().name, V().bass])`), e0);
+    await app(p, `undoStep(-1); 0`); await p.waitForTimeout(800); assert.equal(await app(p, `JSON.stringify([V().name, V().bass])`), e0);
     assert.deepEqual(B.errors.filter(e => e.startsWith('pageerror')), []);
   } finally { await B.close(); }
 });

@@ -12873,7 +12873,7 @@ function bassPreset(i, quiet){
   const pr = BASS_PRE[i]; if (!pr) return; const v = V(), o = Object.assign({}, pr[1]);
   if ('vDrive' in o){ v.drive = o.vDrive; delete o.vDrive; } else v.drive = 0;
   v.bass = normBass(Object.assign(BassCore.defaults(), o));
-  if (!quiet){ changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Bass: ' + pr[0]); }
 }
 function bassRandom(){
   const r = Math.random, pick = a => a[Math.floor(r() * a.length)], b = BV();
@@ -12982,7 +12982,7 @@ const blipRows = [];
 const BL = () => { const v = V(); if (!v.blip) v.blip = normBlip(null); return v.blip; };
 function blipPreset(i, quiet){
   const pr = BLIP_PRE[i]; if (!pr) return; V().blip = normBlip(Object.assign(BlipVoice.defaults(), pr[1]));
-  if (!quiet){ changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(V(), pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Blip: ' + pr[0]); }
 }
 function blipRandom(){
   const r = Math.random, b = BL(), pick = a => a[Math.floor(r() * a.length)];
@@ -13099,7 +13099,7 @@ function voxPreset(i, quiet){
   const pr = VOX_PRE[i]; if (!pr) return; const v = V(), txt = (v.vox && v.vox.txt) || VoxCore.defaults().txt;
   v.vox = normVox(Object.assign(VoxCore.defaults(), i ? VOX_BASE : {}, pr[1], {txt}));
   if (i) v.drive = pr[1].drive || 0;
-  if (!quiet){ changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast('Voice: ' + pr[0]); }
 }
 // The lyrics as the engine will sing them: one chip per syllable, numbered, in phonemes.
 function voxSylShow(){
@@ -15357,7 +15357,7 @@ function nameIsAuto(v){
   if (!stockNames){ stockNames = new Set(factoryKit().voices.map(x => x.name)); for (const [, L] of fvp()) for (const it of L) stockNames.add(it[0]).add(it[1]().name); }
   return stockNames.has(n) || SP().voices.some(p => p.name.slice(0, 24) === n);
 }
-function autoName(v, name){ if (nameIsAuto(v)){ v.name = name; v.nmU = 0; } }   // a SoundFont instrument names its pad, unless the user did
+function autoName(v, name){ if (nameIsAuto(v)){ v.name = name; v.nmU = 0; } }   // an Engine preset or SoundFont instrument names its pad, unless the user did
 function applyVoicePreset(v){
   const old = V(); if (nameIsAuto(old)) v.nmU = 0; else { v.name = old.name; v.nmU = 1; }
   const keepChoke = isSyn(cur) ? 0 : null;
@@ -15411,7 +15411,7 @@ function applyEnginePreset(p, quiet){
   const c = JSON.parse(JSON.stringify(p.p));
   v[k] = k === 'bass' ? normBass(Object.assign(BassCore.defaults(), c)) : k === 'blip' ? normBlip(Object.assign(BlipVoice.defaults(), c)) : k === 'vox' ? normVox(Object.assign(VoxCore.defaults(), c)) : normX(k, Object.assign(XENG[k].d(), c));
   v.drive = p.drive || 0; if (k === 'bytebeat' && typeof p.bb === 'string') v.bbExpr = p.bb;
-  if (!quiet){ changed(cur); refreshAll(); toast('Engine: ' + p.name); }
+  if (!quiet){ autoName(v, p.name.slice(0, 24)); changed(cur); refreshAll(); toast('Engine: ' + p.name); }
 }
 async function onEnginePreset(val){
   const mine = SP_LIST('engines');
@@ -17185,8 +17185,8 @@ function xPreset(i, quiet){
   v[k] = normX(k, Object.assign(XENG[k].d(), pr[1])); v.drive = (pr[2] && pr[2].drive) || 0;
   if (k === 'bytebeat' && typeof pr[3] === 'string') v.bbExpr = pr[3];   // a Bytebeat preset carries its formula
   if (k === 'resynth' && !v.rsData) v.rsData = ResynthCore.demoRs(48000);   // nothing analysed yet: the built-in plucked string
-  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; if (i > 0) autoName(v, pr[0]); sfPreparePad(cur).then(() => sfPanel(true)); }
-  if (!quiet){ changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
+  if (k === 'sf'){ if (!v.sfFont) v.sfFont = GM_FONT.id; sfPreparePad(cur).then(() => sfPanel(true)); }
+  if (!quiet){ if (i) autoName(v, pr[0].slice(0, 24)); changed(cur); refreshAll(); toast(XUI[k].title + ': ' + pr[0]); }
 }
 function xRandom(){
   const k = V().engine, U = XUI[k], o = XV(), r = Math.random;
