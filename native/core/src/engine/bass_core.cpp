@@ -160,7 +160,7 @@ void BassCore::block(float* L, float* R, size_t len, double a, double b, double 
   }
   // sub, envelope, drive, level
   const double subA = p.sub * 0.45, subInc = f / js_pow(2, (double)i32(p.subOct)) / sr, de = (e1 - e0) * inv;
-  const double dr = p.drive > 0.001 ? 1 + p.drive * p.drive * 12 : 0, dn = truthy(dr) ? 0.5 / js_tanh(dr * 0.5) : 1, lv = js_pow(10, p.level / 20);
+  const double dr = p.drive > 0.001 ? 1 + p.drive * p.drive * 12 : 0, dn = truthy(dr) ? 0.5 / js_tanh(dr * 0.5) : 1, lv = js_pow(10, (p.level - 4) / 20);   // -4 dB: level with the other engines (owner, 1 Jan)
   double env = e0, sp = subPh_;
   for (double i = a; i < b; i++) {
     env += de;

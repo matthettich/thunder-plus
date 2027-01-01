@@ -95,7 +95,8 @@ template <class SH> static void refRun(const BassP* bp, const AcidP* ap, const M
     for (int i = 0; i < 128 && q0 + i < total; i++) {
       const double t = tb0 + i * dt, gg = g.at(t), p = pn.at(t);
       const double l = (double)L[q0 + i + lat] * gg, r = (double)R[q0 + i + lat] * gg; double a, b;
-      if (p <= 0) { const double x = (p + 1) * 3.14159265358979323846 / 2; a = l + r * std::cos(x); b = r * std::sin(x); }
+      if (std::is_same<SH, LiveAcid>::value || std::is_same<SH, LiveMach>::value) { const double x = (p + 1) * 3.14159265358979323846 / 4; a = l * std::cos(x); b = l * std::sin(x); }   // mono engines: the mono pan law
+      else if (p <= 0) { const double x = (p + 1) * 3.14159265358979323846 / 2; a = l + r * std::cos(x); b = r * std::sin(x); }
       else { const double x = p * 3.14159265358979323846 / 2; a = l * std::cos(x); b = r + l * std::sin(x); }
       outL[q0 + i] = (float)(double)(float)a; outR[q0 + i] = (float)(double)(float)b;
     }
