@@ -39797,7 +39797,8 @@ function stageRoom(){
   // scrolls sideways (Pattern view wider than its pane) puts that edge further left the more it is scrolled, so a stage placed beside the text at the end of the scroll
   // was over the text as soon as the cursor moved back (nothing re-places the stage on a scroll). A grid scrolled sideways has no room beside its text: ovf (the grid's scroll event re-places the stage).
   const ovf = !asg && grid.scrollLeft > 1;
-  return {right, left, w:sr.width - left - 14, top:gr.top - sr.top, h:gr.height, ovf};
+  // Classic scrollbars (Windows): Pattern view's sideways bar takes the grid's bottom strip, and the stage stops above it (overlay bars: 0).
+  return {right, left, w:sr.width - left - 14, top:gr.top - sr.top, h:gr.height - (asg ? 0 : grid.offsetHeight - grid.clientHeight), ovf};
 }
 // The open spectrum column's place: left of its control, the grid's height.
 function mixSpecRoom(){
@@ -39839,6 +39840,7 @@ function stageLayout(){
   if (dg) dogsState(); else stageCanvas(true);
 }
 { let raf = 0, was = false; grid.addEventListener('scroll', () => { const o = grid.scrollLeft > 1; if (raf || o === was) return; was = o; raf = requestAnimationFrame(() => { raf = 0; stageLayout(); }); }, {passive:true}); }   // the grid starts or stops scrolling sideways: the stage goes, or is placed again (stageRoom: ovf)
+if (window.ResizeObserver){ let was = 0; new ResizeObserver(() => { const b = grid.offsetHeight - grid.clientHeight; if (b !== was){ was = b; stageLayout(); } }).observe(grid); }   // that bar comes or goes with no draw to re-place the stage
 var fgdFunOn = false;   // the ARRANGE DOCK's effect animations (build 840): shown with room
 // Dogs: arms up and dancing while the song plays, a slow breath and a lazy tail when it stops.
 function dogsState(){
