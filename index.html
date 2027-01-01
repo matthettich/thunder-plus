@@ -41259,12 +41259,13 @@ function deckFx(){
       b.type = 'button'; b.title = tfxDef(f.type).long + (f.on ? '' : ' (off)'); b.addEventListener('click', () => { dkFxSel = k; deckFx(); }); sl.append(b); });
     const f = A[dkFxSel];
     if (!f){ box.append(el('p', 'note', isMaster ? 'No effects on the master. Add them on the FX screen (Mixer → MASTER row → FX).' : 'No effects on this track. Add them on the FX screen (Mixer → FX row).')); return; }
-    const getF = () => FA()[dkFxSel], on = () => { const g = getF(); if (g && g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); };
+    const getF = () => FA()[dkFxSel], edited = () => { const g = getF(); if (g && g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); };
     if (!TFX[f.type]) box.append(el('p', 'note', TFX_NEWER));
     for (const q of tfxDef(f.type).ps){
       // (a choice shows its name; …PUMP boxes read the slot for the exact value)
       const def = {l:q.l.charAt(0) + q.l.slice(1).toLowerCase(), min:q.min, max:q.max, c:'int', d:q.d, f:q.names ? v => q.names[v] ?? String(v) : q.tpl || q.band ? v => q.fmt(v, getF()) : q.fmt};
-      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on:q.k === 'sck' ? () => { sckPicked(getF()); on(); } : on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
+      const on = q.k === 'sck' ? () => { sckPicked(getF()); edited(); } : edited;   // SC FROM: a pick sets SC SOURCE too
+      const r = makeRow(def, q.k, getF, {idp:'dkf' + dkFxSel, on, noTrack:true}); box.append(r.r); dkFxRows.push(r); }
     if (f.type === 'stem'){ const bar = el('div', 'dkslots dkpump'), nb = el('button', null, 'NAME GROUP'); nb.type = 'button'; nb.title = 'Name this STEM’s group';
       nb.addEventListener('click', () => { const g = getF(); if (g) stemNameAsk(g.grp); }); bar.append(nb); box.append(bar); }
     if (isPumpT(f.type)){   // …PUMP: its presets and its window
@@ -41318,7 +41319,7 @@ function fbParamRow(ctx, q){
     const show = x => q.names ? (q.names[x] ?? String(x)) : (q.tpl || q.band) ? q.fmt(x, getF()) : q.fmt(x);
     const cur = g => fbCur(q, g, isMaster ? MT : dkTrack());   // FX BAR → COMMAND CELL: what the row shows (the FLX cell under the cursor, else the effect's own)
     const set = x => { const g = getF(); if (!g) return; x = clamp(Math.round(x), q.min, q.max); const cell = q.k === 'pat' && g.type === 'flex' ? flxCellAt(isMaster ? MT : dkTrack()) : null;
-      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (q.k === 'sck') sckPicked(g); if (cell) cell.r[cell.m + 1] = x; if (g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
+      if (x === g[q.k] && !(cell && cell.r[cell.m + 1] !== x)) return; g[q.k] = x; if (cell) cell.r[cell.m + 1] = x; if (q.k === 'sck') sckPicked(g); if (g.pname) g.pmod = 1; fxChanged(isMaster ? MT : dkTrack()); v.textContent = show(x); if (ctx.onSet) ctx.onSet(x); if (cell) draw(); };
     r._fbSet = d => { const g = getF(); if (g) set(cur(g) + d); };
     v.title = q.l + ': drag up or down (Shift: fine, ' + MODK + ': coarse) · rest on it and use the wheel · double-click: slider and typing · Alt-click: default · right-click: menu';
     // ONE RULE (mouse audit, 3 Nov): a drag adds to the value from where it is, Shift a tenth and Ctrl/⌘ held four
